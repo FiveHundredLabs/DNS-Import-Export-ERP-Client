@@ -132,3 +132,27 @@ export interface ScrapDamagedStockPayload {
   unitBarcodes?: string[];
   reason: string;
 }
+
+export interface ReturnDamagedToSupplierPayload {
+  productId: string;
+  supplierId?: string;
+  unitBarcodes: string[];
+  reason: string;
+  unitCost?: number;
+}
+
+export interface DamagedUnitsQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+}
+
+export interface PaginatedDamagedUnitsResponse {
+  data: DamagedPhysicalUnitItem[];
+  meta: {
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+  };
+}

@@ -7,13 +7,16 @@ import {
 } from '@tanstack/react-query';
 import { inventoryApi } from './inventory.api';
 import type {
+  DamagedUnitsQueryParams,
   ListDamagedStockParams,
   ListStockBalancesParams,
   ListStockMovementsParams,
   PaginatedDamagedStockResponse,
+  PaginatedDamagedUnitsResponse,
   PaginatedStockBalancesResponse,
   PaginatedStockMovementsResponse,
   RecoverDamagedStockPayload,
+  ReturnDamagedToSupplierPayload,
   ScrapDamagedStockPayload,
   StockBalanceApiItem,
 } from './inventory.types';
@@ -31,6 +34,8 @@ export const inventoryQueryKeys = {
   damaged: () => [...inventoryQueryKeys.all, 'damaged'] as const,
   damagedList: (params?: ListDamagedStockParams) =>
     [...inventoryQueryKeys.damaged(), params] as const,
+  damagedUnits: (productId: string, params?: DamagedUnitsQueryParams) =>
+    [...inventoryQueryKeys.damaged(), productId, 'units', params] as const,
 };
 
 export function useStockBalances(
@@ -102,6 +107,31 @@ export function useScrapOffDamagedStock() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: ScrapDamagedStockPayload) => inventoryApi.scrapOffDamagedStock(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
+    },
+  });
+}
+
+export function useDamagedUnits(
+  productId: string | undefined,
+  params: DamagedUnitsQueryParams = {},
+  enabled = true,
+): UseQueryResult<PaginatedDamagedUnitsResponse, Error> {
+  return useQuery({
+    queryKey: inventoryQueryKeys.damagedUnits(productId ?? '', params),
+    queryFn: ({ signal }) => inventoryApi.getDamagedUnits(productId!, params, signal),
+    enabled: Boolean(productId) && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+  });
+}
+
+export function useReturnDamagedToSupplier() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ReturnDamagedToSupplierPayload) =>
+      inventoryApi.returnDamagedToSupplier(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
     },
