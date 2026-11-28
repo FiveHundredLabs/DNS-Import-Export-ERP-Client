@@ -10,6 +10,7 @@ import { printerService } from '../../services/PrinterService';
 import { PaginationControls } from '../common/PaginationControls';
 import { GRNItem, UnitBarcodeRecord } from '../../types/inventory';
 import { unitBarcodeService } from '../../services/UnitBarcodeService';
+import { useGrnUnits } from '../../api/grns/grns.hooks';
 import { toast } from 'sonner';
 import { cn } from '../../utils/cn';
 import {
@@ -25,6 +26,7 @@ import {
 interface UnitBarcodeModalProps {
   isOpen: boolean;
   onClose: () => void;
+  grnId?: string;
   items: any[];
   grnNumber: string;
   supplierName: string;
@@ -36,6 +38,7 @@ interface UnitBarcodeModalProps {
 export function UnitBarcodeModal({
   isOpen,
   onClose,
+  grnId,
   items,
   grnNumber,
   supplierName,
@@ -43,14 +46,15 @@ export function UnitBarcodeModal({
   onConfirmLabeled,
   initialProductId,
 }: UnitBarcodeModalProps) {
-  // Ensure all items have unitRecords populated, preserving backend canonical units
+  // Ensure all items have unitRecords populated when operating on local/non-backend GRNs
   const preparedItems = useMemo(() => {
+    if (grnId) return items;
     const hasExistingRecords = items.some((i) => i.unitRecords && i.unitRecords.length > 0);
     if (hasExistingRecords) {
       return items;
     }
     return unitBarcodeService.generateAllForGRN(items, grnNumber || 'GRN-NEW');
-  }, [items, grnNumber]);
+  }, [grnId, items, grnNumber]);
 
   const [activeItems, setActiveItems] = useState<any[]>(preparedItems);
   React.useEffect(() => {
@@ -92,8 +96,43 @@ export function UnitBarcodeModal({
     return unitBarcodeService.getSummary(activeItems);
   }, [activeItems]);
 
-  // Flattened unit list for sticker printing / viewing
+  // Paginated backend units query when grnId is provided
+  const grnUnitsQuery = useGrnUnits(
+    grnId,
+    {
+      page: currentPage,
+      pageSize,
+      productId: selectedProductFilter,
+    },
+    isOpen && Boolean(grnId),
+  );
+
+  // Flattened unit list for sticker printing / viewing (used for non-backend drafts/tests)
   const allStickers = useMemo(() => {
+    if (grnId) {
+      const apiUnits = grnUnitsQuery.data?.data ?? [];
+      return apiUnits.map((u, idx) => {
+        const itemMatch = activeItems.find((i) => i.productId === u.productId);
+        return {
+          productId: u.productId,
+          productName: u.product?.name || itemMatch?.productNameSnapshot || 'Product',
+          sku: u.product?.sku || itemMatch?.skuSnapshot || '',
+          unitIndex: (currentPage - 1) * pageSize + idx + 1,
+          unitId: undefined,
+          totalUnitsForProduct: itemMatch?.receivedQuantity ?? apiUnits.length,
+          record: {
+            id: u.id,
+            unitBarcode: u.barcode,
+            barcode: u.barcode,
+            serialNumber: u.serialNumber || undefined,
+            unitIndex: (currentPage - 1) * pageSize + idx + 1,
+            isDamaged: u.isDamaged,
+            status: u.status === 'PENDING' ? 'PENDING_LABEL' : 'LABELED',
+          } as UnitBarcodeRecord,
+        };
+      });
+    }
+
     const list: {
       productId: string;
       productName: string;
@@ -129,7 +168,7 @@ export function UnitBarcodeModal({
     });
 
     return list;
-  }, [activeItems, selectedProductFilter]);
+  }, [grnId, grnUnitsQuery.data, activeItems, selectedProductFilter, currentPage, pageSize]);
 
   // Subset of stickers for active print job (Bulk, Product-wise, or Individual Unit)
   const stickersToPrint = useMemo(() => {
@@ -146,14 +185,17 @@ export function UnitBarcodeModal({
   }, [allStickers, printScope]);
 
   // Paginated subset of stickers for display
-  const totalStickers = allStickers.length;
-  const totalPages = Math.max(1, Math.ceil(totalStickers / pageSize));
+  const totalStickers = grnId ? (grnUnitsQuery.data?.meta?.total ?? allStickers.length) : allStickers.length;
+  const totalPages = grnId
+    ? Math.max(1, grnUnitsQuery.data?.meta?.totalPages ?? Math.ceil(totalStickers / pageSize))
+    : Math.max(1, Math.ceil(totalStickers / pageSize));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
   const startIndex = (safeCurrentPage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, totalStickers);
   const pagedStickers = useMemo(() => {
+    if (grnId) return allStickers;
     return allStickers.slice(startIndex, endIndex);
-  }, [allStickers, startIndex, endIndex]);
+  }, [grnId, allStickers, startIndex, endIndex]);
 
   // 1. Bulk print: all stickers across the GRN (50mm x 30mm)
   const handlePrintBulk = () => {

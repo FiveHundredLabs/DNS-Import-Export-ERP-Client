@@ -99,7 +99,31 @@ export interface GrnProductApiRecord {
   acceptedQuantity: number;
   unitCost: string | number;
   cableSpecs?: Record<string, unknown> | null;
-  product?: { name?: string; sku?: string; unitOfMeasure?: string | null };
+  product?: { name?: string; sku?: string; unitOfMeasure?: string | null; hasSerialNumber?: boolean };
+}
+
+export interface GrnUnitApiRecord {
+  id: string;
+  barcode: string;
+  productId: string;
+  grnProductId?: string | null;
+  serialNumber?: string | null;
+  isDamaged: boolean;
+  status: string;
+  createdAt: string;
+  product?: {
+    id: string;
+    name: string;
+    sku: string;
+    hasSerialNumber?: boolean;
+  };
+}
+
+export interface GrnUnitsQueryParams {
+  page?: number;
+  pageSize?: number;
+  productId?: string;
+  search?: string;
 }
 
 export interface GrnApiRecord {

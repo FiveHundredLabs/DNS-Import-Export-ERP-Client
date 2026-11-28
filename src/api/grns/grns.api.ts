@@ -9,6 +9,8 @@ import type {
   GrnListQueryParams,
   GrnProductApiRecord,
   GrnStockBatchItem,
+  GrnUnitApiRecord,
+  GrnUnitsQueryParams,
   IntakeUnitsPayload,
   UpdateGrnCostingPayload,
   UpdateGrnPricingPayload,
@@ -55,6 +57,7 @@ function mapGrnProduct(record: GrnProductApiRecord): GRNItem {
     unitRecords,
     barcodesConfirmed: unitBarcodes.length > 0,
     uom: record.uom || record.product?.unitOfMeasure || 'PCS',
+    hasSerialNumber: record.product?.hasSerialNumber,
     cableSpecs: record.cableSpecs as GRNItem['cableSpecs'],
   };
 }
@@ -198,4 +201,17 @@ export const grnsApi = {
       signal,
       suppressErrorToast: true,
     }),
+
+  getUnits: (id: string, params: GrnUnitsQueryParams = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    if (params.productId && params.productId !== 'ALL') query.set('productId', params.productId);
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    const qs = query.toString();
+    return apiGetPaginated<GrnUnitApiRecord>(
+      `/grns/${encodeURIComponent(id)}/units${qs ? `?${qs}` : ''}`,
+      { signal, suppressErrorToast: true },
+    );
+  },
 };
