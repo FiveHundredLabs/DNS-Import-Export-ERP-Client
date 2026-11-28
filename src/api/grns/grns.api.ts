@@ -208,6 +208,7 @@ export const grnsApi = {
     if (params.pageSize) query.set('pageSize', String(params.pageSize));
     if (params.productId && params.productId !== 'ALL') query.set('productId', params.productId);
     if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.isDamaged !== undefined) query.set('isDamaged', String(params.isDamaged));
     const qs = query.toString();
     return apiGetPaginated<GrnUnitApiRecord>(
       `/grns/${encodeURIComponent(id)}/units${qs ? `?${qs}` : ''}`,

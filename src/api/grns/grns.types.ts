@@ -124,6 +124,7 @@ export interface GrnUnitsQueryParams {
   pageSize?: number;
   productId?: string;
   search?: string;
+  isDamaged?: boolean;
 }
 
 export interface GrnApiRecord {

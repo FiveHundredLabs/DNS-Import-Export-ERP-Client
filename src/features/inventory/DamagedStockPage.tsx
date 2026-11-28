@@ -1,19 +1,25 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { inventoryService } from '../../services/InventoryService';
+import { useDebounce } from '../../hooks/useDebounce';
+import {
+  useDamagedStock,
+  useRecoverDamagedStock,
+  useScrapOffDamagedStock,
+  useStockMovements,
+} from '../../api/inventory/inventory.hooks';
+import { extractErrorMessage } from '../../api/client';
 import { apService } from '../finance/services/apService';
 import { useFinanceLedger } from '../finance/hooks/useFinanceLedger';
 import { SupplierDebitNote } from '../finance/api/types';
-import { Product } from '../../types/product';
-import { useProducts } from '../../hooks/useProducts';
-import { StockBalance, StockMovement } from '../../types/inventory';
+import { StockBalance } from '../../types/inventory';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { PageHeader } from '../../components/common/PageHeader';
+import { PaginationControls } from '../../components/common/PaginationControls';
 import {
   Dialog,
   DialogHeader,
@@ -50,19 +56,27 @@ export interface VisualDisposition {
 
 export function DamagedStockPage() {
   const { currentUser } = useAuth();
-  const { products } = useProducts({ page: 1, pageSize: 200 });
   const { suppliers } = useFinanceLedger();
-  const [balances, setBalances] = useState<StockBalance[]>([]);
-  const [movements, setMovements] = useState<StockMovement[]>([]);
-  const [debitNotes, setDebitNotes] = useState<SupplierDebitNote[]>([]);
-  const [loading, setLoading] = useState(true);
 
-  // In-session visual disposition map (persists until browser refresh)
-  const [visualDispositions, setVisualDispositions] = useState<Record<string, VisualDisposition>>({});
-
-  // Filters
+  // Pagination & Search
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedLocation, setSelectedLocation] = useState('ALL');
+  const debouncedSearch = useDebounce(searchQuery, 300);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
+  const damagedQuery = useDamagedStock({
+    page,
+    pageSize,
+    search: debouncedSearch || undefined,
+  });
+  const movementsQuery = useStockMovements({ page: 1, pageSize: 50 });
+  const recoverMutation = useRecoverDamagedStock();
+  const scrapMutation = useScrapOffDamagedStock();
+
+  const loading = damagedQuery.isLoading;
+  const movements = movementsQuery.data?.data ?? [];
+  const [debitNotes] = useState<SupplierDebitNote[]>(() => apService.getDebitNotes());
+  const [visualDispositions, setVisualDispositions] = useState<Record<string, VisualDisposition>>({});
 
   // Modal States
   const [returnModalOpen, setReturnModalOpen] = useState(false);
@@ -72,7 +86,7 @@ export function DamagedStockPage() {
   // Active item for modal action
   const [activeItem, setActiveItem] = useState<{
     balance: StockBalance;
-    product: Product | any;
+    product: any;
     effectiveDamagedQty: number;
     disposition?: VisualDisposition;
     unitCost: number;
@@ -87,70 +101,49 @@ export function DamagedStockPage() {
   const [actionUnitCost, setActionUnitCost] = useState<number>(0);
   const [processing, setProcessing] = useState(false);
 
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      const [allBalances, allMovements] = await Promise.all([
-        inventoryService.getAllStockBalances(),
-        inventoryService.getStockMovements(),
-      ]);
-      const allDebitNotes = apService.getDebitNotes();
-      setBalances(allBalances);
-      setMovements(allMovements);
-      setDebitNotes(allDebitNotes);
-    } finally {
-      setLoading(false);
-    }
+  const loadData = () => {
+    void damagedQuery.refetch();
+    void movementsQuery.refetch();
   };
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  // Filter only balances that have damaged quantity
+  // Map backend damaged stock items to view model
   const damagedItems = useMemo(() => {
-    return balances
-      .filter((b) => (b.damagedQuantity || 0) > 0)
-      .map((b) => {
-        const prod = (b as any).product || products.find((p) => p.id === b.productId) || {
-          id: b.productId,
-          name: (b as any).productName || 'Unknown Product',
-          sku: (b as any).sku || b.productId,
-          categoryName: 'General',
-          pricing: { costPrice: 0, retailPrice: 0, wholesalePrice: 0 },
-        };
-        const unitCost = (prod.pricing as any)?.costPrice || 2000;
-        const key = `${b.productId}-${b.locationId}`;
-        const disposition = visualDispositions[key];
-        const effectiveDamagedQty = disposition
-          ? Math.max(0, (b.damagedQuantity || 0) - disposition.quantity)
-          : (b.damagedQuantity || 0);
+    const rows = damagedQuery.data?.data ?? [];
+    return rows
+      .filter((r) => r.damagedQuantity > 0)
+      .map((r) => {
+        const unitCost = r.costPrice ?? 0;
+        const effectiveDamagedQty = r.damagedQuantity;
         const totalValuation = effectiveDamagedQty * unitCost;
-
+        const key = `${r.productId}-WH-MAIN`;
         return {
-          balance: b,
-          product: prod,
+          balance: {
+            id: key,
+            productId: r.productId,
+            locationId: 'WH-MAIN',
+            locationType: 'WAREHOUSE' as const,
+            availableQuantity: 0,
+            reservedQuantity: 0,
+            damagedQuantity: r.damagedQuantity,
+            updatedAt: new Date().toISOString(),
+          } as StockBalance,
+          product: {
+            id: r.productId,
+            name: r.name,
+            sku: r.sku,
+            categoryName: r.category || 'General',
+            pricing: { costPrice: unitCost, retailPrice: 0, wholesalePrice: 0 },
+          },
           unitCost,
           totalValuation,
-          disposition,
+          disposition: visualDispositions[key],
           effectiveDamagedQty,
           key,
         };
       });
-  }, [balances, visualDispositions, products]);
+  }, [damagedQuery.data, visualDispositions]);
 
-  // Filtered damaged items
-  const filteredDamagedItems = useMemo(() => {
-    return damagedItems.filter((item) => {
-      const matchesSearch =
-        item.product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.product.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.balance.locationId.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesLocation =
-        selectedLocation === 'ALL' || item.balance.locationId === selectedLocation;
-      return matchesSearch && matchesLocation;
-    });
-  }, [damagedItems, searchQuery, selectedLocation]);
+  const filteredDamagedItems = damagedItems;
 
   // Overall KPIs calculated from effective in-session damaged quantity
   const totalDamagedUnits = useMemo(() => {
@@ -268,25 +261,18 @@ export function DamagedStockPage() {
 
     try {
       setProcessing(true);
-      // Record visual disposition in component session
-      const key = `${activeItem.balance.productId}-${activeItem.balance.locationId}`;
-      setVisualDispositions((prev) => ({
-        ...prev,
-        [key]: {
-          type: 'SCRAP',
-          quantity: actionQuantity,
-          notes: actionReason.trim(),
-          performedAt: new Date().toISOString(),
-          performedBy: currentUser?.name || 'Stock Keeper',
-        },
-      }));
+      await scrapMutation.mutateAsync({
+        productId: activeItem.product.id,
+        quantity: actionQuantity,
+        reason: actionReason.trim(),
+      });
 
       toast.success(
-        `Written off ${actionQuantity} unit(s) of ${activeItem.product.name} to scrap loss (Visually updated until refresh).`
+        `Written off ${actionQuantity} unit(s) of ${activeItem.product.name} to scrap loss.`
       );
       setScrapModalOpen(false);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to write off damaged stock');
+      toast.error(extractErrorMessage(err) || 'Failed to write off damaged stock');
     } finally {
       setProcessing(false);
     }
@@ -304,35 +290,18 @@ export function DamagedStockPage() {
 
     try {
       setProcessing(true);
-      // Execute reversal call for service audit
-      await inventoryService.executeDamageReversal(
-        activeItem.product.id,
-        activeItem.balance.locationId,
-        actionQuantity,
-        currentUser,
-        currentUser?.name,
-        actionReason
-      );
-
-      // Record visual disposition in component session
-      const key = `${activeItem.balance.productId}-${activeItem.balance.locationId}`;
-      setVisualDispositions((prev) => ({
-        ...prev,
-        [key]: {
-          type: 'REPAIR',
-          quantity: actionQuantity,
-          notes: actionReason.trim(),
-          performedAt: new Date().toISOString(),
-          performedBy: currentUser?.name || 'Stock Keeper',
-        },
-      }));
+      await recoverMutation.mutateAsync({
+        productId: activeItem.product.id,
+        quantity: actionQuantity,
+        notes: actionReason.trim() || 'Repaired and restored to available stock',
+      });
 
       toast.success(
-        `Repaired and restored ${actionQuantity} unit(s) of ${activeItem.product.name} back to available stock (Visually updated until refresh)!`
+        `Repaired and restored ${actionQuantity} unit(s) of ${activeItem.product.name} back to available stock.`
       );
       setRepairModalOpen(false);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to restore damaged stock');
+      toast.error(extractErrorMessage(err) || 'Failed to restore damaged stock');
     } finally {
       setProcessing(false);
     }
@@ -480,20 +449,13 @@ export function DamagedStockPage() {
                 <Input
                   placeholder="Search product, SKU..."
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(1);
+                  }}
                   className="pl-8 h-8 text-xs"
                 />
               </div>
-
-              <select
-                value={selectedLocation}
-                onChange={(e) => setSelectedLocation(e.target.value)}
-                className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-800"
-              >
-                <option value="ALL">All Locations</option>
-                <option value="WH-MAIN">WH-MAIN (Central Warehouse)</option>
-                <option value="SR-MAIN">SR-MAIN (Main Showroom)</option>
-              </select>
             </div>
           </div>
         </CardHeader>
@@ -752,6 +714,22 @@ export function DamagedStockPage() {
               </tbody>
             </table>
           </div>
+          {damagedQuery.data?.meta && damagedQuery.data.meta.total > 0 && (
+            <div className="p-3 border-t border-slate-100">
+              <PaginationControls
+                currentPage={damagedQuery.data.meta.page}
+                totalItems={damagedQuery.data.meta.total}
+                pageSize={damagedQuery.data.meta.pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={(newSize) => {
+                  setPageSize(newSize);
+                  setPage(1);
+                }}
+                pageSizeOptions={[10, 20, 50, 100]}
+                label="damaged products"
+              />
+            </div>
+          )}
         </CardContent>
       </Card>
 

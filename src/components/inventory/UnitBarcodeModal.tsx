@@ -63,6 +63,7 @@ export function UnitBarcodeModal({
   const [selectedProductFilter, setSelectedProductFilter] = useState<string>(
     initialProductId || 'ALL'
   );
+  const [conditionFilter, setConditionFilter] = useState<'ALL' | 'GOOD' | 'DAMAGED'>('ALL');
   const [scannerTestInput, setScannerTestInput] = useState<string>('');
   const [verifiedBarcode, setVerifiedBarcode] = useState<string | null>(null);
 
@@ -103,6 +104,7 @@ export function UnitBarcodeModal({
       page: currentPage,
       pageSize,
       productId: selectedProductFilter,
+      isDamaged: conditionFilter === 'DAMAGED' ? true : conditionFilter === 'GOOD' ? false : undefined,
     },
     isOpen && Boolean(grnId),
   );
@@ -338,24 +340,32 @@ export function UnitBarcodeModal({
   const renderStickerCard = (sticker: (typeof allStickers)[0], idx: number) => {
     const isVerified = verifiedBarcode === sticker.record.unitBarcode;
     const isAffixed = sticker.record.status === 'LABELED';
+    const isDamagedUnit = Boolean(sticker.record.isDamaged);
 
     return (
       <div
         key={`${sticker.record.unitBarcode}-${idx}`}
         className={cn(
-          'p-3 rounded-xl border bg-white flex flex-col justify-between transition-all select-none overflow-hidden',
+          'p-3 rounded-xl border flex flex-col justify-between transition-all select-none overflow-hidden',
           isVerified
-            ? 'border-emerald-500 ring-2 ring-emerald-400/40 shadow-xs'
+            ? 'bg-white border-emerald-500 ring-2 ring-emerald-400/40 shadow-xs'
+            : isDamagedUnit
+            ? 'bg-rose-50/60 border-rose-300 ring-1 ring-rose-200 shadow-xs'
             : isAffixed
-            ? 'border-slate-200 shadow-2xs'
-            : 'border-amber-200/90 shadow-2xs'
+            ? 'bg-white border-slate-200 shadow-2xs'
+            : 'bg-white border-amber-200/90 shadow-2xs'
         )}
       >
-        {/* Unit counter badge & Unit ID badge outside sticker card */}
-        <div className="flex items-center justify-between mb-2 px-0.5">
+        {/* Unit counter badge & Unit ID / Damaged badge outside sticker card */}
+        <div className="flex items-center justify-between mb-2 px-0.5 gap-1">
           <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
             {`Unit ${sticker.unitIndex ?? 1}/${sticker.totalUnitsForProduct || 1}`}
           </span>
+          {isDamagedUnit && (
+            <Badge className="bg-rose-600 text-white text-[9px] px-1.5 py-0 font-bold uppercase tracking-wider">
+              Damaged
+            </Badge>
+          )}
           {sticker.unitId && (
             <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
               {sticker.unitId}
@@ -541,11 +551,55 @@ export function UnitBarcodeModal({
                   </SelectItem>
                   {activeItems.map((item) => (
                     <SelectItem key={item.productId} value={item.productId} className="text-xs">
-                      {item.productNameSnapshot} ({item.unitRecords?.length || 0} units)
+                      {item.productNameSnapshot} ({item.receivedQuantity ?? item.unitRecords?.length ?? 0} units{(item.damagedQuantity ?? 0) > 0 ? ` · ${item.damagedQuantity} damaged` : ''})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+
+              {grnId && (
+                <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConditionFilter('ALL');
+                      setCurrentPage(1);
+                    }}
+                    className={cn(
+                      'px-2 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                      conditionFilter === 'ALL' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100',
+                    )}
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConditionFilter('GOOD');
+                      setCurrentPage(1);
+                    }}
+                    className={cn(
+                      'px-2 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                      conditionFilter === 'GOOD' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100',
+                    )}
+                  >
+                    Good
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConditionFilter('DAMAGED');
+                      setCurrentPage(1);
+                    }}
+                    className={cn(
+                      'px-2 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                      conditionFilter === 'DAMAGED' ? 'bg-rose-600 text-white' : 'text-rose-700 hover:bg-rose-50',
+                    )}
+                  >
+                    Damaged
+                  </button>
+                </div>
+              )}
 
               {selectedProductFilter !== 'ALL' && (
                 <Button
@@ -559,7 +613,7 @@ export function UnitBarcodeModal({
                   className="h-8 text-xs font-semibold gap-1.5 border-indigo-200 text-indigo-700 bg-indigo-50/60 hover:bg-indigo-100/80"
                 >
                   <Printer className="h-3.5 w-3.5" />
-                  Print Product ({allStickers.length})
+                  Print Product ({totalStickers})
                 </Button>
               )}
             </div>

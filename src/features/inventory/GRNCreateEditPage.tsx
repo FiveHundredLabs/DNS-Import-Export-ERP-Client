@@ -551,12 +551,15 @@ export function GRNCreateEditPage() {
   const totalDamagedUnits = items.reduce((s, i) => s + i.damagedQuantity, 0);
   const totalGoodUnits = totalReceivedUnits - totalDamagedUnits;
 
+  const [conditionFilter, setConditionFilter] = useState<'ALL' | 'GOOD' | 'DAMAGED'>('ALL');
+
   const grnUnitsQuery = useGrnUnits(
     activeGrnId ?? undefined,
     {
       page: barcodePage,
       pageSize: barcodePageSize,
       productId: selectedProductFilter,
+      isDamaged: conditionFilter === 'DAMAGED' ? true : conditionFilter === 'GOOD' ? false : undefined,
     },
     Boolean(activeGrnId) && currentStep === 4,
   );
@@ -885,6 +888,8 @@ export function GRNCreateEditPage() {
       }
       const records = item.unitRecords || [];
       records.forEach((r: UnitBarcodeRecord, rIdx: number) => {
+        if (conditionFilter === 'DAMAGED' && !r.isDamaged) return;
+        if (conditionFilter === 'GOOD' && r.isDamaged) return;
         const uIdx = r.unitIndex || rIdx + 1;
         const uId = r.unitId || (r.unitSeq ? `UNIT${String(r.unitSeq).padStart(6, '0')}` : undefined);
         const bCode = r.unitBarcode || r.barcode || '';
@@ -906,7 +911,7 @@ export function GRNCreateEditPage() {
     });
 
     return list;
-  }, [activeGrnId, grnUnitsQuery.data, items, selectedProductFilter, barcodePage, barcodePageSize]);
+  }, [activeGrnId, grnUnitsQuery.data, items, selectedProductFilter, conditionFilter, barcodePage, barcodePageSize]);
 
   // Paginated barcode stickers for Step 4
   const totalBarcodeStickers = activeGrnId
@@ -944,7 +949,7 @@ export function GRNCreateEditPage() {
     return allStickers;
   }, [allStickers, step4PrintScope]);
 
-  const fetchAllUnitsForPrint = async (productId?: string) => {
+  const fetchAllUnitsForPrint = async (productId?: string, isDamaged?: boolean) => {
     if (!activeGrnId) return null;
     const allUnits: typeof allStickers = [];
     let page = 1;
@@ -954,6 +959,7 @@ export function GRNCreateEditPage() {
         page,
         pageSize: 200,
         productId: productId && productId !== 'ALL' ? productId : undefined,
+        isDamaged,
       });
       res.data.forEach((u, idx) => {
         const itemMatch = items.find((i) => i.productId === u.productId);
@@ -1110,24 +1116,32 @@ export function GRNCreateEditPage() {
   const renderStickerCard = (sticker: (typeof allStickers)[0], idx: number) => {
     const isVerified = verifiedBarcode === sticker.record.unitBarcode;
     const isAffixed = sticker.record.status === 'LABELED';
+    const isDamagedUnit = Boolean(sticker.record.isDamaged);
 
     return (
       <div
         key={`${sticker.record.unitBarcode}-${idx}`}
         className={cn(
-          'p-3 rounded-xl border bg-white flex flex-col justify-between transition-all select-none overflow-hidden',
+          'p-3 rounded-xl border flex flex-col justify-between transition-all select-none overflow-hidden',
           isVerified
-            ? 'border-emerald-500 ring-2 ring-emerald-400/40 shadow-xs'
+            ? 'bg-white border-emerald-500 ring-2 ring-emerald-400/40 shadow-xs'
+            : isDamagedUnit
+            ? 'bg-rose-50/60 border-rose-300 ring-1 ring-rose-200 shadow-xs'
             : isAffixed
-            ? 'border-slate-200 shadow-2xs'
-            : 'border-amber-200/90 shadow-2xs'
+            ? 'bg-white border-slate-200 shadow-2xs'
+            : 'bg-white border-amber-200/90 shadow-2xs'
         )}
       >
-        {/* Unit counter badge & Unit ID badge outside sticker card */}
-        <div className="flex items-center justify-between mb-2 px-0.5">
+        {/* Unit counter badge & Unit ID / Damaged badge outside sticker card */}
+        <div className="flex items-center justify-between mb-2 px-0.5 gap-1">
           <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
             {`Unit ${sticker.unitIndex ?? (idx + 1)}/${sticker.totalUnitsForProduct || 1}`}
           </span>
+          {isDamagedUnit && (
+            <Badge className="bg-rose-600 text-white text-[9px] px-1.5 py-0 font-bold uppercase tracking-wider">
+              Damaged
+            </Badge>
+          )}
           {sticker.unitId && (
             <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
               {sticker.unitId}
@@ -1348,7 +1362,7 @@ export function GRNCreateEditPage() {
         receivedQuantity: item.receivedQuantity,
         damagedQuantity: item.damagedQuantity || 0,
         unitCost: item.unitCost,
-        serialNumbers: item.serialNumbers?.map((s) => s.trim()).filter(Boolean),
+        serialNumbers: item.serialNumbers?.map((s) => (s ?? '').trim()),
       }));
 
       if (activeGrnId) {
@@ -1356,6 +1370,7 @@ export function GRNCreateEditPage() {
           supplierInvoiceNumber: supplierInvoiceNumber.trim() || undefined,
           receivedDate,
           notes: notes.trim() || undefined,
+          submitForVerification: true,
           products: commonProducts,
         };
         savedGrn = await grnsApi.intakeUnits(activeGrnId, intakePayload);
@@ -1366,6 +1381,7 @@ export function GRNCreateEditPage() {
           supplierInvoiceNumber: supplierInvoiceNumber.trim() || undefined,
           receivedDate,
           notes: notes.trim() || undefined,
+          submitForVerification: true,
           products: commonProducts,
         };
         savedGrn = await grnsApi.create(createPayload);
@@ -2580,11 +2596,92 @@ export function GRNCreateEditPage() {
                     </SelectItem>
                     {items.map((item) => (
                       <SelectItem key={item.productId} value={item.productId} className="text-xs">
-                        {item.productNameSnapshot} ({item.unitRecords?.length || 0} units)
+                        {item.productNameSnapshot} ({item.receivedQuantity} units{item.damagedQuantity > 0 ? ` · ${item.damagedQuantity} damaged` : ''})
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+
+                {/* Condition Filter: All / Good / Damaged */}
+                <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConditionFilter('ALL');
+                      setBarcodePage(1);
+                    }}
+                    className={cn(
+                      'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                      conditionFilter === 'ALL' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100',
+                    )}
+                  >
+                    All ({barcodeSummary.totalUnits})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConditionFilter('GOOD');
+                      setBarcodePage(1);
+                    }}
+                    className={cn(
+                      'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                      conditionFilter === 'GOOD' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100',
+                    )}
+                  >
+                    Good ({totalGoodUnits})
+                  </button>
+                  {totalDamagedUnits > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConditionFilter('DAMAGED');
+                        setBarcodePage(1);
+                      }}
+                      className={cn(
+                        'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                        conditionFilter === 'DAMAGED' ? 'bg-rose-600 text-white' : 'text-rose-700 hover:bg-rose-50',
+                      )}
+                    >
+                      Damaged ({totalDamagedUnits})
+                    </button>
+                  )}
+                </div>
+
+                {totalDamagedUnits > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      const dStickers = activeGrnId
+                        ? (await fetchAllUnitsForPrint(selectedProductFilter, true)) ??
+                          allStickers.filter((s) => s.record.isDamaged)
+                        : allStickers.filter((s) => s.record.isDamaged);
+                      if (dStickers.length === 0) {
+                        toast.error('No damaged unit stickers found');
+                        return;
+                      }
+                      toast.info(`Printing ${dStickers.length} damaged unit barcode sticker(s)...`);
+                      printerService.printBarcodeStickers(
+                        dStickers.map((s) => ({
+                          companyName: 'DNS Import & Export (Pvt) Ltd',
+                          productName: `${s.productName} [DAMAGED]`,
+                          sku: s.sku,
+                          unitId: s.unitId,
+                          unitBarcode: s.record.unitBarcode,
+                          serialNumber: s.record.serialNumber,
+                          unitIndex: s.unitIndex,
+                          totalUnits: s.totalUnitsForProduct,
+                          poNumber: poNumber || deliveryNoteRef,
+                        })),
+                      );
+                    }}
+                    className="h-8 text-xs font-semibold gap-1.5 border-rose-200 text-rose-700 bg-rose-50/70 hover:bg-rose-100"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Print Damaged ({totalDamagedUnits})
+                  </Button>
+                )}
 
                 {selectedProductFilter !== 'ALL' && (
                   <Button
@@ -2598,7 +2695,7 @@ export function GRNCreateEditPage() {
                     className="h-8 text-xs font-semibold gap-1.5 border-indigo-200 text-indigo-700 bg-indigo-50/60 hover:bg-indigo-100/80"
                   >
                     <Printer className="h-3.5 w-3.5" />
-                    Print Product ({allStickers.length})
+                    Print Product ({totalBarcodeStickers})
                   </Button>
                 )}
               </div>
@@ -2985,21 +3082,6 @@ export function GRNCreateEditPage() {
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back
-            </Button>
-          )}
-
-          {/* Secondary Action: Save Draft */}
-          {items.length > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={submitting}
-              onClick={() => handleSave('DRAFT')}
-              className="h-8.5 text-xs text-slate-700 hover:bg-slate-100"
-              title="Save current progress as Draft"
-            >
-              Save Draft
             </Button>
           )}
 

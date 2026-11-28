@@ -79,3 +79,56 @@ export interface PaginatedStockMovementsResponse {
     totalPages: number;
   };
 }
+
+export interface DamagedPhysicalUnitItem {
+  id: string;
+  barcode: string;
+  serialNumber?: string | null;
+  status: string;
+  updatedAt: string;
+}
+
+export interface DamagedStockApiItem {
+  productId: string;
+  sku: string;
+  name: string;
+  uom?: string;
+  costPrice?: number;
+  brand: string | null;
+  category: string | null;
+  damagedQuantity: number;
+  scrapOffQuantity: number;
+  physicalUnits: DamagedPhysicalUnitItem[];
+}
+
+export interface ListDamagedStockParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+}
+
+export interface PaginatedDamagedStockResponse {
+  data: DamagedStockApiItem[];
+  meta: {
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+    hasNextPage?: boolean;
+    hasPreviousPage?: boolean;
+  };
+}
+
+export interface RecoverDamagedStockPayload {
+  productId: string;
+  quantity: number;
+  unitBarcodes?: string[];
+  notes?: string;
+}
+
+export interface ScrapDamagedStockPayload {
+  productId: string;
+  quantity: number;
+  unitBarcodes?: string[];
+  reason: string;
+}
