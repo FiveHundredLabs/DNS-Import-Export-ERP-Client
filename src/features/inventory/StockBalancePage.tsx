@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { Skeleton } from '../../components/ui/skeleton';
 import { StatCard } from '../../components/common/StatCard';
 import { PageHeader } from '../../components/common/PageHeader';
+import { PaginationControls } from '../../components/common/PaginationControls';
 import { useInventory } from '../../hooks/useInventory';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useAuth } from '../../hooks/useAuth';
@@ -46,10 +47,12 @@ interface StockRow {
 export function StockBalancePage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const debouncedSearch = useDebounce(search, 300);
-  const { stockBalances, loading } = useInventory({
-    page: 1,
-    pageSize: 100,
+  const { stockBalances, meta, loading } = useInventory({
+    page,
+    pageSize,
     search: debouncedSearch || undefined,
   });
   const { user, role } = useAuth();
@@ -485,6 +488,22 @@ export function StockBalancePage() {
                   </TableBody>
                 </Table>
               </div>
+              {meta && meta.total > 0 && (
+                <div className="mt-4 pt-3 border-t border-slate-100">
+                  <PaginationControls
+                    currentPage={meta.page}
+                    totalItems={meta.total}
+                    pageSize={meta.pageSize}
+                    onPageChange={setPage}
+                    onPageSizeChange={(newSize) => {
+                      setPageSize(newSize);
+                      setPage(1);
+                    }}
+                    pageSizeOptions={[10, 20, 50, 100]}
+                    label="products"
+                  />
+                </div>
+              )}
             </>
           )}
         </CardContent>

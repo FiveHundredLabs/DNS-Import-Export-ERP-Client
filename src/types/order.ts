@@ -3,6 +3,7 @@ import { UserRole } from './auth';
 
 export type OrderStatus =
   | 'DRAFT'
+  | 'PREPARED'
   | 'SUBMITTED'
   | 'PENDING_APPROVAL'
   | 'SPECIAL_APPROVAL'
@@ -227,6 +228,8 @@ export interface OrderActivityEvent {
 
 export interface SalesOrder extends BaseEntity {
   orderNumber: string;
+  approvalStage?: string | null;
+  loyaltyDiscountLimitSnapshot?: number;
 
   // Quotation linkage (if converted from quotation)
   quotationId?: string;

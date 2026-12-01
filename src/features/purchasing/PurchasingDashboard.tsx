@@ -41,9 +41,11 @@ export function PurchasingDashboard() {
 
   const metrics = useMemo(() => {
     const totalCount = purchaseOrders.length;
-    const pendingApproval = purchaseOrders.filter((po) => po.status === 'PENDING_APPROVAL');
+    const pendingApproval = purchaseOrders.filter(
+      (po) => po.status === 'PENDING_APPROVAL' || po.status === 'PENDING_VERIFICATION',
+    );
     const approved = purchaseOrders.filter((po) => po.status === 'APPROVED');
-    const sent = purchaseOrders.filter((po) => po.status === 'SENT_TO_SUPPLIER');
+    const partiallyReceived = purchaseOrders.filter((po) => po.status === 'PARTIALLY_RECEIVED');
     const drafts = purchaseOrders.filter((po) => po.status === 'DRAFT');
 
     const totalSpend = purchaseOrders
@@ -51,14 +53,14 @@ export function PurchasingDashboard() {
       .reduce((sum, po) => sum + (po.grandTotal || 0), 0);
 
     const pendingDeliveries = purchaseOrders.filter(
-      (po) => po.status === 'SENT_TO_SUPPLIER' || po.status === 'PARTIALLY_RECEIVED'
+      (po) => po.status === 'APPROVED' || po.status === 'PARTIALLY_RECEIVED',
     );
 
     return {
       totalCount,
       pendingApprovalCount: pendingApproval.length,
       approvedCount: approved.length,
-      sentCount: sent.length,
+      partiallyReceivedCount: partiallyReceived.length,
       draftsCount: drafts.length,
       totalSpend,
       pendingDeliveriesCount: pendingDeliveries.length,
@@ -71,7 +73,9 @@ export function PurchasingDashboard() {
   }, [purchaseOrders]);
 
   const pendingApprovals = useMemo(() => {
-    return purchaseOrders.filter((po) => po.status === 'PENDING_APPROVAL');
+    return purchaseOrders.filter(
+      (po) => po.status === 'PENDING_APPROVAL' || po.status === 'PENDING_VERIFICATION',
+    );
   }, [purchaseOrders]);
 
   if (loading) {
@@ -168,10 +172,10 @@ export function PurchasingDashboard() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-                  Approved & Dispatched
+                  Approved & Ready for GRN
                 </p>
                 <p className="text-2xl font-bold text-emerald-900 mt-1 font-mono tabular-nums">
-                  {metrics.approvedCount + metrics.sentCount}
+                  {metrics.approvedCount + metrics.partiallyReceivedCount}
                 </p>
               </div>
               <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
@@ -179,7 +183,7 @@ export function PurchasingDashboard() {
               </div>
             </div>
             <p className="text-[11px] text-slate-500 mt-3">
-              <span className="font-semibold text-slate-700">{metrics.sentCount}</span> currently sent to suppliers
+              <span className="font-semibold text-slate-700">{metrics.partiallyReceivedCount}</span> partially received
             </p>
           </CardContent>
         </Card>

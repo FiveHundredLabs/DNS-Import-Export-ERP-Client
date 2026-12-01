@@ -705,23 +705,16 @@ export function ProductDetailPage() {
           <TabsContent value="inventory">
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">Warehouse Locations</CardTitle>
+                <CardTitle className="text-sm">Warehouse Stock Summary</CardTitle>
               </CardHeader>
               <CardContent className="text-xs">
                 <div className="space-y-2">
                   <div className="flex justify-between items-center p-2.5 bg-slate-50 rounded border border-slate-100">
                     <div>
-                      <div className="font-semibold text-slate-900">Main Central Warehouse (Colombo)</div>
-                      <div className="text-xs text-slate-500">Rack B-14, Bay 02</div>
+                      <div className="font-semibold text-slate-900">Main Central Warehouse</div>
+                      <div className="text-xs text-slate-500">Single-warehouse authoritative available stock</div>
                     </div>
-                    <span className="font-semibold tabular-nums text-slate-900">{Math.floor(product.stockOnHand * 0.8)} {product.uomCode}</span>
-                  </div>
-                  <div className="flex justify-between items-center p-2.5 bg-slate-50 rounded border border-slate-100">
-                    <div>
-                      <div className="font-semibold text-slate-900">Kotte Brand Showroom & Store</div>
-                      <div className="text-xs text-slate-500">Showroom POS Inventory</div>
-                    </div>
-                    <span className="font-semibold tabular-nums text-slate-900">{Math.ceil(product.stockOnHand * 0.2)} {product.uomCode}</span>
+                    <span className="font-semibold tabular-nums text-slate-900">{product.stockOnHand} {product.uomCode}</span>
                   </div>
                 </div>
               </CardContent>

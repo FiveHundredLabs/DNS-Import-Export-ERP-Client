@@ -11,6 +11,8 @@ export function OrderStatusBadge({ status, isSpecialApproval }: OrderStatusBadge
     switch (status) {
       case 'DRAFT':
         return <Badge variant="secondary">Draft</Badge>;
+      case 'PREPARED':
+        return <Badge variant="info">Prepared</Badge>;
       case 'SUBMITTED':
         return <Badge variant="info">Submitted</Badge>;
       case 'PENDING_APPROVAL':
