@@ -16,6 +16,8 @@ import type {
   GrnCostingCalculationResponse,
   GrnListQueryParams,
   GrnStockBatchItem,
+  GrnUnitApiRecord,
+  GrnUnitsQueryParams,
   IntakeUnitsPayload,
   UpdateGrnCostingPayload,
   UpdateGrnPricingPayload,
@@ -42,6 +44,8 @@ export const grnKeys = {
   costings: () => [...grnKeys.all, 'costing'] as const,
   costing: (id: string) => [...grnKeys.costings(), id] as const,
   batches: (id: string) => [...grnKeys.all, 'batches', id] as const,
+  units: (id: string, params: GrnUnitsQueryParams = {}) =>
+    [...grnKeys.all, 'units', id, params] as const,
 };
 
 export function useGrns(params: GrnListQueryParams = {}) {
@@ -90,6 +94,23 @@ export function useGrnBatches(id: string | undefined): UseQueryResult<GrnStockBa
       queryFn: ({ signal }) => grnsApi.getBatches(id!, signal),
       enabled: Boolean(id),
       staleTime: 0,
+    },
+    client,
+  );
+}
+
+export function useGrnUnits(
+  id: string | undefined,
+  params: GrnUnitsQueryParams = {},
+  enabled = true,
+) {
+  const client = useSafeQueryClient();
+  return useQuery(
+    {
+      queryKey: grnKeys.units(id ?? '', params),
+      queryFn: ({ signal }) => grnsApi.getUnits(id!, params, signal),
+      enabled: Boolean(id) && enabled,
+      staleTime: 30_000,
     },
     client,
   );

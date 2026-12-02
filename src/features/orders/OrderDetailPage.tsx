@@ -2,7 +2,17 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
-import { orderService } from '../../services/OrderService';
+import {
+  useOrderQuery,
+  useSubmitOrder,
+  useVerifyOrder,
+  useApproveOrder,
+  useRejectOrder,
+  useEscalateOrder,
+  useCancelOrder,
+  useCloseOrder,
+} from '../../api/orders/orders.hooks';
+import { toast } from 'sonner';
 import { invoiceService } from '../../services/InvoiceService';
 import { customerService } from '../../services/CustomerService';
 import { SalesOrder, OrderStatus } from '../../types/order';
@@ -63,9 +73,23 @@ export function OrderDetailPage() {
   const { currentUser } = useAuth();
   const isSalesRep = currentUser.role === 'SALES_REP';
 
-  const [order, setOrder] = useState<SalesOrder | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    data: order = null,
+    isLoading: loading,
+    error: queryError,
+    refetch: refetchOrder,
+  } = useOrderQuery(id);
+  const error = queryError instanceof Error ? queryError.message : queryError ? 'Failed to load order.' : null;
+
+  const submitOrderMutation = useSubmitOrder();
+  const verifyOrderMutation = useVerifyOrder();
+  const approveOrderMutation = useApproveOrder();
+  const rejectOrderMutation = useRejectOrder();
+  const escalateOrderMutation = useEscalateOrder();
+  const cancelOrderMutation = useCancelOrder();
+  const closeOrderMutation = useCloseOrder();
+
+  const [isInvoiceNavigating, setIsInvoiceNavigating] = useState(false);
   const [orderInvoice, setOrderInvoice] = useState<Invoice | null>(null);
   const [orderInvoices, setOrderInvoices] = useState<Invoice[]>([]);
   const [invoicingProgress, setInvoicingProgress] = useState<any>(null);
@@ -90,79 +114,65 @@ export function OrderDetailPage() {
   const [actionComment, setActionComment] = useState('');
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
 
-  const fetchOrder = async () => {
-    if (!id) return;
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await orderService.getOrderById(id, {
-        userId: currentUser.id,
-        role: currentUser.role,
-        areaId: currentUser.areaId,
-      });
-      if (!data) {
-        setError('Sales Order not found.');
-      } else {
-        setOrder(data);
-        // Load full customer details for loyalty tier & terms
-        try {
-          const cust = await customerService.getCustomer(data.customerId);
-          if (cust) setCustomer(cust);
-        } catch {
-          // ignore
-        }
-        // Check invoicing progress & linked invoices (BR-04) with auto-draft invoice fallback
-        try {
-          let progress = await invoiceService.getOrderInvoicingProgress(data.id);
-          let existing = progress.existingInvoices;
+  useEffect(() => {
+    if (!order) return;
+    let cancelled = false;
 
-          // If no linked invoices found via progress, check fallback by search or auto-create draft if approved
-          if (existing.length === 0) {
-            let matching: Invoice | undefined;
-            const fallback = await invoiceService.getInvoices({ search: data.orderNumber });
-            matching = fallback.data.find((i) => i.orderId === data.id);
+    async function loadRelatedData(data: SalesOrder) {
+      try {
+        const cust = await customerService.getCustomer(data.customerId);
+        if (!cancelled && cust) setCustomer(cust);
+      } catch {
+        // ignore
+      }
+      try {
+        let progress = await invoiceService.getOrderInvoicingProgress(data.id);
+        const existing = progress.existingInvoices;
 
-            if (!matching && ['APPROVED', 'PICKING', 'PARTIALLY_ISSUED', 'ISSUED'].includes(data.status)) {
-              try {
-                matching = await invoiceService.createInvoiceFromOrder(data.id, currentUser, { asDraft: true });
-              } catch (e) {
-                console.warn('Auto draft invoice fallback on order load:', e);
-              }
-            }
+        if (existing.length === 0) {
+          let matching: Invoice | undefined;
+          const fallback = await invoiceService.getInvoices({ search: data.orderNumber });
+          matching = fallback.data.find((i) => i.orderId === data.id);
 
-            if (matching) {
-              try {
-                progress = await invoiceService.getOrderInvoicingProgress(data.id);
-              } catch {
-                // ignore
-              }
+          if (!matching && data.status === 'APPROVED') {
+            try {
+              matching = await invoiceService.createInvoiceFromOrder(data.id, currentUser, { asDraft: true });
+            } catch (e) {
+              console.warn('Auto draft invoice fallback on order load:', e);
             }
           }
 
+          if (matching) {
+            try {
+              progress = await invoiceService.getOrderInvoicingProgress(data.id);
+            } catch {
+              // ignore
+            }
+          }
+        }
+
+        if (!cancelled) {
           setInvoicingProgress(progress);
           setOrderInvoices(progress.existingInvoices);
           if (progress.existingInvoices.length > 0) {
             setOrderInvoice(progress.existingInvoices[0]);
           }
-        } catch {
-          // ignore
         }
+      } catch {
+        // ignore
       }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load order.');
-    } finally {
-      setLoading(false);
     }
-  };
 
-  useEffect(() => {
-    fetchOrder();
-  }, [id, currentUser]);
+    loadRelatedData(order);
+    return () => {
+      cancelled = true;
+    };
+  }, [order, currentUser]);
 
   const handleGoToDraftInvoice = async () => {
     if (!order) return;
     try {
-      setLoading(true);
+      setIsInvoiceNavigating(true);
       if (orderInvoice) {
         navigate(`/invoices/${orderInvoice.id}`, { state: getChildState() });
         return;
@@ -170,9 +180,9 @@ export function OrderDetailPage() {
       const invoice = await invoiceService.createInvoiceFromOrder(order.id, currentUser, { asDraft: true });
       navigate(`/invoices/${invoice.id}`, { state: getChildState() });
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Unable to open draft invoice.');
+      toast.error(err instanceof Error ? err.message : 'Unable to open draft invoice.');
     } finally {
-      setLoading(false);
+      setIsInvoiceNavigating(false);
     }
   };
 
@@ -183,21 +193,21 @@ export function OrderDetailPage() {
   const handleConfirmClose = async () => {
     if (!order) return;
     if (!closureReasonNotes.trim() || closureReasonNotes.trim().length < 5) {
-      alert('A documented reason note of at least 5 characters is required for order closure.');
+      toast.error('A documented reason note of at least 5 characters is required for order closure.');
       return;
     }
     try {
       setIsSubmittingClosure(true);
-      await orderService.closeOrder(order.id, currentUser, {
-        closureType,
-        reasonCode: closureReasonCode,
-        reasonNotes: closureReasonNotes.trim(),
+      await closeOrderMutation.mutateAsync({
+        id: order.id,
+        payload: { remark: `${closureType} (${closureReasonCode}): ${closureReasonNotes.trim()}` },
       });
+      toast.success(`Sales Order ${order.orderNumber} closed.`);
       setIsCloseOrderOpen(false);
       setClosureReasonNotes('');
-      await fetchOrder();
+      await refetchOrder();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Order closure failed.');
+      toast.error(err instanceof Error ? err.message : 'Order closure failed.');
     } finally {
       setIsSubmittingClosure(false);
     }
@@ -206,13 +216,11 @@ export function OrderDetailPage() {
   const handleSubmitForApproval = async () => {
     if (!order) return;
     try {
-      setLoading(true);
-      await orderService.submitOrder(order.id, currentUser);
-      await fetchOrder();
+      await submitOrderMutation.mutateAsync({ id: order.id, payload: {} });
+      toast.success(`Sales Order ${order.orderNumber} submitted for approval.`);
+      await refetchOrder();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Submission failed.');
-    } finally {
-      setLoading(false);
+      toast.error(err instanceof Error ? err.message : 'Submission failed.');
     }
   };
 
@@ -221,11 +229,11 @@ export function OrderDetailPage() {
     try {
       setIsActionSubmitting(true);
       if (actionType === 'APPROVE') {
-        await orderService.approveOrder(
-          order.id,
-          currentUser,
-          actionComment || 'Approved as requested.'
-        );
+        await approveOrderMutation.mutateAsync({
+          id: order.id,
+          payload: { remark: actionComment || 'Approved as requested.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} approved.`);
         try {
           const autoDraft = await invoiceService.createInvoiceFromOrder(order.id, currentUser, { asDraft: true });
           if (autoDraft) setOrderInvoice(autoDraft);
@@ -233,46 +241,55 @@ export function OrderDetailPage() {
           console.warn('Auto-generation of draft invoice on approveOrder:', invErr);
         }
       } else if (actionType === 'REJECT') {
-        await orderService.rejectOrder(order.id, currentUser, actionComment);
+        await rejectOrderMutation.mutateAsync({
+          id: order.id,
+          payload: { remark: actionComment || 'Rejected.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} rejected.`);
       } else if (actionType === 'ESCALATE_SALES_MANAGER') {
-        await orderService.escalateOrder(
-          order.id,
-          currentUser,
-          'SALES_MANAGER',
-          actionComment || 'Reviewed by Area Manager and forwarded to Sales Manager.'
-        );
+        await verifyOrderMutation.mutateAsync({
+          id: order.id,
+          payload: { remark: actionComment || 'Reviewed by Area Manager and forwarded to Sales Manager.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} forwarded to Sales Manager.`);
       } else if (actionType === 'ESCALATE_MANAGER') {
-        await orderService.escalateOrder(order.id, currentUser, 'MANAGER', actionComment);
+        await escalateOrderMutation.mutateAsync({
+          id: order.id,
+          targetRole: 'MANAGER',
+          payload: { remark: actionComment || 'Escalated to Manager.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} escalated to Manager.`);
       } else if (actionType === 'ESCALATE_DIRECTOR') {
-        await orderService.escalateOrder(order.id, currentUser, 'DIRECTOR', actionComment);
+        await escalateOrderMutation.mutateAsync({
+          id: order.id,
+          targetRole: 'DIRECTOR',
+          payload: { remark: actionComment || 'Escalated to Director.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} escalated to Director.`);
       } else if (actionType === 'CANCEL') {
-        await orderService.cancelOrder(order.id, currentUser, actionComment);
+        await cancelOrderMutation.mutateAsync({
+          id: order.id,
+          payload: { remark: actionComment || 'Cancelled by user.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} cancelled.`);
       }
       setActionType(null);
       setActionComment('');
-      await fetchOrder();
+      await refetchOrder();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Action failed.');
+      toast.error(err instanceof Error ? err.message : 'Action failed.');
     } finally {
       setIsActionSubmitting(false);
     }
   };
 
-  const handleFulfillmentAdvance = async (nextStatus: OrderStatus) => {
+  const handleFulfillmentAdvance = async (_nextStatus: OrderStatus) => {
     if (!order) return;
     if (isSalesRep) {
-      alert('Permission Denied: Sales Representatives cannot advance warehouse fulfillment or dispatch orders.');
+      toast.error('Permission Denied: Sales Representatives cannot advance warehouse fulfillment or dispatch orders.');
       return;
     }
-    try {
-      setLoading(true);
-      await orderService.updateFulfillmentStatus(order.id, nextStatus, currentUser);
-      await fetchOrder();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Fulfillment status update failed.');
-    } finally {
-      setLoading(false);
-    }
+    toast.info('Warehouse picking and dispatch are processed via Delivery Notes and Invoicing.');
   };
 
   if (loading) {
@@ -299,7 +316,7 @@ export function OrderDetailPage() {
     isPendingOrSpecial &&
     canApproveOrder(
       currentUser.role,
-      order.currentApproverRole || order.targetApproverRole,
+      order.currentApprovalOwnerRole || order.currentApproverRole || order.targetApproverRole,
       order.isSpecialApproval
     );
 
@@ -764,7 +781,7 @@ export function OrderDetailPage() {
               <div className="text-[11px] text-slate-500 mt-1">
                 Standard Permitted Discount:{' '}
                 <strong className="text-slate-800">
-                  {customer?.commercialTerms?.defaultDiscountPercentage ?? 5}%
+                  {order.loyaltyDiscountLimitSnapshot ?? 5}%
                 </strong>
               </div>
               {order.customerAddressSnapshot && (
@@ -913,7 +930,7 @@ export function OrderDetailPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {order.items.map((it) => {
-                  const permittedDisc = customer?.commercialTerms?.defaultDiscountPercentage ?? 5;
+                  const permittedDisc = order.loyaltyDiscountLimitSnapshot ?? 5;
                   const isExcess = it.discountPercentage > permittedDisc;
                   const netUnit = it.unitPriceSnapshot * (1 - it.discountPercentage / 100);
                   const estCost = it.unitPriceSnapshot * 0.70;
@@ -1046,7 +1063,9 @@ export function OrderDetailPage() {
           <OrderActivityTimeline
             order={order}
             compactHeader={true}
-            onOrderUpdated={(updated) => setOrder(updated)}
+            onOrderUpdated={() => {
+              refetchOrder();
+            }}
           />
         </div>
       </Card>

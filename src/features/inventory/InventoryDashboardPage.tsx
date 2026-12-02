@@ -171,9 +171,9 @@ export function InventoryDashboardPage() {
           costPrice: 0,
         };
 
-        // Available for Sale = Inbound goods become commercially available once GRN is PRICED or postedToGL
+        // Available for Sale = authoritative StockBalance.availableQuantity once GRN is capitalized
         const isCapitalized = grn.status === 'PRICED' || Boolean(grn.costing?.postedToGL);
-        const availableQty = isCapitalized ? Math.max(0, goodQty - sb.reserved) : 0;
+        const availableQty = isCapitalized ? sb.available : 0;
 
         // Determine primary status for status-wise representation
         let primaryStatus: 'AVAILABLE' | 'RESERVED' | 'DISPATCHED' | 'DELIVERED' | 'REJECTED' | 'PENDING_PRICING' = 'AVAILABLE';

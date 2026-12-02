@@ -5,7 +5,7 @@ import type { ListStockBalancesParams } from '../api/inventory/inventory.types';
 
 export function useInventory(filters?: ListStockBalancesParams) {
   const balancesQuery = useStockBalances(
-    { page: filters?.page ?? 1, pageSize: filters?.pageSize ?? 100, ...filters },
+    { page: filters?.page ?? 1, pageSize: filters?.pageSize ?? 20, ...filters },
   );
   const movementsQuery = useStockMovements({ page: 1, pageSize: 50 });
 
