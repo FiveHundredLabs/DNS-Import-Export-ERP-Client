@@ -103,6 +103,9 @@ const DeliveryNoteDetailPage = React.lazy(() =>
 const InvoiceListPage = React.lazy(() =>
   import('./features/invoices/InvoiceListPage').then(m => ({ default: m.InvoiceListPage || m.default }))
 );
+const InvoiceCreatePage = React.lazy(() =>
+  import('./features/invoices/InvoiceCreatePage').then(m => ({ default: m.InvoiceCreatePage || m.default }))
+);
 const InvoiceDetailPage = React.lazy(() =>
   import('./features/invoices/InvoiceDetailPage').then(m => ({ default: m.InvoiceDetailPage || m.default }))
 );
@@ -733,6 +736,14 @@ export function App() {
           element={
             <ProtectedRoute>
               <InvoiceListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="invoices/new"
+          element={
+            <ProtectedRoute>
+              <InvoiceCreatePage />
             </ProtectedRoute>
           }
         />
