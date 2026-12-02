@@ -13,7 +13,9 @@ export type ApiOrderStatus =
   | 'PENDING_APPROVAL'
   | 'APPROVED'
   | 'DISPATCHED'
+  | 'PARTIALLY_DELIVERED'
   | 'DELIVERED'
+  | 'COMPLETED'
   | 'REJECTED'
   | 'CANCELLED'
   | 'CLOSED';
