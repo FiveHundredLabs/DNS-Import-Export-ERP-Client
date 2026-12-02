@@ -167,6 +167,7 @@ export interface CreateOrderPayload {
   deliveryDate?: string;
   poId?: string;
   paymentTerms?: string;
+  additionalDiscountPercentage?: number;
   higherLevelApprovalRole?: 'MANAGER' | 'DIRECTOR';
   higherLevelApprovalReason?: string;
   items: CreateOrderItemPayload[];
@@ -328,7 +329,12 @@ export function mapOrder(record: OrderApiRecord): SalesOrder & {
     totalAmount,
     status: record.status as OrderStatus,
     isSpecialApproval: record.approvalType === 'SPECIAL',
-    specialApprovalReasons: record.specialApprovalReason ? [record.specialApprovalReason] : [],
+    specialApprovalReasons: record.specialApprovalReason
+      ? record.specialApprovalReason
+          .split(/\s*\|\s*/)
+          .map((r) => r.trim())
+          .filter(Boolean)
+      : [],
     targetApproverRole: targetRole,
     currentApproverRole: targetRole,
     currentApprovalOwnerRole: ownerRole,

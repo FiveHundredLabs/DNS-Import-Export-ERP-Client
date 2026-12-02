@@ -54,6 +54,7 @@ export function useOrders(initialFilters?: OrderFilters) {
 
   const createOrder = async (
     input: CreateOrderInput & {
+      additionalDiscountPercentage?: number;
       higherLevelApprovalRole?: 'MANAGER' | 'DIRECTOR';
       higherLevelApprovalReason?: string;
     },
@@ -65,6 +66,7 @@ export function useOrders(initialFilters?: OrderFilters) {
       deliveryDate: input.requestedDeliveryDate,
       poId: input.customerPoNumber,
       paymentTerms: input.paymentTerms,
+      additionalDiscountPercentage: input.additionalDiscountPercentage,
       higherLevelApprovalRole: input.higherLevelApprovalRole,
       higherLevelApprovalReason: input.higherLevelApprovalReason,
       items: input.items.map((item) => ({

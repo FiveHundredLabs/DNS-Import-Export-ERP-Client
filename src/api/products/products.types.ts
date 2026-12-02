@@ -23,6 +23,9 @@ export interface ProductPricing {
   maxDiscountPercentage: number;
   showroomDiscountPercentage: number;
   taxRatePercentage: number;
+  discountLevel1?: number;
+  discountLevel2?: number;
+  discountLevel3?: number;
   discountLevels: number[];
   latestBatchCostPrice?: number | null;
   latestBatchSellingPrice?: number | null;
@@ -180,6 +183,9 @@ export interface Product {
   barcode: string;
   pricing: ProductPricing;
   minFloorPricePercentage?: number;
+  discountLevel1?: number;
+  discountLevel2?: number;
+  discountLevel3?: number;
   discountLevels: number[];
   warrantyPeriodMonths: number;
   status: ProductStatus;

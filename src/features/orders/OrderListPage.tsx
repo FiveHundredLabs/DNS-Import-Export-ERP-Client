@@ -81,8 +81,8 @@ export function OrderListPage() {
       try {
         const res = await customerService.listCustomers(
           currentUser.role === 'SALES_REP'
-            ? { assignedRepId: currentUser.id, page: 1, pageSize: 100 }
-            : { page: 1, pageSize: 100 }
+            ? { assignedRepId: currentUser.id, status: 'ACTIVE', page: 1, pageSize: 100 }
+            : { status: 'ACTIVE', page: 1, pageSize: 100 }
         );
         setCustomers(res.data);
       } catch (err) {

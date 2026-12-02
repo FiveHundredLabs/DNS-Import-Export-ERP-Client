@@ -37,7 +37,7 @@ import { toast } from 'sonner';
 export function PDCVaultPage() {
   const navigate = useNavigate();
   const { accounts } = useFinanceLedger();
-  const { customers } = useCustomers();
+  const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const [cheques, setCheques] = useState<PostDatedCheque[]>(() => pdcVaultService.getPDCs());
   const [search, setSearch] = useState('');
   const [filterTab, setFilterTab] = useState<'ALL' | 'IN_HAND' | 'MATURED' | 'FUTURE' | 'CLEARED'>('IN_HAND');

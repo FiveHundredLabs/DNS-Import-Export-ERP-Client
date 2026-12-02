@@ -641,32 +641,49 @@ export function OrderDetailPage() {
       </div>
 
       {/* Contextual Status Alerts */}
-      {order.status === 'SPECIAL_APPROVAL' && (
-        <div className="rounded-lg bg-amber-500 text-white p-4 shadow-sm flex items-start gap-3">
-          <ShieldAlert className="h-6 w-6 text-white shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <h4 className="font-semibold text-sm tracking-wide">
-              Special Approval Required
-            </h4>
-            <p className="text-xs text-amber-50">
-              This order requires authorization from the <strong>{order.currentApproverRole || order.targetApproverRole}</strong> due to commercial limit breaches:
+      {(order.isSpecialApproval || order.status === 'SPECIAL_APPROVAL') && (
+        <div className="rounded-lg bg-amber-50 border-2 border-amber-400 p-4 shadow-sm flex items-start gap-3">
+          <ShieldAlert className="h-6 w-6 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1.5 flex-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h4 className="font-bold text-sm text-amber-950 tracking-wide">
+                Special Approval Required
+              </h4>
+              <Badge variant="outline" className="bg-amber-100 text-amber-900 border-amber-300 text-xs font-semibold">
+                Stage: {(order.currentApprovalOwnerRole || order.currentApproverRole || order.targetApproverRole || 'PENDING').replace(/_/g, ' ')}
+              </Badge>
+            </div>
+            <p className="text-xs text-amber-900">
+              This order triggered one or more Special Approval conditions and requires authorization:
             </p>
-            <ul className="list-disc pl-5 text-xs text-amber-100 space-y-0.5 pt-1">
-              {order.specialApprovalReasons.map((r, i) => (
-                <li key={i}>{r}</li>
-              ))}
-            </ul>
+            {order.specialApprovalReasons.length > 0 ? (
+              <ul className="list-disc pl-5 text-xs text-amber-950 space-y-1 pt-0.5 font-medium">
+                {order.specialApprovalReasons.map((r, i) => (
+                  <li key={i}>{r}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-amber-800 italic">
+                Commercial or credit limit terms exceeded.
+              </p>
+            )}
           </div>
         </div>
       )}
 
-      {order.status === 'PENDING_APPROVAL' && (
+      {order.status === 'PENDING_APPROVAL' && !order.isSpecialApproval && (
         <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900 flex items-start gap-3">
           <Clock className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h4 className="font-semibold text-amber-900">Pending Sales Manager Approval</h4>
+            <h4 className="font-semibold text-amber-900">
+              {order.currentApprovalOwnerRole === 'AREA_MANAGER'
+                ? 'Pending Area Manager Verification'
+                : 'Pending Sales Manager Approval'}
+            </h4>
             <p className="text-amber-800">
-              Standard commercial terms order pending authorization by the Sales Manager.
+              {order.currentApprovalOwnerRole === 'AREA_MANAGER'
+                ? 'Order is awaiting mandatory Area Manager verification before forwarding to the Sales Manager.'
+                : 'Standard commercial terms order pending authorization by the Sales Manager.'}
             </p>
           </div>
         </div>
@@ -781,7 +798,9 @@ export function OrderDetailPage() {
               <div className="text-[11px] text-slate-500 mt-1">
                 Standard Permitted Discount:{' '}
                 <strong className="text-slate-800">
-                  {order.loyaltyDiscountLimitSnapshot ?? 5}%
+                  {order.loyaltyDiscountLimitSnapshot !== undefined
+                    ? `${order.loyaltyDiscountLimitSnapshot}%`
+                    : 'Product-configured'}
                 </strong>
               </div>
               {order.customerAddressSnapshot && (

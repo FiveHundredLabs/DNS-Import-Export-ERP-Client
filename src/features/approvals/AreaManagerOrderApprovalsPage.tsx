@@ -243,9 +243,16 @@ export function AreaManagerOrderApprovalsPage() {
                   <span className="font-bold text-slate-900">Initiating Sales Representative:</span>{' '}
                   {order.salesRepNameSnapshot} • <span className="font-semibold">Credit Days:</span> {order.requestedCreditDays} days
                   {order.specialApprovalReasons.length > 0 && (
-                    <p className="mt-1 text-amber-800 leading-relaxed font-medium">
-                      {order.specialApprovalReasons.join(' | ')}
-                    </p>
+                    <div className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-amber-900">
+                      <div className="font-bold text-[11px] uppercase tracking-wide text-amber-950 mb-1">
+                        Special Approval Reasons:
+                      </div>
+                      <ul className="list-disc pl-4 space-y-0.5 text-xs font-medium">
+                        {order.specialApprovalReasons.map((reason, idx) => (
+                          <li key={idx}>{reason}</li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
                 </div>
 
