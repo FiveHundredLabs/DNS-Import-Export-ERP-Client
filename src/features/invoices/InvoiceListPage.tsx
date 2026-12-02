@@ -92,7 +92,7 @@ export function InvoiceListPage() {
   useEffect(() => {
     async function loadCustomers() {
       try {
-        const res = await customerService.listCustomers({ pageSize: 100 });
+        const res = await customerService.listCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
         setCustomers(res.data);
       } catch (err) {
         console.error('Failed to load customers for invoice filter', err);

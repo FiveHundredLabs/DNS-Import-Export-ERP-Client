@@ -43,7 +43,7 @@ import { toast } from 'sonner';
 export function CustomerCreditNotesPage({ hideTopSwitcher = false }: { hideTopSwitcher?: boolean } = {}) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { customers } = useCustomers();
+  const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const { products } = useProducts({ page: 1, pageSize: 200 });
 
   // Tab: 'REGISTRY' | 'CREATE'

@@ -98,6 +98,7 @@ export function OrderCreateEditPage() {
   const [isProductSelectorOpen, setIsProductSelectorOpen] = useState(false);
 
   const [requestedCreditDays, setRequestedCreditDays] = useState<number>(30);
+  const [additionalDiscountPercentage, setAdditionalDiscountPercentage] = useState<number>(0);
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [requestedDeliveryDate, setRequestedDeliveryDate] = useState<string>(
     new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0]
@@ -360,6 +361,7 @@ export function OrderCreateEditPage() {
         product: i.product,
       })),
       requestedCreditDays,
+      additionalDiscountPercentage,
       userRole: currentUser.role,
       standardCreditDays: creditConfig?.defaultCreditDays,
       standardCreditLimit: creditConfig?.defaultCreditLimit,
@@ -368,6 +370,7 @@ export function OrderCreateEditPage() {
     selectedCustomer,
     items,
     requestedCreditDays,
+    additionalDiscountPercentage,
     currentUser.role,
     taxEnabled,
     taxRate,
@@ -392,12 +395,15 @@ export function OrderCreateEditPage() {
     return Number((it.product.pricing.minimumSellingPrice || 0).toFixed(2));
   };
 
-  // Price floor validation: checks if net price (after discount) drops below MinimumFloorPrice
+  // Price floor validation: checks if net price (after item & additional order discount) drops below MinimumFloorPrice
   const floorBreachedItems = useMemo(() => {
+    const safeOrderDisc = Math.max(0, Math.min(100, Number(additionalDiscountPercentage) || 0));
     return items
       .map((it) => {
         const unitPrice = it.selectedUnitPrice ?? it.product.pricing.currentSellingPrice;
-        const netUnitPrice = Number((unitPrice * (1 - it.discountPercentage / 100)).toFixed(2));
+        const netUnitPrice = Number(
+          (unitPrice * (1 - it.discountPercentage / 100) * (1 - safeOrderDisc / 100)).toFixed(2),
+        );
         const floorPrice = computeItemMinimumFloorPrice(it);
         const isBreached = floorPrice > 0 && netUnitPrice < floorPrice;
         return {
@@ -411,7 +417,7 @@ export function OrderCreateEditPage() {
         };
       })
       .filter((it) => it.isBreached);
-  }, [items]);
+  }, [items, additionalDiscountPercentage]);
 
 
   const handleSubmit = async (saveAsDraft: boolean, remark?: string, shouldApprove?: boolean) => {
@@ -506,6 +512,7 @@ export function OrderCreateEditPage() {
           customerPoNumber: customerPoNumber.trim() || undefined,
           paymentTerms: paymentTerms.trim() || undefined,
           notes: notes.trim() || undefined,
+          additionalDiscountPercentage: additionalDiscountPercentage > 0 ? additionalDiscountPercentage : undefined,
           saveAsDraft,
           quotationId: quotationId || undefined,
           quotationNumber,
@@ -1052,6 +1059,23 @@ export function OrderCreateEditPage() {
               <div className="flex justify-between w-64 text-slate-600">
                 <span>Subtotal (List):</span>
                 <span className="font-mono font-medium tabular-nums">{formatCurrency(evaluation.subtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between w-64 text-slate-700">
+                <span>Additional Order Disc (%):</span>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={0.5}
+                  value={additionalDiscountPercentage}
+                  onChange={(e) =>
+                    setAdditionalDiscountPercentage(
+                      Math.max(0, Math.min(100, parseFloat(e.target.value) || 0)),
+                    )
+                  }
+                  disabled={isEdit}
+                  className="w-20 h-7 text-right font-mono text-xs bg-white"
+                />
               </div>
               <div className="flex justify-between w-64 text-emerald-600">
                 <span>Total Discount:</span>

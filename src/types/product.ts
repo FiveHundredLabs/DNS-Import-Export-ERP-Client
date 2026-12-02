@@ -26,6 +26,9 @@ export interface ProductPricing {
   showroomDiscountPercentage?: number;
   promotionalDiscountPercentage?: number;
   taxRatePercentage: number; // e.g., 18% VAT
+  discountLevel1?: number;
+  discountLevel2?: number;
+  discountLevel3?: number;
   discountLevels?: number[]; // Up to 3 product-level discount levels ordered lowest to highest (e.g. [5, 10, 15])
   latestBatchCostPrice?: number | null;
   latestBatchSellingPrice?: number | null;
@@ -47,6 +50,9 @@ export interface Product extends BaseEntity {
   barcode?: string;
   pricing: ProductPricing;
   minFloorPricePercentage?: number;
+  discountLevel1?: number;
+  discountLevel2?: number;
+  discountLevel3?: number;
   discountLevels?: number[]; // Up to 3 product-level discount levels ordered lowest to highest (e.g. [5, 10, 15])
   warrantyPeriodMonths: number;
   status: ProductStatus;
