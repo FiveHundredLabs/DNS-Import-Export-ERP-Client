@@ -285,22 +285,22 @@ export function canApproveOrder(
   targetApproverRole: 'AREA_MANAGER' | 'SALES_MANAGER' | 'MANAGER' | 'DIRECTOR' | string,
   isSpecialApproval: boolean
 ): boolean {
+  // Mandatory Area Manager Verification stage cannot be approved by any role before verification completes
+  if (targetApproverRole === 'AREA_MANAGER') {
+    return false;
+  }
+
   if (userRole === 'DIRECTOR') return true;
 
   if (userRole === 'MANAGER') {
-    return targetApproverRole === 'MANAGER' || targetApproverRole === 'SALES_MANAGER' || targetApproverRole === 'AREA_MANAGER';
+    return targetApproverRole === 'MANAGER' || targetApproverRole === 'SALES_MANAGER';
   }
 
   if (userRole === 'SALES_MANAGER') {
-    // Sales Manager can approve standard orders or special orders within Sales Manager authority, or Area Manager orders
-    return !isSpecialApproval || targetApproverRole === 'SALES_MANAGER' || targetApproverRole === 'AREA_MANAGER';
+    return !isSpecialApproval || targetApproverRole === 'SALES_MANAGER';
   }
 
-  if (userRole === 'AREA_MANAGER') {
-    // Area Manager can approve standard orders within territory when assigned as approver
-    return !isSpecialApproval && targetApproverRole === 'AREA_MANAGER';
-  }
-
+  // Area Managers verify orders; they never grant order approval
   return false;
 }
 
@@ -308,7 +308,7 @@ export function canApproveOrder(
  * Checks whether an actor can escalate an order to a higher tier.
  */
 export function canEscalateOrder(userRole: UserRole): boolean {
-  return userRole === 'AREA_MANAGER' || userRole === 'SALES_MANAGER' || userRole === 'MANAGER';
+  return userRole === 'SALES_MANAGER' || userRole === 'MANAGER';
 }
 
 /**
@@ -317,9 +317,6 @@ export function canEscalateOrder(userRole: UserRole): boolean {
 export function getAllowedEscalationTargets(
   userRole: UserRole
 ): ('SALES_MANAGER' | 'MANAGER' | 'DIRECTOR')[] {
-  if (userRole === 'AREA_MANAGER') {
-    return ['SALES_MANAGER', 'MANAGER'];
-  }
   if (userRole === 'SALES_MANAGER') {
     return ['MANAGER', 'DIRECTOR'];
   }

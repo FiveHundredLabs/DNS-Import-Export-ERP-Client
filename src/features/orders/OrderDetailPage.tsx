@@ -312,8 +312,14 @@ export function OrderDetailPage() {
   const isPendingOrSpecial =
     order.status === 'PENDING_APPROVAL' || order.status === 'SPECIAL_APPROVAL';
 
+  const isAwaitingAreaManagerVerification =
+    isPendingOrSpecial &&
+    (order.approvalStage === 'AREA_MANAGER_REVIEW' ||
+      order.currentApprovalOwnerRole === 'AREA_MANAGER');
+
   const userCanApprove =
     isPendingOrSpecial &&
+    !isAwaitingAreaManagerVerification &&
     canApproveOrder(
       currentUser.role,
       order.currentApprovalOwnerRole || order.currentApproverRole || order.targetApproverRole,
@@ -389,6 +395,31 @@ export function OrderDetailPage() {
             </ConfirmButton>
           )}
 
+          {/* Area Manager Verification (Stage 1 — Verify only, never Approve) */}
+          {isAwaitingAreaManagerVerification && currentUser.role === 'AREA_MANAGER' && (
+            <Button
+              size="sm"
+              onClick={() => setActionType('ESCALATE_SALES_MANAGER')}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shadow-xs"
+            >
+              <CheckCircle className="h-3.5 w-3.5" />
+              Verify Order
+            </Button>
+          )}
+
+          {/* Sales Manager Approve disabled until Area Manager verification completes */}
+          {isAwaitingAreaManagerVerification && currentUser.role === 'SALES_MANAGER' && (
+            <Button
+              size="sm"
+              disabled
+              title="Approve Order is disabled until Area Manager verification is completed."
+              className="bg-slate-200 text-slate-500 text-xs gap-1.5 cursor-not-allowed"
+            >
+              <CheckCircle className="h-3.5 w-3.5" />
+              Approve Order (Awaiting Verification)
+            </Button>
+          )}
+
           {/* Approve / Reject Actions */}
           {userCanApprove && (
             <Button
@@ -401,7 +432,9 @@ export function OrderDetailPage() {
             </Button>
           )}
 
-          {isPendingOrSpecial && ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role) && (
+          {isPendingOrSpecial &&
+            (['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role) ||
+              (isAwaitingAreaManagerVerification && currentUser.role === 'AREA_MANAGER')) && (
             <Button
               variant="outline"
               size="sm"
@@ -414,17 +447,6 @@ export function OrderDetailPage() {
           )}
 
           {/* Escalation Options */}
-          {allowedEscalations.includes('SALES_MANAGER') && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setActionType('ESCALATE_SALES_MANAGER')}
-              className="text-primary-text border-primary-border hover:bg-primary-light text-xs gap-1.5"
-            >
-              <ArrowUpRight className="h-3.5 w-3.5 text-primary" />
-              Review & Forward to Sales Manager
-            </Button>
-          )}
 
           {allowedEscalations.includes('MANAGER') && (
             <Button
@@ -1103,7 +1125,7 @@ export function OrderDetailPage() {
                 {actionType === 'CANCEL' && <Ban className="h-5 w-5 text-slate-600" />}
                 {actionType === 'APPROVE' && 'Approve Sales Order'}
                 {actionType === 'REJECT' && 'Reject Sales Order'}
-                {actionType === 'ESCALATE_SALES_MANAGER' && 'Forward Order to Sales Manager'}
+                {actionType === 'ESCALATE_SALES_MANAGER' && 'Verify Sales Order'}
                 {actionType === 'ESCALATE_MANAGER' && 'Escalate Order to Manager'}
                 {actionType === 'ESCALATE_DIRECTOR' && 'Escalate Order to Director'}
                 {actionType === 'CANCEL' && 'Cancel Sales Order'}
@@ -1111,7 +1133,7 @@ export function OrderDetailPage() {
               <DialogDescription>
                 {actionType === 'APPROVE' && `Confirm commercial approval for ${order.orderNumber}.`}
                 {actionType === 'REJECT' && `Enter rejection reason for order ${order.orderNumber}.`}
-                {actionType === 'ESCALATE_SALES_MANAGER' && `Forward ${order.orderNumber} to Sales Manager with Area Manager recommendation.`}
+                {actionType === 'ESCALATE_SALES_MANAGER' && `Verify ${order.orderNumber} and forward to Sales Manager for approval.`}
                 {actionType === 'ESCALATE_MANAGER' && `Escalate ${order.orderNumber} to Manager for commercial review.`}
                 {actionType === 'ESCALATE_DIRECTOR' && `Escalate ${order.orderNumber} to Director for executive decision.`}
                 {actionType === 'CANCEL' && `Confirm cancellation of order ${order.orderNumber}.`}

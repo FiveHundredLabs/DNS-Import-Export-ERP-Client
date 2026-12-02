@@ -219,8 +219,8 @@ export function AreaManagerOrderApprovalsPage() {
                       onClick={() => handleQuickForward(order.id, order.orderNumber)}
                       className="text-xs gap-1.5 border-emerald-300 text-emerald-800 hover:bg-emerald-50 font-semibold cursor-pointer"
                     >
-                      <Send className="h-3.5 w-3.5" />
-                      <span>{forwardingId === order.id ? 'Forwarding...' : 'Review & Forward'}</span>
+                      <CheckCircle className="h-3.5 w-3.5" />
+                      <span>{forwardingId === order.id ? 'Verifying...' : 'Verify Order'}</span>
                     </Button>
                   )}
                   <Button
