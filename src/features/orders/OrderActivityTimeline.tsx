@@ -1155,20 +1155,47 @@ export function OrderActivityTimeline({
                         </Button>
                       </div>
 
-                      <div className="flex items-center justify-between p-2 rounded-md bg-white border border-violet-200/60 text-xs">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-2 rounded-md bg-white border border-violet-200/60 text-xs">
                         <div>
                           <div className="text-slate-500 text-[10.5px]">Invoice Amount</div>
                           <div className="font-mono font-bold text-slate-900">
                             {formatCurrency(evt.invoiceDetails.totalAmount)}
                           </div>
                         </div>
-                        <div className="text-right">
+                        <div>
+                          <div className="text-slate-500 text-[10.5px]">Issued Date</div>
+                          <div className="font-semibold text-slate-800">
+                            {formatDateTime(evt.invoiceDetails.issuedAt)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500 text-[10.5px]">Units Issued</div>
+                          <div className="font-mono font-bold text-slate-900">
+                            {evt.invoiceDetails.unitCount.toLocaleString()}
+                          </div>
+                        </div>
+                        <div className="sm:text-right">
                           <div className="text-slate-500 text-[10.5px]">Issued By</div>
                           <div className="font-semibold text-slate-800">
                             {evt.invoiceDetails.issuedByName}
                           </div>
                         </div>
                       </div>
+                      {evt.invoiceDetails.items && evt.invoiceDetails.items.length > 0 && (
+                        <div className="space-y-1 rounded-md border border-violet-200/60 bg-white p-2 text-xs">
+                          {evt.invoiceDetails.items.map((item) => (
+                            <div key={item.productId} className="flex items-center justify-between gap-3">
+                              <span className="min-w-0 truncate text-slate-700">
+                                {item.productName}
+                                {item.sku && <span className="ml-1.5 font-mono text-[10px] text-slate-400">{item.sku}</span>}
+                              </span>
+                              <span className="shrink-0 font-mono font-semibold text-violet-800">
+                                {item.quantity.toLocaleString()} units
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
 

@@ -55,6 +55,9 @@ export interface OrderItemApiRecord {
   orderId: string;
   productId: string;
   qty: number;
+  issuedQuantity?: number;
+  invoicedQuantity?: number;
+  remainingQuantity?: number;
   unitPrice: string | number;
   discount: string | number;
   totalPrice: string | number;
@@ -229,6 +232,39 @@ function mapStageToOwnerRole(
 }
 
 export function mapOrderRecordToActivityEvent(rec: OrderRecordApi): OrderActivityEvent {
+  const invoiceValue = rec.actionType === 'INVOICE_ISSUED' ? rec.newValue : undefined;
+  const invoiceNumber = typeof invoiceValue?.invoiceNumber === 'string'
+    ? invoiceValue.invoiceNumber
+    : undefined;
+  const invoiceItems = Array.isArray(invoiceValue?.items)
+    ? invoiceValue.items.flatMap((rawItem) => {
+        if (!rawItem || typeof rawItem !== 'object') return [];
+        const item = rawItem as Record<string, unknown>;
+        if (typeof item.productId !== 'string' || typeof item.quantity !== 'number') return [];
+        return [{
+          productId: item.productId,
+          productName: typeof item.productName === 'string' ? item.productName : item.productId,
+          sku: typeof item.sku === 'string' ? item.sku : '',
+          quantity: item.quantity,
+        }];
+      })
+    : undefined;
+  const invoiceDetails = invoiceNumber
+    ? {
+        invoiceId: typeof invoiceValue?.invoiceId === 'string'
+          ? invoiceValue.invoiceId
+          : rec.entityId || undefined,
+        invoiceNumber,
+        totalAmount: Number(invoiceValue?.totalAmount ?? 0),
+        issuedAt: typeof invoiceValue?.issuedAt === 'string' ? invoiceValue.issuedAt : rec.createdAt,
+        issuedByName: rec.actorName || 'System',
+        unitCount: typeof invoiceValue?.unitCount === 'number'
+          ? invoiceValue.unitCount
+          : invoiceItems?.reduce((total, item) => total + item.quantity, 0) ?? 0,
+        items: invoiceItems,
+      }
+    : undefined;
+
   return {
     id: rec.id,
     orderId: rec.orderId,
@@ -240,6 +276,8 @@ export function mapOrderRecordToActivityEvent(rec: OrderRecordApi): OrderActivit
     actorRole: (rec.actorRole as UserRole) || 'SYSTEM',
     timestamp: rec.createdAt,
     comment: rec.remark || undefined,
+    documentReference: invoiceNumber,
+    invoiceDetails,
   };
 }
 
@@ -256,6 +294,10 @@ export function mapOrder(record: OrderApiRecord): SalesOrder & {
     const totalPrice = Number(item.totalPrice ?? 0);
     const gross = unitPrice * item.qty;
     const discountAmount = Math.max(0, gross - totalPrice);
+    const invoicedQuantity = Number(item.invoicedQuantity ?? item.issuedQuantity ?? 0);
+    const remainingQuantity = Number(
+      item.remainingQuantity ?? Math.max(0, item.qty - invoicedQuantity),
+    );
     return {
       id: item.id,
       productId: item.productId,
@@ -270,7 +312,9 @@ export function mapOrder(record: OrderApiRecord): SalesOrder & {
       lineTotal: totalPrice,
       orderedQuantity: item.qty,
       approvedQuantity: record.status === 'APPROVED' ? item.qty : 0,
-      issuedQuantity: 0,
+      issuedQuantity: invoicedQuantity,
+      invoicedQuantity,
+      remainingQuantity,
     };
   });
 
