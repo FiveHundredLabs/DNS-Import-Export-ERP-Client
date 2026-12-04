@@ -55,8 +55,6 @@ export function useOrders(initialFilters?: OrderFilters) {
   const createOrder = async (
     input: CreateOrderInput & {
       additionalDiscountPercentage?: number;
-      higherLevelApprovalRole?: 'MANAGER' | 'DIRECTOR';
-      higherLevelApprovalReason?: string;
     },
   ): Promise<SalesOrder> => {
     return createMutation.mutateAsync({
@@ -67,8 +65,6 @@ export function useOrders(initialFilters?: OrderFilters) {
       poId: input.customerPoNumber,
       paymentTerms: input.paymentTerms,
       additionalDiscountPercentage: input.additionalDiscountPercentage,
-      higherLevelApprovalRole: input.higherLevelApprovalRole,
-      higherLevelApprovalReason: input.higherLevelApprovalReason,
       items: input.items.map((item) => ({
         productId: item.productId,
         qty: item.orderedQuantity,

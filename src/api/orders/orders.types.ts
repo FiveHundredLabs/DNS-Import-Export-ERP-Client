@@ -170,8 +170,6 @@ export interface CreateOrderPayload {
   poId?: string;
   paymentTerms?: string;
   additionalDiscountPercentage?: number;
-  higherLevelApprovalRole?: 'MANAGER' | 'DIRECTOR';
-  higherLevelApprovalReason?: string;
   items: CreateOrderItemPayload[];
 }
 
@@ -189,8 +187,6 @@ export interface UpdateOrderItemPayload {
 
 export interface OrderSubmitPayload {
   remark?: string;
-  higherLevelApprovalRole?: 'MANAGER' | 'DIRECTOR';
-  higherLevelApprovalReason?: string;
 }
 
 export interface OrderActionPayload {

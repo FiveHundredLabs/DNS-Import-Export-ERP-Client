@@ -53,7 +53,7 @@ export function InvoiceDetailPage() {
   const history = useMemo(() => [...(invoice?.records ?? [])].reverse(), [invoice?.records]);
   const canEdit = invoice?.status === 'DRAFT' && invoice.createdBy === rawUser?.id;
   const canReview = invoice?.status === 'PENDING_APPROVAL' && ['MANAGER', 'DIRECTOR'].includes(rawUser?.role ?? '') && invoice.createdBy !== rawUser?.id;
-  const canIssue = canEdit && ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER', 'FINANCE_OFFICER'].includes(rawUser?.role ?? '');
+  const canIssue = canEdit && ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'FINANCE_MANAGER', 'FINANCE_OFFICER'].includes(rawUser?.role ?? '');
   const exceptionReasons = useMemo(() => {
     const record = [...(invoice?.records ?? [])].reverse().find((item) => item.actionType === 'INVOICE_APPROVAL_REQUESTED');
     return record?.remark ? [record.remark] : [];

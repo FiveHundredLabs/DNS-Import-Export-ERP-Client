@@ -39,7 +39,7 @@ export function InvoiceCreatePage() {
   const orders = (ordersQuery.data?.data ?? []).filter((order) => ['PARTIALLY_DELIVERED', 'DELIVERED'].includes(String(order.status)));
   const allDeliveryNotes = notesQuery.data?.data ?? [];
   const eligibleDeliveryNotes = allDeliveryNotes.filter((note) => invoiceableDeliveryNoteStatuses.includes(note.status));
-  const canCreate = ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER', 'FINANCE_OFFICER'].includes(rawUser?.role ?? '');
+  const canCreate = ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'FINANCE_MANAGER', 'FINANCE_OFFICER'].includes(rawUser?.role ?? '');
 
   const chooseOrder = (orderId: string) => {
     setSelectedOrderId(orderId);

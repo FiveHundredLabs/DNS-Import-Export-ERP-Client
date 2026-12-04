@@ -326,7 +326,10 @@ export function OrderDetailPage() {
       order.isSpecialApproval
     );
 
-  const userCanEscalate = isPendingOrSpecial && canEscalateOrder(currentUser.role);
+  const userCanEscalate =
+    isPendingOrSpecial &&
+    order.approvalStage === 'SALES_MANAGER_APPROVAL' &&
+    canEscalateOrder(currentUser.role);
   const allowedEscalations = userCanEscalate ? getAllowedEscalationTargets(currentUser.role) : [];
   const userCanCancel =
     canCancelOrder(order.status) &&
