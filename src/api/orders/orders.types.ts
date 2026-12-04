@@ -13,7 +13,9 @@ export type ApiOrderStatus =
   | 'PENDING_APPROVAL'
   | 'APPROVED'
   | 'DISPATCHED'
+  | 'PARTIALLY_DELIVERED'
   | 'DELIVERED'
+  | 'COMPLETED'
   | 'REJECTED'
   | 'CANCELLED'
   | 'CLOSED';
@@ -167,8 +169,7 @@ export interface CreateOrderPayload {
   deliveryDate?: string;
   poId?: string;
   paymentTerms?: string;
-  higherLevelApprovalRole?: 'MANAGER' | 'DIRECTOR';
-  higherLevelApprovalReason?: string;
+  additionalDiscountPercentage?: number;
   items: CreateOrderItemPayload[];
 }
 
@@ -186,8 +187,6 @@ export interface UpdateOrderItemPayload {
 
 export interface OrderSubmitPayload {
   remark?: string;
-  higherLevelApprovalRole?: 'MANAGER' | 'DIRECTOR';
-  higherLevelApprovalReason?: string;
 }
 
 export interface OrderActionPayload {
@@ -328,7 +327,12 @@ export function mapOrder(record: OrderApiRecord): SalesOrder & {
     totalAmount,
     status: record.status as OrderStatus,
     isSpecialApproval: record.approvalType === 'SPECIAL',
-    specialApprovalReasons: record.specialApprovalReason ? [record.specialApprovalReason] : [],
+    specialApprovalReasons: record.specialApprovalReason
+      ? record.specialApprovalReason
+          .split(/\s*\|\s*/)
+          .map((r) => r.trim())
+          .filter(Boolean)
+      : [],
     targetApproverRole: targetRole,
     currentApproverRole: targetRole,
     currentApprovalOwnerRole: ownerRole,

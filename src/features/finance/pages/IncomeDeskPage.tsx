@@ -68,7 +68,7 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentUser } = useAuth();
   const { accounts } = useFinanceLedger();
-  const { customers } = useCustomers();
+  const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const createVoucherMutation = useCreateVoucher();
 
   const queryTab = searchParams.get('tab');

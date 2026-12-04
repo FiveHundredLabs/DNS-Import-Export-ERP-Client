@@ -211,7 +211,7 @@ export function ManualJournalPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { currentUser } = useAuth();
-  const { customers } = useCustomers();
+  const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const {
     accounts,
     suppliers,

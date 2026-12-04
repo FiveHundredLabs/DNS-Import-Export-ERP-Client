@@ -38,6 +38,7 @@ export function CustomerSelector({
     assignedRepId,
     areaId,
     page: 1,
+    status: 'ACTIVE',
     pageSize: 25,
   });
 

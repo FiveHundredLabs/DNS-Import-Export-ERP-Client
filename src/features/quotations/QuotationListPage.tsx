@@ -107,10 +107,10 @@ export function QuotationListPage() {
       try {
         const res = await customerService.listCustomers(
           currentUser.role === 'SALES_REP'
-            ? { assignedRepId: currentUser.id, pageSize: 100 }
+            ? { assignedRepId: currentUser.id, status: 'ACTIVE', page: 1, pageSize: 100 }
             : currentUser.role === 'AREA_MANAGER'
-            ? { areaId: currentUser.areaId, pageSize: 100 }
-            : { pageSize: 100 }
+            ? { areaId: currentUser.areaId, status: 'ACTIVE', page: 1, pageSize: 100 }
+            : { status: 'ACTIVE', page: 1, pageSize: 100 }
         );
         setCustomers(res.data);
       } catch (err) {

@@ -312,15 +312,24 @@ export function OrderDetailPage() {
   const isPendingOrSpecial =
     order.status === 'PENDING_APPROVAL' || order.status === 'SPECIAL_APPROVAL';
 
+  const isAwaitingAreaManagerVerification =
+    isPendingOrSpecial &&
+    (order.approvalStage === 'AREA_MANAGER_REVIEW' ||
+      order.currentApprovalOwnerRole === 'AREA_MANAGER');
+
   const userCanApprove =
     isPendingOrSpecial &&
+    !isAwaitingAreaManagerVerification &&
     canApproveOrder(
       currentUser.role,
       order.currentApprovalOwnerRole || order.currentApproverRole || order.targetApproverRole,
       order.isSpecialApproval
     );
 
-  const userCanEscalate = isPendingOrSpecial && canEscalateOrder(currentUser.role);
+  const userCanEscalate =
+    isPendingOrSpecial &&
+    order.approvalStage === 'SALES_MANAGER_APPROVAL' &&
+    canEscalateOrder(currentUser.role);
   const allowedEscalations = userCanEscalate ? getAllowedEscalationTargets(currentUser.role) : [];
   const userCanCancel =
     canCancelOrder(order.status) &&
@@ -389,6 +398,31 @@ export function OrderDetailPage() {
             </ConfirmButton>
           )}
 
+          {/* Area Manager Verification (Stage 1 — Verify only, never Approve) */}
+          {isAwaitingAreaManagerVerification && currentUser.role === 'AREA_MANAGER' && (
+            <Button
+              size="sm"
+              onClick={() => setActionType('ESCALATE_SALES_MANAGER')}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shadow-xs"
+            >
+              <CheckCircle className="h-3.5 w-3.5" />
+              Verify Order
+            </Button>
+          )}
+
+          {/* Sales Manager Approve disabled until Area Manager verification completes */}
+          {isAwaitingAreaManagerVerification && currentUser.role === 'SALES_MANAGER' && (
+            <Button
+              size="sm"
+              disabled
+              title="Approve Order is disabled until Area Manager verification is completed."
+              className="bg-slate-200 text-slate-500 text-xs gap-1.5 cursor-not-allowed"
+            >
+              <CheckCircle className="h-3.5 w-3.5" />
+              Approve Order (Awaiting Verification)
+            </Button>
+          )}
+
           {/* Approve / Reject Actions */}
           {userCanApprove && (
             <Button
@@ -401,7 +435,9 @@ export function OrderDetailPage() {
             </Button>
           )}
 
-          {isPendingOrSpecial && ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role) && (
+          {isPendingOrSpecial &&
+            (['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role) ||
+              (isAwaitingAreaManagerVerification && currentUser.role === 'AREA_MANAGER')) && (
             <Button
               variant="outline"
               size="sm"
@@ -414,17 +450,6 @@ export function OrderDetailPage() {
           )}
 
           {/* Escalation Options */}
-          {allowedEscalations.includes('SALES_MANAGER') && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setActionType('ESCALATE_SALES_MANAGER')}
-              className="text-primary-text border-primary-border hover:bg-primary-light text-xs gap-1.5"
-            >
-              <ArrowUpRight className="h-3.5 w-3.5 text-primary" />
-              Review & Forward to Sales Manager
-            </Button>
-          )}
 
           {allowedEscalations.includes('MANAGER') && (
             <Button
@@ -641,32 +666,49 @@ export function OrderDetailPage() {
       </div>
 
       {/* Contextual Status Alerts */}
-      {order.status === 'SPECIAL_APPROVAL' && (
-        <div className="rounded-lg bg-amber-500 text-white p-4 shadow-sm flex items-start gap-3">
-          <ShieldAlert className="h-6 w-6 text-white shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <h4 className="font-semibold text-sm tracking-wide">
-              Special Approval Required
-            </h4>
-            <p className="text-xs text-amber-50">
-              This order requires authorization from the <strong>{order.currentApproverRole || order.targetApproverRole}</strong> due to commercial limit breaches:
+      {(order.isSpecialApproval || order.status === 'SPECIAL_APPROVAL') && (
+        <div className="rounded-lg bg-amber-50 border-2 border-amber-400 p-4 shadow-sm flex items-start gap-3">
+          <ShieldAlert className="h-6 w-6 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1.5 flex-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h4 className="font-bold text-sm text-amber-950 tracking-wide">
+                Special Approval Required
+              </h4>
+              <Badge variant="outline" className="bg-amber-100 text-amber-900 border-amber-300 text-xs font-semibold">
+                Stage: {(order.currentApprovalOwnerRole || order.currentApproverRole || order.targetApproverRole || 'PENDING').replace(/_/g, ' ')}
+              </Badge>
+            </div>
+            <p className="text-xs text-amber-900">
+              This order triggered one or more Special Approval conditions and requires authorization:
             </p>
-            <ul className="list-disc pl-5 text-xs text-amber-100 space-y-0.5 pt-1">
-              {order.specialApprovalReasons.map((r, i) => (
-                <li key={i}>{r}</li>
-              ))}
-            </ul>
+            {order.specialApprovalReasons.length > 0 ? (
+              <ul className="list-disc pl-5 text-xs text-amber-950 space-y-1 pt-0.5 font-medium">
+                {order.specialApprovalReasons.map((r, i) => (
+                  <li key={i}>{r}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-amber-800 italic">
+                Commercial or credit limit terms exceeded.
+              </p>
+            )}
           </div>
         </div>
       )}
 
-      {order.status === 'PENDING_APPROVAL' && (
+      {order.status === 'PENDING_APPROVAL' && !order.isSpecialApproval && (
         <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900 flex items-start gap-3">
           <Clock className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h4 className="font-semibold text-amber-900">Pending Sales Manager Approval</h4>
+            <h4 className="font-semibold text-amber-900">
+              {order.currentApprovalOwnerRole === 'AREA_MANAGER'
+                ? 'Pending Area Manager Verification'
+                : 'Pending Sales Manager Approval'}
+            </h4>
             <p className="text-amber-800">
-              Standard commercial terms order pending authorization by the Sales Manager.
+              {order.currentApprovalOwnerRole === 'AREA_MANAGER'
+                ? 'Order is awaiting mandatory Area Manager verification before forwarding to the Sales Manager.'
+                : 'Standard commercial terms order pending authorization by the Sales Manager.'}
             </p>
           </div>
         </div>
@@ -781,7 +823,9 @@ export function OrderDetailPage() {
               <div className="text-[11px] text-slate-500 mt-1">
                 Standard Permitted Discount:{' '}
                 <strong className="text-slate-800">
-                  {order.loyaltyDiscountLimitSnapshot ?? 5}%
+                  {order.loyaltyDiscountLimitSnapshot !== undefined
+                    ? `${order.loyaltyDiscountLimitSnapshot}%`
+                    : 'Product-configured'}
                 </strong>
               </div>
               {order.customerAddressSnapshot && (
@@ -1084,7 +1128,7 @@ export function OrderDetailPage() {
                 {actionType === 'CANCEL' && <Ban className="h-5 w-5 text-slate-600" />}
                 {actionType === 'APPROVE' && 'Approve Sales Order'}
                 {actionType === 'REJECT' && 'Reject Sales Order'}
-                {actionType === 'ESCALATE_SALES_MANAGER' && 'Forward Order to Sales Manager'}
+                {actionType === 'ESCALATE_SALES_MANAGER' && 'Verify Sales Order'}
                 {actionType === 'ESCALATE_MANAGER' && 'Escalate Order to Manager'}
                 {actionType === 'ESCALATE_DIRECTOR' && 'Escalate Order to Director'}
                 {actionType === 'CANCEL' && 'Cancel Sales Order'}
@@ -1092,7 +1136,7 @@ export function OrderDetailPage() {
               <DialogDescription>
                 {actionType === 'APPROVE' && `Confirm commercial approval for ${order.orderNumber}.`}
                 {actionType === 'REJECT' && `Enter rejection reason for order ${order.orderNumber}.`}
-                {actionType === 'ESCALATE_SALES_MANAGER' && `Forward ${order.orderNumber} to Sales Manager with Area Manager recommendation.`}
+                {actionType === 'ESCALATE_SALES_MANAGER' && `Verify ${order.orderNumber} and forward to Sales Manager for approval.`}
                 {actionType === 'ESCALATE_MANAGER' && `Escalate ${order.orderNumber} to Manager for commercial review.`}
                 {actionType === 'ESCALATE_DIRECTOR' && `Escalate ${order.orderNumber} to Director for executive decision.`}
                 {actionType === 'CANCEL' && `Confirm cancellation of order ${order.orderNumber}.`}

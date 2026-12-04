@@ -66,7 +66,7 @@ import {
 
 export function WarrantyHubPage() {
   const { role, currentUser, hasPermission } = useAuth();
-  const { customers } = useCustomers();
+  const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const isSalesRep = role === 'SALES_REP';
   const isAreaManager = role === 'AREA_MANAGER';
   const isFieldUser = isSalesRep || isAreaManager;
