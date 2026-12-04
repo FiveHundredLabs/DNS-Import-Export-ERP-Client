@@ -30,7 +30,7 @@ export function TrialBalancePage() {
 
   const activeReport: TrialBalanceReport | null = useMemo(() => {
     if (apiTrialBalance) {
-      const items: TrialBalanceItem[] = apiTrialBalance.rows.map((r) => {
+      const items: TrialBalanceItem[] = (apiTrialBalance.accounts ?? []).map((r) => {
         const rootClass = (r.rootClass || 'ASSET') as AccountClass;
         return {
           accountId: r.accountId,
@@ -43,8 +43,8 @@ export function TrialBalancePage() {
             ? 'CURRENT_LIABILITY'
             : rootClass === 'EQUITY'
             ? 'EQUITY'
-            : rootClass === 'REVENUE'
-            ? 'OPERATING_REVENUE'
+            : rootClass === 'INCOME'
+            ? 'REVENUE'
             : 'OPERATING_EXPENSE') as AccountSubClass,
           debit: parseFloat(r.netDebit) || 0,
           credit: parseFloat(r.netCredit) || 0,
@@ -54,10 +54,10 @@ export function TrialBalancePage() {
       return {
         asOfDate: apiTrialBalance.asAtDate,
         items,
-        totalDebit: parseFloat(apiTrialBalance.grandNetDebit || apiTrialBalance.grandTotalDebit) || 0,
-        totalCredit: parseFloat(apiTrialBalance.grandNetCredit || apiTrialBalance.grandTotalCredit) || 0,
-        isBalanced: apiTrialBalance.isBalanced,
-        discrepancy: parseFloat(apiTrialBalance.variance) || 0,
+        totalDebit: parseFloat(apiTrialBalance.summary?.netDebit ?? apiTrialBalance.summary?.totalDebit ?? '0') || 0,
+        totalCredit: parseFloat(apiTrialBalance.summary?.netCredit ?? apiTrialBalance.summary?.totalCredit ?? '0') || 0,
+        isBalanced: apiTrialBalance.summary?.isBalanced ?? true,
+        discrepancy: parseFloat(apiTrialBalance.summary?.difference ?? '0') || 0,
       };
     }
     return localReport;

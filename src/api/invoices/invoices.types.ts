@@ -62,6 +62,14 @@ export interface InvoiceApi {
   taxAmount: DecimalValue;
   totalAmount: DecimalValue;
   notes?: string | null;
+  postedToGL?: boolean;
+  journalEntryId?: string | null;
+  journal?: {
+    id: string;
+    entryNumber: string;
+    status: string;
+    transactionDate: string;
+  } | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

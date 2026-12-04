@@ -5,7 +5,7 @@ import { Invoice } from '../../types/invoice';
 import { PaymentMethod, PaymentAllocation, Payment } from '../../types/payment';
 import { customerService } from '../../services/CustomerService';
 import { invoiceService } from '../../services/InvoiceService';
-import { paymentService } from '../../services/PaymentService';
+import { invoicePaymentsApi, mapInvoicePaymentToUiPayment } from '../../api/invoice-payments';
 import { autoAllocatePayment } from '../../rules/paymentRules';
 import { InvoiceStatusBadge } from '../invoices/InvoiceStatusBadge';
 import { CustomerSelector } from '../../components/selectors/CustomerSelector';
@@ -28,7 +28,7 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import { toast } from 'sonner';
 import { arService } from '../finance/services/arService';
-import { financeRepository } from '../finance/api';
+import { coaApi } from '../../api/finance';
 import { Account } from '../finance/api/types';
 import {
   CreditCard,
@@ -229,14 +229,36 @@ export function PaymentCollectionPage() {
   // Load Chart of Accounts for journal entries selection
   useEffect(() => {
     let mounted = true;
-    financeRepository.getAccounts().then((accs) => {
+    coaApi.getAccounts({ limit: 100 }).then((apiAccs) => {
       if (mounted) {
+        const accs: Account[] = (apiAccs || []).map((a) => {
+          const rootClass = (a.category?.rootClass || 'ASSET') as Account['accountClass'];
+          return {
+            id: a.id,
+            code: a.code,
+            name: a.name,
+            classification: rootClass,
+            accountClass: rootClass,
+            accountType: a.category?.name || rootClass,
+            accountSubClass: rootClass === 'INCOME' ? 'REVENUE' : 'CURRENT_ASSET',
+            accountSubType: a.category?.name || '',
+            isSystem: a.isSystem,
+            isActive: a.isActive,
+            parentId: a.categoryId,
+            currentBalance: Number(a.currentBalance ?? 0),
+            currency: a.currency || 'LKR',
+            createdAt: a.createdAt,
+            updatedAt: a.updatedAt,
+          };
+        });
         setAllAccounts(accs);
         const cashAcc = accs.find((a) => a.code === '1040') || accs.find((a) => a.code === '1010');
         if (cashAcc) setDebitAccountId(cashAcc.id);
         const revAcc = accs.find((a) => a.code === '4010') || accs.find((a) => a.accountClass === 'INCOME');
         if (revAcc) setCreditAccountId(revAcc.id);
       }
+    }).catch(() => {
+      // Handled by global interceptor
     });
     return () => {
       mounted = false;
@@ -344,24 +366,33 @@ export function PaymentCollectionPage() {
       return;
     }
 
+    if (allocArray.length === 0) {
+      setErrorMessage('Please allocate the payment amount to at least one invoice.');
+      return;
+    }
+
     try {
       setSubmitting(true);
-      const created = await paymentService.recordPayment(
-        {
-          customerId: selectedCustomer.id,
-          amount: payAmount,
+      let firstCreated: Payment | null = null;
+      for (const alloc of allocArray) {
+        const record = await invoicePaymentsApi.record({
+          invoiceId: alloc.invoiceId,
+          amount: alloc.allocatedAmount,
           paymentMethod,
           chequeNumber: paymentMethod === 'CHEQUE' ? chequeNumber : undefined,
           chequeDate: paymentMethod === 'CHEQUE' ? chequeDate : undefined,
           bankName: paymentMethod === 'CHEQUE' ? bankName : undefined,
-          invoiceAllocations: allocArray,
           notes: notes.trim() || undefined,
-        },
-        currentUser
-      );
+        });
+        if (!firstCreated) {
+          firstCreated = mapInvoicePaymentToUiPayment(record);
+        }
+      }
 
-      setCreatedPayment(created);
-      setReceiptModalOpen(true);
+      if (firstCreated) {
+        setCreatedPayment(firstCreated);
+        setReceiptModalOpen(true);
+      }
     } catch (err: any) {
       setErrorMessage(err.message || 'Failed to record payment.');
     } finally {

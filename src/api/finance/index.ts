@@ -25,3 +25,7 @@ export * from './opening-balances/opening-balances.hooks';
 export * from './reports/reports.types';
 export * from './reports/reports.api';
 export * from './reports/reports.hooks';
+
+export * from './pdc/pdc.types';
+export * from './pdc/pdc.api';
+export * from './pdc/pdc.hooks';
