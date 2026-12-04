@@ -52,6 +52,9 @@ const OrderCreateEditPage = React.lazy(() =>
 const OrderDetailPage = React.lazy(() =>
   import('./features/orders/OrderDetailPage').then(m => ({ default: m.OrderDetailPage || m.default }))
 );
+const ProFormaInvoicePreviewPage = React.lazy(() =>
+  import('./features/orders/ProFormaInvoicePreviewPage').then(m => ({ default: m.ProFormaInvoicePreviewPage || m.default }))
+);
 const OrderTrackingPage = React.lazy(() =>
   import('./features/orders/OrderTrackingPage').then(m => ({ default: m.OrderTrackingPage || m.default }))
 );
@@ -580,6 +583,14 @@ export function App() {
           element={
             <ProtectedRoute>
               <OrderActivityLogPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="orders/:id/proforma-invoice"
+          element={
+            <ProtectedRoute>
+              <ProFormaInvoicePreviewPage />
             </ProtectedRoute>
           }
         />
