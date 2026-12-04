@@ -194,6 +194,13 @@ export interface InvoiceIssuanceDetail {
   totalAmount: number;
   issuedAt: string;
   issuedByName: string;
+  unitCount: number;
+  items?: Array<{
+    productId: string;
+    productName: string;
+    sku: string;
+    quantity: number;
+  }>;
 }
 
 export interface OrderActivityEvent {
