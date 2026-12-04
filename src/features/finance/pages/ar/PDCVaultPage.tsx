@@ -1,6 +1,11 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { pdcVaultService } from '../../services/pdcVaultService';
+import {
+  usePdcCheques,
+  useClearPdcCheque,
+  useBouncePdcCheque,
+  PdcChequeRecord,
+} from '../../../../api/finance';
 import { PostDatedCheque } from '../../api/types';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
 import { useCustomers } from '../../../../hooks/useCustomers';
@@ -34,11 +39,41 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
+function mapPdcRecordToUi(r: PdcChequeRecord): PostDatedCheque {
+  return {
+    id: r.id,
+    chequeNumber: r.chequeNumber,
+    receiptId: r.invoicePaymentId || undefined,
+    receiptNumber: r.invoice?.invoiceNumber,
+    customerId: r.customerId,
+    customerName: r.customer?.name || 'Unknown Customer',
+    customerCode: r.customer?.code || undefined,
+    drawerBank: r.drawerBank,
+    chequeDate: r.chequeDate.slice(0, 10),
+    receivedDate: r.createdAt.slice(0, 10),
+    amount: Number(r.amount ?? 0),
+    status: (r.status === 'CANCELLED' ? 'BOUNCED' : r.status) as PostDatedCheque['status'],
+    holdingAccountCode: '1018',
+    journalEntryId: r.intakeJournal?.id,
+    clearanceJournalId: r.clearanceJournal?.id,
+    clearedAt: r.clearanceDate || undefined,
+    clearanceDate: r.clearanceDate || undefined,
+    bounceReason: r.bounceReason || undefined,
+    notes: r.remarks || undefined,
+  };
+}
+
 export function PDCVaultPage() {
   const navigate = useNavigate();
   const { accounts } = useFinanceLedger();
   const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
-  const [cheques, setCheques] = useState<PostDatedCheque[]>(() => pdcVaultService.getPDCs());
+  const { data: pdcResponse, refetch: refetchPdc } = usePdcCheques({ limit: 100 });
+  const clearPdcMutation = useClearPdcCheque();
+  const bouncePdcMutation = useBouncePdcCheque();
+  const cheques: PostDatedCheque[] = useMemo(
+    () => (pdcResponse?.items ?? []).map(mapPdcRecordToUi),
+    [pdcResponse],
+  );
   const [search, setSearch] = useState('');
   const [filterTab, setFilterTab] = useState<'ALL' | 'IN_HAND' | 'MATURED' | 'FUTURE' | 'CLEARED'>('IN_HAND');
 
@@ -73,49 +108,14 @@ export function PDCVaultPage() {
   const [selectedCheque, setSelectedCheque] = useState<PostDatedCheque | null>(null);
 
   const refreshCheques = () => {
-    setCheques(pdcVaultService.getPDCs());
+    void refetchPdc();
   };
 
   const handleRegisterCheque = (e: React.FormEvent) => {
     e.preventDefault();
-    const cust = customers.find((c) => c.id === newCustomerId);
-    if (!cust) {
-      toast.error('Please select a customer.');
-      return;
-    }
-    if (!newChequeNumber.trim()) {
-      toast.error('Cheque number is required.');
-      return;
-    }
-    const amt = Number(newAmount);
-    if (!amt || amt <= 0) {
-      toast.error('Please enter a valid cheque amount.');
-      return;
-    }
-
-    try {
-      pdcVaultService.registerCheque({
-        chequeNumber: newChequeNumber.trim(),
-        customerId: cust.id,
-        customerName: cust.name,
-        customerCode: cust.code,
-        drawerBank: newDrawerBank.trim() || 'Commercial Bank of Ceylon',
-        chequeDate: newChequeDate,
-        amount: amt,
-        notes: newNotes.trim() || 'Direct cashier PDC receipt',
-      });
-
-      toast.success(
-        `Cheque ${newChequeNumber.trim().toUpperCase()} registered into 1018 PDC Vault custody!`
-      );
-      refreshCheques();
-      setIsRegisterModalOpen(false);
-      setNewChequeNumber('');
-      setNewAmount('');
-      setNewNotes('');
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to register cheque');
-    }
+    toast.info('Post-dated cheques enter the PDC Vault automatically when a cheque invoice payment is approved.');
+    setIsRegisterModalOpen(false);
+    navigate('/finance/ar/approvals');
   };
 
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -139,8 +139,24 @@ export function PDCVaultPage() {
   }, [cheques, filterTab, search, todayStr]);
 
   const metrics = useMemo(() => {
-    return pdcVaultService.getMetrics();
-  }, [cheques]);
+    const inHand = cheques.filter((c) => c.status === 'IN_HAND');
+    const matured = inHand.filter((c) => c.chequeDate <= todayStr);
+    const future = inHand.filter((c) => c.chequeDate > todayStr);
+    const cleared = cheques.filter((c) => c.status === 'CLEARED');
+    const bounced = cheques.filter((c) => c.status === 'BOUNCED');
+    return {
+      totalInHandAmount: inHand.reduce((s, c) => s + c.amount, 0),
+      totalInHandCount: inHand.length,
+      maturedAmount: matured.reduce((s, c) => s + c.amount, 0),
+      maturedCount: matured.length,
+      futureAmount: future.reduce((s, c) => s + c.amount, 0),
+      futureCount: future.length,
+      clearedAmount: cleared.reduce((s, c) => s + c.amount, 0),
+      clearedCount: cleared.length,
+      bouncedAmount: bounced.reduce((s, c) => s + c.amount, 0),
+      bouncedCount: bounced.length,
+    };
+  }, [cheques, todayStr]);
 
   const handleOpenClear = (cheque: PostDatedCheque) => {
     setClearingCheque(cheque);
@@ -153,21 +169,21 @@ export function PDCVaultPage() {
     if (!clearingCheque) return;
     try {
       setClearingProcessing(true);
-      await pdcVaultService.clearCheque(clearingCheque.id, {
-        clearingDate,
-        bankAccountId: targetBankAccountId,
-        notes: clearingNotes,
+      const updated = await clearPdcMutation.mutateAsync({
+        id: clearingCheque.id,
+        payload: {
+          clearanceDate: clearingDate,
+          targetAccountId: targetBankAccountId || undefined,
+          remarks: clearingNotes || undefined,
+        },
       });
-      toast.success(
-        `Cheque ${clearingCheque.chequeNumber} successfully cleared! Transferred LKR ${clearingCheque.amount.toLocaleString()} from 1018 Cheques in Hand to 1010 Bank Account.`
-      );
       refreshCheques();
       if (selectedCheque?.id === clearingCheque.id) {
-        setSelectedCheque(pdcVaultService.getPDCById(clearingCheque.id));
+        setSelectedCheque(mapPdcRecordToUi(updated));
       }
       setClearingCheque(null);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Clearance failed');
+    } catch {
+      // Handled by global interceptor
     } finally {
       setClearingProcessing(false);
     }
@@ -186,17 +202,19 @@ export function PDCVaultPage() {
     }
     try {
       setBounceProcessing(true);
-      await pdcVaultService.bounceCheque(bouncingCheque.id, bounceReason);
-      toast.warning(
-        `Cheque ${bouncingCheque.chequeNumber} marked as dishonored/bounced. Accounts Receivable reinstated (Dr 1020 A/R, Cr 1018).`
-      );
+      const updated = await bouncePdcMutation.mutateAsync({
+        id: bouncingCheque.id,
+        payload: {
+          reason: bounceReason.trim(),
+        },
+      });
       refreshCheques();
       if (selectedCheque?.id === bouncingCheque.id) {
-        setSelectedCheque(pdcVaultService.getPDCById(bouncingCheque.id));
+        setSelectedCheque(mapPdcRecordToUi(updated));
       }
       setBouncingCheque(null);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Action failed');
+    } catch {
+      // Handled by global interceptor
     } finally {
       setBounceProcessing(false);
     }

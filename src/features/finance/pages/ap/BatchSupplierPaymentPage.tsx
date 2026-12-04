@@ -43,10 +43,9 @@ import { PrintablePaymentVoucher } from '../../components/PrintablePaymentVouche
 import { PaymentVoucher, CashVoucherCategory } from '../../../../types/cashbook';
 import { purchaseOrderService } from '../../../../services/PurchaseOrderService';
 import { PurchaseOrder } from '../../../../types/purchasing';
-import { financeRepository } from '../../api';
 import { JournalEntry } from '../../api/types';
 import { cashBookService } from '../../../../services/CashBookService';
-import { useCreateVoucher } from '../../../../api/finance';
+import { journalsApi, useCreateVoucher } from '../../../../api/finance';
 import {
   useCreateSupplierPayment,
   useAvailableAdvances,
@@ -173,13 +172,34 @@ export function BatchSupplierPaymentPage({
 
   // Load Journal Entries for Other Payments quick-settle
   useEffect(() => {
-    financeRepository
-      .getJournalEntries()
+    journalsApi
+      .list({ status: 'POSTED', limit: 100 })
       .then((entries) => {
-        const relevant = (entries || []).filter(
-          (j) => j.status === 'POSTED' && j.source !== 'PAYMENT'
-        );
-        setJournalEntries(relevant);
+        const mapped: JournalEntry[] = (entries || [])
+          .filter((j) => j.sourceType !== 'SUPPLIER_PAYMENT' && j.sourceType !== 'EXPENSE_VOUCHER')
+          .map((j) => ({
+            id: j.id,
+            entryNumber: j.entryNumber,
+            date: j.transactionDate.slice(0, 10),
+            reference: j.sourceId || undefined,
+            description: j.description || '',
+            source: (j.sourceType || 'MANUAL') as JournalEntry['source'],
+            status: j.status as JournalEntry['status'],
+            lines: (j.lines || []).map((l) => ({
+              id: l.id,
+              accountId: l.accountId,
+              accountCode: l.account?.code,
+              accountName: l.account?.name,
+              description: l.description || undefined,
+              debit: Number(l.debit ?? 0),
+              credit: Number(l.credit ?? 0),
+            })),
+            totalDebit: Number(j.totalDebit ?? 0),
+            totalCredit: Number(j.totalCredit ?? 0),
+            createdBy: 'system',
+            createdAt: j.createdAt,
+          }));
+        setJournalEntries(mapped);
       })
       .catch(() => setJournalEntries([]));
   }, []);
@@ -798,43 +818,18 @@ export function BatchSupplierPaymentPage({
         throw new Error('Selected accounts not found');
       }
 
-      await financeRepository.createJournalEntry({
-        date: otherPaymentDate,
-        description: `Direct Payment to ${otherPayee.trim()} - ${otherNarration.trim() || debitAcc.name}`,
-        reference: otherPaymentRef.trim(),
-        source: 'PAYMENT',
-        lines: [
-          {
-            accountId: debitAcc.id,
-            debit: otherAmount,
-            credit: 0,
-            description: otherNarration.trim() || `Payment to ${otherPayee.trim()}`,
-          },
-          {
-            accountId: bankAcc.id,
-            debit: 0,
-            credit: otherAmount,
-            description: `Disbursement from ${bankAcc.name} (${bankAcc.code})`,
-          },
-        ],
+      // Post Direct Expense Voucher to backend API (creates double-entry GL journal atomically)
+      await createVoucherMutation.mutateAsync({
+        type: 'PAYMENT',
+        transactionDate: otherPaymentDate,
+        amount: otherAmount,
+        liquidAccountId: bankAcc.id,
+        offsetAccountId: debitAcc.id,
+        partyName: otherPayee.trim(),
+        narration: otherNarration.trim() || `Direct payment to ${otherPayee.trim()} - Ref: ${otherPaymentRef.trim()}`,
+        paymentMethod: otherPaymentMethod === 'CHEQUE' ? 'CHEQUE' : otherPaymentMethod === 'CASH' ? 'CASH' : 'BANK_TRANSFER',
+        referenceNumber: otherPaymentRef.trim() || undefined,
       });
-
-      // Sync Direct Expense Voucher to backend API
-      try {
-        await createVoucherMutation.mutateAsync({
-          type: 'PAYMENT',
-          transactionDate: otherPaymentDate,
-          amount: otherAmount,
-          liquidAccountId: bankAcc.id,
-          offsetAccountId: debitAcc.id,
-          partyName: otherPayee.trim(),
-          narration: otherNarration.trim() || `Direct payment to ${otherPayee.trim()} - Ref: ${otherPaymentRef.trim()}`,
-          paymentMethod: otherPaymentMethod === 'CHEQUE' ? 'CHEQUE' : otherPaymentMethod === 'CASH' ? 'CASH' : 'BANK_TRANSFER',
-          referenceNumber: otherPaymentRef.trim() || undefined,
-        });
-      } catch (voucherApiErr) {
-        console.warn('Backend create voucher (direct expense) skipped/failed:', voucherApiErr);
-      }
 
       const createdVoucher = await cashBookService.createVoucher(
         {

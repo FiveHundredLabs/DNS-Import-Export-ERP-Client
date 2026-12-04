@@ -3,6 +3,8 @@ import { approvalsApi } from '../approvals/approvals.api';
 import { approvalQueryKeys } from '../approvals/approvals.hooks';
 import { inventoryQueryKeys } from '../inventory/inventory.hooks';
 import { orderQueryKeys } from '../orders/orders.hooks';
+import { coaKeys } from '../finance/coa/coa.hooks';
+import { journalKeys } from '../finance/journals/journals.hooks';
 import { invoicesApi } from './invoices.api';
 import type { ApprovalActionPayload } from '../approvals/approvals.types';
 import type { CreateInvoiceRequest, InvoiceQuery, UpdateDraftInvoiceRequest } from './invoices.types';
@@ -45,7 +47,12 @@ function useInvalidateInvoices() {
     await queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.all });
     await queryClient.invalidateQueries({ queryKey: approvalQueryKeys.all });
     if (id) await queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(id) });
-    if (invalidateInventory) await queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
+    if (invalidateInventory) {
+      await queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
+      await queryClient.invalidateQueries({ queryKey: coaKeys.all });
+      await queryClient.invalidateQueries({ queryKey: journalKeys.all });
+      await queryClient.invalidateQueries({ queryKey: ['finance', 'reports'] });
+    }
     if (invalidateOrders) await queryClient.invalidateQueries({ queryKey: orderQueryKeys.all });
   };
 }

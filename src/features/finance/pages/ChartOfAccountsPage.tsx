@@ -22,7 +22,6 @@ import { AccountModal } from '../components/AccountModal';
 import { CategoryModal } from '../components/CategoryModal';
 import { OpeningBalanceWizard } from '../components/OpeningBalanceWizard';
 import { categoryService, FinanceCategory } from '../services/categoryService';
-import { financeRepository } from '../api';
 import { formatCurrency } from '../../../utils/formatters';
 import { cn } from '../../../utils/cn';
 import {
@@ -178,21 +177,12 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
     return categoryService.getCategories();
   }, [apiCategories]);
 
-  const [fallbackAccounts, setFallbackAccounts] = useState<Account[]>([]);
-  useEffect(() => {
-    if (rawAccounts.length === 0) {
-      financeRepository.getAccounts().then((accs) => {
-        setFallbackAccounts(accs);
-      });
-    }
-  }, [rawAccounts]);
-
   const accounts: Account[] = useMemo(() => {
     if (rawAccounts && rawAccounts.length > 0) {
       return rawAccounts.map(toUiAccount);
     }
-    return fallbackAccounts;
-  }, [rawAccounts, fallbackAccounts]);
+    return [];
+  }, [rawAccounts]);
 
   const [activeMainView, setActiveMainView] = useState<'ACCOUNTS' | 'CATEGORIES'>(() => {
     if (defaultView === 'CATEGORIES') return 'CATEGORIES';
