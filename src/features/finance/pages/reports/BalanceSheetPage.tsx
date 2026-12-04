@@ -56,132 +56,74 @@ export function BalanceSheetPage() {
   );
 
   // TanStack Query Hooks for Balance Sheet API
-  const { data: apiBalanceSheet, isLoading: isApiLoading } = useBalanceSheetReport({ asOfDate });
+  const { data: apiBalanceSheet, isLoading: isApiLoading } = useBalanceSheetReport({ asAtDate: asOfDate });
   const { data: apiPriorBalanceSheet } = useBalanceSheetReport(
-    comparePrior ? { asOfDate: priorAsOfDate } : undefined
+    comparePrior ? { asAtDate: priorAsOfDate } : undefined
   );
   const loading = (isApiLoading && !localReport) || isLocalLoading;
 
+  const mapApiBalanceSheet = (api: NonNullable<typeof apiBalanceSheet>): BalanceSheetReport => {
+    const allAssets = (api.assets?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    }));
+    const curAssets = allAssets.filter((a) => a.code < '1500');
+    const nonCurAssets = allAssets.filter((a) => a.code >= '1500');
+
+    const allLiab = (api.liabilities?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    }));
+    const curLiab = allLiab.filter((l) => l.code < '2500');
+    const nonCurLiab = allLiab.filter((l) => l.code >= '2500');
+
+    const equityItems = (api.equity?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    }));
+
+    const totalAssets = parseFloat(api.summary?.totalAssets ?? api.assets?.total ?? '0') || 0;
+    const totalLiabilities = parseFloat(api.summary?.totalLiabilities ?? api.liabilities?.total ?? '0') || 0;
+    const retainedEarnings = parseFloat(api.equity?.unclosedNetIncome ?? '0') || 0;
+    const totalEquity = parseFloat(api.summary?.totalEquity ?? api.equity?.total ?? '0') || 0;
+
+    return {
+      asOfDate: api.asAtDate,
+      currentAssets: curAssets,
+      totalCurrentAssets: curAssets.reduce((s, a) => s + a.amount, 0),
+      nonCurrentAssets: nonCurAssets,
+      totalNonCurrentAssets: nonCurAssets.reduce((s, a) => s + a.amount, 0),
+      totalAssets,
+      currentLiabilities: curLiab,
+      totalCurrentLiabilities: curLiab.reduce((s, l) => s + l.amount, 0),
+      longTermLiabilities: nonCurLiab,
+      totalLongTermLiabilities: nonCurLiab.reduce((s, l) => s + l.amount, 0),
+      totalLiabilities,
+      equityItems,
+      retainedEarnings,
+      totalEquity,
+      totalLiabilitiesAndEquity: parseFloat(api.summary?.totalLiabilitiesAndEquity ?? '0') || totalLiabilities + totalEquity,
+      isBalanced: api.summary?.isBalanced ?? true,
+      discrepancy: parseFloat(api.summary?.difference ?? '0') || 0,
+    };
+  };
+
   const activeReport: BalanceSheetReport | null = useMemo(() => {
     if (apiBalanceSheet) {
-      const curAssets = apiBalanceSheet.assets.currentAssets.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: parseFloat(r.amount) || 0,
-      }));
-      const nonCurAssets = apiBalanceSheet.assets.nonCurrentAssets.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: parseFloat(r.amount) || 0,
-      }));
-      const totalAssets = parseFloat(apiBalanceSheet.assets.totalAssets) || 0;
-
-      const curLiab = apiBalanceSheet.liabilities.currentLiabilities.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: parseFloat(r.amount) || 0,
-      }));
-      const nonCurLiab = apiBalanceSheet.liabilities.nonCurrentLiabilities.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: parseFloat(r.amount) || 0,
-      }));
-      const totalLiabilities = parseFloat(apiBalanceSheet.liabilities.totalLiabilities) || 0;
-
-      const equityItems = apiBalanceSheet.equity.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: parseFloat(r.amount) || 0,
-      }));
-      const retainedEarnings = parseFloat(apiBalanceSheet.equity.unclosedNetIncome) || 0;
-      const totalEquity = parseFloat(apiBalanceSheet.equity.totalEquity) || 0;
-
-      return {
-        asOfDate: apiBalanceSheet.asAtDate,
-        currentAssets: curAssets,
-        totalCurrentAssets: parseFloat(apiBalanceSheet.assets.currentAssets.total) || 0,
-        nonCurrentAssets: nonCurAssets,
-        totalNonCurrentAssets: parseFloat(apiBalanceSheet.assets.nonCurrentAssets.total) || 0,
-        totalAssets,
-        currentLiabilities: curLiab,
-        totalCurrentLiabilities: parseFloat(apiBalanceSheet.liabilities.currentLiabilities.total) || 0,
-        longTermLiabilities: nonCurLiab,
-        totalLongTermLiabilities: parseFloat(apiBalanceSheet.liabilities.nonCurrentLiabilities.total) || 0,
-        totalLiabilities,
-        equityItems,
-        retainedEarnings,
-        totalEquity,
-        totalLiabilitiesAndEquity: totalLiabilities + totalEquity,
-        isBalanced: apiBalanceSheet.isBalanced,
-        discrepancy: parseFloat(apiBalanceSheet.variance) || 0,
-      };
+      return mapApiBalanceSheet(apiBalanceSheet);
     }
     return localReport;
   }, [apiBalanceSheet, localReport]);
 
   const activePriorReport: BalanceSheetReport | null = useMemo(() => {
     if (apiPriorBalanceSheet && comparePrior) {
-      const curAssets = apiPriorBalanceSheet.assets.currentAssets.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: parseFloat(r.amount) || 0,
-      }));
-      const nonCurAssets = apiPriorBalanceSheet.assets.nonCurrentAssets.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: parseFloat(r.amount) || 0,
-      }));
-      const totalAssets = parseFloat(apiPriorBalanceSheet.assets.totalAssets) || 0;
-
-      const curLiab = apiPriorBalanceSheet.liabilities.currentLiabilities.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: parseFloat(r.amount) || 0,
-      }));
-      const nonCurLiab = apiPriorBalanceSheet.liabilities.nonCurrentLiabilities.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: parseFloat(r.amount) || 0,
-      }));
-      const totalLiabilities = parseFloat(apiPriorBalanceSheet.liabilities.totalLiabilities) || 0;
-
-      const equityItems = apiPriorBalanceSheet.equity.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: parseFloat(r.amount) || 0,
-      }));
-      const retainedEarnings = parseFloat(apiPriorBalanceSheet.equity.unclosedNetIncome) || 0;
-      const totalEquity = parseFloat(apiPriorBalanceSheet.equity.totalEquity) || 0;
-
-      return {
-        asOfDate: apiPriorBalanceSheet.asAtDate,
-        currentAssets: curAssets,
-        totalCurrentAssets: parseFloat(apiPriorBalanceSheet.assets.currentAssets.total) || 0,
-        nonCurrentAssets: nonCurAssets,
-        totalNonCurrentAssets: parseFloat(apiPriorBalanceSheet.assets.nonCurrentAssets.total) || 0,
-        totalAssets,
-        currentLiabilities: curLiab,
-        totalCurrentLiabilities: parseFloat(apiPriorBalanceSheet.liabilities.currentLiabilities.total) || 0,
-        longTermLiabilities: nonCurLiab,
-        totalLongTermLiabilities: parseFloat(apiPriorBalanceSheet.liabilities.nonCurrentLiabilities.total) || 0,
-        totalLiabilities,
-        equityItems,
-        retainedEarnings,
-        totalEquity,
-        totalLiabilitiesAndEquity: totalLiabilities + totalEquity,
-        isBalanced: apiPriorBalanceSheet.isBalanced,
-        discrepancy: parseFloat(apiPriorBalanceSheet.variance) || 0,
-      };
+      return mapApiBalanceSheet(apiPriorBalanceSheet);
     }
     return localPriorReport;
   }, [apiPriorBalanceSheet, comparePrior, localPriorReport]);

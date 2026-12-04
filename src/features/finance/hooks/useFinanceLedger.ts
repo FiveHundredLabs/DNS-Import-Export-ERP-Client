@@ -13,8 +13,15 @@ import {
   VatReport,
   DateRangeFilter,
 } from '../api/types';
-import { financeRepository } from '../api';
-import { coaApi, FinanceAccount } from '../../../api/finance';
+import {
+  coaApi,
+  FinanceAccount,
+  journalsApi,
+  JournalEntry as ApiJournalEntry,
+  reportsApi,
+} from '../../../api/finance';
+import { suppliersApi } from '../../../api/suppliers/suppliers.api';
+import type { Supplier as ApiSupplier } from '../../../api/suppliers/suppliers.types';
 import { isRequestCanceled } from '../../../api/client';
 import { toast } from 'sonner';
 
@@ -49,6 +56,59 @@ function mapFinanceAccountToAccount(acc: FinanceAccount): Account {
   };
 }
 
+function mapApiSupplier(s: ApiSupplier): Supplier {
+  return {
+    id: s.id,
+    code: s.supplierCode || '',
+    name: s.name,
+    contactPerson: s.contactPerson || '',
+    email: s.email || '',
+    phone: s.phone || '',
+    address: s.address || undefined,
+    taxNumber: s.taxNumber || undefined,
+    vatNumber: s.vatNumber || undefined,
+    bankName: s.bankName || undefined,
+    bankBranch: s.bankBranch || undefined,
+    bankAccountNumber: s.bankAccountNo || undefined,
+    bankSwiftCode: s.bankSwiftCode || undefined,
+    paymentTerms: s.paymentTerms || 'NET_30',
+    status: s.status,
+    balance: 0,
+    currency: 'LKR',
+    createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
+  };
+}
+
+function mapApiJournal(je: ApiJournalEntry): JournalEntry {
+  const lines = (je.lines || []).map((l) => ({
+    id: l.id,
+    accountId: l.accountId,
+    accountCode: l.account?.code || '',
+    accountName: l.account?.name || '',
+    description: l.description || undefined,
+    debit: Number(l.debit ?? 0),
+    credit: Number(l.credit ?? 0),
+  }));
+  const computedDebit = lines.reduce((sum, l) => sum + l.debit, 0);
+  const computedCredit = lines.reduce((sum, l) => sum + l.credit, 0);
+
+  return {
+    id: je.id,
+    entryNumber: je.entryNumber,
+    date: je.transactionDate.slice(0, 10),
+    reference: je.sourceId || undefined,
+    description: je.description || '',
+    source: (je.sourceType || 'MANUAL') as JournalEntry['source'],
+    status: je.status as JournalEntry['status'],
+    lines,
+    totalDebit: je.totalDebit != null ? Number(je.totalDebit) : computedDebit,
+    totalCredit: je.totalCredit != null ? Number(je.totalCredit) : computedCredit,
+    createdBy: 'system',
+    createdAt: je.createdAt,
+  };
+}
+
 export function useFinanceLedger() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -59,45 +119,41 @@ export function useFinanceLedger() {
   const fetchAccounts = useCallback(async () => {
     try {
       const realAccounts = await coaApi.getAccounts({ limit: 100 });
-      if (realAccounts && realAccounts.length > 0) {
-        const mapped = realAccounts.map(mapFinanceAccountToAccount);
-        setAccounts(mapped);
-        return mapped;
-      }
-      const data = await financeRepository.getAccounts();
-      setAccounts(data);
-      return data;
-    } catch {
-      const data = await financeRepository.getAccounts();
-      setAccounts(data);
-      return data;
+      const mapped = (realAccounts || []).map(mapFinanceAccountToAccount);
+      setAccounts(mapped);
+      return mapped;
+    } catch (err: unknown) {
+      if (isRequestCanceled(err)) return [];
+      const msg = err instanceof Error ? err.message : 'Failed to fetch accounts';
+      setError(msg);
+      return [];
     }
   }, []);
 
   const fetchSuppliers = useCallback(async (query?: string) => {
     try {
-      const data = await financeRepository.getSuppliers({ search: query });
-      setSuppliers(data);
-      return data;
+      const res = await suppliersApi.list({ search: query, limit: 100 });
+      const mapped = (res.data || []).map(mapApiSupplier);
+      setSuppliers(mapped);
+      return mapped;
     } catch (err: unknown) {
       if (isRequestCanceled(err)) return [];
       const msg = err instanceof Error ? err.message : 'Failed to fetch suppliers';
       setError(msg);
-      toast.error(msg);
       return [];
     }
   }, []);
 
   const fetchJournals = useCallback(async () => {
     try {
-      const data = await financeRepository.getJournalEntries();
-      setJournals(data);
-      return data;
+      const data = await journalsApi.list({ limit: 100 });
+      const mapped = (data || []).map(mapApiJournal);
+      setJournals(mapped);
+      return mapped;
     } catch (err: unknown) {
       if (isRequestCanceled(err)) return [];
       const msg = err instanceof Error ? err.message : 'Failed to fetch journals';
       setError(msg);
-      toast.error(msg);
       return [];
     }
   }, []);
@@ -118,138 +174,139 @@ export function useFinanceLedger() {
 
   // Account actions
   const createAccount = async (dto: CreateAccountDTO): Promise<Account> => {
-    try {
-      const created = await financeRepository.createAccount(dto);
-      await fetchAccounts();
-      toast.success(`Account ${created.code} - ${created.name} created successfully`);
-      return created;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to create account';
-      toast.error(msg);
-      throw err;
-    }
+    const created = await coaApi.createAccount({
+      code: dto.code,
+      name: dto.name,
+      categoryId: dto.parentId || '',
+      description: dto.description,
+    });
+    const mapped = mapFinanceAccountToAccount(created);
+    await fetchAccounts();
+    toast.success(`Account ${mapped.code} - ${mapped.name} created successfully`);
+    return mapped;
   };
 
-  const updateAccount = async (id: string, dto: Partial<CreateAccountDTO> & { isActive?: boolean }): Promise<Account> => {
-    try {
-      const updated = await financeRepository.updateAccount(id, dto);
-      await fetchAccounts();
-      toast.success(`Account ${updated.code} updated`);
-      return updated;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to update account';
-      toast.error(msg);
-      throw err;
-    }
+  const updateAccount = async (
+    id: string,
+    dto: Partial<CreateAccountDTO> & { isActive?: boolean },
+  ): Promise<Account> => {
+    const updated = await coaApi.updateAccount(id, {
+      name: dto.name,
+      categoryId: dto.parentId,
+      description: dto.description,
+      isActive: dto.isActive,
+    });
+    const mapped = mapFinanceAccountToAccount(updated);
+    await fetchAccounts();
+    toast.success(`Account ${mapped.code} updated`);
+    return mapped;
   };
 
   const deleteAccount = async (id: string): Promise<void> => {
-    try {
-      await financeRepository.deleteAccount(id);
-      await fetchAccounts();
-      toast.success('Account deleted successfully');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to delete account';
-      toast.error(msg);
-      throw err;
-    }
+    await coaApi.deleteAccount(id);
+    await fetchAccounts();
+    toast.success('Account deleted successfully');
   };
 
   // Supplier actions
   const createSupplier = async (dto: CreateSupplierDTO): Promise<Supplier> => {
-    try {
-      const created = await financeRepository.createSupplier(dto);
-      await fetchSuppliers();
-      toast.success(`Supplier ${created.name} registered`);
-      return created;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to create supplier';
-      toast.error(msg);
-      throw err;
-    }
+    const created = await suppliersApi.create({
+      supplierCode: dto.code,
+      name: dto.name,
+      contactPerson: dto.contactPerson || dto.name,
+      email: dto.email,
+      phone: dto.phone || '',
+      address: dto.address,
+      taxNumber: dto.taxNumber,
+      vatNumber: dto.vatNumber,
+      paymentTerms: dto.paymentTerms,
+    });
+    const mapped = mapApiSupplier(created);
+    await fetchSuppliers();
+    toast.success(`Supplier ${mapped.name} registered`);
+    return mapped;
   };
 
   const updateSupplier = async (id: string, dto: Partial<CreateSupplierDTO>): Promise<Supplier> => {
-    try {
-      const updated = await financeRepository.updateSupplier(id, dto);
-      await fetchSuppliers();
-      toast.success(`Supplier ${updated.name} updated`);
-      return updated;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to update supplier';
-      toast.error(msg);
-      throw err;
-    }
+    const updated = await suppliersApi.update(id, {
+      supplierCode: dto.code,
+      name: dto.name,
+      contactPerson: dto.contactPerson,
+      email: dto.email,
+      phone: dto.phone,
+      address: dto.address,
+      taxNumber: dto.taxNumber,
+      vatNumber: dto.vatNumber,
+      paymentTerms: dto.paymentTerms,
+    });
+    const mapped = mapApiSupplier(updated);
+    await fetchSuppliers();
+    toast.success(`Supplier ${mapped.name} updated`);
+    return mapped;
   };
 
   const deleteSupplier = async (id: string): Promise<void> => {
-    try {
-      await financeRepository.deleteSupplier(id);
-      await fetchSuppliers();
-      toast.success('Supplier removed');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to remove supplier';
-      toast.error(msg);
-      throw err;
-    }
+    await suppliersApi.delete(id);
+    await fetchSuppliers();
+    toast.success('Supplier removed');
   };
 
   // Journal entry actions
   const postJournalEntry = async (dto: CreateJournalEntryDTO): Promise<JournalEntry> => {
-    try {
-      const entry = await financeRepository.createJournalEntry(dto);
-      await Promise.all([fetchJournals(), fetchAccounts()]);
-      toast.success(`Journal entry ${entry.entryNumber} posted successfully!`);
-      return entry;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to post journal entry';
-      toast.error(msg);
-      throw err;
-    }
+    const payload = {
+      transactionDate: dto.date,
+      description: dto.description,
+      lines: dto.lines.map((l) => ({
+        accountId: l.accountId,
+        debit: l.debit,
+        credit: l.credit,
+        description: l.description,
+      })),
+    };
+    const entry =
+      dto.status === 'DRAFT'
+        ? await journalsApi.createDraft(payload)
+        : await journalsApi.postDirect(payload);
+    const mapped = mapApiJournal(entry);
+    await Promise.all([fetchJournals(), fetchAccounts()]);
+    return mapped;
   };
 
-  const approveJournalEntry = async (id: string, approverName?: string): Promise<JournalEntry> => {
-    try {
-      const entry = await financeRepository.approveJournalEntry(id, approverName);
-      await Promise.all([fetchJournals(), fetchAccounts()]);
-      toast.success(`Journal entry ${entry.entryNumber} approved and posted to General Ledger!`);
-      return entry;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to approve journal entry';
-      toast.error(msg);
-      throw err;
-    }
+  const approveJournalEntry = async (id: string, _approverName?: string): Promise<JournalEntry> => {
+    const entry = await journalsApi.postDraft(id);
+    const mapped = mapApiJournal(entry);
+    await Promise.all([fetchJournals(), fetchAccounts()]);
+    return mapped;
   };
 
   const voidJournalEntry = async (id: string, reason?: string): Promise<JournalEntry> => {
-    try {
-      const entry = await financeRepository.voidJournalEntry(id, reason);
-      await Promise.all([fetchJournals(), fetchAccounts()]);
-      toast.success(`Journal entry ${entry.entryNumber} voided and reversed successfully.`);
-      return entry;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to void journal entry';
-      toast.error(msg);
-      throw err;
-    }
+    const entry = await journalsApi.reverse(id, { reversalReason: reason || 'Voided by user' });
+    const mapped = mapApiJournal(entry);
+    await Promise.all([fetchJournals(), fetchAccounts()]);
+    return mapped;
   };
 
   const correctAndReissueJournalEntry = async (
     id: string,
-    reason: string
+    reason: string,
   ): Promise<{ original: JournalEntry; replacement: JournalEntry }> => {
-    try {
-      const res = await financeRepository.correctAndReissueJournalEntry(id, reason);
-      await Promise.all([fetchJournals(), fetchAccounts()]);
-      toast.success(
-        `Original ${res.original.entryNumber} voided. Draft correction voucher ${res.replacement.entryNumber} created!`
-      );
-      return res;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to re-correct journal entry';
-      toast.error(msg);
-      throw err;
-    }
+    const origApi = await journalsApi.getById(id);
+    const reversedApi = await journalsApi.reverse(id, { reversalReason: reason });
+    const replacementApi = await journalsApi.createDraft({
+      transactionDate: origApi.transactionDate.slice(0, 10),
+      description: `[Correction of ${origApi.entryNumber}] ${origApi.description}`,
+      lines: origApi.lines.map((l) => ({
+        accountId: l.accountId,
+        debit: Number(l.debit),
+        credit: Number(l.credit),
+        description: l.description || undefined,
+      })),
+    });
+    await Promise.all([fetchJournals(), fetchAccounts()]);
+    return {
+      original: mapApiJournal(reversedApi),
+      replacement: mapApiJournal(replacementApi),
+    };
   };
 
   const createReclassificationEntry = async (params: {
@@ -260,41 +317,207 @@ export function useFinanceLedger() {
     reason: string;
     date?: string;
   }): Promise<JournalEntry> => {
-    try {
-      const entry = await financeRepository.createReclassificationEntry(params);
-      await Promise.all([fetchJournals(), fetchAccounts()]);
-      toast.success(`Reclassification AJE ${entry.entryNumber} posted successfully!`);
-      return entry;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to create reclassification entry';
-      toast.error(msg);
-      throw err;
+    const origApi = await journalsApi.getById(params.originalEntryId);
+    const line = origApi.lines[params.lineIndex];
+    if (!line) {
+      throw new Error('Selected journal line not found for reclassification');
     }
+    const debitAmt = Number(line.debit ?? 0);
+    const creditAmt = Number(line.credit ?? 0);
+    const reclassAmount = params.amount ?? Math.max(debitAmt, creditAmt);
+    const isDebit = debitAmt > 0;
+    const entry = await journalsApi.postDirect({
+      transactionDate: params.date || new Date().toISOString().slice(0, 10),
+      description: `Reclassification of ${origApi.entryNumber}: ${params.reason}`,
+      lines: [
+        {
+          accountId: params.targetAccountId,
+          debit: isDebit ? reclassAmount : 0,
+          credit: isDebit ? 0 : reclassAmount,
+          description: params.reason,
+        },
+        {
+          accountId: line.accountId,
+          debit: isDebit ? 0 : reclassAmount,
+          credit: isDebit ? reclassAmount : 0,
+          description: `Reclassified from ${line.account.code}`,
+        },
+      ],
+    });
+    await Promise.all([fetchJournals(), fetchAccounts()]);
+    return mapApiJournal(entry);
   };
 
-  // Reports
-  const getProfitLoss = async (dateRange?: DateRangeFilter): Promise<ProfitLossReport> => {
-    return financeRepository.getProfitLossReport(dateRange);
-  };
+  const getProfitLoss = useCallback(async (dateRange?: DateRangeFilter): Promise<ProfitLossReport> => {
+    const res = await reportsApi.getProfitLoss({
+      startDate: dateRange?.startDate,
+      endDate: dateRange?.endDate,
+    });
+    return {
+      dateRange: {
+        start: res.startDate?.slice(0, 10) || dateRange?.startDate || '',
+        end: res.endDate?.slice(0, 10) || dateRange?.endDate || '',
+      },
+      revenueItems: (res.revenue?.accounts ?? []).map((r) => ({
+        accountId: r.accountId,
+        code: r.accountCode,
+        accountName: r.accountName,
+        amount: Number(r.netAmount ?? 0),
+      })),
+      totalRevenue: Number(res.revenue?.total ?? 0),
+      cogsItems: (res.costOfGoodsSold?.accounts ?? []).map((r) => ({
+        accountId: r.accountId,
+        code: r.accountCode,
+        accountName: r.accountName,
+        amount: Number(r.netAmount ?? 0),
+      })),
+      totalCogs: Number(res.costOfGoodsSold?.total ?? 0),
+      grossProfit: Number(res.grossProfit ?? 0),
+      expenseItems: (res.operatingExpenses?.accounts ?? []).map((r) => ({
+        accountId: r.accountId,
+        code: r.accountCode,
+        accountName: r.accountName,
+        amount: Number(r.netAmount ?? 0),
+      })),
+      totalOperatingExpenses: Number(res.operatingExpenses?.total ?? 0),
+      netOperatingProfit: Number(res.netProfit ?? 0),
+    };
+  }, []);
 
-  const getBalanceSheet = async (asOfDate?: string): Promise<BalanceSheetReport> => {
-    return financeRepository.getBalanceSheetReport(asOfDate);
-  };
+  const getBalanceSheet = useCallback(async (asOfDate?: string): Promise<BalanceSheetReport> => {
+    const res = await reportsApi.getBalanceSheet({ asAtDate: asOfDate });
+    const allAssets = (res.assets?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: Number(r.netAmount ?? 0),
+    }));
+    const currentAssets = allAssets.filter((a) => a.code < '1500');
+    const nonCurrentAssets = allAssets.filter((a) => a.code >= '1500');
 
-  const getTrialBalance = async (asOfDate?: string): Promise<TrialBalanceReport> => {
-    return financeRepository.getTrialBalanceReport(asOfDate);
-  };
+    const allLiabilities = (res.liabilities?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: Number(r.netAmount ?? 0),
+    }));
+    const currentLiabilities = allLiabilities.filter((l) => l.code < '2500');
+    const longTermLiabilities = allLiabilities.filter((l) => l.code >= '2500');
 
-  const getGeneralLedger = async (
+    const totalAssets = Number(res.summary?.totalAssets ?? res.assets?.total ?? 0);
+    const totalLiabilities = Number(res.summary?.totalLiabilities ?? res.liabilities?.total ?? 0);
+    const totalEquity = Number(res.summary?.totalEquity ?? res.equity?.total ?? 0);
+    return {
+      asOfDate: res.asAtDate,
+      currentAssets,
+      totalCurrentAssets: currentAssets.reduce((s, a) => s + a.amount, 0),
+      nonCurrentAssets,
+      totalNonCurrentAssets: nonCurrentAssets.reduce((s, a) => s + a.amount, 0),
+      totalAssets,
+      currentLiabilities,
+      totalCurrentLiabilities: currentLiabilities.reduce((s, l) => s + l.amount, 0),
+      longTermLiabilities,
+      totalLongTermLiabilities: longTermLiabilities.reduce((s, l) => s + l.amount, 0),
+      totalLiabilities,
+      equityItems: (res.equity?.accounts ?? []).map((r) => ({
+        accountId: r.accountId,
+        code: r.accountCode,
+        accountName: r.accountName,
+        amount: Number(r.netAmount ?? 0),
+      })),
+      retainedEarnings: Number(res.equity?.unclosedNetIncome ?? 0),
+      totalEquity,
+      totalLiabilitiesAndEquity: Number(res.summary?.totalLiabilitiesAndEquity ?? totalLiabilities + totalEquity),
+      isBalanced: res.summary?.isBalanced ?? true,
+      discrepancy: Number(res.summary?.difference ?? 0),
+    };
+  }, []);
+
+  const getTrialBalance = useCallback(async (asOfDate?: string): Promise<TrialBalanceReport> => {
+    const res = await reportsApi.getTrialBalance({ asAtDate: asOfDate });
+    return {
+      asOfDate: res.asAtDate,
+      items: (res.accounts ?? []).map((r) => ({
+        accountId: r.accountId,
+        code: r.accountCode,
+        name: r.accountName,
+        accountClass: r.rootClass as TrialBalanceReport['items'][number]['accountClass'],
+        accountSubClass: 'CURRENT_ASSET',
+        debit: Number(r.netDebit ?? 0),
+        credit: Number(r.netCredit ?? 0),
+      })),
+      totalDebit: Number(res.summary?.netDebit ?? res.summary?.totalDebit ?? 0),
+      totalCredit: Number(res.summary?.netCredit ?? res.summary?.totalCredit ?? 0),
+      isBalanced: res.summary?.isBalanced ?? true,
+      discrepancy: Number(res.summary?.difference ?? 0),
+    };
+  }, []);
+
+  const getGeneralLedger = useCallback(async (
     accountId: string,
-    dateRange?: DateRangeFilter
+    dateRange?: DateRangeFilter,
   ): Promise<GeneralLedgerAccountReport> => {
-    return financeRepository.getGeneralLedgerReport(accountId, dateRange);
-  };
+    const res = await reportsApi.getGeneralLedger({
+      accountId,
+      startDate: dateRange?.startDate,
+      endDate: dateRange?.endDate,
+    });
+    return {
+      account: {
+        id: res.account.id,
+        code: res.account.code,
+        name: res.account.name,
+        classification: (res.account.category?.rootClass || 'ASSET') as Account['accountClass'],
+        accountClass: (res.account.category?.rootClass || 'ASSET') as Account['accountClass'],
+        accountType: res.account.category?.name || 'ASSET',
+        accountSubClass: 'CURRENT_ASSET',
+        accountSubType: res.account.category?.name || '',
+        isSystem: false,
+        isActive: true,
+        currentBalance: Number(res.closingBalance),
+        currency: 'LKR',
+        createdAt: '',
+        updatedAt: '',
+      },
+      dateRange: {
+        start: dateRange?.startDate || '',
+        end: dateRange?.endDate || '',
+      },
+      openingBalance: Number(res.openingBalance),
+      closingBalance: Number(res.closingBalance),
+      totalDebits: Number(res.totalDebit),
+      totalCredits: Number(res.totalCredit),
+      transactions: res.lines.map((l) => ({
+        journalId: l.id,
+        entryNumber: l.entryNumber,
+        date: l.transactionDate.slice(0, 10),
+        reference: l.referenceNumber || undefined,
+        description: l.description || '',
+        source: l.sourceType as GeneralLedgerAccountReport['transactions'][number]['source'],
+        debit: Number(l.debit),
+        credit: Number(l.credit),
+        runningBalance: Number(l.runningBalance),
+      })),
+    };
+  }, []);
 
-  const getVatSummary = async (dateRange?: DateRangeFilter): Promise<VatReport> => {
-    return financeRepository.getVatSummaryReport(dateRange);
-  };
+  const getVatSummary = useCallback(async (dateRange?: DateRangeFilter): Promise<VatReport> => {
+    const res = await reportsApi.getVatSummary({
+      startDate: dateRange?.startDate,
+      endDate: dateRange?.endDate,
+    });
+    return {
+      dateRange: {
+        start: res.startDate?.slice(0, 10) || dateRange?.startDate || '',
+        end: res.endDate?.slice(0, 10) || dateRange?.endDate || '',
+      },
+      taxableSales: 0,
+      vatCollected: Number(res.outputVat?.netOutputVat ?? 0),
+      vatPaidOnPurchases: Number(res.inputVat?.netInputVat ?? 0),
+      netVatPayable: Number(res.netVatPosition?.netVatPayable ?? 0),
+      transactions: [],
+    };
+  }, []);
 
   return {
     accounts,

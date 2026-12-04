@@ -2,7 +2,9 @@ export interface ReportAccountRow {
   accountId: string;
   accountCode: string;
   accountName: string;
-  amount: string;
+  totalDebit?: string;
+  totalCredit?: string;
+  netAmount: string;
 }
 
 export interface GeneralLedgerLine {
@@ -50,79 +52,86 @@ export interface TrialBalanceRow {
 
 export interface TrialBalanceReportResponse {
   asAtDate: string;
-  fiscalPeriodId: string | null;
-  rows: TrialBalanceRow[];
-  grandTotalDebit: string;
-  grandTotalCredit: string;
-  grandNetDebit: string;
-  grandNetCredit: string;
-  isBalanced: boolean;
-  variance: string;
+  summary: {
+    totalDebit: string;
+    totalCredit: string;
+    netDebit: string;
+    netCredit: string;
+    isBalanced: boolean;
+    difference: string;
+    accountCount: number;
+  };
+  accounts: TrialBalanceRow[];
 }
 
 export interface ProfitLossReportResponse {
-  period: {
-    startDate: string;
-    endDate: string;
-    fiscalPeriodId?: string;
-  };
+  startDate: string;
+  endDate: string;
   revenue: {
-    rows: ReportAccountRow[];
+    accounts: ReportAccountRow[];
     total: string;
   };
-  cogs: {
-    rows: ReportAccountRow[];
+  costOfGoodsSold: {
+    accounts: ReportAccountRow[];
     total: string;
   };
   grossProfit: string;
   operatingExpenses: {
-    rows: ReportAccountRow[];
+    accounts: ReportAccountRow[];
     total: string;
   };
-  operatingIncome: string;
   netProfit: string;
 }
 
 export interface BalanceSheetReportResponse {
   asAtDate: string;
-  fiscalPeriodId: string | null;
   assets: {
-    currentAssets: { rows: ReportAccountRow[]; total: string };
-    nonCurrentAssets: { rows: ReportAccountRow[]; total: string };
-    totalAssets: string;
+    accounts: ReportAccountRow[];
+    total: string;
   };
   liabilities: {
-    currentLiabilities: { rows: ReportAccountRow[]; total: string };
-    nonCurrentLiabilities: { rows: ReportAccountRow[]; total: string };
-    totalLiabilities: string;
+    accounts: ReportAccountRow[];
+    total: string;
   };
   equity: {
-    rows: ReportAccountRow[];
+    accounts: ReportAccountRow[];
+    bookedEquityTotal: string;
     unclosedNetIncome: string;
-    totalEquity: string;
+    total: string;
   };
-  isBalanced: boolean;
-  variance: string;
+  summary: {
+    totalAssets: string;
+    totalLiabilities: string;
+    totalEquity: string;
+    totalLiabilitiesAndEquity: string;
+    isBalanced: boolean;
+    difference: string;
+  };
 }
 
 export interface VatSummaryReportResponse {
-  period: {
-    startDate: string;
-    endDate: string;
-    fiscalPeriodId?: string;
-  };
+  startDate: string | null;
+  endDate: string | null;
   outputVat: {
-    totalCredit: string;
-    totalDebit: string;
+    accountCode: string;
+    accountName: string;
+    collectedTaxCredit: string;
+    adjustmentsDebit: string;
     netOutputVat: string;
   };
   inputVat: {
-    totalDebit: string;
-    totalCredit: string;
+    accountCode: string;
+    accountName: string;
+    paidTaxDebit: string;
+    adjustmentsCredit: string;
     netInputVat: string;
   };
-  netVatPayable: string;
-  vatRate: number;
+  netVatPosition: {
+    netVatPayable: string;
+    isPayable: boolean;
+    isRefundable: boolean;
+    status: string;
+  };
 }
 
 export interface GeneralLedgerQueryParams {

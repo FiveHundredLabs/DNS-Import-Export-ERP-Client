@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../../../hooks/useAuth';
 import { apService, VendorBillLineItem, LandedExpenseItem } from '../../services/apService';
 import { periodLockService } from '../../services/periodLockService';
@@ -26,7 +26,10 @@ import { PageHeader } from '../../../../components/common/PageHeader';
 import { PrintableGRN, CostedPriceItemInfo } from '../../../inventory/PrintableGRN';
 import Decimal from 'decimal.js';
 import {
+  Check,
   CheckCircle2,
+  ChevronRight,
+  HelpCircle,
   Lock,
   Printer,
   Search,
@@ -129,6 +132,7 @@ export function VendorBillCostingPage() {
 
   // 2-Step Guided Workflow: Step 1 (Costing) vs Step 2 (Pricing & Margins)
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
+  const [showPricingRuleTooltip, setShowPricingRuleTooltip] = useState(false);
 
   const handleBackToGrnList = () => {
     setViewMode('list');
@@ -1167,70 +1171,86 @@ export function VendorBillCostingPage() {
   }
 
   return (
-    <div className="space-y-4 p-4 pb-24 max-w-7xl mx-auto">
-      {/* Top Breadcrumb & Status Row */}
-      <PageHeader
-        title="Vendor Bill Processing (GRN Costing)"
-        breadcrumbs={[
-          { label: 'Finance', href: '/finance' },
-          { label: 'Accounts Payable', href: '/finance/ap/bills' },
-          { label: 'GRN Costing' },
-        ]}
-        badge={
-          <div className="flex items-center gap-1.5">
-            <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs font-semibold">
-              Accounts Payable
-            </Badge>
-            {isAuditLocked && (
-              <Badge variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20 text-xs font-semibold gap-1">
-                <Lock className="h-3 w-3" />
-                <span>Audit Lock Active</span>
-              </Badge>
-            )}
-          </div>
-        }
-        onBack={handleBackToGrnList}
-        backLabel="Back to GRN Selection"
-        actions={
-          <div className="flex items-center gap-2">
-            {/* GRN Switcher Dropdown */}
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="font-semibold text-muted-foreground">GRN:</span>
-              <select
-                value={selectedGRNId}
-                onChange={(e) => {
-                  setSelectedGRNId(e.target.value);
-                  navigate(`/finance/ap/bills/new?grnId=${e.target.value}`);
-                }}
-                className="h-8 rounded-lg border border-border bg-card px-2.5 text-xs font-semibold text-foreground shadow-2xs"
-              >
-                {availableGRNs.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.grnNumber} — {g.supplierName}
-                  </option>
-                ))}
-              </select>
-            </div>
+    <div className="space-y-4 w-full px-4 py-4 lg:px-6 lg:py-5 pb-32">
+      {/* Top Breadcrumb, Back Link, Title, Status Badges & Print Action */}
+      <header className="space-y-2">
+        <nav aria-label="Breadcrumb">
+          <ol className="flex items-center gap-1.5 text-xs text-slate-500">
+            <li className="flex items-center gap-1.5">
+              <Link to="/finance" className="hover:text-slate-900 transition-colors">
+                Finance
+              </Link>
+            </li>
+            <li className="flex items-center gap-1.5">
+              <ChevronRight className="h-3 w-3 text-slate-400 shrink-0" />
+              <Link to="/finance/ap/bills" className="hover:text-slate-900 transition-colors">
+                Accounts Payable
+              </Link>
+            </li>
+            <li className="flex items-center gap-1.5">
+              <ChevronRight className="h-3 w-3 text-slate-400 shrink-0" />
+              <span className="font-medium text-slate-800">GRN Costing</span>
+            </li>
+          </ol>
+        </nav>
 
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleBackToGrnList}
+              aria-label="Back to GRN Selection"
+              className="gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 -ml-2 h-8 px-2.5 shrink-0 cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Back to GRN Selection</span>
+            </Button>
+
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 whitespace-nowrap">
+              Vendor Bill Processing
+            </h1>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Badge
+                variant="outline"
+                className="bg-primary/10 text-primary border-primary/20 text-[11px] font-semibold px-2 py-0.5 uppercase tracking-wide"
+              >
+                Accounts Payable
+              </Badge>
+              {isAuditLocked && (
+                <Badge
+                  variant="outline"
+                  className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20 text-[11px] font-semibold px-2 py-0.5 gap-1 uppercase tracking-wide"
+                >
+                  <Lock className="h-3 w-3" />
+                  <span>Audit Lock Active</span>
+                </Badge>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => setIsCostedPrintModalOpen(true)}
-              className="h-8 text-xs gap-1.5 font-medium border-border text-foreground hover:bg-muted"
+              className="h-8 text-xs gap-1.5 font-medium border-border text-foreground hover:bg-muted cursor-pointer"
             >
               <Printer className="h-3.5 w-3.5 text-muted-foreground" />
               <span>Print Sheet</span>
             </Button>
           </div>
-        }
-      />
+        </div>
+      </header>
 
       {/* ========================================================================= */}
-      {/* 1. Persistent Context Bar                                                */}
+      {/* 1. Single 5-Column Metadata Bar                                           */}
       {/* ========================================================================= */}
-      <div className="rounded-xl border border-border bg-card p-4 shadow-2xs">
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 items-center text-xs">
+      <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-2xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 items-center text-xs">
           <div>
             <span className="text-[10px] uppercase font-bold text-muted-foreground block tracking-wider">GRN Ref</span>
             <span className="font-mono font-bold text-primary text-sm">{selectedGRN.grnNumber}</span>
@@ -1261,55 +1281,55 @@ export function VendorBillCostingPage() {
       </div>
 
       {/* ========================================================================= */}
-      {/* 2-Step Navigation Pill Bar                                                */}
+      {/* 2-Step Stepper Tabs                                                       */}
       {/* ========================================================================= */}
-      <div className="flex items-center gap-2 p-1.5 bg-muted/60 rounded-xl border border-border shadow-2xs">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 bg-slate-100/80 rounded-xl border border-border shadow-2xs">
         <button
           type="button"
           onClick={() => setCurrentStep(1)}
+          aria-current={currentStep === 1 ? 'step' : undefined}
           className={cn(
-            'flex-1 flex items-center justify-center gap-2.5 py-2 px-4 rounded-lg text-xs font-semibold transition-all cursor-pointer select-none',
+            'flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg text-xs transition-all cursor-pointer select-none',
             currentStep === 1
-              ? 'bg-background text-foreground shadow-xs border border-border/60'
-              : 'text-muted-foreground hover:text-foreground'
+              ? 'bg-[#0F172A] text-white font-bold shadow-xs border border-[#0F172A]'
+              : 'bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200 hover:bg-emerald-100/70'
           )}
         >
           <span
             className={cn(
-              'flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold',
-              currentStep === 1 ? 'bg-primary text-white' : 'bg-muted text-muted-foreground'
+              'flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold shrink-0',
+              currentStep === 1
+                ? 'bg-white/20 text-white'
+                : 'bg-emerald-600 text-white'
             )}
           >
-            1
+            {currentStep === 2 ? <Check className="h-3 w-3 stroke-[2.5]" /> : '1'}
           </span>
-          <span className="font-bold">Step 1: Landed Costing</span>
-          <span className="text-[11px] text-muted-foreground font-normal hidden sm:inline">
-            — Landed expenses, freight & true cost calculation
-          </span>
+          <span>1. Landed Costing</span>
         </button>
 
         <button
           type="button"
           onClick={() => setCurrentStep(2)}
+          aria-current={currentStep === 2 ? 'step' : undefined}
           className={cn(
-            'flex-1 flex items-center justify-center gap-2.5 py-2 px-4 rounded-lg text-xs font-semibold transition-all cursor-pointer select-none',
+            'flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg text-xs transition-all cursor-pointer select-none',
             currentStep === 2
-              ? 'bg-background text-foreground shadow-xs border border-border/60'
-              : 'text-muted-foreground hover:text-foreground'
+              ? 'bg-[#0F172A] text-white font-bold shadow-xs border border-[#0F172A]'
+              : 'bg-[#F8FAFC] text-slate-500 font-medium border border-slate-200/80 hover:text-slate-700 hover:bg-slate-100/80'
           )}
         >
           <span
             className={cn(
-              'flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold',
-              currentStep === 2 ? 'bg-primary text-white' : 'bg-muted text-muted-foreground'
+              'flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold shrink-0',
+              currentStep === 2
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-200 text-slate-600'
             )}
           >
             2
           </span>
-          <span className="font-bold">Step 2: Selling Price & Margin Setup</span>
-          <span className="text-[11px] text-muted-foreground font-normal hidden sm:inline">
-            — Commercial selling price & batch margin rules
-          </span>
+          <span>2. Pricing &amp; Margin</span>
         </button>
       </div>
 
@@ -1321,15 +1341,10 @@ export function VendorBillCostingPage() {
           {/* Section A: Additional Landed Costs Card (Clean 4-Column Grid) */}
           <div className="rounded-xl border border-border bg-card p-4 shadow-2xs space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/80 pb-2.5">
-              <div>
-                <h3 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-                  <TrendingUp className="h-4 w-4 text-primary" />
-                  <span>Additional Landed Costs (Inbound Logistics & Customs)</span>
-                </h3>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  Apportion freight, port duty, and transport across inbound goods to establish True Landed Unit Cost.
-                </p>
-              </div>
+              <h3 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <TrendingUp className="h-4 w-4 text-primary" />
+                <span>Additional Landed Costs (Inbound Logistics &amp; Customs)</span>
+              </h3>
 
               <div className="flex flex-wrap items-center gap-3">
                 {/* Allocation Toggle: By Value vs By Quantity */}
@@ -1380,7 +1395,7 @@ export function VendorBillCostingPage() {
             </div>
 
             {/* Clean 4-Column Grid of Landed Expenses */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="p-2.5 rounded-lg border border-border bg-muted/30 space-y-1">
                 <label className="block text-[11px] font-semibold text-foreground">
                   Freight / Shipping (LKR)
@@ -1573,15 +1588,12 @@ export function VendorBillCostingPage() {
             <div className="flex items-center justify-between p-3.5 bg-muted/30 border-b border-border">
               <div className="flex items-center gap-2">
                 <h2 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                  Inbound Inventory Line Items & Landed Costing
+                  Inbound Inventory Line Items
                 </h2>
-                <Badge variant="outline" className="text-xs font-mono font-bold bg-background text-foreground">
+                <Badge variant="outline" className="text-xs font-mono font-bold bg-background text-foreground uppercase">
                   {computedRows.length} Products
                 </Badge>
               </div>
-              <span className="text-[11px] text-muted-foreground">
-                Verify supplier invoice rates and review calculated True Landed Cost.
-              </span>
             </div>
 
             <div className="w-full overflow-x-auto">
@@ -1679,8 +1691,8 @@ export function VendorBillCostingPage() {
           </div>
 
           {/* Step 1 Bottom Summary Bar */}
-          <div className="sticky bottom-3 z-30 rounded-xl border border-border bg-card/95 backdrop-blur-md p-3.5 shadow-xl">
-            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="sticky bottom-3 z-30 w-full rounded-xl border border-border bg-card/95 backdrop-blur-md p-3.5 shadow-xl">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
               {/* Financial Indicators */}
               <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-xs">
                 <div>
@@ -1699,7 +1711,7 @@ export function VendorBillCostingPage() {
 
                 <div>
                   <span className="text-[10px] uppercase font-bold text-muted-foreground block">
-                    Capitalized Inventory (Total Landed Cost)
+                    Capitalized Inventory
                   </span>
                   <span className="font-mono font-bold text-foreground text-xs">{formatCurrency(totalInventoryCapitalized)}</span>
                 </div>
@@ -1722,7 +1734,7 @@ export function VendorBillCostingPage() {
               </div>
 
               {/* Primary Action Button: Continue to Pricing (Step 2) */}
-              <div className="flex items-center gap-2 justify-end shrink-0 pt-1 xl:pt-0">
+              <div className="flex items-center gap-2 justify-end shrink-0 pt-1 lg:pt-0">
                 <Button
                   type="button"
                   size="default"
@@ -1745,56 +1757,77 @@ export function VendorBillCostingPage() {
         <div className="space-y-4">
           <div className="rounded-xl border border-border bg-card shadow-2xs overflow-hidden">
             {/* Table Header Bar with Rule Toggle */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 bg-muted/30 border-b border-border">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-                    <Layers className="h-4 w-4 text-primary" />
-                    <span>Commercial Price & Margin Assignment</span>
-                  </h2>
-                  <Badge variant="outline" className="text-xs font-mono font-bold bg-background text-foreground">
-                    {computedRows.length} Products
-                  </Badge>
-                </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  {globalPricingScope === 'BATCH_ONLY'
-                    ? 'Rule: Preserves existing inventory batches at their current prices; only this incoming batch receives the new price.'
-                    : 'Rule: Updates catalog selling price and standardizes all existing active inventory batches in stock.'}
-                </p>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 bg-muted/30 border-b border-border">
+              <div className="flex items-center gap-2">
+                <h2 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <Layers className="h-4 w-4 text-primary" />
+                  <span>Commercial Price &amp; Margin Assignment</span>
+                </h2>
+                <Badge variant="outline" className="text-xs font-mono font-bold bg-background text-foreground uppercase">
+                  {computedRows.length} Products
+                </Badge>
               </div>
 
-              {/* Global Default Rule Toggle */}
-              <div className="flex flex-col sm:items-end gap-1 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-muted-foreground">Apply New Prices To:</span>
-                  <div className="inline-flex rounded-lg border border-border bg-muted/60 p-0.5 shadow-2xs font-medium">
-                    <button
-                      type="button"
-                      onClick={() => handleGlobalPricingScopeChange('BATCH_ONLY')}
-                      disabled={isAuditLocked}
-                      className={cn(
-                        'rounded-md px-2.5 py-1 transition-all text-xs font-semibold cursor-pointer',
-                        globalPricingScope === 'BATCH_ONLY'
-                          ? 'bg-background text-foreground shadow-2xs'
-                          : 'text-muted-foreground hover:text-foreground'
-                      )}
+              {/* Global Default Rule Toggle with ? Toggletip */}
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-bold text-muted-foreground">Apply New Prices To:</span>
+                <div
+                  className="relative inline-flex items-center"
+                  onMouseEnter={() => setShowPricingRuleTooltip(true)}
+                  onMouseLeave={() => setShowPricingRuleTooltip(false)}
+                >
+                  <button
+                    type="button"
+                    aria-label="Pricing scope rule"
+                    aria-expanded={showPricingRuleTooltip}
+                    onClick={() => setShowPricingRuleTooltip((v) => !v)}
+                    onFocus={() => setShowPricingRuleTooltip(true)}
+                    onBlur={() => setShowPricingRuleTooltip(false)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setShowPricingRuleTooltip(false);
+                    }}
+                    className="inline-flex items-center justify-center h-5 w-5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                  </button>
+                  {showPricingRuleTooltip && (
+                    <div
+                      role="tooltip"
+                      className="absolute right-0 top-full mt-1.5 z-40 w-72 rounded-lg border border-slate-200 bg-slate-900 text-white p-2.5 text-[11px] leading-relaxed shadow-lg"
                     >
-                      Incoming Batch Only (FIFO)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleGlobalPricingScopeChange('ALL_STOCK')}
-                      disabled={isAuditLocked}
-                      className={cn(
-                        'rounded-md px-2.5 py-1 transition-all text-xs font-semibold cursor-pointer',
-                        globalPricingScope === 'ALL_STOCK'
-                          ? 'bg-background text-foreground shadow-2xs'
-                          : 'text-muted-foreground hover:text-foreground'
-                      )}
-                    >
-                      Standardize All Stock
-                    </button>
-                  </div>
+                      {globalPricingScope === 'BATCH_ONLY'
+                        ? 'Rule: Preserves existing inventory batches at their current prices; only this incoming batch receives the new price.'
+                        : 'Rule: Updates catalog selling price and standardizes all existing active inventory batches in stock.'}
+                    </div>
+                  )}
+                </div>
+                <div className="inline-flex rounded-lg border border-border bg-muted/60 p-0.5 shadow-2xs font-medium">
+                  <button
+                    type="button"
+                    onClick={() => handleGlobalPricingScopeChange('BATCH_ONLY')}
+                    disabled={isAuditLocked}
+                    className={cn(
+                      'rounded-md px-2.5 py-1 transition-all text-xs font-semibold cursor-pointer',
+                      globalPricingScope === 'BATCH_ONLY'
+                        ? 'bg-background text-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    Incoming Batch Only (FIFO)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleGlobalPricingScopeChange('ALL_STOCK')}
+                    disabled={isAuditLocked}
+                    className={cn(
+                      'rounded-md px-2.5 py-1 transition-all text-xs font-semibold cursor-pointer',
+                      globalPricingScope === 'ALL_STOCK'
+                        ? 'bg-background text-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    Standardize All Stock
+                  </button>
                 </div>
               </div>
             </div>
@@ -1958,24 +1991,10 @@ export function VendorBillCostingPage() {
           </div>
 
           {/* Step 2 Bottom Summary Bar */}
-          <div className="sticky bottom-3 z-30 rounded-xl border border-border bg-card/95 backdrop-blur-md p-3.5 shadow-xl">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              {/* Back to Step 1 Button */}
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="default"
-                  onClick={() => setCurrentStep(1)}
-                  className="gap-2 h-10 px-4 text-xs font-bold border-border text-foreground hover:bg-muted cursor-pointer"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  <span>Back to Costing (Step 1)</span>
-                </Button>
-              </div>
-
-              {/* Financial Breakdown */}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+          <div className="sticky bottom-3 z-30 w-full rounded-xl border border-border bg-card/95 backdrop-blur-md p-3.5 shadow-xl">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              {/* Financial Breakdown (Left) */}
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-xs">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-muted-foreground block">Goods Subtotal</span>
                   <span className="font-mono font-semibold text-foreground">{formatCurrency(goodsSubtotal)}</span>
@@ -1991,8 +2010,15 @@ export function VendorBillCostingPage() {
                 <span className="text-border hidden sm:inline">=</span>
 
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">Total Inventory Capitalized</span>
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">Capitalized Inventory</span>
                   <span className="font-mono font-bold text-foreground">{formatCurrency(totalInventoryCapitalized)}</span>
+                </div>
+
+                <span className="text-border hidden sm:inline">+</span>
+
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">Input VAT (18%)</span>
+                  <span className="font-mono font-semibold text-foreground">{formatCurrency(vatTotal)}</span>
                 </div>
 
                 <div className="h-7 w-px bg-border mx-1 hidden md:block" />
@@ -2020,14 +2046,21 @@ export function VendorBillCostingPage() {
                 )}
               </div>
 
-              {/* Primary Action Button: Post Bill & Apply Prices */}
-              <div className="flex items-center gap-2 justify-end shrink-0 pt-1 xl:pt-0">
+              {/* Action Buttons (Right) */}
+              <div className="flex flex-wrap items-center gap-2 justify-end shrink-0 pt-1 lg:pt-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentStep(1)}
+                  className="gap-1.5 h-9 px-3.5 text-xs font-semibold border-border text-foreground hover:bg-muted cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Back to Costing</span>
+                </Button>
+
                 {isAuditLocked ? (
-                  <div className="flex items-center gap-2">
-                    <Badge className="bg-muted text-foreground border-border font-bold px-3 py-1.5 text-xs gap-1.5 shadow-2xs">
-                      <Lock className="h-3.5 w-3.5 text-primary" />
-                      <span>GRN Priced & Capitalized</span>
-                    </Badge>
+                  <>
                     {isAuthorizedForVoid && (() => {
                       const billDate = existingBill?.invoiceDate || selectedGRN.receivedDate;
                       const isLocked = periodLockService.isDateLocked(billDate);
@@ -2046,11 +2079,15 @@ export function VendorBillCostingPage() {
                           title={isLocked ? 'Period Closed: Cannot void past transactions in closed period' : undefined}
                           className="h-9 text-xs text-rose-600 border-rose-200 hover:bg-rose-50 cursor-pointer disabled:opacity-50"
                         >
-                          {isLocked ? 'Period Closed (Void Blocked)' : 'Void / Reverse Vendor Bill'}
+                          {isLocked ? 'Period Closed (Void Blocked)' : 'Void / Reverse'}
                         </ConfirmButton>
                       );
                     })()}
-                  </div>
+                    <Badge className="bg-muted text-foreground border-border font-bold px-3 py-1.5 h-9 text-xs gap-1.5 shadow-2xs">
+                      <Lock className="h-3.5 w-3.5 text-primary" />
+                      <span>GRN Priced &amp; Capitalized</span>
+                    </Badge>
+                  </>
                 ) : (
                   <ConfirmButton
                     type="button"

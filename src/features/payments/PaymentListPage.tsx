@@ -2,7 +2,11 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom';
 import { Payment, PaymentStatus, PaymentMethod } from '../../types/payment';
 import { Customer } from '../../types/customer';
-import { paymentService } from '../../services/PaymentService';
+import {
+  invoicePaymentsApi,
+  mapInvoicePaymentToUiPayment,
+  type InvoicePaymentStatus,
+} from '../../api/invoice-payments';
 import { customerService } from '../../services/CustomerService';
 import { PaymentStatusBadge } from './PaymentStatusBadge';
 import { ThermalReceiptModal } from './ThermalReceiptModal';
@@ -241,20 +245,43 @@ export function PaymentListPage() {
   const fetchPayments = async () => {
     try {
       setLoading(true);
-      const res = await paymentService.getPayments({
-        search: search.trim() || undefined,
-        status: statusFilter,
-        paymentMethod: methodFilter,
-        customerId: customerIdFilter || undefined,
+      const apiStatus: InvoicePaymentStatus | undefined =
+        statusFilter === 'ALL'
+          ? undefined
+          : statusFilter === 'PENDING_APPROVAL'
+          ? 'PENDING'
+          : statusFilter === 'DISHONOURED'
+          ? 'BOUNCED'
+          : (statusFilter as InvoicePaymentStatus);
+
+      const res = await invoicePaymentsApi.list({
+        status: apiStatus,
+        paymentMethod: methodFilter === 'ALL' ? undefined : methodFilter,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         page,
-        pageSize: 10,
-        salesRepId: role === 'SALES_REP' ? currentUser.id : undefined,
+        limit: 10,
+        collectedBy: role === 'SALES_REP' ? currentUser.id : undefined,
       });
-      setPayments(res.data);
-      setTotalPages(res.totalPages);
-      setTotalCount(res.total);
+
+      let mapped = (res.items || []).map(mapInvoicePaymentToUiPayment);
+      if (customerIdFilter) {
+        mapped = mapped.filter((p) => p.customerId === customerIdFilter);
+      }
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        mapped = mapped.filter(
+          (p) =>
+            p.receiptNumber.toLowerCase().includes(q) ||
+            p.customerName.toLowerCase().includes(q) ||
+            p.salesRepName.toLowerCase().includes(q) ||
+            (p.chequeNumber && p.chequeNumber.toLowerCase().includes(q)),
+        );
+      }
+
+      setPayments(mapped);
+      setTotalPages(res.meta?.totalPages || 1);
+      setTotalCount(res.meta?.total || mapped.length);
     } catch (err) {
       console.error('Failed to load payments:', err);
     } finally {
@@ -303,11 +330,10 @@ export function PaymentListPage() {
       setActionError(null);
 
       if (actionDialogMode === 'APPROVE') {
-        const approved = await paymentService.approvePayment(
-          actionTargetPayment.id,
-          currentUser,
-          actionComment
-        );
+        const approvedRecord = await invoicePaymentsApi.approve(actionTargetPayment.id, {
+          notes: actionComment || undefined,
+        });
+        const approved = mapInvoicePaymentToUiPayment(approvedRecord);
         setActionDialogMode(null);
         await fetchPayments();
         // Prompt thermal receipt preview
@@ -318,7 +344,9 @@ export function PaymentListPage() {
           setActionError('A rejection reason is mandatory (minimum 3 characters).');
           return;
         }
-        await paymentService.rejectPayment(actionTargetPayment.id, actionComment, currentUser);
+        await invoicePaymentsApi.reject(actionTargetPayment.id, {
+          rejectionReason: actionComment.trim(),
+        });
         setActionDialogMode(null);
         await fetchPayments();
       }

@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../../hooks/useAuth';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
-import { financeRepository } from '../../api';
+import { journalsApi } from '../../../../api/finance';
 import { periodLockService } from '../../services/periodLockService';
 import {
   usePostDirectJournal,
@@ -296,14 +296,36 @@ export function ManualJournalPage() {
   // Load existing journal if ID is passed
   useEffect(() => {
     if (journalIdParam) {
-      financeRepository.getJournalEntryById(journalIdParam).then((je) => {
+      journalsApi.getById(journalIdParam).then((je) => {
         if (je) {
-          setLoadedJournal(je);
-          setJournalDate(je.date);
-          setReferenceNumber(je.reference || '');
-          setMemo(je.description);
+          const mapped: JournalEntry = {
+            id: je.id,
+            entryNumber: je.entryNumber,
+            date: je.transactionDate.slice(0, 10),
+            reference: je.sourceId || undefined,
+            description: je.description || '',
+            source: (je.sourceType || 'MANUAL') as JournalEntry['source'],
+            status: je.status as JournalEntryStatus,
+            lines: (je.lines || []).map((l) => ({
+              id: l.id,
+              accountId: l.accountId,
+              accountCode: l.account?.code,
+              accountName: l.account?.name,
+              description: l.description || undefined,
+              debit: Number(l.debit ?? 0),
+              credit: Number(l.credit ?? 0),
+            })),
+            totalDebit: (je.lines || []).reduce((s, l) => s + Number(l.debit ?? 0), 0),
+            totalCredit: (je.lines || []).reduce((s, l) => s + Number(l.credit ?? 0), 0),
+            createdBy: 'system',
+            createdAt: je.createdAt,
+          };
+          setLoadedJournal(mapped);
+          setJournalDate(mapped.date);
+          setReferenceNumber(mapped.reference || '');
+          setMemo(mapped.description);
           setLines(
-            je.lines.map((l) => ({
+            mapped.lines.map((l) => ({
               id: l.id,
               accountId: l.accountId,
               description: l.description || '',
@@ -316,6 +338,8 @@ export function ManualJournalPage() {
             }))
           );
         }
+      }).catch(() => {
+        // Handled by global interceptor
       });
     }
   }, [journalIdParam]);

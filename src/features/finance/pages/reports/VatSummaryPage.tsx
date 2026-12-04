@@ -32,10 +32,16 @@ export function VatSummaryPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<'SCHEDULE_01' | 'SCHEDULE_02'>('SCHEDULE_01');
 
-  const [dateFilter, setDateFilter] = useState<DateFilterState>({
-    preset: 'THIS_MONTH',
-    startDate: '2026-09-01',
-    endDate: '2026-09-30',
+  const [dateFilter, setDateFilter] = useState<DateFilterState>(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+    return {
+      preset: 'THIS_MONTH',
+      startDate: `${y}-${m}-01`,
+      endDate: `${y}-${m}-${String(lastDay).padStart(2, '0')}`,
+    };
   });
 
   const loadReport = useCallback(async () => {

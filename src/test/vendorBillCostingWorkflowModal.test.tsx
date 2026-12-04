@@ -23,9 +23,9 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
     );
 
     // Verify initial render on Step 1
-    expect(screen.getByText(/Vendor Bill Processing \(GRN Costing\)/i)).toBeDefined();
-    expect(screen.getByText(/Step 1: Landed Costing/i)).toBeDefined();
-    expect(screen.getByText(/Step 2: Selling Price & Margin Setup/i)).toBeDefined();
+    expect(screen.getByText(/Vendor Bill Processing/i)).toBeDefined();
+    expect(screen.getByText(/1\. Landed Costing/i)).toBeDefined();
+    expect(screen.getByText(/2\. Pricing & Margin/i)).toBeDefined();
 
     // Click Continue to Pricing (Step 2)
     const continueBtn = screen.getByRole('button', { name: /continue to pricing \(step 2\)/i });
@@ -61,12 +61,16 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
     );
 
     // Click step 2 pill tab directly
-    const step2Tab = screen.getByRole('button', { name: /Step 2: Selling Price & Margin Setup/i });
+    const step2Tab = screen.getByRole('button', { name: /2\. Pricing & Margin/i });
     fireEvent.click(step2Tab);
 
     await waitFor(() => {
       expect(screen.getByText(/Commercial Price & Margin Assignment/i)).toBeDefined();
     });
+
+    // Open the pricing scope rule toggletip
+    const ruleTooltipBtn = screen.getByRole('button', { name: /pricing scope rule/i });
+    fireEvent.click(ruleTooltipBtn);
 
     // Toggle global rule to Standardize All Stock
     const standardizeBtn = screen.getByRole('button', { name: /standardize all stock/i });
@@ -118,8 +122,8 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
       expect(screen.getByText(/Commercial Price & Margin Assignment/i)).toBeDefined();
     });
 
-    // Click Back to Costing (Step 1)
-    const backBtn = screen.getByRole('button', { name: /back to costing \(step 1\)/i });
+    // Click Back to Costing
+    const backBtn = screen.getByRole('button', { name: /back to costing/i });
     fireEvent.click(backBtn);
 
     await waitFor(() => {
