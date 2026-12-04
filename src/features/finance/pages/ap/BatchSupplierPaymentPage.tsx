@@ -942,7 +942,7 @@ export function BatchSupplierPaymentPage({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-28">
       {/* Top Document Header - Only visible when hideTopNav is not true */}
       {!hideTopNav && (
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-border/80 pb-3">
@@ -1150,62 +1150,47 @@ export function BatchSupplierPaymentPage({
         </div>
       </div>
 
-      {/* 5-Card Executive Stat Row (1:1 Consistent with Income Desk) */}
+      {/* Uniform 4-Card KPI Summary Strip */}
       {deskMode !== 'REGISTRY' && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <Card className="p-3 border-border bg-card shadow-2xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card className="p-3.5 border-border bg-card shadow-2xs">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Pending Payables</span>
               <Receipt className="h-4 w-4 text-primary" />
             </div>
-            <div className="mt-1 text-base sm:text-lg font-bold font-mono text-foreground">
+            <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
               {formatCurrency(totalPendingPayables)}
             </div>
-            <p className="text-[10px] text-muted-foreground mt-0.5">{pendingBills.length} outstanding bill(s)</p>
           </Card>
 
-          <Card className="p-3 border-border bg-card shadow-2xs">
+          <Card className="p-3.5 border-border bg-card shadow-2xs">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Overdue Bills</span>
               <AlertTriangle className={cn("h-4 w-4", overdueBills.length > 0 ? "text-rose-500" : "text-muted-foreground")} />
             </div>
-            <div className={cn("mt-1 text-base sm:text-lg font-bold font-mono", overdueBills.length > 0 ? "text-rose-600" : "text-foreground")}>
+            <div className={cn("mt-1.5 text-lg font-bold font-mono", overdueBills.length > 0 ? "text-rose-600" : "text-foreground")}>
               {overdueBills.length}
             </div>
-            <p className="text-[10px] text-muted-foreground mt-0.5">{formatCurrency(totalOverdueAmount)} past due</p>
           </Card>
 
-          <Card className="p-3 border-border bg-card shadow-2xs">
+          <Card className="p-3.5 border-border bg-card shadow-2xs">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Advances Float</span>
               <Coins className="h-4 w-4 text-emerald-600" />
             </div>
-            <div className="mt-1 text-base sm:text-lg font-bold font-mono text-foreground">
+            <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
               {formatCurrency(totalAdvancesFloat)}
             </div>
-            <p className="text-[10px] text-muted-foreground mt-0.5">{allAdvances.length} active advance(s)</p>
           </Card>
 
-          <Card className="p-3 border-border bg-card shadow-2xs">
+          <Card className="p-3.5 border-border bg-card shadow-2xs">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Disbursed (Total)</span>
               <Wallet className="h-4 w-4 text-indigo-600" />
             </div>
-            <div className="mt-1 text-base sm:text-lg font-bold font-mono text-foreground">
+            <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
               {formatCurrency(totalDisbursed)}
             </div>
-            <p className="text-[10px] text-muted-foreground mt-0.5">Approved payment vouchers</p>
-          </Card>
-
-          <Card className="p-3 border-border bg-card shadow-2xs">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Payment Vouchers</span>
-              <FileText className="h-4 w-4 text-slate-600" />
-            </div>
-            <div className="mt-1 text-base sm:text-lg font-bold font-mono text-foreground">
-              {allVouchersList.length}
-            </div>
-            <p className="text-[10px] text-muted-foreground mt-0.5">{pendingVouchersCount} pending approval</p>
           </Card>
         </div>
       )}
@@ -1268,7 +1253,7 @@ export function BatchSupplierPaymentPage({
               <div className="space-y-3 pt-1">
                 <div>
                   <label className="block text-xs font-semibold text-foreground mb-1">
-                    Debit Account (A/P / Expense) <span className="text-rose-500">*</span>
+                    Debit Account <span className="text-rose-500">*</span>
                   </label>
                   <Select
                     value={debitAccountId}
@@ -1279,7 +1264,7 @@ export function BatchSupplierPaymentPage({
                       .filter((a) => a.accountClass === 'LIABILITY' || a.accountClass === 'EXPENSE')
                       .map((a) => (
                         <option key={a.id} value={a.id}>
-                          {a.code} - {a.name} ({a.accountClass})
+                          {a.code} - {a.name}
                         </option>
                       ))}
                   </Select>
@@ -1287,7 +1272,7 @@ export function BatchSupplierPaymentPage({
 
                 <div>
                   <label className="block text-xs font-semibold text-foreground mb-1">
-                    Credit Account (Asset: Bank/Cash) <span className="text-rose-500">*</span>
+                    Credit Account <span className="text-rose-500">*</span>
                   </label>
                   <Select
                     value={bankAccountId}
@@ -1309,7 +1294,7 @@ export function BatchSupplierPaymentPage({
               <div className="flex items-center gap-2 pb-1 border-b border-border/60">
                 <Receipt className="h-4 w-4 text-primary" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  PAYMENT DETAILS (PAYMENT HEADER SPECIFICATIONS)
+                  PAYMENT DETAILS
                 </h3>
               </div>
 
@@ -1393,16 +1378,13 @@ export function BatchSupplierPaymentPage({
 
           {/* Open Bills Table */}
           <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-            <div className="p-4 border-b border-border/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="p-3.5 border-b border-border/80 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Receipt className="h-4 w-4 text-primary" />
                 <h3 className="text-sm font-bold text-foreground">
                   Open Bills for Selected Supplier ({openBills.length})
                 </h3>
               </div>
-              <span className="text-xs text-muted-foreground">
-                Allocate payment portions to clear balances.
-              </span>
             </div>
 
             <div className="overflow-x-auto">
@@ -1444,10 +1426,10 @@ export function BatchSupplierPaymentPage({
                           <td className="px-3.5 py-2.5 text-muted-foreground">
                             {formatDate(bill.invoiceDate)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right font-mono">
+                          <td className="px-3.5 py-2.5 text-right font-mono whitespace-nowrap">
                             {formatCurrency(bill.totalAmount)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right font-mono font-bold text-rose-600">
+                          <td className="px-3.5 py-2.5 text-right font-mono font-bold text-rose-600 whitespace-nowrap">
                             {formatCurrency(bill.balanceDue)}
                           </td>
                           <td className="px-3.5 py-2.5 text-right">
@@ -1497,7 +1479,7 @@ export function BatchSupplierPaymentPage({
               <div className="flex flex-wrap items-center gap-6 text-xs">
                 <div>
                   <span className="text-muted-foreground block text-[11px] font-semibold uppercase">
-                    Total Payment Header
+                    Total Amount
                   </span>
                   <span className="text-base font-bold font-mono text-foreground tabular-nums">
                     {formatCurrency(totalPaymentAmount)}
@@ -1506,7 +1488,7 @@ export function BatchSupplierPaymentPage({
                 <div className="h-8 w-px bg-border" />
                 <div>
                   <span className="text-muted-foreground block text-[11px] font-semibold uppercase">
-                    Allocated to Bills
+                    Allocated
                   </span>
                   <span className="text-base font-bold font-mono text-primary tabular-nums">
                     {formatCurrency(totalApplied)}
@@ -1515,16 +1497,16 @@ export function BatchSupplierPaymentPage({
                 <div className="h-8 w-px bg-border" />
                 <div>
                   <span className="text-muted-foreground block text-[11px] font-semibold uppercase">
-                    Unallocated Difference
+                    Unallocated
                   </span>
                   <div className="flex items-center gap-1.5">
                     {isAllocationBalanced ? (
-                      <span className="inline-flex items-center gap-1 text-emerald-600 font-bold">
-                        <CheckCircle2 className="h-4 w-4" /> Exactly Matched (0.00)
+                      <span className="inline-flex items-center gap-1 text-emerald-600 font-bold font-mono">
+                        <CheckCircle2 className="h-4 w-4" /> {formatCurrency(0)}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-rose-600 font-bold tabular-nums font-mono">
-                        <AlertTriangle className="h-4 w-4" /> Difference:{' '}
+                        <AlertTriangle className="h-4 w-4" />
                         {formatCurrency(Math.abs(difference))}
                       </span>
                     )}
@@ -1532,7 +1514,16 @@ export function BatchSupplierPaymentPage({
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5 justify-end">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  onClick={handleDeleteDraft}
+                  className="text-xs h-9 px-4 cursor-pointer"
+                >
+                  Cancel
+                </Button>
                 <ConfirmButton
                   confirmVariant="success"
                   confirmTitle="Post Batch Supplier Payment"
@@ -1580,31 +1571,26 @@ export function BatchSupplierPaymentPage({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* LEDGER ACCOUNTS */}
             <Card className="p-4 border-border shadow-xs bg-card space-y-3">
-              <div className="flex items-center justify-between pb-1 border-b border-border/60">
-                <div className="flex items-center gap-2">
-                  <Building2 className="h-4 w-4 text-emerald-600" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    LEDGER ACCOUNTS
-                  </h3>
-                </div>
-                <Badge variant="outline" className="bg-emerald-50 text-emerald-800 border-emerald-300 text-[11px] font-mono">
-                  Dr 1050 / Cr Bank
-                </Badge>
+              <div className="flex items-center gap-2 pb-1 border-b border-border/60">
+                <Building2 className="h-4 w-4 text-emerald-600" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  LEDGER ACCOUNTS
+                </h3>
               </div>
 
               <div className="space-y-3 pt-1">
                 <div>
                   <label className="block text-xs font-semibold text-foreground mb-1">
-                    Debit Account (Advance / Prepayment Asset) <span className="text-rose-500">*</span>
+                    Debit Account <span className="text-rose-500">*</span>
                   </label>
                   <Select value="1050" disabled className="h-9 text-xs bg-muted/40 font-mono">
-                    <option value="1050">1050 - Advance to Suppliers (CURRENT ASSET)</option>
+                    <option value="1050">1050 - Advance to Suppliers</option>
                   </Select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-foreground mb-1">
-                    Credit Account (Asset: Bank/Cash) <span className="text-rose-500">*</span>
+                    Credit Account <span className="text-rose-500">*</span>
                   </label>
                   <Select
                     value={bankAccountId}
@@ -1627,7 +1613,7 @@ export function BatchSupplierPaymentPage({
               <div className="flex items-center gap-2 pb-1 border-b border-border/60">
                 <Coins className="h-4 w-4 text-emerald-600" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  PAYMENT DETAILS (ADVANCE SPECIFICATIONS)
+                  PAYMENT DETAILS
                 </h3>
               </div>
 
@@ -1777,9 +1763,6 @@ export function BatchSupplierPaymentPage({
                 >
                   <span>General Advance (No PO Linked)</span>
                 </Button>
-                <span className="text-xs text-muted-foreground hidden md:inline">
-                  Select a PO manually to link advance and enter any payment amount.
-                </span>
               </div>
             </div>
 
@@ -1842,13 +1825,13 @@ export function BatchSupplierPaymentPage({
                           <td className="px-3.5 py-2.5 text-muted-foreground">
                             {po.expectedDeliveryDate ? formatDate(po.expectedDeliveryDate) : '-'}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right font-mono font-semibold">
+                          <td className="px-3.5 py-2.5 text-right font-mono font-semibold whitespace-nowrap">
                             {formatCurrency(po.grandTotal)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right font-mono text-emerald-700">
+                          <td className="px-3.5 py-2.5 text-right font-mono text-emerald-700 whitespace-nowrap">
                             {formatCurrency(po.advancePaid)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right font-mono font-bold text-foreground">
+                          <td className="px-3.5 py-2.5 text-right font-mono font-bold text-foreground whitespace-nowrap">
                             {formatCurrency(po.balanceDue)}
                           </td>
                           <td className="px-3.5 py-2.5 text-center">
@@ -1989,22 +1972,17 @@ export function BatchSupplierPaymentPage({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* LEDGER ACCOUNTS */}
             <Card className="p-4 border-border shadow-xs bg-card space-y-3">
-              <div className="flex items-center justify-between pb-1 border-b border-border/60">
-                <div className="flex items-center gap-2">
-                  <Building2 className="h-4 w-4 text-indigo-600" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    LEDGER ACCOUNTS
-                  </h3>
-                </div>
-                <Badge variant="outline" className="bg-indigo-50 text-indigo-800 border-indigo-300 text-[11px] font-mono">
-                  Dr Expense / Cr Bank
-                </Badge>
+              <div className="flex items-center gap-2 pb-1 border-b border-border/60">
+                <Building2 className="h-4 w-4 text-indigo-600" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  LEDGER ACCOUNTS
+                </h3>
               </div>
 
               <div className="space-y-3 pt-1">
                 <div>
                   <label className="block text-xs font-semibold text-foreground mb-1">
-                    Debit Account (Expense / Accrual / Asset) <span className="text-rose-500">*</span>
+                    Debit Account <span className="text-rose-500">*</span>
                   </label>
                   <Select
                     value={otherDebitAccountId}
@@ -2044,7 +2022,7 @@ export function BatchSupplierPaymentPage({
 
                 <div>
                   <label className="block text-xs font-semibold text-foreground mb-1">
-                    Credit Account (Asset: Bank/Cash) <span className="text-rose-500">*</span>
+                    Credit Account <span className="text-rose-500">*</span>
                   </label>
                   <Select
                     value={otherBankAccountId}
@@ -2067,7 +2045,7 @@ export function BatchSupplierPaymentPage({
               <div className="flex items-center gap-2 pb-1 border-b border-border/60">
                 <Wallet className="h-4 w-4 text-indigo-600" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  PAYMENT DETAILS (DIRECT EXPENSE SPECIFICATIONS)
+                  PAYMENT DETAILS
                 </h3>
               </div>
 
@@ -2178,16 +2156,13 @@ export function BatchSupplierPaymentPage({
 
           {/* Quick Journal Entry / Accrual Settle Table */}
           <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-            <div className="p-4 border-b border-border/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="p-3.5 border-b border-border/80 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-indigo-600" />
                 <h3 className="text-sm font-bold text-foreground">
-                  Select from Open Journal Entries / Accruals for Quick Settlement ({journalEntries.length})
+                  Open Journal Entries / Accruals ({journalEntries.length})
                 </h3>
               </div>
-              <span className="text-xs text-muted-foreground">
-                Click Select to automatically populate account, reference, and amount.
-              </span>
             </div>
 
             <div className="overflow-x-auto">
@@ -2235,10 +2210,10 @@ export function BatchSupplierPaymentPage({
                           <td className="px-3.5 py-2.5 font-mono text-slate-700">
                             {line?.accountCode || '-'} {line?.accountName ? `(${line.accountName})` : ''}
                           </td>
-                          <td className="px-3.5 py-2.5 text-foreground max-w-xs truncate" title={je.description}>
+                          <td className="px-3.5 py-2.5 text-foreground max-w-[220px] truncate" title={je.description}>
                             {je.description}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right font-mono font-bold text-foreground">
+                          <td className="px-3.5 py-2.5 text-right font-mono font-bold text-foreground whitespace-nowrap">
                             {formatCurrency(je.totalDebit || 0)}
                           </td>
                           <td className="px-3.5 py-2.5 text-right">

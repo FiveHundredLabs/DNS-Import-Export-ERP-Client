@@ -306,56 +306,50 @@ export function PaymentVouchersRegistry({
       )}
 
       {/* KPI Metric Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Card className="p-3 border-border bg-card shadow-xs">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="p-3.5 border-border bg-card shadow-2xs">
           <div className="flex items-center justify-between text-muted-foreground text-xs">
-            <span className="font-semibold">Total Disbursements</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Total Disbursements</span>
             <Wallet className="h-4 w-4 text-primary" />
           </div>
-          <div className="mt-1 text-base sm:text-lg font-bold font-mono text-foreground">
+          <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
             {formatCurrency(totalDisbursed)}
           </div>
-          <span className="text-[10px] text-muted-foreground">Approved &amp; posted vouchers</span>
         </Card>
 
-        <Card className="p-3 border-border bg-card shadow-xs">
+        <Card className="p-3.5 border-border bg-card shadow-2xs">
           <div className="flex items-center justify-between text-muted-foreground text-xs">
-            <span className="font-semibold">Total Vouchers</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Total Vouchers</span>
             <Receipt className="h-4 w-4 text-indigo-600" />
           </div>
-          <div className="mt-1 text-base sm:text-lg font-bold font-mono text-foreground">
+          <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
             {vouchersList.length}
           </div>
-          <span className="text-[10px] text-muted-foreground">Recorded payment orders</span>
         </Card>
 
         <Card className={cn(
-          'p-3 border-border bg-card shadow-xs',
+          'p-3.5 border-border bg-card shadow-2xs',
           pendingCount > 0 && 'border-amber-300 bg-amber-50/40'
         )}>
           <div className="flex items-center justify-between text-muted-foreground text-xs">
-            <span className={cn('font-semibold', pendingCount > 0 && 'text-amber-900 font-bold')}>
+            <span className={cn('text-[11px] font-semibold uppercase tracking-wider', pendingCount > 0 && 'text-amber-900')}>
               Pending Approval
             </span>
-            <Clock className={cn('h-4 w-4 text-amber-600', pendingCount > 0 && 'animate-pulse')} />
+            <Clock className="h-4 w-4 text-amber-600" />
           </div>
-          <div className={cn('mt-1 text-base sm:text-lg font-bold font-mono text-foreground', pendingCount > 0 && 'text-amber-950')}>
+          <div className={cn('mt-1.5 text-lg font-bold font-mono text-foreground', pendingCount > 0 && 'text-amber-950')}>
             {pendingCount}
           </div>
-          <span className="text-[10px] text-amber-800">
-            {pendingCount > 0 ? 'Action required below' : 'All vouchers authorized'}
-          </span>
         </Card>
 
-        <Card className="p-3 border-border bg-card shadow-xs">
+        <Card className="p-3.5 border-border bg-card shadow-2xs">
           <div className="flex items-center justify-between text-muted-foreground text-xs">
-            <span className="font-semibold">Verified Settlement</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Verified Settlement</span>
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           </div>
-          <div className="mt-1 text-base sm:text-lg font-bold font-mono text-emerald-700">
+          <div className="mt-1.5 text-lg font-bold font-mono text-emerald-700">
             {vouchersList.filter((v) => v.status === 'APPROVED' || v.status === 'POSTED').length}
           </div>
-          <span className="text-[10px] text-emerald-700">Audit-ready disbursements</span>
         </Card>
       </div>
 
@@ -478,19 +472,19 @@ export function PaymentVouchersRegistry({
                       </td>
 
                       {/* PAID TO */}
-                      <td className="px-3.5 py-3 font-semibold text-foreground">
+                      <td className="px-3.5 py-3 font-semibold text-foreground truncate max-w-[220px]" title={v.paidTo}>
                         {v.paidTo}
                       </td>
 
                       {/* ACCOUNT */}
-                      <td className="px-3.5 py-3">
+                      <td className="px-3.5 py-3 whitespace-nowrap">
                         <span className="font-mono text-[11px] bg-muted px-2 py-0.5 rounded border border-border text-muted-foreground">
                           {v.account}
                         </span>
                       </td>
 
                       {/* REMARKS */}
-                      <td className="px-3.5 py-3 text-muted-foreground text-[11px] truncate max-w-xs" title={v.remarks}>
+                      <td className="px-3.5 py-3 text-muted-foreground text-[11px] truncate max-w-[220px]" title={v.remarks}>
                         {v.remarks}
                       </td>
 
@@ -510,7 +504,7 @@ export function PaymentVouchersRegistry({
                       </td>
 
                       {/* AMOUNT */}
-                      <td className="px-3.5 py-3 text-right font-mono font-bold text-foreground">
+                      <td className="px-3.5 py-3 text-right font-mono font-bold text-foreground whitespace-nowrap">
                         {formatCurrency(v.amount)}
                       </td>
 

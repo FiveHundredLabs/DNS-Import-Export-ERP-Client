@@ -48,6 +48,7 @@ import {
   Receipt,
   Plus,
   Coins,
+  MoreHorizontal,
   ArrowRight,
   Banknote,
   SlidersHorizontal,
@@ -239,6 +240,7 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
   const [approvingItem, setApprovingItem] = useState<UnifiedQueueItem | null>(null);
   const [rejectingItem, setRejectingItem] = useState<UnifiedQueueItem | null>(null);
   const [inspectingItem, setInspectingItem] = useState<UnifiedQueueItem | null>(null);
+  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [processingId, setProcessingId] = useState<string | null>(null);
 
@@ -559,7 +561,7 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
   };
 
   return (
-    <div className="space-y-6 w-full pb-16" data-testid="unified-income-desk">
+    <div className="space-y-6 w-full pb-28" data-testid="unified-income-desk">
       {/* Canonical Page Header */}
       <PageHeader
         title="Income & Collections Desk"
@@ -609,18 +611,33 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
               <User className="h-3.5 w-3.5 text-primary" />
               <span>Customers</span>
             </Button>
+
+            <Button
+              size="sm"
+              onClick={() =>
+                navigate(
+                  deskTab === 'CUSTOMER_RECEIPTS'
+                    ? '/finance/receipts/new?type=other'
+                    : '/finance/receipts/new?type=sales'
+                )
+              }
+              className="h-8 px-3 text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-1.5 shadow-2xs cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span><span className="sr-only">+ </span>New Receipt</span>
+            </Button>
           </div>
         }
       />
 
-      {/* Al Akleel-Style 2-Tab Segmented Desk Switcher */}
+      {/* Uniform 2-Tab Segmented Desk Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-1 border-b border-border/60">
         <div className="flex items-center p-1 bg-muted/60 rounded-xl border border-border/80 overflow-x-auto max-w-full">
           <button
             type="button"
             onClick={() => handleDeskTabChange('HANDOVERS_QUEUE')}
             className={cn(
-              'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all',
+              'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer',
               deskTab === 'HANDOVERS_QUEUE'
                 ? 'bg-background text-foreground shadow-xs border border-border/50'
                 : 'text-muted-foreground hover:text-foreground'
@@ -637,7 +654,7 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
             type="button"
             onClick={() => handleDeskTabChange('CUSTOMER_RECEIPTS')}
             className={cn(
-              'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all',
+              'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer',
               deskTab === 'CUSTOMER_RECEIPTS'
                 ? 'bg-background text-foreground shadow-xs border border-border/50'
                 : 'text-muted-foreground hover:text-foreground'
@@ -651,30 +668,6 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
             </span>
           </button>
         </div>
-
-        {/* Action Button: Visible in BOTH tabs */}
-        <div className="flex items-center gap-3">
-          {deskTab === 'HANDOVERS_QUEUE' && (
-            <div className="text-xs text-muted-foreground hidden xl:flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Workflow: Field Collection → Sales Rep Physical Handover → Finance Verification</span>
-            </div>
-          )}
-          <Button
-            size="sm"
-            onClick={() =>
-              navigate(
-                deskTab === 'CUSTOMER_RECEIPTS'
-                  ? '/finance/receipts/new?type=other'
-                  : '/finance/receipts/new?type=sales'
-              )
-            }
-            className="h-8 px-3 text-xs bg-primary hover:bg-primary-dark text-white font-semibold gap-1.5 shadow-2xs"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span><span className="sr-only">+ </span>New Receipt</span>
-          </Button>
-        </div>
       </div>
 
       {/* ========================================================================= */}
@@ -682,19 +675,16 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
       {/* ========================================================================= */}
       {deskTab === 'HANDOVERS_QUEUE' && (
         <div className="space-y-4">
-          {/* Summary Metric Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <Card className="p-3 border-border bg-card shadow-2xs">
+          {/* Uniform 4-Card KPI Summary Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card className="p-3.5 border-border bg-card shadow-2xs">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Cash In Transit</span>
-                <div className="p-1 rounded-md bg-amber-500/10 text-amber-600">
-                  <Wallet className="h-4 w-4" />
-                </div>
+                <Wallet className="h-4 w-4 text-amber-600" />
               </div>
-              <div className="mt-1 text-lg font-bold font-mono text-foreground">
+              <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
                 {formatCurrency(cashInTransit)}
               </div>
-              <span className="text-[10px] text-muted-foreground">Held by reps pending approval</span>
             </Card>
 
             <StatCard
@@ -704,15 +694,6 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
               variant="amber"
               selected={statusFilter === 'PENDING_APPROVAL'}
               onClick={() => setStatusFilter('PENDING_APPROVAL')}
-            />
-
-            <StatCard
-              title="Due < 24 Hours"
-              value={due24hCount}
-              icon={Clock}
-              variant="indigo"
-              selected={statusFilter === 'DUE_24H'}
-              onClick={() => setStatusFilter('DUE_24H')}
             />
 
             <StatCard
@@ -793,16 +774,16 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
                             </span>
                           </td>
                           <td className="py-3 px-4">
-                            <div className="font-semibold text-foreground flex items-center gap-1.5">
-                              <User className="h-3 w-3 text-primary" />
-                              <span>{item.salesRepName}</span>
+                            <div className="font-semibold text-foreground flex items-center gap-1.5 max-w-[200px]">
+                              <User className="h-3 w-3 text-primary shrink-0" />
+                              <span className="truncate">{item.salesRepName}</span>
                             </div>
                             <span className="text-[10px] text-muted-foreground">
                               {formatDateTime(item.collectedAt)}
                             </span>
                           </td>
                           <td className="py-3 px-4">
-                            <div className="font-semibold text-foreground truncate max-w-[200px]">
+                            <div className="font-semibold text-foreground truncate max-w-[220px]" title={item.customerName}>
                               {item.customerName}
                             </div>
                             {item.customerCode && (
@@ -842,7 +823,7 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
                               <span className="text-muted-foreground text-[11px]">On Track</span>
                             )}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono font-bold text-foreground">
+                          <td className="py-3 px-4 text-right font-mono font-bold text-foreground whitespace-nowrap">
                             {formatCurrency(item.amount)}
                           </td>
                           <td className="py-3 px-3 text-center">
@@ -863,37 +844,57 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
                             </Badge>
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                            <div className="inline-flex items-center gap-1.5 justify-end">
+                            <div className="relative inline-flex items-center gap-1.5 justify-end">
+                              {isPending && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => handleFastApprove(item)}
+                                  disabled={processingId === item.id}
+                                  className="h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold gap-1 shadow-2xs cursor-pointer"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  <span>Verify & Approve</span>
+                                </Button>
+                              )}
+
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                onClick={() => setInspectingItem(item)}
-                                className="h-7 text-xs px-2 text-muted-foreground hover:text-foreground"
+                                aria-label="More row actions"
+                                aria-expanded={openActionMenuId === item.id}
+                                onClick={() =>
+                                  setOpenActionMenuId((prev) => (prev === item.id ? null : item.id))
+                                }
+                                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
                               >
-                                Inspect
+                                <MoreHorizontal className="h-4 w-4" />
                               </Button>
 
-                              {isPending && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    onClick={() => handleFastApprove(item)}
-                                    disabled={processingId === item.id}
-                                    className="h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold gap-1 shadow-2xs cursor-pointer"
+                              {openActionMenuId === item.id && (
+                                <div className="absolute right-0 top-full mt-1 z-30 w-32 rounded-lg border border-border bg-card shadow-lg py-1 text-left">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      setInspectingItem(item);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-xs text-foreground hover:bg-muted text-left cursor-pointer"
                                   >
-                                    <CheckCircle2 className="h-3.5 w-3.5" />
-                                    <span>Verify & Approve</span>
-                                  </Button>
-
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => setRejectingItem(item)}
-                                    className="h-7 px-2 text-rose-600 hover:bg-rose-50 border-rose-200 text-xs font-medium"
-                                  >
-                                    Reject
-                                  </Button>
-                                </>
+                                    Inspect
+                                  </button>
+                                  {isPending && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenActionMenuId(null);
+                                        setRejectingItem(item);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
+                                    >
+                                      Reject
+                                    </button>
+                                  )}
+                                </div>
                               )}
                             </div>
                           </td>
@@ -909,43 +910,26 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 2: OTHER RECEIPTS & CLEARED REGISTRY (LOOKS LIKE TAB 1 / HANDOVERS)   */}
+      {/* TAB 2: CUSTOMER & OTHER RECEIPTS REGISTRY                                 */}
       {/* ========================================================================= */}
       {deskTab === 'CUSTOMER_RECEIPTS' && (
         <div className="space-y-4">
-          {/* Header & Title */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border/80 pb-2">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                <Receipt className="h-5 w-5 text-primary" />
-                <span>Customer & Other Receipts</span>
-                <span className="text-muted-foreground font-normal text-xs sm:text-sm">(Customer Cleared Receipts Registry)</span>
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Audit registry of cleared customer payments, other receipts, and income allocations.
-              </p>
-            </div>
-          </div>
-
-          {/* Summary Metric Cards (Matching Tab 1 / Handovers) */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <Card className="p-3 border-border bg-card shadow-2xs">
+          {/* Uniform 4-Card KPI Summary Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card className="p-3.5 border-border bg-card shadow-2xs">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Total Cleared Value</span>
-                <div className="p-1 rounded-md bg-emerald-500/10 text-emerald-600">
-                  <Wallet className="h-4 w-4" />
-                </div>
+                <Wallet className="h-4 w-4 text-emerald-600" />
               </div>
-              <div className="mt-1 text-base sm:text-lg font-bold font-mono text-foreground">
+              <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
                 {formatCurrency(totalReceiptsValue)}
               </div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Audit cleared receipts total</p>
             </Card>
 
             <Card
               onClick={() => setReceiptsMethodFilter((prev) => (prev === 'CASH' ? 'ALL' : 'CASH'))}
               className={cn(
-                "p-3 border-border bg-card shadow-2xs cursor-pointer transition-all hover:border-amber-300",
+                "p-3.5 border-border bg-card shadow-2xs cursor-pointer transition-all hover:border-amber-300",
                 receiptsMethodFilter === 'CASH' && "ring-2 ring-amber-500/50 border-amber-400 bg-amber-50/20"
               )}
             >
@@ -953,16 +937,15 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
                 <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Cash Receipts</span>
                 <Coins className="h-4 w-4 text-amber-500" />
               </div>
-              <div className="mt-1 text-base sm:text-lg font-bold font-mono text-foreground">
+              <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
                 {cashReceiptsCount}
               </div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Filter by Cash (1040)</p>
             </Card>
 
             <Card
               onClick={() => setReceiptsMethodFilter((prev) => (prev === 'BANK_TRANSFER' ? 'ALL' : 'BANK_TRANSFER'))}
               className={cn(
-                "p-3 border-border bg-card shadow-2xs cursor-pointer transition-all hover:border-sky-300",
+                "p-3.5 border-border bg-card shadow-2xs cursor-pointer transition-all hover:border-sky-300",
                 receiptsMethodFilter === 'BANK_TRANSFER' && "ring-2 ring-sky-500/50 border-sky-400 bg-sky-50/20"
               )}
             >
@@ -970,16 +953,15 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
                 <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Bank Transfers</span>
                 <Landmark className="h-4 w-4 text-sky-600" />
               </div>
-              <div className="mt-1 text-base sm:text-lg font-bold font-mono text-foreground">
+              <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
                 {bankReceiptsCount}
               </div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Filter by Bank (1010)</p>
             </Card>
 
             <Card
               onClick={() => setReceiptsMethodFilter((prev) => (prev === 'CHEQUE' ? 'ALL' : 'CHEQUE'))}
               className={cn(
-                "p-3 border-border bg-card shadow-2xs cursor-pointer transition-all hover:border-purple-300",
+                "p-3.5 border-border bg-card shadow-2xs cursor-pointer transition-all hover:border-purple-300",
                 receiptsMethodFilter === 'CHEQUE' && "ring-2 ring-purple-500/50 border-purple-400 bg-purple-50/20"
               )}
             >
@@ -987,30 +969,9 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
                 <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Cheques (PDC)</span>
                 <CreditCard className="h-4 w-4 text-purple-600" />
               </div>
-              <div className="mt-1 text-base sm:text-lg font-bold font-mono text-foreground">
+              <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
                 {chequeReceiptsCount}
               </div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Filter by Cheques (1018)</p>
-            </Card>
-
-            <Card
-              onClick={() => {
-                setReceiptsMethodFilter('ALL');
-                setReceiptsStatusFilter('ALL');
-              }}
-              className={cn(
-                "p-3 border-border bg-card shadow-2xs cursor-pointer transition-all hover:border-emerald-300",
-                receiptsMethodFilter === 'ALL' && receiptsStatusFilter === 'ALL' && "ring-2 ring-emerald-500/50 border-emerald-400 bg-emerald-50/20"
-              )}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Total Receipts</span>
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              </div>
-              <div className="mt-1 text-base sm:text-lg font-bold font-mono text-foreground">
-                {receipts.length}
-              </div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Reset to all receipts</p>
             </Card>
           </div>
 
@@ -1142,7 +1103,7 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
                             {formatDate(r.collectedAt)}
                           </td>
                           <td className="py-3 px-4">
-                            <div className="font-semibold text-foreground truncate max-w-[220px]">
+                            <div className="font-semibold text-foreground truncate max-w-[220px]" title={r.customerName}>
                               {r.customerName}
                             </div>
                             {r.customerCode && r.customerCode !== 'NON-SALES' && (
@@ -1167,7 +1128,7 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
                               {r.paymentMethod === 'BANK_TRANSFER' ? 'BANK' : r.paymentMethod}
                             </Badge>
                           </td>
-                          <td className="py-3 px-4 text-right font-mono font-bold text-foreground">
+                          <td className="py-3 px-4 text-right font-mono font-bold text-foreground whitespace-nowrap">
                             {formatCurrency(r.amount)}
                           </td>
                           <td className="py-3 px-3 text-center">
@@ -1248,13 +1209,10 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
               <Receipt className="h-5 w-5 text-primary" />
               <span>+ Record New Customer Payment Receipt</span>
             </DialogTitle>
-            <DialogDescription className="text-xs">
-              Record receipt and settle against customer open invoices with Al Akleel inline allocation.
-            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2 text-xs">
-            {/* LEDGER ACCOUNTS & RECEIPT DETAILS (Two Distinct Cards matching Image 3) */}
+            {/* LEDGER ACCOUNTS & RECEIPT DETAILS */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* LEDGER ACCOUNTS */}
               <div className="p-3 bg-muted/40 rounded-xl border border-border/80 space-y-2.5">
@@ -1264,26 +1222,7 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
                 </div>
                 <div>
                   <label className="block font-semibold mb-1">
-                    Credit Account (Income / Revenue / A/R) <span className="text-rose-500">*</span>
-                  </label>
-                  <Select
-                    value={newReceiptIncomeAccount}
-                    onChange={(e) => setNewReceiptIncomeAccount(e.target.value)}
-                    className="h-8 text-xs"
-                  >
-                    {creditIncomeAccounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.code} - {a.name} ({a.accountClass})
-                      </option>
-                    ))}
-                  </Select>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">
-                    Select respective income account (4010, 4020) or receivables (1020).
-                  </p>
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">
-                    Debit Account (Receiving Asset: Bank/Cash) <span className="text-rose-500">*</span>
+                    Debit Account <span className="text-rose-500">*</span>
                   </label>
                   <Select
                     value={newReceiptDepositAccount}
@@ -1297,6 +1236,22 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
                           {a.code} - {a.name}
                         </option>
                       ))}
+                  </Select>
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">
+                    Credit Account <span className="text-rose-500">*</span>
+                  </label>
+                  <Select
+                    value={newReceiptIncomeAccount}
+                    onChange={(e) => setNewReceiptIncomeAccount(e.target.value)}
+                    className="h-8 text-xs"
+                  >
+                    {creditIncomeAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.code} - {a.name}
+                      </option>
+                    ))}
                   </Select>
                 </div>
               </div>
@@ -1429,14 +1384,9 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
             {/* Inline Open Invoices Settlement Table */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="font-bold text-foreground">
-                    Open Invoices for Selected Customer ({customerOpenInvoices.length})
-                  </h4>
-                  <p className="text-[11px] text-muted-foreground">
-                    Check or enter amount to allocate payment against each invoice.
-                  </p>
-                </div>
+                <h4 className="font-bold text-foreground">
+                  Open Invoices for Selected Customer ({customerOpenInvoices.length})
+                </h4>
                 <div className="flex items-center gap-2">
                   <Button
                     type="button"
@@ -1504,10 +1454,10 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
                               <td className="py-2 px-3 text-[11px] text-muted-foreground">
                                 <div>{formatDate(inv.date)}</div>
                               </td>
-                              <td className="py-2 px-3 text-right font-mono text-muted-foreground">
+                              <td className="py-2 px-3 text-right font-mono text-muted-foreground whitespace-nowrap">
                                 {formatCurrency(inv.originalAmount)}
                               </td>
-                              <td className="py-2 px-3 text-right font-mono font-bold text-rose-600">
+                              <td className="py-2 px-3 text-right font-mono font-bold text-rose-600 whitespace-nowrap">
                                 {formatCurrency(inv.balanceDue)}
                               </td>
                               <td className="py-2 px-3 text-right">
