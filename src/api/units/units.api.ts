@@ -6,5 +6,6 @@ export const unitsApi = {
     apiGet<InventoryUnitApi>(`/units/barcode/${encodeURIComponent(barcode)}`, {
       signal,
       suppressErrorToast: true,
+      suppressErrorRedirect: true,
     }),
 };

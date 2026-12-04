@@ -1,6 +1,7 @@
 import { apiGet, apiGetPaginated, apiPatch, apiPost } from '../client';
 import type {
   CreateInvoiceRequest,
+  EligibleInvoiceDeliveryNote,
   InvoiceApi,
   InvoicePdfData,
   InvoiceQuery,
@@ -29,6 +30,32 @@ export const invoicesApi = {
       signal,
       suppressErrorToast: true,
     });
+    const limit = result.meta.pageSize || params.limit || 20;
+    return {
+      data: result.data,
+      meta: {
+        total: result.meta.total,
+        page: result.meta.page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(result.meta.total / limit)),
+      },
+    };
+  },
+
+  eligibleDeliveryNotes: async (
+    params: { orderId: string; page?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<{
+    data: EligibleInvoiceDeliveryNote[];
+    meta: { total: number; page: number; limit: number; totalPages: number };
+  }> => {
+    const query = new URLSearchParams({ orderId: params.orderId });
+    if (params.page) query.set('page', String(params.page));
+    if (params.limit) query.set('limit', String(Math.min(params.limit, 100)));
+    const result = await apiGetPaginated<EligibleInvoiceDeliveryNote>(
+      `/invoices/eligible-delivery-notes?${query.toString()}`,
+      { signal, suppressErrorToast: true },
+    );
     const limit = result.meta.pageSize || params.limit || 20;
     return {
       data: result.data,

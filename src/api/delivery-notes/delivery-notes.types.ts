@@ -20,6 +20,14 @@ export interface DeliveryNoteQuery {
   search?: string;
 }
 
+export interface DeliveryNoteUnitsQuery {
+  page?: number;
+  limit?: number;
+  search?: string;
+  status?: DeliveryNoteUnitStatus;
+  productId?: string;
+}
+
 export interface DeliveryNoteUnitApi {
   id: string;
   unitId: string;
@@ -90,6 +98,13 @@ export interface DeliveryNoteApi {
   _count?: { deliveryNoteUnits: number };
 }
 
+export interface DeliveryNoteUnitsResult {
+  data: DeliveryNoteUnitApi[];
+  meta: { total: number; page: number; limit: number; totalPages: number };
+  summary: Partial<Record<DeliveryNoteUnitStatus, number>>;
+  unitSummary: Array<{ productId: string; status: DeliveryNoteUnitStatus; quantity: number }>;
+}
+
 export interface EligibleDispatchOrder {
   order: {
     id: string;
@@ -120,6 +135,7 @@ export interface EligibleDispatchOrder {
   };
   remainingQuantities: Record<string, number>;
   totalRemainingQty: number;
+  hasPartiallyRejectedDeliveryNote?: boolean;
 }
 
 export interface CreateDeliveryNoteRequest {
@@ -133,6 +149,12 @@ export interface CreateDeliveryNoteRequest {
 }
 
 export interface SubmitDeliveryOutcomeRequest {
+  outcomeGroups?: Array<{
+    productId: string;
+    deliveredQuantity?: number;
+    reusableQuantity?: number;
+    damagedQuantity?: number;
+  }>;
   deliveredUnitIds: string[];
   returnedUnits: Array<{
     unitId: string;

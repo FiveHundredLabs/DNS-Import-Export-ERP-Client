@@ -492,27 +492,14 @@ export function OrderDetailPage() {
           {!isSalesRep && (
             <>
               {order.status === 'APPROVED' && (
-                <>
-                  <ConfirmButton
-                    size="sm"
-                    confirmTitle="Start Order Picking"
-                    confirmMessage={`Advance Order ${order.orderNumber} to Picking status? Warehouse picking slip will be generated.`}
-                    confirmText="Start Picking"
-                    onConfirm={() => handleFulfillmentAdvance('PICKING')}
-                    className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs gap-1.5"
-                  >
-                    <Boxes className="h-3.5 w-3.5" />
-                    Start Picking
-                  </ConfirmButton>
-                  <Button
-                    size="sm"
-                    onClick={handleGoToDraftInvoice}
-                    className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
-                  >
-                    <FileText className="h-3.5 w-3.5" />
-                    Go to Draft Invoice
-                  </Button>
-                </>
+                <Button
+                  size="sm"
+                  onClick={handleGoToDraftInvoice}
+                  className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Go to Draft Invoice
+                </Button>
               )}
 
               {order.status === 'PICKING' && (
