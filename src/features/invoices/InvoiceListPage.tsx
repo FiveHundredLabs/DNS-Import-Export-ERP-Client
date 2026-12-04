@@ -34,7 +34,7 @@ export function InvoiceListPage() {
   const debouncedSearch = useDebounce(search.trim(), 350);
   const query = useInvoices({ page, limit: 20, search: debouncedSearch || undefined, status: status || undefined, startDate: startDate || undefined, endDate: endDate || undefined });
   const result = query.data;
-  const canCreate = ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER', 'FINANCE_OFFICER'].includes(rawUser?.role ?? '');
+  const canCreate = ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'FINANCE_MANAGER', 'FINANCE_OFFICER'].includes(rawUser?.role ?? '');
 
   const resetPage = (update: () => void) => { update(); setPage(1); };
 
