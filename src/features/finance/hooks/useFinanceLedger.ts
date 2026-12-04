@@ -81,6 +81,18 @@ function mapApiSupplier(s: ApiSupplier): Supplier {
 }
 
 function mapApiJournal(je: ApiJournalEntry): JournalEntry {
+  const lines = (je.lines || []).map((l) => ({
+    id: l.id,
+    accountId: l.accountId,
+    accountCode: l.account?.code || '',
+    accountName: l.account?.name || '',
+    description: l.description || undefined,
+    debit: Number(l.debit ?? 0),
+    credit: Number(l.credit ?? 0),
+  }));
+  const computedDebit = lines.reduce((sum, l) => sum + l.debit, 0);
+  const computedCredit = lines.reduce((sum, l) => sum + l.credit, 0);
+
   return {
     id: je.id,
     entryNumber: je.entryNumber,
@@ -89,17 +101,9 @@ function mapApiJournal(je: ApiJournalEntry): JournalEntry {
     description: je.description || '',
     source: (je.sourceType || 'MANUAL') as JournalEntry['source'],
     status: je.status as JournalEntry['status'],
-    lines: (je.lines || []).map((l) => ({
-      id: l.id,
-      accountId: l.accountId,
-      accountCode: l.account?.code || '',
-      accountName: l.account?.name || '',
-      description: l.description || undefined,
-      debit: Number(l.debit ?? 0),
-      credit: Number(l.credit ?? 0),
-    })),
-    totalDebit: Number(je.totalDebit ?? 0),
-    totalCredit: Number(je.totalCredit ?? 0),
+    lines,
+    totalDebit: je.totalDebit != null ? Number(je.totalDebit) : computedDebit,
+    totalCredit: je.totalCredit != null ? Number(je.totalCredit) : computedCredit,
     createdBy: 'system',
     createdAt: je.createdAt,
   };
@@ -344,114 +348,112 @@ export function useFinanceLedger() {
     return mapApiJournal(entry);
   };
 
-  const getProfitLoss = async (dateRange?: DateRangeFilter): Promise<ProfitLossReport> => {
+  const getProfitLoss = useCallback(async (dateRange?: DateRangeFilter): Promise<ProfitLossReport> => {
     const res = await reportsApi.getProfitLoss({
       startDate: dateRange?.startDate,
       endDate: dateRange?.endDate,
     });
     return {
       dateRange: {
-        start: res.period.startDate || dateRange?.startDate || '',
-        end: res.period.endDate || dateRange?.endDate || '',
+        start: res.startDate?.slice(0, 10) || dateRange?.startDate || '',
+        end: res.endDate?.slice(0, 10) || dateRange?.endDate || '',
       },
-      revenueItems: res.revenue.rows.map((r) => ({
+      revenueItems: (res.revenue?.accounts ?? []).map((r) => ({
         accountId: r.accountId,
         code: r.accountCode,
         accountName: r.accountName,
-        amount: Number(r.amount),
+        amount: Number(r.netAmount ?? 0),
       })),
-      totalRevenue: Number(res.revenue.total),
-      cogsItems: res.cogs.rows.map((r) => ({
+      totalRevenue: Number(res.revenue?.total ?? 0),
+      cogsItems: (res.costOfGoodsSold?.accounts ?? []).map((r) => ({
         accountId: r.accountId,
         code: r.accountCode,
         accountName: r.accountName,
-        amount: Number(r.amount),
+        amount: Number(r.netAmount ?? 0),
       })),
-      totalCogs: Number(res.cogs.total),
-      grossProfit: Number(res.grossProfit),
-      expenseItems: res.operatingExpenses.rows.map((r) => ({
+      totalCogs: Number(res.costOfGoodsSold?.total ?? 0),
+      grossProfit: Number(res.grossProfit ?? 0),
+      expenseItems: (res.operatingExpenses?.accounts ?? []).map((r) => ({
         accountId: r.accountId,
         code: r.accountCode,
         accountName: r.accountName,
-        amount: Number(r.amount),
+        amount: Number(r.netAmount ?? 0),
       })),
-      totalOperatingExpenses: Number(res.operatingExpenses.total),
-      netOperatingProfit: Number(res.netProfit),
+      totalOperatingExpenses: Number(res.operatingExpenses?.total ?? 0),
+      netOperatingProfit: Number(res.netProfit ?? 0),
     };
-  };
+  }, []);
 
-  const getBalanceSheet = async (asOfDate?: string): Promise<BalanceSheetReport> => {
+  const getBalanceSheet = useCallback(async (asOfDate?: string): Promise<BalanceSheetReport> => {
     const res = await reportsApi.getBalanceSheet({ asAtDate: asOfDate });
-    const totalAssets = Number(res.assets.totalAssets);
-    const totalLiabilities = Number(res.liabilities.totalLiabilities);
-    const totalEquity = Number(res.equity.totalEquity);
+    const allAssets = (res.assets?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: Number(r.netAmount ?? 0),
+    }));
+    const currentAssets = allAssets.filter((a) => a.code < '1500');
+    const nonCurrentAssets = allAssets.filter((a) => a.code >= '1500');
+
+    const allLiabilities = (res.liabilities?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: Number(r.netAmount ?? 0),
+    }));
+    const currentLiabilities = allLiabilities.filter((l) => l.code < '2500');
+    const longTermLiabilities = allLiabilities.filter((l) => l.code >= '2500');
+
+    const totalAssets = Number(res.summary?.totalAssets ?? res.assets?.total ?? 0);
+    const totalLiabilities = Number(res.summary?.totalLiabilities ?? res.liabilities?.total ?? 0);
+    const totalEquity = Number(res.summary?.totalEquity ?? res.equity?.total ?? 0);
     return {
       asOfDate: res.asAtDate,
-      currentAssets: res.assets.currentAssets.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: Number(r.amount),
-      })),
-      totalCurrentAssets: Number(res.assets.currentAssets.total),
-      nonCurrentAssets: res.assets.nonCurrentAssets.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: Number(r.amount),
-      })),
-      totalNonCurrentAssets: Number(res.assets.nonCurrentAssets.total),
+      currentAssets,
+      totalCurrentAssets: currentAssets.reduce((s, a) => s + a.amount, 0),
+      nonCurrentAssets,
+      totalNonCurrentAssets: nonCurrentAssets.reduce((s, a) => s + a.amount, 0),
       totalAssets,
-      currentLiabilities: res.liabilities.currentLiabilities.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: Number(r.amount),
-      })),
-      totalCurrentLiabilities: Number(res.liabilities.currentLiabilities.total),
-      longTermLiabilities: res.liabilities.nonCurrentLiabilities.rows.map((r) => ({
-        accountId: r.accountId,
-        code: r.accountCode,
-        accountName: r.accountName,
-        amount: Number(r.amount),
-      })),
-      totalLongTermLiabilities: Number(res.liabilities.nonCurrentLiabilities.total),
+      currentLiabilities,
+      totalCurrentLiabilities: currentLiabilities.reduce((s, l) => s + l.amount, 0),
+      longTermLiabilities,
+      totalLongTermLiabilities: longTermLiabilities.reduce((s, l) => s + l.amount, 0),
       totalLiabilities,
-      equityItems: res.equity.rows.map((r) => ({
+      equityItems: (res.equity?.accounts ?? []).map((r) => ({
         accountId: r.accountId,
         code: r.accountCode,
         accountName: r.accountName,
-        amount: Number(r.amount),
+        amount: Number(r.netAmount ?? 0),
       })),
-      retainedEarnings: Number(res.equity.unclosedNetIncome),
+      retainedEarnings: Number(res.equity?.unclosedNetIncome ?? 0),
       totalEquity,
-      totalLiabilitiesAndEquity: totalLiabilities + totalEquity,
-      isBalanced: res.isBalanced,
-      discrepancy: Number(res.variance ?? 0),
+      totalLiabilitiesAndEquity: Number(res.summary?.totalLiabilitiesAndEquity ?? totalLiabilities + totalEquity),
+      isBalanced: res.summary?.isBalanced ?? true,
+      discrepancy: Number(res.summary?.difference ?? 0),
     };
-  };
+  }, []);
 
-  const getTrialBalance = async (asOfDate?: string): Promise<TrialBalanceReport> => {
+  const getTrialBalance = useCallback(async (asOfDate?: string): Promise<TrialBalanceReport> => {
     const res = await reportsApi.getTrialBalance({ asAtDate: asOfDate });
     return {
       asOfDate: res.asAtDate,
-      items: res.rows.map((r) => ({
+      items: (res.accounts ?? []).map((r) => ({
         accountId: r.accountId,
         code: r.accountCode,
         name: r.accountName,
         accountClass: r.rootClass as TrialBalanceReport['items'][number]['accountClass'],
         accountSubClass: 'CURRENT_ASSET',
-        debit: Number(r.netDebit),
-        credit: Number(r.netCredit),
+        debit: Number(r.netDebit ?? 0),
+        credit: Number(r.netCredit ?? 0),
       })),
-      totalDebit: Number(res.grandNetDebit),
-      totalCredit: Number(res.grandNetCredit),
-      isBalanced: res.isBalanced,
-      discrepancy: Number(res.variance ?? 0),
+      totalDebit: Number(res.summary?.netDebit ?? res.summary?.totalDebit ?? 0),
+      totalCredit: Number(res.summary?.netCredit ?? res.summary?.totalCredit ?? 0),
+      isBalanced: res.summary?.isBalanced ?? true,
+      discrepancy: Number(res.summary?.difference ?? 0),
     };
-  };
+  }, []);
 
-  const getGeneralLedger = async (
+  const getGeneralLedger = useCallback(async (
     accountId: string,
     dateRange?: DateRangeFilter,
   ): Promise<GeneralLedgerAccountReport> => {
@@ -497,25 +499,25 @@ export function useFinanceLedger() {
         runningBalance: Number(l.runningBalance),
       })),
     };
-  };
+  }, []);
 
-  const getVatSummary = async (dateRange?: DateRangeFilter): Promise<VatReport> => {
+  const getVatSummary = useCallback(async (dateRange?: DateRangeFilter): Promise<VatReport> => {
     const res = await reportsApi.getVatSummary({
       startDate: dateRange?.startDate,
       endDate: dateRange?.endDate,
     });
     return {
       dateRange: {
-        start: res.period.startDate || dateRange?.startDate || '',
-        end: res.period.endDate || dateRange?.endDate || '',
+        start: res.startDate?.slice(0, 10) || dateRange?.startDate || '',
+        end: res.endDate?.slice(0, 10) || dateRange?.endDate || '',
       },
       taxableSales: 0,
-      vatCollected: Number(res.outputVat.netOutputVat),
-      vatPaidOnPurchases: Number(res.inputVat.netInputVat),
-      netVatPayable: Number(res.netVatPayable),
+      vatCollected: Number(res.outputVat?.netOutputVat ?? 0),
+      vatPaidOnPurchases: Number(res.inputVat?.netInputVat ?? 0),
+      netVatPayable: Number(res.netVatPosition?.netVatPayable ?? 0),
       transactions: [],
     };
-  };
+  }, []);
 
   return {
     accounts,

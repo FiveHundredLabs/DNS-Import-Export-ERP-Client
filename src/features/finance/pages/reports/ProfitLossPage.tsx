@@ -57,14 +57,20 @@ export function ProfitLossPage() {
   const [comparePrior, setComparePrior] = useState<boolean>(false);
   const [isLocalLoading, setIsLocalLoading] = useState<boolean>(false);
 
-  const [dateFilter, setDateFilter] = useState<DateFilterState>({
-    preset: 'THIS_MONTH',
-    startDate: '2026-09-01',
-    endDate: '2026-09-30',
+  const [dateFilter, setDateFilter] = useState<DateFilterState>(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+    return {
+      preset: 'THIS_MONTH',
+      startDate: `${y}-${m}-01`,
+      endDate: `${y}-${m}-${String(lastDay).padStart(2, '0')}`,
+    };
   });
 
   const [priorDateFilter, setPriorDateFilter] = useState<{ startDate: string; endDate: string }>(
-    () => computePriorPeriod('2026-09-01', '2026-09-30')
+    () => computePriorPeriod(dateFilter.startDate, dateFilter.endDate)
   );
 
   // TanStack Query Hooks for Profit & Loss API
@@ -84,72 +90,46 @@ export function ProfitLossPage() {
 
   const loading = (isApiLoading && !localReport) || isLocalLoading;
 
+  const mapApiProfitLoss = (api: NonNullable<typeof apiProfitLoss>): ProfitLossReport => ({
+    dateRange: {
+      start: api.startDate?.slice(0, 10) || dateFilter.startDate,
+      end: api.endDate?.slice(0, 10) || dateFilter.endDate,
+    },
+    revenueItems: (api.revenue?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    })),
+    totalRevenue: parseFloat(api.revenue?.total ?? '0') || 0,
+    cogsItems: (api.costOfGoodsSold?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    })),
+    totalCogs: parseFloat(api.costOfGoodsSold?.total ?? '0') || 0,
+    grossProfit: parseFloat(api.grossProfit ?? '0') || 0,
+    expenseItems: (api.operatingExpenses?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    })),
+    totalOperatingExpenses: parseFloat(api.operatingExpenses?.total ?? '0') || 0,
+    netOperatingProfit: parseFloat(api.netProfit ?? '0') || 0,
+  });
+
   const activeReport: ProfitLossReport | null = useMemo(() => {
     if (apiProfitLoss) {
-      return {
-        dateRange: {
-          start: apiProfitLoss.period.startDate,
-          end: apiProfitLoss.period.endDate,
-        },
-        revenueItems: apiProfitLoss.revenue.rows.map((r) => ({
-          accountId: r.accountId,
-          code: r.accountCode,
-          accountName: r.accountName,
-          amount: parseFloat(r.amount) || 0,
-        })),
-        totalRevenue: parseFloat(apiProfitLoss.revenue.total) || 0,
-        cogsItems: apiProfitLoss.cogs.rows.map((r) => ({
-          accountId: r.accountId,
-          code: r.accountCode,
-          accountName: r.accountName,
-          amount: parseFloat(r.amount) || 0,
-        })),
-        totalCogs: parseFloat(apiProfitLoss.cogs.total) || 0,
-        grossProfit: parseFloat(apiProfitLoss.grossProfit) || 0,
-        expenseItems: apiProfitLoss.operatingExpenses.rows.map((r) => ({
-          accountId: r.accountId,
-          code: r.accountCode,
-          accountName: r.accountName,
-          amount: parseFloat(r.amount) || 0,
-        })),
-        totalOperatingExpenses: parseFloat(apiProfitLoss.operatingExpenses.total) || 0,
-        netOperatingProfit: parseFloat(apiProfitLoss.netProfit || apiProfitLoss.operatingIncome) || 0,
-      };
+      return mapApiProfitLoss(apiProfitLoss);
     }
     return localReport;
   }, [apiProfitLoss, localReport]);
 
   const activePriorReport: ProfitLossReport | null = useMemo(() => {
     if (apiPriorProfitLoss && comparePrior) {
-      return {
-        dateRange: {
-          start: apiPriorProfitLoss.period.startDate,
-          end: apiPriorProfitLoss.period.endDate,
-        },
-        revenueItems: apiPriorProfitLoss.revenue.rows.map((r) => ({
-          accountId: r.accountId,
-          code: r.accountCode,
-          accountName: r.accountName,
-          amount: parseFloat(r.amount) || 0,
-        })),
-        totalRevenue: parseFloat(apiPriorProfitLoss.revenue.total) || 0,
-        cogsItems: apiPriorProfitLoss.cogs.rows.map((r) => ({
-          accountId: r.accountId,
-          code: r.accountCode,
-          accountName: r.accountName,
-          amount: parseFloat(r.amount) || 0,
-        })),
-        totalCogs: parseFloat(apiPriorProfitLoss.cogs.total) || 0,
-        grossProfit: parseFloat(apiPriorProfitLoss.grossProfit) || 0,
-        expenseItems: apiPriorProfitLoss.operatingExpenses.rows.map((r) => ({
-          accountId: r.accountId,
-          code: r.accountCode,
-          accountName: r.accountName,
-          amount: parseFloat(r.amount) || 0,
-        })),
-        totalOperatingExpenses: parseFloat(apiPriorProfitLoss.operatingExpenses.total) || 0,
-        netOperatingProfit: parseFloat(apiPriorProfitLoss.netProfit || apiPriorProfitLoss.operatingIncome) || 0,
-      };
+      return mapApiProfitLoss(apiPriorProfitLoss);
     }
     return localPriorReport;
   }, [apiPriorProfitLoss, comparePrior, localPriorReport]);
