@@ -15,9 +15,46 @@ import type {
   StockMovementApiItem,
   DamagedStockApiItem,
   DamagedPhysicalUnitItem,
+  ListAvailableInventoryUnitsParams,
+  PaginatedAvailableInventoryUnitsResponse,
+  ProductInventoryDetailsResponse,
+  AvailableInventoryUnit,
 } from './inventory.types';
 
 export const inventoryApi = {
+  getProductInventoryDetails: (
+    productId: string,
+    signal?: AbortSignal,
+  ): Promise<ProductInventoryDetailsResponse> =>
+    apiGet<ProductInventoryDetailsResponse>(
+      `/inventory/products/${encodeURIComponent(productId)}/details`,
+      { signal, suppressErrorToast: true },
+    ),
+
+  getAvailableUnits: async (
+    productId: string,
+    params: ListAvailableInventoryUnitsParams = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedAvailableInventoryUnitsResponse> => {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(Math.min(params.pageSize, 100)));
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.serialsOnly) query.set('serialsOnly', 'true');
+    const qs = query.toString();
+    const result = await apiGetPaginated<AvailableInventoryUnit>(
+      `/inventory/products/${encodeURIComponent(productId)}/available-units${qs ? `?${qs}` : ''}`,
+      { signal, suppressErrorToast: true },
+    );
+    return {
+      data: result.data,
+      meta: {
+        ...result.meta,
+        totalPages: Math.ceil(result.meta.total / Math.max(result.meta.pageSize || 25, 1)),
+      },
+    };
+  },
+
   getStockBalances: async (
     params: ListStockBalancesParams = {},
     signal?: AbortSignal,
