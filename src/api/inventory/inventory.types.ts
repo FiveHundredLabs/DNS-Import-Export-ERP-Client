@@ -24,6 +24,56 @@ export interface StockBalanceApiItem {
   updatedAt: string;
 }
 
+export interface ProductInventoryBatch {
+  id: string;
+  batchNumber: string;
+  grnNumber: string | null;
+  availableQuantity: number;
+  landedUnitCost: number;
+  sellingPrice: number;
+  status: 'ACTIVE' | 'HOLD' | 'DEPLETED';
+  receivedDate: string;
+}
+
+export interface ProductInventoryDetailsResponse {
+  product: {
+    id: string;
+    name: string;
+    sku: string;
+    hasSerialNumber: boolean;
+    discountLevel1: number;
+    discountLevel2: number;
+    discountLevel3: number;
+  };
+  batches: ProductInventoryBatch[];
+}
+
+export interface AvailableInventoryUnit {
+  id: string;
+  barcode: string;
+  serialNumber: string | null;
+  status: string;
+}
+
+export interface ListAvailableInventoryUnitsParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  serialsOnly?: boolean;
+}
+
+export interface PaginatedAvailableInventoryUnitsResponse {
+  data: AvailableInventoryUnit[];
+  meta: {
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+    hasNextPage?: boolean;
+    hasPreviousPage?: boolean;
+  };
+}
+
 export interface ListStockBalancesParams {
   page?: number;
   pageSize?: number;
