@@ -462,6 +462,68 @@ export function useFinanceLedger() {
       startDate: dateRange?.startDate,
       endDate: dateRange?.endDate,
     });
+
+    const rawLines = Array.isArray(res) ? res : (res.data ?? []);
+    const transactions = rawLines.map((l) => ({
+      journalId: l.journalEntryId || l.id,
+      entryNumber: l.entryNumber,
+      date: l.transactionDate.slice(0, 10),
+      reference: undefined,
+      description: l.lineDescription || l.journalDescription || '',
+      source: l.sourceType as GeneralLedgerAccountReport['transactions'][number]['source'],
+      debit: Number(l.debit ?? 0),
+      credit: Number(l.credit ?? 0),
+      runningBalance: Number(l.runningBalance ?? 0),
+    }));
+
+    const matchedAccount = accounts.find((a) => a.id === accountId);
+
+    if (Array.isArray(res)) {
+      const totalDebits = transactions.reduce((s, t) => s + t.debit, 0);
+      const totalCredits = transactions.reduce((s, t) => s + t.credit, 0);
+      const closingBalance =
+        transactions.length > 0 ? transactions[transactions.length - 1].runningBalance : 0;
+      const firstTx = transactions[0];
+      const isCreditNormal =
+        matchedAccount?.accountClass === 'LIABILITY' ||
+        matchedAccount?.accountClass === 'EQUITY' ||
+        matchedAccount?.accountClass === 'INCOME';
+      const firstDelta = firstTx
+        ? isCreditNormal
+          ? firstTx.credit - firstTx.debit
+          : firstTx.debit - firstTx.credit
+        : 0;
+      const openingBalance = firstTx ? firstTx.runningBalance - firstDelta : 0;
+
+      return {
+        account: matchedAccount ?? {
+          id: accountId,
+          code: '',
+          name: 'Account',
+          classification: 'ASSET',
+          accountClass: 'ASSET',
+          accountType: 'ASSET',
+          accountSubClass: 'CURRENT_ASSET',
+          accountSubType: '',
+          isSystem: false,
+          isActive: true,
+          currentBalance: closingBalance,
+          currency: 'LKR',
+          createdAt: '',
+          updatedAt: '',
+        },
+        dateRange: {
+          start: dateRange?.startDate || '',
+          end: dateRange?.endDate || '',
+        },
+        openingBalance,
+        closingBalance,
+        totalDebits,
+        totalCredits,
+        transactions,
+      };
+    }
+
     return {
       account: {
         id: res.account.id,
@@ -483,23 +545,13 @@ export function useFinanceLedger() {
         start: dateRange?.startDate || '',
         end: dateRange?.endDate || '',
       },
-      openingBalance: Number(res.openingBalance),
-      closingBalance: Number(res.closingBalance),
-      totalDebits: Number(res.totalDebit),
-      totalCredits: Number(res.totalCredit),
-      transactions: res.lines.map((l) => ({
-        journalId: l.id,
-        entryNumber: l.entryNumber,
-        date: l.transactionDate.slice(0, 10),
-        reference: l.referenceNumber || undefined,
-        description: l.description || '',
-        source: l.sourceType as GeneralLedgerAccountReport['transactions'][number]['source'],
-        debit: Number(l.debit),
-        credit: Number(l.credit),
-        runningBalance: Number(l.runningBalance),
-      })),
+      openingBalance: Number(res.openingBalance ?? 0),
+      closingBalance: Number(res.closingBalance ?? 0),
+      totalDebits: Number(res.periodTotalDebit ?? 0),
+      totalCredits: Number(res.periodTotalCredit ?? 0),
+      transactions,
     };
-  }, []);
+  }, [accounts]);
 
   const getVatSummary = useCallback(async (dateRange?: DateRangeFilter): Promise<VatReport> => {
     const res = await reportsApi.getVatSummary({

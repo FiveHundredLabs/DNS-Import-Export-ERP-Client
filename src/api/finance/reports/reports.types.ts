@@ -9,11 +9,13 @@ export interface ReportAccountRow {
 
 export interface GeneralLedgerLine {
   id: string;
-  transactionDate: string;
+  journalEntryId: string;
   entryNumber: string;
+  transactionDate: string;
   sourceType: string;
-  referenceNumber: string | null;
-  description: string | null;
+  status: string;
+  journalDescription: string | null;
+  lineDescription: string | null;
   debit: string;
   credit: string;
   runningBalance: string;
@@ -31,11 +33,16 @@ export interface GeneralLedgerReportResponse {
       rootClass: string;
     };
   };
+  dateRange?: {
+    startDate: string | null;
+    endDate: string | null;
+  };
   openingBalance: string;
+  periodTotalDebit: string;
+  periodTotalCredit: string;
+  periodNetMovement: string;
   closingBalance: string;
-  totalDebit: string;
-  totalCredit: string;
-  lines: GeneralLedgerLine[];
+  data: GeneralLedgerLine[];
 }
 
 export interface TrialBalanceRow {

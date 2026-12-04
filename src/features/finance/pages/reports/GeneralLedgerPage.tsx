@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
 import { GeneralLedgerAccountReport } from '../../api/types';
 import { CoaTreeSelect } from '../../components/CoaTreeSelect';
@@ -12,10 +13,30 @@ import { Badge } from '../../../../components/ui/badge';
 import { TableLoadingSkeleton, CardGridSkeleton } from '../../../../components/common/LoadingSkeleton';
 
 export function GeneralLedgerPage() {
+  const [searchParams] = useSearchParams();
+  const urlAccountId = searchParams.get('accountId') || '';
   const { accounts, getGeneralLedger } = useFinanceLedger();
-  const [selectedAccountId, setSelectedAccountId] = useState<string>('acc-1010'); // Default Bank Account
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(urlAccountId);
   const [report, setReport] = useState<GeneralLedgerAccountReport | null>(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (urlAccountId) {
+      setSelectedAccountId(urlAccountId);
+    }
+  }, [urlAccountId]);
+
+  useEffect(() => {
+    if (!selectedAccountId && accounts.length > 0) {
+      const defaultAcc =
+        accounts.find((a) => a.code === '1020') ||
+        accounts.find((a) => a.code === '1010') ||
+        accounts[0];
+      if (defaultAcc) {
+        setSelectedAccountId(defaultAcc.id);
+      }
+    }
+  }, [accounts, selectedAccountId]);
 
   const [dateFilter, setDateFilter] = useState<DateFilterState>({
     preset: 'THIS_YEAR',
