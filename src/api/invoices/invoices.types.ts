@@ -96,6 +96,15 @@ export interface CreateInvoiceRequest {
   notes?: string;
 }
 
+export interface EligibleInvoiceDeliveryNote {
+  id: string;
+  deliveryNoteNumber: string;
+  status: string;
+  dispatchedAt?: string | null;
+  deliveredAt?: string | null;
+  eligibleUnitCount: number;
+}
+
 export interface UpdateDraftInvoiceRequest {
   vatEnabled?: boolean;
   vatRate?: number;

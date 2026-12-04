@@ -47,6 +47,7 @@ const STATUS_FILTERS: Array<{ label: string; value: OrderStatus | 'ALL' }> = [
   { label: 'Pending Approval', value: 'PENDING_APPROVAL' },
   { label: 'Approved', value: 'APPROVED' },
   { label: 'Dispatched', value: 'DISPATCHED' },
+  { label: 'Partially Rejected', value: 'PARTIALLY_DELIVERED' },
   { label: 'Delivered', value: 'DELIVERED' },
   { label: 'Rejected', value: 'REJECTED' },
   { label: 'Cancelled', value: 'CANCELLED' },

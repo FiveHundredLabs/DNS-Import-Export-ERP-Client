@@ -11,9 +11,26 @@ export const invoiceQueryKeys = {
   all: ['invoices'] as const,
   lists: () => [...invoiceQueryKeys.all, 'list'] as const,
   list: (params: InvoiceQuery = {}) => [...invoiceQueryKeys.lists(), params] as const,
+  eligibleDeliveryNotes: (orderId: string, page: number, limit: number) =>
+    [...invoiceQueryKeys.all, 'eligible-delivery-notes', orderId, page, limit] as const,
   details: () => [...invoiceQueryKeys.all, 'detail'] as const,
   detail: (id: string) => [...invoiceQueryKeys.details(), id] as const,
 };
+
+export function useEligibleInvoiceDeliveryNotes(
+  orderId: string | undefined,
+  page = 1,
+  limit = 20,
+) {
+  return useQuery({
+    queryKey: invoiceQueryKeys.eligibleDeliveryNotes(orderId ?? '', page, limit),
+    queryFn: ({ signal }) => invoicesApi.eligibleDeliveryNotes({ orderId: orderId!, page, limit }, signal),
+    enabled: Boolean(orderId),
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[2] === orderId ? previousData : undefined,
+    staleTime: 10_000,
+  });
+}
 
 export function useInvoices(params: InvoiceQuery = {}) {
   return useQuery({

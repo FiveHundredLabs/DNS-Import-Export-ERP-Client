@@ -11,12 +11,9 @@ import { useAuth } from '../../hooks/useAuth';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useOrdersQuery } from '../../api/orders/orders.hooks';
 import type { ApiOrderStatus } from '../../api/orders/orders.types';
-import { useDeliveryNotes } from '../../api/delivery-notes/delivery-notes.hooks';
-import type { DeliveryNoteStatus } from '../../api/delivery-notes/delivery-notes.types';
-import { useCreateInvoiceDraft } from '../../api/invoices/invoices.hooks';
+import { useCreateInvoiceDraft, useEligibleInvoiceDeliveryNotes } from '../../api/invoices/invoices.hooks';
 import { extractErrorMessage } from '../../api/client';
 
-const invoiceableDeliveryNoteStatuses: DeliveryNoteStatus[] = ['DELIVERED', 'REJECTION_APPROVED', 'PARTIALLY_REJECTED'];
 const orderableStatuses: ApiOrderStatus[] = ['PARTIALLY_DELIVERED', 'DELIVERED'];
 
 export function InvoiceCreatePage() {
@@ -34,11 +31,10 @@ export function InvoiceCreatePage() {
   const [notes, setNotes] = useState('');
   const debouncedSearch = useDebounce(orderSearch.trim(), 350);
   const ordersQuery = useOrdersQuery({ page: orderPage, limit: 10, status: orderStatus, search: debouncedSearch || undefined });
-  const notesQuery = useDeliveryNotes({ page: deliveryPage, limit: 20, orderId: selectedOrderId || undefined });
+  const notesQuery = useEligibleInvoiceDeliveryNotes(selectedOrderId || undefined, deliveryPage, 20);
   const createDraft = useCreateInvoiceDraft();
   const orders = (ordersQuery.data?.data ?? []).filter((order) => ['PARTIALLY_DELIVERED', 'DELIVERED'].includes(String(order.status)));
-  const allDeliveryNotes = notesQuery.data?.data ?? [];
-  const eligibleDeliveryNotes = allDeliveryNotes.filter((note) => invoiceableDeliveryNoteStatuses.includes(note.status));
+  const eligibleDeliveryNotes = notesQuery.data?.data ?? [];
   const canCreate = ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'FINANCE_MANAGER', 'FINANCE_OFFICER'].includes(rawUser?.role ?? '');
 
   const chooseOrder = (orderId: string) => {
@@ -94,9 +90,9 @@ export function InvoiceCreatePage() {
               </CardContent>
             </Card>
             <Card>
-              <CardHeader><CardTitle>Delivery Notes</CardTitle><p className="text-xs text-slate-500">Only accepted, delivered units are included. Dispatched or returned units are excluded by the backend.</p></CardHeader>
+              <CardHeader><CardTitle>Delivery Notes</CardTitle><p className="text-xs text-slate-500">Only delivered units that have not been invoiced are listed. Partially invoiced notes show their remaining eligible quantity.</p></CardHeader>
               <CardContent className="space-y-3">
-                {!selectedOrderId ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-slate-500">Choose a Sales Order to load its Delivery Notes.</p> : notesQuery.isError ? <div className="flex items-center justify-between rounded-md bg-rose-50 p-3 text-sm text-rose-800"><span>Delivery Notes could not be loaded.</span><Button type="button" size="sm" variant="outline" onClick={() => void notesQuery.refetch()}>Retry</Button></div> : notesQuery.isPending ? <div className="space-y-2">{[1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded bg-slate-100" />)}</div> : eligibleDeliveryNotes.length === 0 ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-slate-500">This page has no Delivery Notes with delivered outcomes.</p> : <div className="space-y-2">{eligibleDeliveryNotes.map((note) => <label key={note.id} className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 ${selectedDeliveryNoteIds.includes(note.id) ? 'border-primary bg-primary/5' : 'border-slate-200'}`}><input type="checkbox" checked={selectedDeliveryNoteIds.includes(note.id)} onChange={() => toggleDeliveryNote(note.id)} className="mt-1" /><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono font-semibold">{note.deliveryNoteNumber}</span><span className="text-xs text-slate-500">{note.status.replace(/_/g, ' ')}</span></span><span className="mt-1 block text-xs text-slate-500">{note._count?.deliveryNoteUnits ?? 0} scanned unit(s) Â· dispatched {note.dispatchedAt ? new Date(note.dispatchedAt).toLocaleDateString() : 'date unavailable'}</span></span></label>)}</div>}
+                {!selectedOrderId ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-slate-500">Choose a Sales Order to load its Delivery Notes.</p> : notesQuery.isError ? <div className="flex items-center justify-between rounded-md bg-rose-50 p-3 text-sm text-rose-800"><span>Delivery Notes could not be loaded.</span><Button type="button" size="sm" variant="outline" onClick={() => void notesQuery.refetch()}>Retry</Button></div> : notesQuery.isPending ? <div className="space-y-2">{[1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded bg-slate-100" />)}</div> : eligibleDeliveryNotes.length === 0 ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-slate-500">No uninvoiced delivered units remain on this order.</p> : <div className="space-y-2">{eligibleDeliveryNotes.map((note) => <label key={note.id} className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 ${selectedDeliveryNoteIds.includes(note.id) ? 'border-primary bg-primary/5' : 'border-slate-200'}`}><input type="checkbox" checked={selectedDeliveryNoteIds.includes(note.id)} onChange={() => toggleDeliveryNote(note.id)} className="mt-1" /><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono font-semibold">{note.deliveryNoteNumber}</span><span className="text-xs text-slate-500">{note.status.replace(/_/g, ' ')}</span></span><span className="mt-1 block text-xs text-slate-500">{note.eligibleUnitCount} uninvoiced delivered unit(s) Â· dispatched {note.dispatchedAt ? new Date(note.dispatchedAt).toLocaleDateString() : 'date unavailable'}</span></span></label>)}</div>}
                 {notesQuery.data && <div className="flex items-center justify-end gap-2 text-xs text-slate-500"><Button type="button" size="sm" variant="outline" disabled={deliveryPage <= 1 || notesQuery.isPlaceholderData} onClick={() => setDeliveryPage((value) => Math.max(1, value - 1))}><ChevronLeft className="h-4 w-4" /></Button><span>Page {notesQuery.data.meta.page} of {Math.max(1, notesQuery.data.meta.totalPages)}</span><Button type="button" size="sm" variant="outline" disabled={deliveryPage >= notesQuery.data.meta.totalPages || notesQuery.isPlaceholderData} onClick={() => setDeliveryPage((value) => value + 1)}><ChevronRight className="h-4 w-4" /></Button></div>}
               </CardContent>
             </Card>

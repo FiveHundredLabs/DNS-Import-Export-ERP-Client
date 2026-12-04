@@ -5,6 +5,7 @@ import { deliveryNotesApi } from './delivery-notes.api';
 import type {
   CreateDeliveryNoteRequest,
   DeliveryNoteQuery,
+  DeliveryNoteUnitsQuery,
   ReviewRejectionRequest,
   SubmitDeliveryOutcomeRequest,
 } from './delivery-notes.types';
@@ -42,6 +43,16 @@ export function useDeliveryNote(id: string | undefined) {
     queryKey: deliveryNoteQueryKeys.detail(id ?? ''),
     queryFn: ({ signal }) => deliveryNotesApi.getById(id!, signal),
     enabled: Boolean(id),
+    staleTime: 10_000,
+  });
+}
+
+export function useDeliveryNoteUnits(id: string | undefined, params: DeliveryNoteUnitsQuery = {}) {
+  return useQuery({
+    queryKey: [...deliveryNoteQueryKeys.detail(id ?? ''), 'units', params],
+    queryFn: ({ signal }) => deliveryNotesApi.units(id!, params, signal),
+    enabled: Boolean(id),
+    placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
 }

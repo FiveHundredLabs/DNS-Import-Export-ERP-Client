@@ -1,8 +1,11 @@
-import { apiGet, apiGetPaginated, apiPost } from '../client';
+import { apiClient, apiGet, apiGetPaginated, apiPost } from '../client';
+import type { ApiSuccessResponse } from '../client';
 import type {
   CreateDeliveryNoteRequest,
   DeliveryNoteApi,
   DeliveryNoteQuery,
+  DeliveryNoteUnitsQuery,
+  DeliveryNoteUnitsResult,
   EligibleDispatchOrder,
   PaginatedApiResult,
   ReviewRejectionRequest,
@@ -55,10 +58,45 @@ export const deliveryNotesApi = {
   },
 
   getById: (id: string, signal?: AbortSignal) =>
-    apiGet<DeliveryNoteApi>(`/delivery-notes/${encodeURIComponent(id)}`, {
+    apiGet<DeliveryNoteApi>(`/delivery-notes/${encodeURIComponent(id)}?includeUnits=false`, {
       signal,
       suppressErrorToast: true,
     }),
+
+  units: async (id: string, params: DeliveryNoteUnitsQuery = {}, signal?: AbortSignal): Promise<DeliveryNoteUnitsResult> => {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.limit) query.set('limit', String(Math.min(params.limit, 100)));
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.status) query.set('status', params.status);
+    if (params.productId) query.set('productId', params.productId);
+    const response = await apiClient.get<ApiSuccessResponse<{ items: DeliveryNoteUnitsResult['data']; summary: DeliveryNoteUnitsResult['summary']; unitSummary: DeliveryNoteUnitsResult['unitSummary'] }>>(
+      `/delivery-notes/${encodeURIComponent(id)}/units?${query.toString()}`,
+      { signal, suppressErrorToast: true },
+    );
+    const payload = response.data.data;
+    if (Array.isArray(payload)) {
+      const legacyRows = payload as DeliveryNoteUnitsResult['data'];
+      const legacySummary = legacyRows.reduce<DeliveryNoteUnitsResult['summary']>((summary, row) => ({ ...summary, [row.status]: (summary[row.status] ?? 0) + 1 }), {});
+      const legacyUnitSummary = Object.values(legacyRows.reduce<Record<string, { productId: string; status: DeliveryNoteUnitsResult['data'][number]['status']; quantity: number }>>((groups, row) => {
+        const key = `${row.unit.product.id}:${row.status}`;
+        groups[key] = groups[key] ?? { productId: row.unit.product.id, status: row.status, quantity: 0 };
+        groups[key].quantity += 1;
+        return groups;
+      }, {}));
+      const legacyMeta = response.data.meta as { total?: number; page?: number; pageSize?: number; limit?: number; totalPages?: number } | undefined;
+      const legacyLimit = legacyMeta?.pageSize ?? legacyMeta?.limit ?? params.limit ?? 50;
+      return { data: legacyRows, summary: legacySummary, unitSummary: legacyUnitSummary, meta: { total: legacyMeta?.total ?? legacyRows.length, page: legacyMeta?.page ?? params.page ?? 1, limit: legacyLimit, totalPages: legacyMeta?.totalPages ?? Math.max(1, Math.ceil((legacyMeta?.total ?? legacyRows.length) / legacyLimit)) } };
+    }
+    const meta = response.data.meta as { total?: number; page?: number; pageSize?: number; limit?: number; totalPages?: number } | undefined;
+    const limit = meta?.pageSize ?? meta?.limit ?? params.limit ?? 50;
+    return {
+      data: payload.items,
+      summary: payload.summary,
+      unitSummary: payload.unitSummary,
+      meta: { total: meta?.total ?? payload.items.length, page: meta?.page ?? params.page ?? 1, limit, totalPages: meta?.totalPages ?? Math.max(1, Math.ceil((meta?.total ?? payload.items.length) / limit)) },
+    };
+  },
 
   create: (payload: CreateDeliveryNoteRequest) =>
     apiPost<DeliveryNoteApi>('/delivery-notes', payload, { suppressErrorToast: true }),
