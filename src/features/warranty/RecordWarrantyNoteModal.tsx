@@ -41,7 +41,7 @@ export function RecordWarrantyNoteModal({
   preselectedRecord,
 }: RecordWarrantyNoteModalProps) {
   const { currentUser } = useAuth();
-  const { customers } = useCustomers();
+  const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const [barcodeInput, setBarcodeInput] = useState<string>('');
   const [barcodeLookupMessage, setBarcodeLookupMessage] = useState<{
     type: 'success' | 'error';

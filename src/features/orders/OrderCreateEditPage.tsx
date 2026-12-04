@@ -12,7 +12,8 @@ import { toast } from 'sonner';
 import { Customer } from '../../types/customer';
 import { Product } from '../../types/product';
 import { SalesOrder } from '../../types/order';
-import { orderService } from '../../services/OrderService';
+import { ordersApi } from '../../api/orders/orders.api';
+import { useApproveOrder } from '../../api/orders/orders.hooks';
 import { CustomerSelector } from '../../components/selectors/CustomerSelector';
 import { CustomerSummaryCard } from '../../components/selectors/CustomerSummaryCard';
 import { ProductSelector } from '../../components/selectors/ProductSelector';
@@ -81,6 +82,7 @@ export function OrderCreateEditPage() {
   const [searchParams] = useSearchParams();
   const { currentUser } = useAuth();
   const { createOrder, updateOrder } = useOrders();
+  const approveOrderMutation = useApproveOrder();
   const { taxEnabled, taxRate, taxName } = useTax();
 
   const isEdit = Boolean(id);
@@ -96,6 +98,7 @@ export function OrderCreateEditPage() {
   const [isProductSelectorOpen, setIsProductSelectorOpen] = useState(false);
 
   const [requestedCreditDays, setRequestedCreditDays] = useState<number>(30);
+  const [additionalDiscountPercentage, setAdditionalDiscountPercentage] = useState<number>(0);
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [requestedDeliveryDate, setRequestedDeliveryDate] = useState<string>(
     new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0]
@@ -119,7 +122,9 @@ export function OrderCreateEditPage() {
     existingOrder &&
     canApproveOrder(
       currentUser.role,
-      existingOrder.currentApproverRole || existingOrder.targetApproverRole,
+      existingOrder.currentApprovalOwnerRole ||
+        existingOrder.currentApproverRole ||
+        existingOrder.targetApproverRole,
       existingOrder.isSpecialApproval
     )
   );
@@ -137,7 +142,7 @@ export function OrderCreateEditPage() {
         setPageLoading(true);
 
         if (isEdit && id) {
-          const existing = await orderService.getOrderById(id);
+          const existing = await ordersApi.getById(id);
           if (!existing) {
             setFormError('Sales Order not found.');
             return;
@@ -356,6 +361,7 @@ export function OrderCreateEditPage() {
         product: i.product,
       })),
       requestedCreditDays,
+      additionalDiscountPercentage,
       userRole: currentUser.role,
       standardCreditDays: creditConfig?.defaultCreditDays,
       standardCreditLimit: creditConfig?.defaultCreditLimit,
@@ -364,6 +370,7 @@ export function OrderCreateEditPage() {
     selectedCustomer,
     items,
     requestedCreditDays,
+    additionalDiscountPercentage,
     currentUser.role,
     taxEnabled,
     taxRate,
@@ -371,13 +378,33 @@ export function OrderCreateEditPage() {
     creditConfig?.defaultCreditLimit,
   ]);
 
-  // Price floor validation: checks if net price (after discount) drops below minimumSellingPrice
+  // Strict Minimum Floor Price: MinimumFloorPrice = CostPrice * (1 + FloorPercentage / 100)
+  const computeItemMinimumFloorPrice = (it: LocalItem): number => {
+    const costPrice =
+      it.product.pricing.latestBatchCostPrice ??
+      it.product.pricing.costPrice ??
+      0;
+    const floorPct =
+      it.product.pricing.minFloorPricePercentage ??
+      it.product.minFloorPricePercentage ??
+      it.product.pricing.latestBatchFloorPct ??
+      0;
+    if (costPrice > 0) {
+      return Number((costPrice * (1 + floorPct / 100)).toFixed(2));
+    }
+    return Number((it.product.pricing.minimumSellingPrice || 0).toFixed(2));
+  };
+
+  // Price floor validation: checks if net price (after item & additional order discount) drops below MinimumFloorPrice
   const floorBreachedItems = useMemo(() => {
+    const safeOrderDisc = Math.max(0, Math.min(100, Number(additionalDiscountPercentage) || 0));
     return items
       .map((it) => {
         const unitPrice = it.selectedUnitPrice ?? it.product.pricing.currentSellingPrice;
-        const netUnitPrice = unitPrice * (1 - it.discountPercentage / 100);
-        const floorPrice = it.product.pricing.minimumSellingPrice || 0;
+        const netUnitPrice = Number(
+          (unitPrice * (1 - it.discountPercentage / 100) * (1 - safeOrderDisc / 100)).toFixed(2),
+        );
+        const floorPrice = computeItemMinimumFloorPrice(it);
         const isBreached = floorPrice > 0 && netUnitPrice < floorPrice;
         return {
           id: it.id,
@@ -386,11 +413,11 @@ export function OrderCreateEditPage() {
           netUnitPrice,
           floorPrice,
           isBreached,
-          deficit: floorPrice - netUnitPrice,
+          deficit: Number((floorPrice - netUnitPrice).toFixed(2)),
         };
       })
       .filter((it) => it.isBreached);
-  }, [items]);
+  }, [items, additionalDiscountPercentage]);
 
 
   const handleSubmit = async (saveAsDraft: boolean, remark?: string, shouldApprove?: boolean) => {
@@ -403,6 +430,14 @@ export function OrderCreateEditPage() {
 
       if (items.length === 0) {
         setFormError('Order must contain at least one product item.');
+        return;
+      }
+
+      if (floorBreachedItems.length > 0) {
+        const first = floorBreachedItems[0];
+        const msg = `Minimum Floor Price violation on "${first.product.name}": Net unit price (${formatCurrency(first.netUnitPrice)}) is below Minimum Floor Price (${formatCurrency(first.floorPrice)}). No role can sell below Minimum Floor Price.`;
+        setFormError(msg);
+        toast.error(msg);
         return;
       }
 
@@ -453,11 +488,10 @@ export function OrderCreateEditPage() {
         });
 
         if (shouldApprove) {
-          await orderService.approveOrder(
+          await approveOrderMutation.mutateAsync({
             id,
-            currentUser,
-            remark || 'Order verified, updated and approved.'
-          );
+            payload: { remark: remark || 'Order verified, updated and approved.' },
+          });
           toast.success(`Sales Order ${existingOrder?.orderNumber || id} updated and approved!`);
         } else {
           toast.success(
@@ -478,6 +512,7 @@ export function OrderCreateEditPage() {
           customerPoNumber: customerPoNumber.trim() || undefined,
           paymentTerms: paymentTerms.trim() || undefined,
           notes: notes.trim() || undefined,
+          additionalDiscountPercentage: additionalDiscountPercentage > 0 ? additionalDiscountPercentage : undefined,
           saveAsDraft,
           quotationId: quotationId || undefined,
           quotationNumber,
@@ -629,14 +664,14 @@ export function OrderCreateEditPage() {
               <div className="space-y-1.5 flex-1">
                 <div className="flex items-center justify-between">
                   <h4 className="font-bold text-rose-950 text-sm">
-                    Price Floor Violation Warning (Selling Below Authorized Minimum)
+                    Minimum Floor Price Violation (Submission Blocked)
                   </h4>
                   <Badge variant="outline" className="bg-rose-100 text-rose-800 border-rose-300 font-semibold text-[10px]">
-                    Requires Management Approval
+                    Strict Policy — All Roles
                   </Badge>
                 </div>
                 <p className="text-rose-800 leading-relaxed">
-                  The net selling price on <strong>{floorBreachedItems.length} line item(s)</strong> drops below the minimum commercial floor price. Representatives cannot sell below the minimum price without executive authorization:
+                  The net selling price on <strong>{floorBreachedItems.length} line item(s)</strong> drops below the Minimum Floor Price (<code>CostPrice × (1 + Floor% / 100)</code>). Orders below Minimum Floor Price are strictly blocked for all roles:
                 </p>
                 <ul className="list-disc pl-5 space-y-1 text-rose-900 font-mono text-[11.5px] pt-0.5">
                   {floorBreachedItems.map((item) => (
@@ -829,9 +864,10 @@ export function OrderCreateEditPage() {
                       : Math.max(0, (it.product.stockOnHand ?? 0) - (it.product.damagedStock ?? 0));
                     const isExceedingStock = availableStock > 0 && it.quantity > availableStock;
 
+                    const itemFloorPrice = computeItemMinimumFloorPrice(it);
                     const isBelowFloor =
-                      (it.product.pricing.minimumSellingPrice || 0) > 0 &&
-                      price * (1 - it.discountPercentage / 100) < (it.product.pricing.minimumSellingPrice || 0);
+                      itemFloorPrice > 0 &&
+                      Number((price * (1 - it.discountPercentage / 100)).toFixed(2)) < itemFloorPrice;
 
                     return (
                       <tr key={it.id} className="hover:bg-slate-50/60 transition-colors">
@@ -885,7 +921,7 @@ export function OrderCreateEditPage() {
                           )}
                           {isBelowFloor && (
                             <span className="inline-block mt-1 text-[9.5px] font-bold text-rose-700 bg-rose-50 border border-rose-300 rounded px-1 py-0.5 whitespace-nowrap">
-                              Below Floor ({formatCurrency(it.product.pricing.minimumSellingPrice)})
+                              Below Floor ({formatCurrency(itemFloorPrice)})
                             </span>
                           )}
                         </td>
@@ -1023,6 +1059,23 @@ export function OrderCreateEditPage() {
               <div className="flex justify-between w-64 text-slate-600">
                 <span>Subtotal (List):</span>
                 <span className="font-mono font-medium tabular-nums">{formatCurrency(evaluation.subtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between w-64 text-slate-700">
+                <span>Additional Order Disc (%):</span>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={0.5}
+                  value={additionalDiscountPercentage}
+                  onChange={(e) =>
+                    setAdditionalDiscountPercentage(
+                      Math.max(0, Math.min(100, parseFloat(e.target.value) || 0)),
+                    )
+                  }
+                  disabled={isEdit}
+                  className="w-20 h-7 text-right font-mono text-xs bg-white"
+                />
               </div>
               <div className="flex justify-between w-64 text-emerald-600">
                 <span>Total Discount:</span>

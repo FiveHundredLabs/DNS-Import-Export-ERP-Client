@@ -10,6 +10,7 @@ import { printerService } from '../../services/PrinterService';
 import { PaginationControls } from '../common/PaginationControls';
 import { GRNItem, UnitBarcodeRecord } from '../../types/inventory';
 import { unitBarcodeService } from '../../services/UnitBarcodeService';
+import { useGrnUnits } from '../../api/grns/grns.hooks';
 import { toast } from 'sonner';
 import { cn } from '../../utils/cn';
 import {
@@ -25,6 +26,7 @@ import {
 interface UnitBarcodeModalProps {
   isOpen: boolean;
   onClose: () => void;
+  grnId?: string;
   items: any[];
   grnNumber: string;
   supplierName: string;
@@ -36,6 +38,7 @@ interface UnitBarcodeModalProps {
 export function UnitBarcodeModal({
   isOpen,
   onClose,
+  grnId,
   items,
   grnNumber,
   supplierName,
@@ -43,14 +46,15 @@ export function UnitBarcodeModal({
   onConfirmLabeled,
   initialProductId,
 }: UnitBarcodeModalProps) {
-  // Ensure all items have unitRecords populated, preserving backend canonical units
+  // Ensure all items have unitRecords populated when operating on local/non-backend GRNs
   const preparedItems = useMemo(() => {
+    if (grnId) return items;
     const hasExistingRecords = items.some((i) => i.unitRecords && i.unitRecords.length > 0);
     if (hasExistingRecords) {
       return items;
     }
     return unitBarcodeService.generateAllForGRN(items, grnNumber || 'GRN-NEW');
-  }, [items, grnNumber]);
+  }, [grnId, items, grnNumber]);
 
   const [activeItems, setActiveItems] = useState<any[]>(preparedItems);
   React.useEffect(() => {
@@ -59,6 +63,7 @@ export function UnitBarcodeModal({
   const [selectedProductFilter, setSelectedProductFilter] = useState<string>(
     initialProductId || 'ALL'
   );
+  const [conditionFilter, setConditionFilter] = useState<'ALL' | 'GOOD' | 'DAMAGED'>('ALL');
   const [scannerTestInput, setScannerTestInput] = useState<string>('');
   const [verifiedBarcode, setVerifiedBarcode] = useState<string | null>(null);
 
@@ -92,8 +97,44 @@ export function UnitBarcodeModal({
     return unitBarcodeService.getSummary(activeItems);
   }, [activeItems]);
 
-  // Flattened unit list for sticker printing / viewing
+  // Paginated backend units query when grnId is provided
+  const grnUnitsQuery = useGrnUnits(
+    grnId,
+    {
+      page: currentPage,
+      pageSize,
+      productId: selectedProductFilter,
+      isDamaged: conditionFilter === 'DAMAGED' ? true : conditionFilter === 'GOOD' ? false : undefined,
+    },
+    isOpen && Boolean(grnId),
+  );
+
+  // Flattened unit list for sticker printing / viewing (used for non-backend drafts/tests)
   const allStickers = useMemo(() => {
+    if (grnId) {
+      const apiUnits = grnUnitsQuery.data?.data ?? [];
+      return apiUnits.map((u, idx) => {
+        const itemMatch = activeItems.find((i) => i.productId === u.productId);
+        return {
+          productId: u.productId,
+          productName: u.product?.name || itemMatch?.productNameSnapshot || 'Product',
+          sku: u.product?.sku || itemMatch?.skuSnapshot || '',
+          unitIndex: (currentPage - 1) * pageSize + idx + 1,
+          unitId: undefined,
+          totalUnitsForProduct: itemMatch?.receivedQuantity ?? apiUnits.length,
+          record: {
+            id: u.id,
+            unitBarcode: u.barcode,
+            barcode: u.barcode,
+            serialNumber: u.serialNumber || undefined,
+            unitIndex: (currentPage - 1) * pageSize + idx + 1,
+            isDamaged: u.isDamaged,
+            status: u.status === 'PENDING' ? 'PENDING_LABEL' : 'LABELED',
+          } as UnitBarcodeRecord,
+        };
+      });
+    }
+
     const list: {
       productId: string;
       productName: string;
@@ -129,7 +170,7 @@ export function UnitBarcodeModal({
     });
 
     return list;
-  }, [activeItems, selectedProductFilter]);
+  }, [grnId, grnUnitsQuery.data, activeItems, selectedProductFilter, currentPage, pageSize]);
 
   // Subset of stickers for active print job (Bulk, Product-wise, or Individual Unit)
   const stickersToPrint = useMemo(() => {
@@ -146,14 +187,17 @@ export function UnitBarcodeModal({
   }, [allStickers, printScope]);
 
   // Paginated subset of stickers for display
-  const totalStickers = allStickers.length;
-  const totalPages = Math.max(1, Math.ceil(totalStickers / pageSize));
+  const totalStickers = grnId ? (grnUnitsQuery.data?.meta?.total ?? allStickers.length) : allStickers.length;
+  const totalPages = grnId
+    ? Math.max(1, grnUnitsQuery.data?.meta?.totalPages ?? Math.ceil(totalStickers / pageSize))
+    : Math.max(1, Math.ceil(totalStickers / pageSize));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
   const startIndex = (safeCurrentPage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, totalStickers);
   const pagedStickers = useMemo(() => {
+    if (grnId) return allStickers;
     return allStickers.slice(startIndex, endIndex);
-  }, [allStickers, startIndex, endIndex]);
+  }, [grnId, allStickers, startIndex, endIndex]);
 
   // 1. Bulk print: all stickers across the GRN (50mm x 30mm)
   const handlePrintBulk = () => {
@@ -296,24 +340,32 @@ export function UnitBarcodeModal({
   const renderStickerCard = (sticker: (typeof allStickers)[0], idx: number) => {
     const isVerified = verifiedBarcode === sticker.record.unitBarcode;
     const isAffixed = sticker.record.status === 'LABELED';
+    const isDamagedUnit = Boolean(sticker.record.isDamaged);
 
     return (
       <div
         key={`${sticker.record.unitBarcode}-${idx}`}
         className={cn(
-          'p-3 rounded-xl border bg-white flex flex-col justify-between transition-all select-none overflow-hidden',
+          'p-3 rounded-xl border flex flex-col justify-between transition-all select-none overflow-hidden',
           isVerified
-            ? 'border-emerald-500 ring-2 ring-emerald-400/40 shadow-xs'
+            ? 'bg-white border-emerald-500 ring-2 ring-emerald-400/40 shadow-xs'
+            : isDamagedUnit
+            ? 'bg-rose-50/60 border-rose-300 ring-1 ring-rose-200 shadow-xs'
             : isAffixed
-            ? 'border-slate-200 shadow-2xs'
-            : 'border-amber-200/90 shadow-2xs'
+            ? 'bg-white border-slate-200 shadow-2xs'
+            : 'bg-white border-amber-200/90 shadow-2xs'
         )}
       >
-        {/* Unit counter badge & Unit ID badge outside sticker card */}
-        <div className="flex items-center justify-between mb-2 px-0.5">
+        {/* Unit counter badge & Unit ID / Damaged badge outside sticker card */}
+        <div className="flex items-center justify-between mb-2 px-0.5 gap-1">
           <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
             {`Unit ${sticker.unitIndex ?? 1}/${sticker.totalUnitsForProduct || 1}`}
           </span>
+          {isDamagedUnit && (
+            <Badge className="bg-rose-600 text-white text-[9px] px-1.5 py-0 font-bold uppercase tracking-wider">
+              Damaged
+            </Badge>
+          )}
           {sticker.unitId && (
             <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
               {sticker.unitId}
@@ -499,11 +551,55 @@ export function UnitBarcodeModal({
                   </SelectItem>
                   {activeItems.map((item) => (
                     <SelectItem key={item.productId} value={item.productId} className="text-xs">
-                      {item.productNameSnapshot} ({item.unitRecords?.length || 0} units)
+                      {item.productNameSnapshot} ({item.receivedQuantity ?? item.unitRecords?.length ?? 0} units{(item.damagedQuantity ?? 0) > 0 ? ` · ${item.damagedQuantity} damaged` : ''})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+
+              {grnId && (
+                <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConditionFilter('ALL');
+                      setCurrentPage(1);
+                    }}
+                    className={cn(
+                      'px-2 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                      conditionFilter === 'ALL' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100',
+                    )}
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConditionFilter('GOOD');
+                      setCurrentPage(1);
+                    }}
+                    className={cn(
+                      'px-2 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                      conditionFilter === 'GOOD' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100',
+                    )}
+                  >
+                    Good
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConditionFilter('DAMAGED');
+                      setCurrentPage(1);
+                    }}
+                    className={cn(
+                      'px-2 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                      conditionFilter === 'DAMAGED' ? 'bg-rose-600 text-white' : 'text-rose-700 hover:bg-rose-50',
+                    )}
+                  >
+                    Damaged
+                  </button>
+                </div>
+              )}
 
               {selectedProductFilter !== 'ALL' && (
                 <Button
@@ -517,7 +613,7 @@ export function UnitBarcodeModal({
                   className="h-8 text-xs font-semibold gap-1.5 border-indigo-200 text-indigo-700 bg-indigo-50/60 hover:bg-indigo-100/80"
                 >
                   <Printer className="h-3.5 w-3.5" />
-                  Print Product ({allStickers.length})
+                  Print Product ({totalStickers})
                 </Button>
               )}
             </div>

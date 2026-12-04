@@ -73,6 +73,8 @@ export type Permission =
   | 'inventory:stock_adjustment'
   | 'invoices:view'
   | 'invoices:create'
+  | 'invoices:update'
+  | 'invoices:issue'
   | 'payments:view'
   | 'payments:create'
   | 'payments:approve'

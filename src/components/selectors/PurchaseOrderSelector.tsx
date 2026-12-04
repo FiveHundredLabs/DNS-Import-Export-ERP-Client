@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { purchaseOrderService } from '../../services/PurchaseOrderService';
+import { purchaseOrdersApi } from '../../api/purchase-orders/purchase-orders.api';
 import { PurchaseOrder } from '../../types/purchasing';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
@@ -27,22 +27,41 @@ export function PurchaseOrderSelector({
   const [loading, setLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     async function loadOrders() {
       try {
         setLoading(true);
-        const all = await purchaseOrderService.getAll();
-        setOrders(all);
-      } catch {
-        // Fallback
+        const statusParam = statusFilter && statusFilter.length === 1 ? (statusFilter[0] as any) : undefined;
+        const page = await purchaseOrdersApi.list(
+          {
+            limit: 50,
+            ...(supplierId ? { supplierId } : {}),
+            ...(statusParam ? { status: statusParam } : {}),
+            ...(debouncedSearch ? { search: debouncedSearch } : {}),
+          },
+          controller.signal,
+        );
+        setOrders(page.data);
+      } catch (err: any) {
+        if (err?.name !== 'AbortError') {
+          setOrders([]);
+        }
       } finally {
         setLoading(false);
       }
     }
     loadOrders();
-  }, []);
+    return () => controller.abort();
+  }, [supplierId, debouncedSearch, statusFilter]);
 
   // Close on outside click
   useEffect(() => {
@@ -149,9 +168,10 @@ export function PurchaseOrderSelector({
                           className={cn(
                             'text-[10px] font-semibold py-0 px-1.5',
                             po.status === 'APPROVED' && 'border-emerald-200 bg-emerald-50 text-emerald-800',
-                            po.status === 'SENT_TO_SUPPLIER' && 'border-blue-200 bg-blue-50 text-blue-800',
+                            po.status === 'PARTIALLY_RECEIVED' && 'border-blue-200 bg-blue-50 text-blue-800',
                             po.status === 'DRAFT' && 'border-slate-200 bg-slate-100 text-slate-700',
-                            po.status === 'PENDING_APPROVAL' && 'border-amber-200 bg-amber-50 text-amber-800'
+                            (po.status === 'PENDING_APPROVAL' || po.status === 'PENDING_VERIFICATION') &&
+                              'border-amber-200 bg-amber-50 text-amber-800'
                           )}
                         >
                           {po.status.replace('_', ' ')}

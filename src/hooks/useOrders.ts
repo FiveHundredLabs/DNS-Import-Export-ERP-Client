@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 import {
   SalesOrder,
   OrderFilters,
@@ -6,105 +6,115 @@ import {
   UpdateOrderInput,
   OrderStatus,
 } from '../types/order';
-import { orderService } from '../services/OrderService';
-import { useAuth } from './useAuth';
+import {
+  useOrdersQuery,
+  useCreateOrder,
+  useUpdateOrder,
+  useSubmitOrder,
+  useApproveOrder,
+  useRejectOrder,
+  useEscalateOrder,
+  useCancelOrder,
+  useCloseOrder,
+} from '../api/orders/orders.hooks';
+import type { ApiOrderStatus, OrderListParams } from '../api/orders/orders.types';
+import { extractErrorMessage } from '../api/client';
 
 export function useOrders(initialFilters?: OrderFilters) {
-  const { currentUser } = useAuth();
-  const [orders, setOrders] = useState<SalesOrder[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<OrderFilters>(
-    initialFilters || { page: 1, pageSize: 20, status: 'ALL', sortByDate: 'desc' }
+    initialFilters || { page: 1, pageSize: 20, status: 'ALL', sortByDate: 'desc' },
   );
-  const [total, setTotal] = useState<number>(0);
-  const [totalPages, setTotalPages] = useState<number>(1);
 
-  const fetchOrders = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await orderService.listOrders(filters, {
-        userId: currentUser.id,
-        role: currentUser.role,
-        areaId: currentUser.areaId,
-      });
-      setOrders(res.data);
-      setTotal(res.total);
-      setTotalPages(res.totalPages);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch sales orders');
-    } finally {
-      setLoading(false);
-    }
-  }, [filters, currentUser]);
+  const apiParams = useMemo<OrderListParams>(
+    () => ({
+      page: filters.page ?? 1,
+      limit: filters.pageSize ?? 20,
+      status:
+        filters.status && filters.status !== 'ALL'
+          ? (filters.status as ApiOrderStatus)
+          : undefined,
+      approvalType: filters.isSpecialApproval ? 'SPECIAL' : undefined,
+      customerId: filters.customerId || undefined,
+      search: filters.search?.trim() || undefined,
+      startDate: filters.startDate || undefined,
+      endDate: filters.endDate || undefined,
+    }),
+    [filters],
+  );
 
-  useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
+  const query = useOrdersQuery(apiParams);
+  const createMutation = useCreateOrder();
+  const submitMutation = useSubmitOrder();
+  const approveMutation = useApproveOrder();
+  const rejectMutation = useRejectOrder();
+  const escalateMutation = useEscalateOrder();
+  const cancelMutation = useCancelOrder();
+  const closeMutation = useCloseOrder();
+  const updateHeaderMutation = useUpdateOrder('');
 
-  const createOrder = async (input: CreateOrderInput): Promise<SalesOrder> => {
-    const created = await orderService.createOrder(input, currentUser);
-    await fetchOrders();
-    return created;
+  const createOrder = async (
+    input: CreateOrderInput & {
+      additionalDiscountPercentage?: number;
+    },
+  ): Promise<SalesOrder> => {
+    return createMutation.mutateAsync({
+      customerId: input.customerId,
+      quotationId: input.quotationId,
+      creditDays: input.requestedCreditDays ?? input.creditDaysRequested,
+      deliveryDate: input.requestedDeliveryDate,
+      poId: input.customerPoNumber,
+      paymentTerms: input.paymentTerms,
+      additionalDiscountPercentage: input.additionalDiscountPercentage,
+      items: input.items.map((item) => ({
+        productId: item.productId,
+        qty: item.orderedQuantity,
+        discount: item.requestedDiscountPercentage ?? 0,
+      })),
+    });
   };
 
-  const updateOrder = async (
-    id: string,
-    updates: UpdateOrderInput
-  ): Promise<SalesOrder> => {
-    const updated = await orderService.updateOrder(id, updates, currentUser);
-    await fetchOrders();
+  const updateOrder = async (id: string, updates: UpdateOrderInput): Promise<SalesOrder> => {
+    const { ordersApi } = await import('../api/orders/orders.api');
+    const updated = await ordersApi.update(id, {
+      creditDays: updates.requestedCreditDays ?? updates.creditDaysRequested,
+      deliveryDate: updates.requestedDeliveryDate,
+      poId: updates.customerPoNumber,
+      paymentTerms: updates.paymentTerms,
+    });
+    await query.refetch();
     return updated;
   };
 
   const submitOrder = async (id: string, note?: string): Promise<SalesOrder> => {
-    const submitted = await orderService.submitOrder(id, currentUser, note);
-    await fetchOrders();
-    return submitted;
+    return submitMutation.mutateAsync({ id, payload: { remark: note } });
   };
 
   const approveOrder = async (id: string, comment: string): Promise<SalesOrder> => {
-    const approved = await orderService.approveOrder(id, currentUser, comment);
-    await fetchOrders();
-    return approved;
+    return approveMutation.mutateAsync({ id, payload: { remark: comment } });
   };
 
   const rejectOrder = async (id: string, reason: string): Promise<SalesOrder> => {
-    const rejected = await orderService.rejectOrder(id, currentUser, reason);
-    await fetchOrders();
-    return rejected;
+    return rejectMutation.mutateAsync({ id, payload: { remark: reason } });
   };
 
   const escalateOrder = async (
     id: string,
     targetRole: 'MANAGER' | 'DIRECTOR',
-    comment: string
+    comment: string,
   ): Promise<SalesOrder> => {
-    const escalated = await orderService.escalateOrder(id, currentUser, targetRole, comment);
-    await fetchOrders();
-    return escalated;
+    return escalateMutation.mutateAsync({
+      id,
+      targetRole,
+      payload: { remark: comment },
+    });
   };
 
   const cancelOrder = async (id: string, reason: string): Promise<SalesOrder> => {
-    const cancelled = await orderService.cancelOrder(id, currentUser, reason);
-    await fetchOrders();
-    return cancelled;
+    return cancelMutation.mutateAsync({ id, payload: { remark: reason } });
   };
 
-  const updateFulfillmentStatus = async (
-    id: string,
-    nextStatus: OrderStatus,
-    details?: { issuedQuantities?: Record<string, number>; comment?: string }
-  ): Promise<SalesOrder> => {
-    const updated = await orderService.updateFulfillmentStatus(
-      id,
-      nextStatus,
-      currentUser,
-      details
-    );
-    await fetchOrders();
-    return updated;
+  const closeOrder = async (id: string, reason: string): Promise<SalesOrder> => {
+    return closeMutation.mutateAsync({ id, payload: { remark: reason } });
   };
 
   const createFromQuotation = async (
@@ -116,26 +126,41 @@ export function useOrders(initialFilters?: OrderFilters) {
       customerPoNumber?: string;
       notes?: string;
       saveAsDraft?: boolean;
-    }
+      customerId?: string;
+      items?: Array<{ productId: string; qty: number; discount?: number }>;
+    },
   ): Promise<SalesOrder> => {
-    const created = await orderService.createFromQuotation(
+    if (!options?.customerId || !options?.items?.length) {
+      throw new Error('Customer and items are required to create an order from a quotation.');
+    }
+    return createMutation.mutateAsync({
+      customerId: options.customerId,
       quotationId,
-      currentUser,
-      options
-    );
-    await fetchOrders();
-    return created;
+      creditDays: options.requestedCreditDays,
+      deliveryDate: options.deliveryDate,
+      poId: options.customerPoNumber,
+      items: options.items,
+    });
   };
 
+  // Unused in backend-managed order flow, kept for signature compatibility
+  const updateFulfillmentStatus = async (
+    _id: string,
+    _nextStatus: OrderStatus,
+  ): Promise<SalesOrder> => {
+    throw new Error('Fulfillment status transitions are managed via Delivery Notes & Invoices.');
+  };
+  void updateHeaderMutation;
+
   return {
-    orders,
-    loading,
-    error,
+    orders: query.data?.data ?? [],
+    loading: query.isLoading,
+    error: query.error ? extractErrorMessage(query.error) : null,
     filters,
     setFilters,
-    total,
-    totalPages,
-    fetchOrders,
+    total: query.data?.meta.total ?? 0,
+    totalPages: query.data?.meta.totalPages ?? 1,
+    fetchOrders: query.refetch,
     createOrder,
     updateOrder,
     submitOrder,
@@ -143,6 +168,7 @@ export function useOrders(initialFilters?: OrderFilters) {
     rejectOrder,
     escalateOrder,
     cancelOrder,
+    closeOrder,
     updateFulfillmentStatus,
     createFromQuotation,
   };

@@ -70,7 +70,7 @@ interface SalesRepWarrantyPageProps {
 
 export function SalesRepWarrantyPage({ preselectedCustomerId }: SalesRepWarrantyPageProps) {
   const { role, currentUser } = useAuth();
-  const { customers } = useCustomers();
+  const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const isSalesRep = role === 'SALES_REP';
   const isAreaManager = role === 'AREA_MANAGER';
 

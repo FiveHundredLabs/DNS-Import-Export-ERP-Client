@@ -23,6 +23,7 @@ import { purchaseOrderQueryKeys, usePurchaseOrders } from '../../hooks/usePurcha
 import { purchaseOrdersApi } from '../../api/purchase-orders/purchase-orders.api';
 import { useSupplierLookup } from '../../api/suppliers/suppliers.hooks';
 import { grnsApi, IntakeUnitsPayload, CreateGrnPayload } from '../../api/grns/grns.api';
+import { grnKeys, useGrnUnits } from '../../api/grns/grns.hooks';
 import { extractErrorMessage } from '../../api/client';
 import { GRN, GRNItem, UnitBarcodeRecord } from '../../types/inventory';
 import { unitBarcodeService } from '../../services/UnitBarcodeService';
@@ -550,9 +551,47 @@ export function GRNCreateEditPage() {
   const totalDamagedUnits = items.reduce((s, i) => s + i.damagedQuantity, 0);
   const totalGoodUnits = totalReceivedUnits - totalDamagedUnits;
 
+  const [conditionFilter, setConditionFilter] = useState<'ALL' | 'GOOD' | 'DAMAGED'>('ALL');
+
+  const grnUnitsQuery = useGrnUnits(
+    activeGrnId ?? undefined,
+    {
+      page: barcodePage,
+      pageSize: barcodePageSize,
+      productId: selectedProductFilter,
+      isDamaged: conditionFilter === 'DAMAGED' ? true : conditionFilter === 'GOOD' ? false : undefined,
+    },
+    Boolean(activeGrnId) && currentStep === 4,
+  );
+
   const barcodeSummary = useMemo(() => {
-    return unitBarcodeService.getSummary(items);
-  }, [items]);
+    const hasLocalRecords = items.some((i) => i.unitRecords && i.unitRecords.length > 0);
+    if (!activeGrnId || hasLocalRecords) {
+      return unitBarcodeService.getSummary(items);
+    }
+
+    const totalUnits = totalReceivedUnits;
+    const generatedBarcodes = grnUnitsQuery.data?.meta?.total ?? totalUnits;
+    const serializedUnits = items.reduce((acc, item) => {
+      const goodQty = Math.max(0, item.receivedQuantity - item.damagedQuantity);
+      const valid = (item.serialNumbers || []).slice(0, goodQty).filter((s) => s && s.trim().length > 0);
+      return acc + valid.length;
+    }, 0);
+    const confirmedUnits = items.reduce(
+      (acc, item) => acc + (item.barcodesConfirmed ? item.receivedQuantity : 0),
+      0,
+    );
+    const pendingUnits = Math.max(0, totalUnits - confirmedUnits);
+
+    return {
+      totalUnits,
+      generatedBarcodes,
+      serializedUnits,
+      confirmedUnits,
+      pendingUnits,
+      isFullyConfirmed: totalUnits > 0 && pendingUnits === 0,
+    };
+  }, [activeGrnId, items, totalReceivedUnits, grnUnitsQuery.data]);
 
   // Serial Number step calculations
   const serializedItems = useMemo(() => {
@@ -809,6 +848,30 @@ export function GRNCreateEditPage() {
 
   // Flattened stickers list for Step 4 preview
   const allStickers = useMemo(() => {
+    if (activeGrnId && grnUnitsQuery.data?.data) {
+      return grnUnitsQuery.data.data.map((u, idx) => {
+        const itemMatch = items.find((i) => i.productId === u.productId);
+        const uIdx = (barcodePage - 1) * barcodePageSize + idx + 1;
+        return {
+          productId: u.productId,
+          productName: u.product?.name || itemMatch?.productNameSnapshot || 'Product',
+          sku: u.product?.sku || itemMatch?.skuSnapshot || '',
+          unitIndex: uIdx,
+          unitId: undefined,
+          totalUnitsForProduct: itemMatch?.receivedQuantity ?? grnUnitsQuery.data!.meta.total,
+          record: {
+            id: u.id,
+            unitIndex: uIdx,
+            unitBarcode: u.barcode,
+            barcode: u.barcode,
+            serialNumber: u.serialNumber || undefined,
+            isDamaged: u.isDamaged,
+            status: itemMatch?.barcodesConfirmed ? ('LABELED' as const) : ('PENDING_LABEL' as const),
+          } as UnitBarcodeRecord,
+        };
+      });
+    }
+
     const list: {
       productId: string;
       productName: string;
@@ -825,6 +888,8 @@ export function GRNCreateEditPage() {
       }
       const records = item.unitRecords || [];
       records.forEach((r: UnitBarcodeRecord, rIdx: number) => {
+        if (conditionFilter === 'DAMAGED' && !r.isDamaged) return;
+        if (conditionFilter === 'GOOD' && r.isDamaged) return;
         const uIdx = r.unitIndex || rIdx + 1;
         const uId = r.unitId || (r.unitSeq ? `UNIT${String(r.unitSeq).padStart(6, '0')}` : undefined);
         const bCode = r.unitBarcode || r.barcode || '';
@@ -846,17 +911,22 @@ export function GRNCreateEditPage() {
     });
 
     return list;
-  }, [items, selectedProductFilter]);
+  }, [activeGrnId, grnUnitsQuery.data, items, selectedProductFilter, conditionFilter, barcodePage, barcodePageSize]);
 
   // Paginated barcode stickers for Step 4
-  const totalBarcodeStickers = allStickers.length;
-  const totalBarcodePages = Math.max(1, Math.ceil(totalBarcodeStickers / barcodePageSize));
+  const totalBarcodeStickers = activeGrnId
+    ? (grnUnitsQuery.data?.meta?.total ?? allStickers.length)
+    : allStickers.length;
+  const totalBarcodePages = activeGrnId
+    ? Math.max(1, grnUnitsQuery.data?.meta?.totalPages ?? Math.ceil(totalBarcodeStickers / barcodePageSize))
+    : Math.max(1, Math.ceil(totalBarcodeStickers / barcodePageSize));
   const safeBarcodePage = Math.min(Math.max(1, barcodePage), totalBarcodePages);
   const barcodeStartIndex = (safeBarcodePage - 1) * barcodePageSize;
   const barcodeEndIndex = Math.min(barcodeStartIndex + barcodePageSize, totalBarcodeStickers);
   const pagedBarcodeStickers = useMemo(() => {
+    if (activeGrnId) return allStickers;
     return allStickers.slice(barcodeStartIndex, barcodeEndIndex);
-  }, [allStickers, barcodeStartIndex, barcodeEndIndex]);
+  }, [activeGrnId, allStickers, barcodeStartIndex, barcodeEndIndex]);
 
   // Step 4 Print Scope State: 'ALL' (bulk), 'PRODUCT' (product-wise), or 'UNIT' (individual unit)
   const [step4PrintScope, setStep4PrintScope] = useState<{
@@ -879,17 +949,57 @@ export function GRNCreateEditPage() {
     return allStickers;
   }, [allStickers, step4PrintScope]);
 
+  const fetchAllUnitsForPrint = async (productId?: string, isDamaged?: boolean) => {
+    if (!activeGrnId) return null;
+    const allUnits: typeof allStickers = [];
+    let page = 1;
+    let totalPages = 1;
+    do {
+      const res = await grnsApi.getUnits(activeGrnId, {
+        page,
+        pageSize: 200,
+        productId: productId && productId !== 'ALL' ? productId : undefined,
+        isDamaged,
+      });
+      res.data.forEach((u, idx) => {
+        const itemMatch = items.find((i) => i.productId === u.productId);
+        const uIdx = (page - 1) * 200 + idx + 1;
+        allUnits.push({
+          productId: u.productId,
+          productName: u.product?.name || itemMatch?.productNameSnapshot || 'Product',
+          sku: u.product?.sku || itemMatch?.skuSnapshot || '',
+          unitIndex: uIdx,
+          unitId: undefined,
+          totalUnitsForProduct: itemMatch?.receivedQuantity ?? res.meta.total,
+          record: {
+            id: u.id,
+            unitIndex: uIdx,
+            unitBarcode: u.barcode,
+            barcode: u.barcode,
+            serialNumber: u.serialNumber || undefined,
+            isDamaged: u.isDamaged,
+            status: itemMatch?.barcodesConfirmed ? 'LABELED' : 'PENDING_LABEL',
+          } as UnitBarcodeRecord,
+        });
+      });
+      totalPages = res.meta.totalPages || 1;
+      page += 1;
+    } while (page <= totalPages);
+    return allUnits;
+  };
+
   // Bulk print all stickers (50mm x 30mm standard thermal labels)
-  const handlePrintBulk = () => {
-    if (allStickers.length === 0) {
+  const handlePrintBulk = async () => {
+    const stickers = activeGrnId ? (await fetchAllUnitsForPrint()) ?? allStickers : allStickers;
+    if (stickers.length === 0) {
       toast.error('No barcode stickers available to print');
       return;
     }
     setStep4PrintScope({ mode: 'ALL' });
     setIsPrintingStep3(true);
-    toast.info(`Printing 50mm × 30mm barcode stickers for all ${allStickers.length} units...`);
+    toast.info(`Printing 50mm × 30mm barcode stickers for all ${stickers.length} units...`);
     printerService.printBarcodeStickers(
-      allStickers.map((s) => ({
+      stickers.map((s) => ({
         companyName: 'DNS Import & Export (Pvt) Ltd',
         productName: s.productName,
         sku: s.sku,
@@ -912,8 +1022,10 @@ export function GRNCreateEditPage() {
   };
 
   // Product-wise print (50mm x 30mm standard thermal labels)
-  const handlePrintProduct = (productId: string, productName: string) => {
-    const pStickers = allStickers.filter((s) => s.productId === productId);
+  const handlePrintProduct = async (productId: string, productName: string) => {
+    const pStickers = activeGrnId
+      ? (await fetchAllUnitsForPrint(productId)) ?? allStickers.filter((s) => s.productId === productId)
+      : allStickers.filter((s) => s.productId === productId);
     if (pStickers.length === 0) {
       toast.error(`No stickers found for ${productName}`);
       return;
@@ -1004,24 +1116,32 @@ export function GRNCreateEditPage() {
   const renderStickerCard = (sticker: (typeof allStickers)[0], idx: number) => {
     const isVerified = verifiedBarcode === sticker.record.unitBarcode;
     const isAffixed = sticker.record.status === 'LABELED';
+    const isDamagedUnit = Boolean(sticker.record.isDamaged);
 
     return (
       <div
         key={`${sticker.record.unitBarcode}-${idx}`}
         className={cn(
-          'p-3 rounded-xl border bg-white flex flex-col justify-between transition-all select-none overflow-hidden',
+          'p-3 rounded-xl border flex flex-col justify-between transition-all select-none overflow-hidden',
           isVerified
-            ? 'border-emerald-500 ring-2 ring-emerald-400/40 shadow-xs'
+            ? 'bg-white border-emerald-500 ring-2 ring-emerald-400/40 shadow-xs'
+            : isDamagedUnit
+            ? 'bg-rose-50/60 border-rose-300 ring-1 ring-rose-200 shadow-xs'
             : isAffixed
-            ? 'border-slate-200 shadow-2xs'
-            : 'border-amber-200/90 shadow-2xs'
+            ? 'bg-white border-slate-200 shadow-2xs'
+            : 'bg-white border-amber-200/90 shadow-2xs'
         )}
       >
-        {/* Unit counter badge & Unit ID badge outside sticker card */}
-        <div className="flex items-center justify-between mb-2 px-0.5">
+        {/* Unit counter badge & Unit ID / Damaged badge outside sticker card */}
+        <div className="flex items-center justify-between mb-2 px-0.5 gap-1">
           <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
             {`Unit ${sticker.unitIndex ?? (idx + 1)}/${sticker.totalUnitsForProduct || 1}`}
           </span>
+          {isDamagedUnit && (
+            <Badge className="bg-rose-600 text-white text-[9px] px-1.5 py-0 font-bold uppercase tracking-wider">
+              Damaged
+            </Badge>
+          )}
           {sticker.unitId && (
             <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
               {sticker.unitId}
@@ -1174,7 +1294,7 @@ export function GRNCreateEditPage() {
         receivedQuantity: item.receivedQuantity,
         damagedQuantity: item.damagedQuantity || 0,
         unitCost: item.unitCost,
-        serialNumbers: item.serialNumbers?.map((serial) => serial.trim()).filter(Boolean),
+        serialNumbers: item.serialNumbers?.map((serial) => (serial ?? '').trim()),
       }));
 
       if (activeGrnId) {
@@ -1242,7 +1362,7 @@ export function GRNCreateEditPage() {
         receivedQuantity: item.receivedQuantity,
         damagedQuantity: item.damagedQuantity || 0,
         unitCost: item.unitCost,
-        serialNumbers: item.serialNumbers?.map((s) => s.trim()).filter(Boolean),
+        serialNumbers: item.serialNumbers?.map((s) => (s ?? '').trim()),
       }));
 
       if (activeGrnId) {
@@ -1250,6 +1370,7 @@ export function GRNCreateEditPage() {
           supplierInvoiceNumber: supplierInvoiceNumber.trim() || undefined,
           receivedDate,
           notes: notes.trim() || undefined,
+          submitForVerification: true,
           products: commonProducts,
         };
         savedGrn = await grnsApi.intakeUnits(activeGrnId, intakePayload);
@@ -1260,6 +1381,7 @@ export function GRNCreateEditPage() {
           supplierInvoiceNumber: supplierInvoiceNumber.trim() || undefined,
           receivedDate,
           notes: notes.trim() || undefined,
+          submitForVerification: true,
           products: commonProducts,
         };
         savedGrn = await grnsApi.create(createPayload);
@@ -1297,6 +1419,7 @@ export function GRNCreateEditPage() {
         );
       }
 
+      await queryClient.invalidateQueries({ queryKey: grnKeys.all });
       toast.success('Physical units allocated & barcodes generated.');
       setCurrentStep(4);
     } catch (err: any) {
@@ -2401,7 +2524,7 @@ export function GRNCreateEditPage() {
                     className="gap-1.5 text-xs font-semibold h-8 border-indigo-200 text-indigo-700 bg-indigo-50/60 hover:bg-indigo-100/80 shadow-xs"
                   >
                     <Printer className="h-3.5 w-3.5 text-indigo-600" />
-                    Print Product ({allStickers.length})
+                    Print Product ({totalBarcodeStickers})
                   </Button>
                 )}
                 <Button
@@ -2473,11 +2596,92 @@ export function GRNCreateEditPage() {
                     </SelectItem>
                     {items.map((item) => (
                       <SelectItem key={item.productId} value={item.productId} className="text-xs">
-                        {item.productNameSnapshot} ({item.unitRecords?.length || 0} units)
+                        {item.productNameSnapshot} ({item.receivedQuantity} units{item.damagedQuantity > 0 ? ` · ${item.damagedQuantity} damaged` : ''})
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+
+                {/* Condition Filter: All / Good / Damaged */}
+                <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConditionFilter('ALL');
+                      setBarcodePage(1);
+                    }}
+                    className={cn(
+                      'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                      conditionFilter === 'ALL' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100',
+                    )}
+                  >
+                    All ({barcodeSummary.totalUnits})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConditionFilter('GOOD');
+                      setBarcodePage(1);
+                    }}
+                    className={cn(
+                      'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                      conditionFilter === 'GOOD' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100',
+                    )}
+                  >
+                    Good ({totalGoodUnits})
+                  </button>
+                  {totalDamagedUnits > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConditionFilter('DAMAGED');
+                        setBarcodePage(1);
+                      }}
+                      className={cn(
+                        'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors',
+                        conditionFilter === 'DAMAGED' ? 'bg-rose-600 text-white' : 'text-rose-700 hover:bg-rose-50',
+                      )}
+                    >
+                      Damaged ({totalDamagedUnits})
+                    </button>
+                  )}
+                </div>
+
+                {totalDamagedUnits > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      const dStickers = activeGrnId
+                        ? (await fetchAllUnitsForPrint(selectedProductFilter, true)) ??
+                          allStickers.filter((s) => s.record.isDamaged)
+                        : allStickers.filter((s) => s.record.isDamaged);
+                      if (dStickers.length === 0) {
+                        toast.error('No damaged unit stickers found');
+                        return;
+                      }
+                      toast.info(`Printing ${dStickers.length} damaged unit barcode sticker(s)...`);
+                      printerService.printBarcodeStickers(
+                        dStickers.map((s) => ({
+                          companyName: 'DNS Import & Export (Pvt) Ltd',
+                          productName: `${s.productName} [DAMAGED]`,
+                          sku: s.sku,
+                          unitId: s.unitId,
+                          unitBarcode: s.record.unitBarcode,
+                          serialNumber: s.record.serialNumber,
+                          unitIndex: s.unitIndex,
+                          totalUnits: s.totalUnitsForProduct,
+                          poNumber: poNumber || deliveryNoteRef,
+                        })),
+                      );
+                    }}
+                    className="h-8 text-xs font-semibold gap-1.5 border-rose-200 text-rose-700 bg-rose-50/70 hover:bg-rose-100"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Print Damaged ({totalDamagedUnits})
+                  </Button>
+                )}
 
                 {selectedProductFilter !== 'ALL' && (
                   <Button
@@ -2491,7 +2695,7 @@ export function GRNCreateEditPage() {
                     className="h-8 text-xs font-semibold gap-1.5 border-indigo-200 text-indigo-700 bg-indigo-50/60 hover:bg-indigo-100/80"
                   >
                     <Printer className="h-3.5 w-3.5" />
-                    Print Product ({allStickers.length})
+                    Print Product ({totalBarcodeStickers})
                   </Button>
                 )}
               </div>
@@ -2525,7 +2729,7 @@ export function GRNCreateEditPage() {
                     Unit Barcode Stickers Preview
                   </span>
                   <span className="text-[11px] text-slate-500">
-                    Showing {allStickers.length === 0 ? 0 : barcodeStartIndex + 1}–{barcodeEndIndex} of {allStickers.length} stickers
+                    Showing {totalBarcodeStickers === 0 ? 0 : barcodeStartIndex + 1}–{barcodeEndIndex} of {totalBarcodeStickers} stickers
                     {selectedProductFilter !== 'ALL' && ' (Filtered by Product)'}
                   </span>
                 </div>
@@ -2878,21 +3082,6 @@ export function GRNCreateEditPage() {
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back
-            </Button>
-          )}
-
-          {/* Secondary Action: Save Draft */}
-          {items.length > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={submitting}
-              onClick={() => handleSave('DRAFT')}
-              className="h-8.5 text-xs text-slate-700 hover:bg-slate-100"
-              title="Save current progress as Draft"
-            >
-              Save Draft
             </Button>
           )}
 

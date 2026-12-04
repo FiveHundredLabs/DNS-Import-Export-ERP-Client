@@ -49,17 +49,15 @@ export function usePurchaseOrderActions() {
 
   const createPO = async (payload: CreatePurchaseOrderPayload): Promise<PurchaseOrder> => {
     const { submitForApproval, ...body } = payload;
-    const created = await withActionError(() => purchaseOrdersApi.create(body), 'Failed to create purchase order.');
-    let record = created;
-    if (submitForApproval) {
-      try {
-        record = await purchaseOrdersApi.submit(created.id);
-      } catch (error) {
-        await invalidate(created.id);
-        toast.error(`Purchase Order ${created.poNumber} was saved as a draft, but submission failed: ${extractErrorMessage(error)}`);
-        return mapPurchaseOrder(created);
-      }
-    }
+    const record = submitForApproval
+      ? await withActionError(
+          () => purchaseOrdersApi.createAndSubmit(body),
+          'Failed to create and submit purchase order.',
+        )
+      : await withActionError(
+          () => purchaseOrdersApi.create(body),
+          'Failed to create purchase order.',
+        );
     await invalidate(record.id);
     const po = mapPurchaseOrder(record);
     toast.success(

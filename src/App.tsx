@@ -103,6 +103,9 @@ const DeliveryNoteDetailPage = React.lazy(() =>
 const InvoiceListPage = React.lazy(() =>
   import('./features/invoices/InvoiceListPage').then(m => ({ default: m.InvoiceListPage || m.default }))
 );
+const InvoiceCreatePage = React.lazy(() =>
+  import('./features/invoices/InvoiceCreatePage').then(m => ({ default: m.InvoiceCreatePage || m.default }))
+);
 const InvoiceDetailPage = React.lazy(() =>
   import('./features/invoices/InvoiceDetailPage').then(m => ({ default: m.InvoiceDetailPage || m.default }))
 );
@@ -373,8 +376,8 @@ const PurchasingReportsPage = React.lazy(() =>
 const PurchasingSupplierPaymentsPage = React.lazy(() =>
   import('./features/purchasing/PurchasingSupplierPaymentsPage').then(m => ({ default: m.PurchasingSupplierPaymentsPage || m.default }))
 );
-const PurchasingApprovalHub = React.lazy(() =>
-  import('./features/purchasing/components/PurchasingApprovalHub').then(m => ({ default: m.PurchasingApprovalHub || m.default }))
+const PurchaseOrderApprovalQueue = React.lazy(() =>
+  import('./features/purchasing/PurchaseOrderApprovalQueue').then(m => ({ default: m.PurchaseOrderApprovalQueue }))
 );
 const ProfilePage = React.lazy(() =>
   import('./features/profile/ProfilePage').then(m => ({ default: m.ProfilePage || m.default }))
@@ -737,6 +740,14 @@ export function App() {
           }
         />
         <Route
+          path="invoices/new"
+          element={
+            <ProtectedRoute>
+              <InvoiceCreatePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="invoices/:id"
           element={
             <ProtectedRoute>
@@ -1043,7 +1054,7 @@ export function App() {
           path="purchasing/approvals"
           element={
             <ProtectedRoute>
-              <PurchasingApprovalHub />
+              <PurchaseOrderApprovalQueue />
             </ProtectedRoute>
           }
         />

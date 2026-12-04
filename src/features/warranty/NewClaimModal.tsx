@@ -32,7 +32,7 @@ export function NewClaimModal({
   preselectedRecord,
 }: NewClaimModalProps) {
   const { currentUser } = useAuth();
-  const { customers } = useCustomers();
+  const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const [records, setRecords] = useState<WarrantyRecord[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('ALL');
   const [warrantySearch, setWarrantySearch] = useState<string>('');
