@@ -942,11 +942,11 @@ export function OrderDetailPage() {
                       </td>
                       <td className="py-3 px-3 text-center tabular-nums bg-purple-50/30">
                         <span className="font-semibold text-purple-900">
-                          {it.invoicedQuantity ?? (order.status === 'INVOICED' ? it.orderedQuantity : 0)}
+                          {it.invoicedQuantity ?? it.issuedQuantity}
                         </span>
                         <span className="text-slate-400 mx-1">/</span>
                         <span className="text-slate-600 font-mono">
-                          {it.remainingQuantity ?? (order.status === 'INVOICED' ? 0 : it.orderedQuantity)}
+                          {it.remainingQuantity ?? Math.max(0, it.orderedQuantity - it.issuedQuantity)}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-center text-slate-700 tabular-nums">
