@@ -19,6 +19,9 @@ import type {
   ReturnDamagedToSupplierPayload,
   ScrapDamagedStockPayload,
   StockBalanceApiItem,
+  ListAvailableInventoryUnitsParams,
+  PaginatedAvailableInventoryUnitsResponse,
+  ProductInventoryDetailsResponse,
 } from './inventory.types';
 
 export const inventoryQueryKeys = {
@@ -28,6 +31,10 @@ export const inventoryQueryKeys = {
     [...inventoryQueryKeys.balances(), params] as const,
   balanceDetail: (productId: string) =>
     [...inventoryQueryKeys.balances(), productId] as const,
+  productDetails: (productId: string) =>
+    [...inventoryQueryKeys.all, 'product-details', productId] as const,
+  availableUnits: (productId: string, params?: ListAvailableInventoryUnitsParams) =>
+    [...inventoryQueryKeys.all, 'available-units', productId, params] as const,
   movements: () => [...inventoryQueryKeys.all, 'movements'] as const,
   movementsList: (params?: ListStockMovementsParams) =>
     [...inventoryQueryKeys.movements(), params] as const,
@@ -37,6 +44,34 @@ export const inventoryQueryKeys = {
   damagedUnits: (productId: string, params?: DamagedUnitsQueryParams) =>
     [...inventoryQueryKeys.damaged(), productId, 'units', params] as const,
 };
+
+export function useProductInventoryDetails(
+  productId: string | undefined,
+  enabled = true,
+): UseQueryResult<ProductInventoryDetailsResponse, Error> {
+  return useQuery({
+    queryKey: inventoryQueryKeys.productDetails(productId ?? ''),
+    queryFn: ({ signal }) => inventoryApi.getProductInventoryDetails(productId!, signal),
+    enabled: Boolean(productId) && enabled,
+    staleTime: 15_000,
+    gcTime: 300_000,
+  });
+}
+
+export function useAvailableInventoryUnits(
+  productId: string | undefined,
+  params: ListAvailableInventoryUnitsParams = {},
+  enabled = true,
+): UseQueryResult<PaginatedAvailableInventoryUnitsResponse, Error> {
+  return useQuery({
+    queryKey: inventoryQueryKeys.availableUnits(productId ?? '', params),
+    queryFn: ({ signal }) => inventoryApi.getAvailableUnits(productId!, params, signal),
+    enabled: Boolean(productId) && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    gcTime: 300_000,
+  });
+}
 
 export function useStockBalances(
   params: ListStockBalancesParams = {},
