@@ -62,6 +62,14 @@ export interface InvoiceApi {
   taxAmount: DecimalValue;
   totalAmount: DecimalValue;
   notes?: string | null;
+  postedToGL?: boolean;
+  journalEntryId?: string | null;
+  journal?: {
+    id: string;
+    entryNumber: string;
+    status: string;
+    transactionDate: string;
+  } | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -94,6 +102,15 @@ export interface CreateInvoiceRequest {
   creditDays?: number;
   salesRepId?: string;
   notes?: string;
+}
+
+export interface EligibleInvoiceDeliveryNote {
+  id: string;
+  deliveryNoteNumber: string;
+  status: string;
+  dispatchedAt?: string | null;
+  deliveredAt?: string | null;
+  eligibleUnitCount: number;
 }
 
 export interface UpdateDraftInvoiceRequest {

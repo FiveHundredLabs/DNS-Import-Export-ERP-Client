@@ -4,7 +4,7 @@ import { BatchSupplierPaymentPage } from './ap/BatchSupplierPaymentPage';
 import { VendorBillCostingPage } from './ap/VendorBillCostingPage';
 import { PageHeader } from '../../../components/common/PageHeader';
 import { Button } from '../../../components/ui/button';
-import { Coins, RotateCcw, Store, Receipt } from 'lucide-react';
+import { Coins, Plus, RotateCcw, Store, Receipt } from 'lucide-react';
 
 interface ExpenseDeskPageProps {
   defaultTab?: 'voucher' | 'costing';
@@ -72,6 +72,15 @@ export function ExpenseDeskPage({ defaultTab }: ExpenseDeskPageProps) {
             >
               <Store className="h-3.5 w-3.5 text-primary" />
               <span>Suppliers</span>
+            </Button>
+
+            <Button
+              size="sm"
+              onClick={() => navigate('/finance/expense')}
+              className="h-8 px-3 text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-1.5 shadow-2xs cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>New Voucher</span>
             </Button>
           </div>
         }

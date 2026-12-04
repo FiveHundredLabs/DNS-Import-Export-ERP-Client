@@ -15,6 +15,7 @@ export type OrderStatus =
   | 'PARTIALLY_INVOICED'
   | 'INVOICED'
   | 'DISPATCHED'
+  | 'PARTIALLY_DELIVERED'
   | 'DELIVERED'
   | 'CLOSED'
   | 'CANCELLED';

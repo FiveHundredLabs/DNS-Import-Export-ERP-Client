@@ -3,6 +3,8 @@ import { approvalsApi } from '../approvals/approvals.api';
 import { approvalQueryKeys } from '../approvals/approvals.hooks';
 import { inventoryQueryKeys } from '../inventory/inventory.hooks';
 import { orderQueryKeys } from '../orders/orders.hooks';
+import { coaKeys } from '../finance/coa/coa.hooks';
+import { journalKeys } from '../finance/journals/journals.hooks';
 import { invoicesApi } from './invoices.api';
 import type { ApprovalActionPayload } from '../approvals/approvals.types';
 import type { CreateInvoiceRequest, InvoiceQuery, UpdateDraftInvoiceRequest } from './invoices.types';
@@ -11,9 +13,26 @@ export const invoiceQueryKeys = {
   all: ['invoices'] as const,
   lists: () => [...invoiceQueryKeys.all, 'list'] as const,
   list: (params: InvoiceQuery = {}) => [...invoiceQueryKeys.lists(), params] as const,
+  eligibleDeliveryNotes: (orderId: string, page: number, limit: number) =>
+    [...invoiceQueryKeys.all, 'eligible-delivery-notes', orderId, page, limit] as const,
   details: () => [...invoiceQueryKeys.all, 'detail'] as const,
   detail: (id: string) => [...invoiceQueryKeys.details(), id] as const,
 };
+
+export function useEligibleInvoiceDeliveryNotes(
+  orderId: string | undefined,
+  page = 1,
+  limit = 20,
+) {
+  return useQuery({
+    queryKey: invoiceQueryKeys.eligibleDeliveryNotes(orderId ?? '', page, limit),
+    queryFn: ({ signal }) => invoicesApi.eligibleDeliveryNotes({ orderId: orderId!, page, limit }, signal),
+    enabled: Boolean(orderId),
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[2] === orderId ? previousData : undefined,
+    staleTime: 10_000,
+  });
+}
 
 export function useInvoices(params: InvoiceQuery = {}) {
   return useQuery({
@@ -45,7 +64,12 @@ function useInvalidateInvoices() {
     await queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.all });
     await queryClient.invalidateQueries({ queryKey: approvalQueryKeys.all });
     if (id) await queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(id) });
-    if (invalidateInventory) await queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
+    if (invalidateInventory) {
+      await queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
+      await queryClient.invalidateQueries({ queryKey: coaKeys.all });
+      await queryClient.invalidateQueries({ queryKey: journalKeys.all });
+      await queryClient.invalidateQueries({ queryKey: ['finance', 'reports'] });
+    }
     if (invalidateOrders) await queryClient.invalidateQueries({ queryKey: orderQueryKeys.all });
   };
 }

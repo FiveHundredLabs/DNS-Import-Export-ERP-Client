@@ -89,10 +89,7 @@ export function OrderDetailPage() {
   const cancelOrderMutation = useCancelOrder();
   const closeOrderMutation = useCloseOrder();
 
-  const [isInvoiceNavigating, setIsInvoiceNavigating] = useState(false);
-  const [orderInvoice, setOrderInvoice] = useState<Invoice | null>(null);
   const [orderInvoices, setOrderInvoices] = useState<Invoice[]>([]);
-  const [invoicingProgress, setInvoicingProgress] = useState<any>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
 
   // Print Preview Dialog state
@@ -126,37 +123,9 @@ export function OrderDetailPage() {
         // ignore
       }
       try {
-        let progress = await invoiceService.getOrderInvoicingProgress(data.id);
-        const existing = progress.existingInvoices;
-
-        if (existing.length === 0) {
-          let matching: Invoice | undefined;
-          const fallback = await invoiceService.getInvoices({ search: data.orderNumber });
-          matching = fallback.data.find((i) => i.orderId === data.id);
-
-          if (!matching && data.status === 'APPROVED') {
-            try {
-              matching = await invoiceService.createInvoiceFromOrder(data.id, currentUser, { asDraft: true });
-            } catch (e) {
-              console.warn('Auto draft invoice fallback on order load:', e);
-            }
-          }
-
-          if (matching) {
-            try {
-              progress = await invoiceService.getOrderInvoicingProgress(data.id);
-            } catch {
-              // ignore
-            }
-          }
-        }
-
+        const progress = await invoiceService.getOrderInvoicingProgress(data.id);
         if (!cancelled) {
-          setInvoicingProgress(progress);
           setOrderInvoices(progress.existingInvoices);
-          if (progress.existingInvoices.length > 0) {
-            setOrderInvoice(progress.existingInvoices[0]);
-          }
         }
       } catch {
         // ignore
@@ -167,23 +136,13 @@ export function OrderDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [order, currentUser]);
+  }, [order]);
 
-  const handleGoToDraftInvoice = async () => {
+  const handleOpenProFormaPreview = () => {
     if (!order) return;
-    try {
-      setIsInvoiceNavigating(true);
-      if (orderInvoice) {
-        navigate(`/invoices/${orderInvoice.id}`, { state: getChildState() });
-        return;
-      }
-      const invoice = await invoiceService.createInvoiceFromOrder(order.id, currentUser, { asDraft: true });
-      navigate(`/invoices/${invoice.id}`, { state: getChildState() });
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Unable to open draft invoice.');
-    } finally {
-      setIsInvoiceNavigating(false);
-    }
+    navigate(`/orders/${encodeURIComponent(order.id)}/proforma-invoice`, {
+      state: getChildState(),
+    });
   };
 
   const handlePrint = () => {
@@ -234,12 +193,6 @@ export function OrderDetailPage() {
           payload: { remark: actionComment || 'Approved as requested.' },
         });
         toast.success(`Sales Order ${order.orderNumber} approved.`);
-        try {
-          const autoDraft = await invoiceService.createInvoiceFromOrder(order.id, currentUser, { asDraft: true });
-          if (autoDraft) setOrderInvoice(autoDraft);
-        } catch (invErr) {
-          console.warn('Auto-generation of draft invoice on approveOrder:', invErr);
-        }
       } else if (actionType === 'REJECT') {
         await rejectOrderMutation.mutateAsync({
           id: order.id,
@@ -492,27 +445,14 @@ export function OrderDetailPage() {
           {!isSalesRep && (
             <>
               {order.status === 'APPROVED' && (
-                <>
-                  <ConfirmButton
-                    size="sm"
-                    confirmTitle="Start Order Picking"
-                    confirmMessage={`Advance Order ${order.orderNumber} to Picking status? Warehouse picking slip will be generated.`}
-                    confirmText="Start Picking"
-                    onConfirm={() => handleFulfillmentAdvance('PICKING')}
-                    className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs gap-1.5"
-                  >
-                    <Boxes className="h-3.5 w-3.5" />
-                    Start Picking
-                  </ConfirmButton>
-                  <Button
-                    size="sm"
-                    onClick={handleGoToDraftInvoice}
-                    className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
-                  >
-                    <FileText className="h-3.5 w-3.5" />
-                    Go to Draft Invoice
-                  </Button>
-                </>
+                <Button
+                  size="sm"
+                  onClick={handleOpenProFormaPreview}
+                  className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Pro Forma Preview
+                </Button>
               )}
 
               {order.status === 'PICKING' && (
@@ -530,11 +470,11 @@ export function OrderDetailPage() {
                   </ConfirmButton>
                   <Button
                     size="sm"
-                    onClick={handleGoToDraftInvoice}
+                    onClick={handleOpenProFormaPreview}
                     className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
                   >
                     <FileText className="h-3.5 w-3.5" />
-                    Go to Draft Invoice
+                    Pro Forma Preview
                   </Button>
                 </>
               )}
@@ -554,11 +494,11 @@ export function OrderDetailPage() {
                   </ConfirmButton>
                   <Button
                     size="sm"
-                    onClick={handleGoToDraftInvoice}
+                    onClick={handleOpenProFormaPreview}
                     className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
                   >
                     <FileText className="h-3.5 w-3.5" />
-                    Go to Draft Invoice
+                    Pro Forma Preview
                   </Button>
                 </>
               )}
@@ -566,11 +506,11 @@ export function OrderDetailPage() {
               {order.status === 'ISSUED' && (
                 <Button
                   size="sm"
-                  onClick={handleGoToDraftInvoice}
+                  onClick={handleOpenProFormaPreview}
                   className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
                 >
                   <FileText className="h-3.5 w-3.5" />
-                  Go to Draft Invoice
+                  Pro Forma Preview
                 </Button>
               )}
 
@@ -578,11 +518,11 @@ export function OrderDetailPage() {
                 <>
                   <Button
                     size="sm"
-                    onClick={handleGoToDraftInvoice}
+                    onClick={handleOpenProFormaPreview}
                     className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm"
                   >
                     <FileText className="h-3.5 w-3.5" />
-                    Invoice Remaining Lines
+                    Pro Forma Preview
                   </Button>
                   <ConfirmButton
                     size="sm"

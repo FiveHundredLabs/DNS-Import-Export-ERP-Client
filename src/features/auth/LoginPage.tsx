@@ -380,7 +380,6 @@ export function LoginPage() {
             src="/login.webp"
             alt="DNS ERP Global Logistics and Distribution"
             loading="eager"
-            fetchPriority="high"
             className="h-full w-full object-cover object-center"
           />
         </picture>

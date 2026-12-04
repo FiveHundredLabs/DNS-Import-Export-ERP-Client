@@ -33,7 +33,9 @@ export function DeliveryNoteCreatePage() {
   const ordersQuery = useEligibleDispatchOrders({ page, limit: 10, search: debouncedSearch || undefined });
   const lookup = useFindUnitByBarcode();
   const create = useCreateDeliveryNote();
-  const orderRows = ordersQuery.data?.data ?? [];
+  const orderRows = (ordersQuery.data?.data ?? []).filter((row) =>
+    ['APPROVED', 'DISPATCHED', 'PARTIALLY_DELIVERED', 'COMPLETED'].includes(row.order.status) && row.totalRemainingQty > 0,
+  );
 
   useEffect(() => {
     const preselectedId = searchParams.get('orderId');
@@ -105,7 +107,7 @@ export function DeliveryNoteCreatePage() {
 
   return (
     <main className="w-full space-y-5 px-4 py-5 sm:px-6 lg:px-8">
-      <PageHeader title="Create Delivery Note" subtitle="Scan the physical units being dispatched against an approved order." backUrl="/inventory/delivery-notes" backLabel="Delivery Notes" />
+      <PageHeader title="Create Delivery Note" subtitle="Scan physical units against an approved or partially rejected order. Only open remaining quantities can be dispatched." backUrl="/inventory/delivery-notes" backLabel="Delivery Notes" />
       <form onSubmit={submit} className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,.85fr)]">
         <div className="space-y-5">
           <Card>
@@ -115,7 +117,7 @@ export function DeliveryNoteCreatePage() {
               {ordersQuery.isError ? <div className="space-y-2 rounded-md bg-rose-50 p-3 text-sm text-rose-800"><p className="flex items-center gap-2"><AlertCircle className="h-4 w-4" />Eligible orders could not be loaded.</p><Button type="button" size="sm" variant="outline" onClick={() => void ordersQuery.refetch()}>Retry</Button></div> : ordersQuery.isPending ? <div className="space-y-2">{[1, 2, 3].map((i) => <div key={i} className="h-16 animate-pulse rounded-lg bg-slate-100" />)}</div> : orderRows.length === 0 ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-slate-500">No eligible orders match this search.</p> : (
                 <div className="space-y-2">
                   {orderRows.map((row) => <button type="button" key={row.order.id} onClick={() => chooseOrder(row)} className={`w-full rounded-lg border p-3 text-left transition ${selectedOrder?.order.id === row.order.id ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'border-slate-200 hover:bg-slate-50'}`}>
-                    <span className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono font-semibold text-slate-900">{row.order.orderNumber}</span><span className="text-xs text-slate-500">{row.totalRemainingQty} unit(s) remaining</span></span>
+                    <span className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><span className="font-mono font-semibold text-slate-900">{row.order.orderNumber}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${row.order.status === 'PARTIALLY_DELIVERED' || row.hasPartiallyRejectedDeliveryNote ? 'bg-amber-100 text-amber-800' : row.order.status === 'COMPLETED' ? 'bg-slate-100 text-slate-700' : 'bg-emerald-100 text-emerald-800'}`}>{row.order.status === 'PARTIALLY_DELIVERED' || row.hasPartiallyRejectedDeliveryNote ? 'Partially Rejected' : row.order.status === 'COMPLETED' ? 'Completed · remaining' : 'Approved'}</span></span><span className="text-xs font-medium text-slate-600">{row.totalRemainingQty} unit(s) remaining</span></span>
                     <span className="mt-1 block text-sm text-slate-700">{row.order.customer.companyName} <span className="text-slate-400">· {row.order.customer.customerCode}</span></span>
                     <span className="mt-1 block text-xs text-slate-500">{row.order.items.filter((item) => item.remainingQuantity > 0).map((item) => `${item.productName}: ${item.remainingQuantity} remaining`).join(' · ')}</span>
                   </button>)}

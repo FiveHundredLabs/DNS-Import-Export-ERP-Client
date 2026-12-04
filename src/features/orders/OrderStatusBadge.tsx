@@ -33,6 +33,8 @@ export function OrderStatusBadge({ status, isSpecialApproval }: OrderStatusBadge
         return <Badge variant="purple">Invoiced</Badge>;
       case 'DISPATCHED':
         return <Badge variant="info">Dispatched</Badge>;
+      case 'PARTIALLY_DELIVERED':
+        return <Badge variant="warning">Partially Rejected</Badge>;
       case 'DELIVERED':
         return <Badge variant="success">Delivered</Badge>;
       case 'CLOSED':
