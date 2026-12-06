@@ -249,12 +249,24 @@ export function OrderDetailPage() {
     return <div className="p-12 text-center text-xs text-slate-500">Loading order document...</div>;
   }
 
-  if (error || !order) {
+  const isUnauthorizedCustomerOrder =
+    Boolean(customer) &&
+    ((currentUser.role === 'SALES_REP' && customer?.assignedRepId !== currentUser.id) ||
+      (currentUser.role === 'AREA_MANAGER' &&
+        (!currentUser.areaId || customer?.areaId !== currentUser.areaId)));
+
+  if (error || !order || isUnauthorizedCustomerOrder) {
     return (
       <div className="p-12 text-center space-y-3">
         <AlertTriangle className="h-10 w-10 text-rose-500 mx-auto" />
-        <h3 className="font-bold text-slate-800 text-sm">Order Not Found</h3>
-        <p className="text-xs text-slate-500">{error || 'The requested order could not be loaded.'}</p>
+        <h3 className="font-bold text-slate-800 text-sm">
+          {isUnauthorizedCustomerOrder ? 'Access Denied' : 'Order Not Found'}
+        </h3>
+        <p className="text-xs text-slate-500">
+          {isUnauthorizedCustomerOrder
+            ? 'You do not have permission to view this Sales Order.'
+            : error || 'The requested order could not be loaded.'}
+        </p>
         <Button onClick={goBack} variant="outline" size="sm" className="mt-2">
           Back to Orders List
         </Button>
