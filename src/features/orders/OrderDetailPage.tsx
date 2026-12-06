@@ -571,8 +571,7 @@ export function OrderDetailPage() {
 
           {/* Explicit Order Closure (BR-05) */}
           {['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role) &&
-            order.status !== 'CLOSED' &&
-            order.status !== 'CANCELLED' && (
+            ['APPROVED', 'DISPATCHED', 'PARTIALLY_DELIVERED', 'DELIVERED', 'COMPLETED'].includes(order.status) && (
               <Button
                 size="sm"
                 variant="outline"
