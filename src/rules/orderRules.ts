@@ -283,7 +283,8 @@ export function evaluateOrderApproval(
 export function canApproveOrder(
   userRole: UserRole,
   targetApproverRole: 'AREA_MANAGER' | 'SALES_MANAGER' | 'MANAGER' | 'DIRECTOR' | string,
-  isSpecialApproval: boolean
+  isSpecialApproval: boolean,
+  isOrderCreator = false
 ): boolean {
   // Mandatory Area Manager Verification stage cannot be approved by any role before verification completes
   if (targetApproverRole === 'AREA_MANAGER') {
@@ -297,7 +298,10 @@ export function canApproveOrder(
   }
 
   if (userRole === 'SALES_MANAGER') {
-    return !isSpecialApproval || targetApproverRole === 'SALES_MANAGER';
+    if (isSpecialApproval && isOrderCreator) {
+      return false;
+    }
+    return targetApproverRole === 'SALES_MANAGER';
   }
 
   // Area Managers verify orders; they never grant order approval
