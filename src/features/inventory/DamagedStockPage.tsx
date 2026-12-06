@@ -13,7 +13,7 @@ import {
 import type { DamagedPhysicalUnitItem } from '../../api/inventory/inventory.types';
 import { extractErrorMessage } from '../../api/client';
 import { apService } from '../finance/services/apService';
-import { useFinanceLedger } from '../finance/hooks/useFinanceLedger';
+import { useSuppliers } from '../../api/suppliers/suppliers.hooks';
 import { SupplierDebitNote } from '../finance/api/types';
 import { StockBalance } from '../../types/inventory';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -219,7 +219,8 @@ function DamagedBarcodeSelectorPanel({
 
 export function DamagedStockPage() {
   const { currentUser } = useAuth();
-  const { suppliers } = useFinanceLedger();
+  const { data: suppliersData } = useSuppliers({ limit: 100 });
+  const suppliers = suppliersData?.data ?? [];
 
   // Pagination & Search
   const [searchQuery, setSearchQuery] = useState('');
