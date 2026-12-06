@@ -9,6 +9,7 @@ export const ROLE_ACCESS = {
   approvalEngine: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
   productPriceAdmin: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
   financeLedger: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER', 'FINANCE_OFFICER'] as readonly UserRole[],
+  auditLogs: ['DIRECTOR'] as readonly UserRole[],
 } as const;
 
 export function hasAnyRole(role: UserRole | null | undefined, allowedRoles: readonly UserRole[]): boolean {
@@ -175,7 +176,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'commissions:view',
     'commissions:manage',
     'reports:all',
-    'audit:view',
   ],
   FINANCE_OFFICER: [
     'view:finance_dashboard',
@@ -310,6 +310,9 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   if (path.startsWith('/customers')) {
     return hasPermission(role, 'customers:view');
   }
+  if (path.startsWith('/approvals/audit-logs') || path.startsWith('/audit')) {
+    return hasAnyRole(role, ROLE_ACCESS.auditLogs);
+  }
   if (path.startsWith('/approvals/my-approvals') || path.startsWith('/my-approvals')) {
     return (
       role === 'DIRECTOR' ||
@@ -421,9 +424,6 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
     }
     // Other roles with reports:all permission
     return hasPermission(role, 'reports:all');
-  }
-  if (path.startsWith('/audit')) {
-    return hasPermission(role, 'audit:view');
   }
   if (path.startsWith('/teams') || path.startsWith('/users')) {
     return role === 'DIRECTOR' || role === 'MANAGER';

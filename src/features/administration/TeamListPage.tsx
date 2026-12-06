@@ -135,6 +135,7 @@ export function TeamListPage() {
     updateUser,
     deleteUser,
     changeStatus,
+    changeRole,
   } = useUsers();
   const { areas } = useAreas();
 
@@ -162,7 +163,7 @@ export function TeamListPage() {
   });
 
   const assignableRoles = useMemo(
-    () => (queriedRoles && queriedRoles.length > 0 ? queriedRoles : DEFAULT_ASSIGNABLE_ROLES),
+    () => queriedRoles ?? [],
     [queriedRoles],
   );
 
@@ -197,6 +198,7 @@ export function TeamListPage() {
     displayName: "",
     joinedDate: "",
     areaId: "",
+    roleId: "",
   });
 
   // Area quick assignment state
@@ -375,18 +377,25 @@ export function TeamListPage() {
 
   const handleOpenEditModal = (user: User) => {
     setSelectedUser(user);
+    const rawUser = rawUsers.find((r) => r.id === user.id);
+    const currentRoleId =
+      (typeof rawUser?.role === "object" && rawUser.role ? rawUser.role.id : rawUser?.roleId) ||
+      user.roleId ||
+      "";
     setEditForm({
       fullName: user.fullName || user.name,
       displayName: user.displayName || user.name,
       joinedDate: user.joinedDate || "",
       areaId: user.areaId || "",
+      roleId: currentRoleId,
     });
     setIsEditModalOpen(true);
   };
 
   const handleEditSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const isEditingAM = selectedUser && ((typeof selectedUser.role === 'object' && selectedUser.role ? (selectedUser.role as any).code : selectedUser.role) === 'AREA_MANAGER' || (selectedUser as any).roleCode === 'AREA_MANAGER');
+    if (!selectedUser) return;
+    const isEditingAM = ((typeof selectedUser.role === 'object' && selectedUser.role ? (selectedUser.role as any).code : selectedUser.role) === 'AREA_MANAGER' || (selectedUser as any).roleCode === 'AREA_MANAGER');
     if (isEditingAM && editForm.areaId && editForm.areaId !== selectedUser.areaId) {
       const occupant = getAreaManagerOccupant(editForm.areaId, selectedUser.id);
       if (occupant) {
@@ -413,7 +422,22 @@ export function TeamListPage() {
         updatedAt,
       };
 
-      await updateUser(selectedUser.id, payload);
+      const updatedUser = await updateUser(selectedUser.id, payload);
+      const originalRoleId =
+        (typeof rawUser?.role === "object" && rawUser.role ? rawUser.role.id : rawUser?.roleId) ||
+        selectedUser.roleId ||
+        "";
+      if (
+        editForm.roleId &&
+        editForm.roleId !== originalRoleId &&
+        selectedUser.id !== currentUser?.id
+      ) {
+        await changeRole(
+          selectedUser.id,
+          editForm.roleId,
+          updatedUser.updatedAt || updatedAt,
+        );
+      }
       toast.success(`User updated successfully.`);
       setIsEditModalOpen(false);
     } catch (err: unknown) {
@@ -1094,6 +1118,30 @@ export function TeamListPage() {
                 className="h-9 text-sm"
               />
             </div>
+
+            {selectedUser && selectedUser.id !== currentUser?.id && assignableRoles.length > 0 && (
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Role
+                </label>
+                <Select
+                  value={editForm.roleId}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, roleId: e.target.value })
+                  }
+                  className="h-9 text-sm bg-white"
+                >
+                  {!assignableRoles.some((r) => r.id === editForm.roleId) && editForm.roleId && (
+                    <option value={editForm.roleId}>Current Role (Protected)</option>
+                  )}
+                  {assignableRoles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} ({r.code})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
 
             {/* Conditional Area Field in Edit */}
             {selectedUser && isAreaApplicableRole(selectedUser.role) && (
