@@ -221,6 +221,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const directorApprovalItems: SidebarItem[] = [
     { id: 'approvals-engine', name: 'Approval Engine', path: '/admin/approval-engine', icon: ShieldCheck, category: 'approvals', allowedRoles: ['DIRECTOR', 'MANAGER'] },
     { id: 'my-approvals', name: 'My Approvals', path: '/approvals/my-approvals', icon: CheckSquare, category: 'approvals', badge: 'Assigned' },
+    { id: 'audit-logs', name: 'Audit Log', path: '/approvals/audit-logs', icon: FileText, category: 'approvals', allowedRoles: ['DIRECTOR'] },
     { id: 'warranty', name: 'Warranty Hub', path: '/warranty', icon: ShieldCheck, category: 'approvals' },
   ];
 

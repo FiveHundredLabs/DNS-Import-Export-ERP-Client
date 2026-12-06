@@ -218,14 +218,81 @@ export class AuthService {
     this.clearSession();
   }
 
-  updateProfile(updates: Partial<User>): User {
+  async updateProfile(updates: {
+    fullName?: string;
+    displayName?: string;
+    profileImage?: string;
+    birthday?: string;
+  }): Promise<User> {
     if (!this.currentUser) {
       throw new Error('Not authenticated');
     }
 
-    const updatedUser = { ...this.currentUser, ...updates };
-    this.setCurrentUser(updatedUser);
-    return updatedUser;
+    const response = await apiClient.patch<ApiSuccessResponse<BackendUser>>('/auth/me', updates);
+    const mapped = mapUser(response.data.data);
+    this.setCurrentUser(mapped);
+    return mapped;
+  }
+
+  async getMyActivity(
+    params: { page?: number; limit?: number; category?: string; search?: string } = {},
+    signal?: AbortSignal,
+  ): Promise<{
+    data: Array<{
+      id: string;
+      action: string;
+      entityType: string;
+      entityId: string | null;
+      createdAt: string;
+      title: string;
+      description: string;
+      category: 'ORDER' | 'PAYMENT' | 'QUOTATION' | 'ACCOUNT';
+      entityLabel: string;
+    }>;
+    meta: {
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+      fromDate: string;
+      toDate: string;
+    };
+  }> {
+    const response = await apiClient.get<
+      ApiSuccessResponse<
+        Array<{
+          id: string;
+          action: string;
+          entityType: string;
+          entityId: string | null;
+          createdAt: string;
+          title: string;
+          description: string;
+          category: 'ORDER' | 'PAYMENT' | 'QUOTATION' | 'ACCOUNT';
+          entityLabel: string;
+        }>
+      >
+    >('/auth/me/activity', { params, signal });
+    const rows = Array.isArray(response.data.data) ? response.data.data : [];
+    const rawMeta = (response.data.meta ?? {}) as {
+      total?: number;
+      page?: number;
+      limit?: number;
+      totalPages?: number;
+      fromDate?: string;
+      toDate?: string;
+    };
+    return {
+      data: rows,
+      meta: {
+        total: rawMeta.total ?? rows.length,
+        page: rawMeta.page ?? 1,
+        limit: rawMeta.limit ?? 10,
+        totalPages: rawMeta.totalPages ?? 1,
+        fromDate: rawMeta.fromDate ?? '',
+        toDate: rawMeta.toDate ?? '',
+      },
+    };
   }
 
   switchRole(role: UserRole): User {

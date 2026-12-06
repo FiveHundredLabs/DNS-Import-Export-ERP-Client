@@ -280,9 +280,16 @@ export function CustomerOnboardingPage() {
 
   const canViewCreditTermsConfig = role === 'DIRECTOR' || role === 'MANAGER';
   const { data: backendCreditConfig } = useCreditTermsConfig({ enabled: canViewCreditTermsConfig });
-  const defaultConfig = creditTermsConfigService.getCreditTermsConfig();
-  const defaultCreditDays = backendCreditConfig?.defaultCreditDays ?? defaultConfig.defaultCreditDays;
-  const defaultCreditLimit = backendCreditConfig?.defaultCreditLimit ?? defaultConfig.defaultCreditLimit;
+  const defaultCreditDays = backendCreditConfig?.defaultCreditDays ?? 30;
+  const defaultCreditLimit = backendCreditConfig?.defaultCreditLimit ?? 500000;
+  const defaultConfig = {
+    defaultCreditDays,
+    defaultCreditLimit,
+    requireDirectorApprovalAboveDays: 60,
+    requireDirectorApprovalAboveLimit: 1000000,
+    defaultDiscountPercentage: 5,
+    maxDiscountPercentage: 10,
+  };
 
   const createStep1Mutation = useCreateCustomerStep1();
   const completeStep2Mutation = useCompleteCustomerStep2();

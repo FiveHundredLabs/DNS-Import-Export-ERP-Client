@@ -4,7 +4,6 @@ import { User, UserRole } from '../types/auth';
 import { usersApi } from '../api/users/users.api';
 import { userQueryKeys } from '../api/users/users.hooks';
 import { areaQueryKeys } from '../api/areas/areas.hooks';
-import { MOCK_USERS } from '../mock/mockUsers';
 import {
   UserSummary,
   UserStatus,
@@ -65,7 +64,7 @@ export function useUsers(initialParams?: ListUsersParams) {
   );
 
   const users = useMemo<User[]>(
-    () => (response?.data ? response.data.map(mapUserSummaryToUser) : MOCK_USERS),
+    () => (response?.data ? response.data.map(mapUserSummaryToUser) : []),
     [response],
   );
 
