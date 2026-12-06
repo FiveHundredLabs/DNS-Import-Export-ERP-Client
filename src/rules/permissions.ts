@@ -129,6 +129,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'orders:approve_standard',
     'orders:escalate',
     'orders:close',
+    'inventory:view',
     'invoices:view',
     'invoices:create',
     'invoices:update',

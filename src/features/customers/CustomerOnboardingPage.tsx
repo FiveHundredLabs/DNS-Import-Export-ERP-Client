@@ -106,7 +106,7 @@ export const LOYALTY_TIER_DEFAULTS: Record<
     creditLimit: 500000,
     defaultDiscount: 5,
     maxDiscount: 10,
-    description: '30 Days Credit · LKR 500,000 Limit · 5% Discount (Standard Approval)',
+    description: 'Eligible for Discount Level 1 on configured products',
   },
   PREMIUM: {
     label: 'Premium (Level 2)',
@@ -114,7 +114,7 @@ export const LOYALTY_TIER_DEFAULTS: Record<
     creditLimit: 1500000,
     defaultDiscount: 7.5,
     maxDiscount: 15,
-    description: '45 Days Credit · LKR 1,500,000 Limit · 7.5% Discount (Special Approval)',
+    description: 'Eligible for Discount Levels 1 & 2 on configured products',
   },
   PLATINUM: {
     label: 'Platinum (Level 3)',
@@ -122,7 +122,7 @@ export const LOYALTY_TIER_DEFAULTS: Record<
     creditLimit: 3000000,
     defaultDiscount: 10,
     maxDiscount: 20,
-    description: '60 Days Credit · LKR 3,000,000 Limit · 10% Discount (Special Approval)',
+    description: 'Eligible for Discount Levels 1, 2 & 3 on configured products',
   },
 };
 
@@ -345,17 +345,7 @@ export function CustomerOnboardingPage() {
     setLoyaltyLevel(tier);
     const tierConfig = LOYALTY_TIER_DEFAULTS[tier];
     if (tierConfig) {
-      const days = tier === 'NEW' ? defaultCreditDays : tierConfig.creditDays;
-      const limit = tier === 'NEW' ? defaultCreditLimit : tierConfig.creditLimit;
-      const defDisc = tier === 'NEW' ? defaultConfig.defaultDiscountPercentage : tierConfig.defaultDiscount;
-      const maxDisc = tier === 'NEW' ? defaultConfig.maxDiscountPercentage : tierConfig.maxDiscount;
-      setCreditDays(days);
-      setCreditLimit(limit);
-      setDefaultDiscount(defDisc);
-      setMaxDiscount(maxDisc);
-      toast.info(
-        `${tierConfig.label} terms applied: ${days} days credit, ${formatCurrency(limit)} limit.`
-      );
+      toast.info(`${tierConfig.label} selected — ${tierConfig.description}.`);
     }
   };
 

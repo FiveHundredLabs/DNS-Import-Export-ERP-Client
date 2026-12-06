@@ -163,6 +163,7 @@ export interface CreateOrderItemPayload {
   productId: string;
   qty: number;
   discount?: number;
+  batchId?: string;
 }
 
 export interface CreateOrderPayload {

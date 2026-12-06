@@ -119,6 +119,7 @@ export function OrderCreateEditPage() {
           availableQuantity: b.availableQuantity,
           unitCost: b.unitCost,
           sellingPrice: b.sellingPrice,
+          minFloorPricePercentage: b.minFloorPricePercentage,
           status: 'ACTIVE',
         }));
       batchInventoryService.syncProductBatches(product.id, activeOnly);
@@ -420,16 +421,32 @@ export function OrderCreateEditPage() {
   ]);
 
   // Strict Minimum Floor Price: MinimumFloorPrice = CostPrice * (1 + FloorPercentage / 100)
+  // Uses the specific selected batch's cost & minimum floor percentage when a batch is selected.
   const computeItemMinimumFloorPrice = (it: LocalItem): number => {
-    const costPrice =
-      it.product.pricing.latestBatchCostPrice ??
-      it.product.pricing.costPrice ??
-      0;
-    const floorPct =
-      it.product.pricing.minFloorPricePercentage ??
-      it.product.minFloorPricePercentage ??
-      it.product.pricing.latestBatchFloorPct ??
-      0;
+    const productBatches = (
+      liveBatchesByProduct[it.product.id] ??
+      batchInventoryService.getActiveBatches(it.product.id)
+    ).filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0);
+    const selectedBatch = it.selectedBatchId
+      ? productBatches.find((b) => b.id === it.selectedBatchId) ?? null
+      : null;
+
+    const costPrice = selectedBatch
+      ? selectedBatch.unitCost > 0
+        ? selectedBatch.unitCost
+        : it.product.pricing.costPrice ?? 0
+      : it.product.pricing.latestBatchCostPrice ??
+        it.product.pricing.costPrice ??
+        0;
+    const floorPct = selectedBatch
+      ? selectedBatch.minFloorPricePercentage ??
+        it.product.pricing.minFloorPricePercentage ??
+        it.product.minFloorPricePercentage ??
+        0
+      : it.product.pricing.minFloorPricePercentage ??
+        it.product.minFloorPricePercentage ??
+        it.product.pricing.latestBatchFloorPct ??
+        0;
     if (costPrice > 0) {
       return Number((costPrice * (1 + floorPct / 100)).toFixed(2));
     }
@@ -458,7 +475,7 @@ export function OrderCreateEditPage() {
         };
       })
       .filter((it) => it.isBreached);
-  }, [items, additionalDiscountPercentage]);
+  }, [items, additionalDiscountPercentage, liveBatchesByProduct]);
 
 
   const handleSubmit = async (saveAsDraft: boolean, remark?: string, shouldApprove?: boolean) => {
