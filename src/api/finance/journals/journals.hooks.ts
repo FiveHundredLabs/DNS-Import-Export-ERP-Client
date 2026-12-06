@@ -1,4 +1,6 @@
-import { useMutation, useQuery, useQueryClient, UseQueryResult } from '@tanstack/react-query';
+import { useMutation, useQueryClient, UseQueryResult } from '@tanstack/react-query';
+import { useAuthorizedQuery } from '../../useAuthorizedQuery';
+import { ROLE_ACCESS } from '../../../rules/permissions';
 import { journalsApi } from './journals.api';
 import { coaKeys } from '../coa/coa.hooks';
 import type {
@@ -20,17 +22,19 @@ export const journalKeys = {
 };
 
 export function useJournals(params?: JournalQueryParams): UseQueryResult<JournalEntry[], Error> {
-  return useQuery({
+  return useAuthorizedQuery({
     queryKey: journalKeys.list(params),
     queryFn: ({ signal }) => journalsApi.list(params, signal),
+    allowedRoles: ROLE_ACCESS.financeLedger,
     staleTime: 0, // Real-time financial transaction data
   });
 }
 
 export function useJournal(id: string): UseQueryResult<JournalEntry, Error> {
-  return useQuery({
+  return useAuthorizedQuery({
     queryKey: journalKeys.detail(id),
     queryFn: ({ signal }) => journalsApi.getById(id, signal),
+    allowedRoles: ROLE_ACCESS.financeLedger,
     enabled: Boolean(id),
     staleTime: 0,
   });

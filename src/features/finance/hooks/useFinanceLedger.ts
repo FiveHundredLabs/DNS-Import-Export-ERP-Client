@@ -23,6 +23,8 @@ import {
 import { suppliersApi } from '../../../api/suppliers/suppliers.api';
 import type { Supplier as ApiSupplier } from '../../../api/suppliers/suppliers.types';
 import { isRequestCanceled } from '../../../api/client';
+import { useAuth } from '../../../hooks/useAuth';
+import { hasAnyRole, ROLE_ACCESS } from '../../../rules/permissions';
 import { toast } from 'sonner';
 
 function mapFinanceAccountToAccount(acc: FinanceAccount): Account {
@@ -110,6 +112,10 @@ function mapApiJournal(je: ApiJournalEntry): JournalEntry {
 }
 
 export function useFinanceLedger() {
+  const { currentUser, isAuthenticated } = useAuth();
+  const canViewFinanceLedger =
+    isAuthenticated && Boolean(currentUser) && hasAnyRole(currentUser?.role, ROLE_ACCESS.financeLedger);
+
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [journals, setJournals] = useState<JournalEntry[]>([]);
@@ -117,6 +123,10 @@ export function useFinanceLedger() {
   const [error, setError] = useState<string | null>(null);
 
   const fetchAccounts = useCallback(async () => {
+    if (!canViewFinanceLedger) {
+      setAccounts([]);
+      return [];
+    }
     try {
       const realAccounts = await coaApi.getAccounts({ limit: 100 });
       const mapped = (realAccounts || []).map(mapFinanceAccountToAccount);
@@ -128,9 +138,13 @@ export function useFinanceLedger() {
       setError(msg);
       return [];
     }
-  }, []);
+  }, [canViewFinanceLedger]);
 
   const fetchSuppliers = useCallback(async (query?: string) => {
+    if (!isAuthenticated) {
+      setSuppliers([]);
+      return [];
+    }
     try {
       const res = await suppliersApi.list({ search: query, limit: 100 });
       const mapped = (res.data || []).map(mapApiSupplier);
@@ -142,9 +156,13 @@ export function useFinanceLedger() {
       setError(msg);
       return [];
     }
-  }, []);
+  }, [isAuthenticated]);
 
   const fetchJournals = useCallback(async () => {
+    if (!canViewFinanceLedger) {
+      setJournals([]);
+      return [];
+    }
     try {
       const data = await journalsApi.list({ limit: 100 });
       const mapped = (data || []).map(mapApiJournal);
@@ -156,7 +174,7 @@ export function useFinanceLedger() {
       setError(msg);
       return [];
     }
-  }, []);
+  }, [canViewFinanceLedger]);
 
   const refreshAll = useCallback(async () => {
     setLoading(true);

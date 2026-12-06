@@ -1,4 +1,6 @@
-import { useMutation, useQuery, useQueryClient, UseQueryResult } from '@tanstack/react-query';
+import { useMutation, useQueryClient, UseQueryResult } from '@tanstack/react-query';
+import { useAuthorizedQuery } from '../../useAuthorizedQuery';
+import { ROLE_ACCESS } from '../../../rules/permissions';
 import { coaApi } from './coa.api';
 import type {
   FinanceAccount,
@@ -25,25 +27,28 @@ export const coaKeys = {
 // ─── Categories Queries & Mutations ──────────────────────────────────────────
 
 export function useCategoriesTree(): UseQueryResult<FinanceCategory[], Error> {
-  return useQuery({
+  return useAuthorizedQuery({
     queryKey: coaKeys.categoriesTree(),
     queryFn: ({ signal }) => coaApi.getCategoriesTree(signal),
+    allowedRoles: ROLE_ACCESS.financeLedger,
     staleTime: 300_000,
   });
 }
 
 export function useCategories(params?: CategoryQueryParams): UseQueryResult<FinanceCategory[], Error> {
-  return useQuery({
+  return useAuthorizedQuery({
     queryKey: coaKeys.categoryList(params),
     queryFn: ({ signal }) => coaApi.getCategories(params, signal),
+    allowedRoles: ROLE_ACCESS.financeLedger,
     staleTime: 300_000,
   });
 }
 
 export function useCategory(id: string): UseQueryResult<FinanceCategory, Error> {
-  return useQuery({
+  return useAuthorizedQuery({
     queryKey: coaKeys.categoryDetail(id),
     queryFn: ({ signal }) => coaApi.getCategoryById(id, signal),
+    allowedRoles: ROLE_ACCESS.financeLedger,
     enabled: Boolean(id),
     staleTime: 300_000,
   });
@@ -84,17 +89,19 @@ export function useDeleteCategory() {
 // ─── Accounts Queries & Mutations ────────────────────────────────────────────
 
 export function useAccounts(params?: AccountQueryParams): UseQueryResult<FinanceAccount[], Error> {
-  return useQuery({
+  return useAuthorizedQuery({
     queryKey: coaKeys.accountList(params),
     queryFn: ({ signal }) => coaApi.getAccounts(params, signal),
+    allowedRoles: ROLE_ACCESS.financeLedger,
     staleTime: 60_000,
   });
 }
 
 export function useAccount(id: string): UseQueryResult<FinanceAccount, Error> {
-  return useQuery({
+  return useAuthorizedQuery({
     queryKey: coaKeys.accountDetail(id),
     queryFn: ({ signal }) => coaApi.getAccountById(id, signal),
+    allowedRoles: ROLE_ACCESS.financeLedger,
     enabled: Boolean(id),
     staleTime: 60_000,
   });

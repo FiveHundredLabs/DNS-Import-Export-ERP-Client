@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { usePurchaseOrders } from '../../hooks/usePurchaseOrders';
 import { useAuth } from '../../hooks/useAuth';
-import { useFinanceLedger } from '../finance/hooks/useFinanceLedger';
+import { useSuppliers } from '../../api/suppliers/suppliers.hooks';
 import { useGRN } from '../../hooks/useGRN';
 import { PurchaseOrderStatusBadge } from './components/PurchaseOrderStatusBadge';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -36,7 +36,8 @@ export function PurchasingDashboard() {
   }
 
   const { purchaseOrders, loading } = usePurchaseOrders();
-  const { suppliers } = useFinanceLedger();
+  const { data: suppliersData } = useSuppliers({ limit: 100 });
+  const suppliers = suppliersData?.data ?? [];
   const { grns } = useGRN();
 
   const metrics = useMemo(() => {
@@ -437,7 +438,7 @@ export function PurchasingDashboard() {
                 >
                   <div className="space-y-0.5">
                     <p className="text-xs font-semibold text-slate-900 leading-tight">{sup.name}</p>
-                    <p className="text-[10px] text-slate-500 font-mono">{sup.code} • {sup.paymentTerms}</p>
+                    <p className="text-[10px] text-slate-500 font-mono">{sup.supplierCode || ''} • {sup.paymentTerms || 'NET_30'}</p>
                   </div>
                   <Badge
                     variant="outline"
