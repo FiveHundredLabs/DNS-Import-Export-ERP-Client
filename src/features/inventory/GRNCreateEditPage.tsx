@@ -163,6 +163,8 @@ export function GRNCreateEditPage() {
 
   const activeUser = user || currentUser;
   const isStockKeeper = activeUser?.role === 'STOCK_KEEPER';
+  const isFinanceRole =
+    activeUser?.role === 'FINANCE_OFFICER' || activeUser?.role === 'FINANCE_MANAGER';
 
   React.useEffect(() => {
     if (activeUser?.role === 'DIRECTOR') {
@@ -1880,10 +1882,11 @@ export function GRNCreateEditPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setShowProductPicker(true)}
-                  className="gap-1.5 text-xs font-semibold h-8"
+                  disabled
+                  title="Products can only be processed from the linked Purchase Order"
+                  className="gap-1.5 text-xs font-semibold h-8 opacity-50 cursor-not-allowed"
                 >
-                  <PlusCircle className="h-3.5 w-3.5 text-primary" />
+                  <PlusCircle className="h-3.5 w-3.5 text-slate-400" />
                   + Add Product
                 </Button>
               </div>
@@ -1964,9 +1967,7 @@ export function GRNCreateEditPage() {
                 <div className="space-y-1">
                   <p className="font-semibold text-sm text-slate-700">No products added to this GRN yet</p>
                   <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                    {sourceType === 'PO'
-                      ? 'Select an approved Purchase Order above, or add products manually.'
-                      : 'Use the intake bar above or "+ Add Product" to add products one by one.'}
+                    Select an approved Purchase Order above to load its products for receiving.
                   </p>
                 </div>
               </div>
@@ -1976,7 +1977,7 @@ export function GRNCreateEditPage() {
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10.5px]">
                     <tr>
                       <th className="py-2.5 px-3 text-left">Product</th>
-                      <th className="py-2.5 px-3 text-right">{selectedPoId ? 'Outstanding Qty' : 'Expected Qty'}</th>
+                      <th className="py-2.5 px-3 text-right">{selectedPoId ? 'Requested Qty' : 'Expected Qty'}</th>
                       <th className="py-2.5 px-3 text-right">Received Qty</th>
                       <th className="py-2.5 px-3 text-right">Damaged Qty</th>
                       <th className="py-2.5 px-3 text-right">Good Units</th>
@@ -2067,14 +2068,25 @@ export function GRNCreateEditPage() {
                                   type="number"
                                   min="0"
                                   value={item.unitCost}
-                                  onChange={(e) =>
+                                  disabled={!isFinanceRole}
+                                  readOnly={!isFinanceRole}
+                                  title={
+                                    isFinanceRole
+                                      ? 'Unit cost'
+                                      : 'Purchasing cost cannot be edited here. Only Finance can modify pricing during the Finance pricing stage.'
+                                  }
+                                  onChange={(e) => {
+                                    if (!isFinanceRole) return;
                                     updateItem(
                                       item._tempId,
                                       'unitCost',
                                       parseFloat(e.target.value) || 0
-                                    )
-                                  }
-                                  className="text-right w-24 h-8 font-mono text-xs ml-auto"
+                                    );
+                                  }}
+                                  className={cn(
+                                    'text-right w-24 h-8 font-mono text-xs ml-auto',
+                                    !isFinanceRole && 'bg-slate-100 text-slate-600 cursor-not-allowed'
+                                  )}
                                 />
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono font-semibold">

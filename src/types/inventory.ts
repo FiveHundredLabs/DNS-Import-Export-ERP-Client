@@ -239,6 +239,7 @@ export interface StockBatch {
   allocatedQuantity?: number;
   unitCost: number; // True landed cost per unit
   sellingPrice: number; // Current batch selling price
+  minFloorPricePercentage?: number;
   status: StockBatchStatus;
 }
 

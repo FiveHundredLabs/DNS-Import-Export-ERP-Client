@@ -69,6 +69,7 @@ export function useOrders(initialFilters?: OrderFilters) {
         productId: item.productId,
         qty: item.orderedQuantity,
         discount: item.requestedDiscountPercentage ?? 0,
+        batchId: item.batchId,
       })),
     });
   };
