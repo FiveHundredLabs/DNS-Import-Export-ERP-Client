@@ -6,6 +6,7 @@ import { periodLockService } from '../../services/periodLockService';
 import { batchInventoryService } from '../../../../services/BatchInventoryService';
 import { productService } from '../../../../services/ProductService';
 import {
+  useGrn,
   useGrns,
   useUpdateGrnCosting,
   useCompleteGrnCosting,
@@ -167,9 +168,19 @@ export function VendorBillCostingPage() {
     }
   }, [urlGrnId, availableGRNs, selectedGRNId]);
 
+  const activeDetailId = selectedGRNId || urlGrnId || '';
+  const { data: selectedGrnDetail, refetch: refetchSelectedGrn } = useGrn(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(activeDetailId)
+      ? activeDetailId
+      : '',
+  );
+
   const selectedGRN = useMemo(() => {
+    if (selectedGrnDetail && (selectedGrnDetail.id === activeDetailId || selectedGrnDetail.grnNumber === activeDetailId)) {
+      return selectedGrnDetail;
+    }
     return availableGRNs.find((g) => g.id === selectedGRNId || g.grnNumber === selectedGRNId) || availableGRNs[0] || null;
-  }, [availableGRNs, selectedGRNId]);
+  }, [selectedGrnDetail, activeDetailId, availableGRNs, selectedGRNId]);
 
   // Set default active step based on GRN state when switching records
   useEffect(() => {
@@ -194,9 +205,13 @@ export function VendorBillCostingPage() {
     selectedGRN?.supplierId || undefined
   );
 
-  // Existing posted bill check
+  // Existing posted bill check (ignore stale localStorage bill if backend GRN is not PRICED)
   const existingBill = useMemo(() => {
-    return selectedGRN ? apService.getBillByGrnId(selectedGRN.id) : undefined;
+    if (!selectedGRN) return undefined;
+    if ((selectedGRN as any).backendManaged && selectedGRN.status !== 'PRICED') {
+      return undefined;
+    }
+    return apService.getBillByGrnId(selectedGRN.id);
   }, [selectedGRN, grnRefreshKey]);
 
   const isAuditLocked = Boolean(
@@ -345,9 +360,20 @@ export function VendorBillCostingPage() {
       setOtherChargesAmount(0);
 
       const rows: ProductRowState[] = existingBill.lineItems.map((item, idx) => {
-        const currentPrice = (item as any).currentSellingPrice || Math.round(item.unitCost * 1.35);
+        const grnItem = selectedGRN?.items?.find((it: any) => it.productId === item.productId) as any;
+        const backendPrice = grnItem?.currentSellingPrice;
+        const backendFloor = grnItem?.minFloorPricePercentage;
+        const currentPrice =
+          backendPrice !== undefined && Number(backendPrice) > 0
+            ? Number(backendPrice)
+            : (item as any).currentSellingPrice || Math.round(item.unitCost * 1.35);
+        const floorPct =
+          backendFloor !== undefined
+            ? Number(backendFloor)
+            : (item as any).minFloorPricePercentage ?? 0;
         return {
           id: item.id || `line-${idx}`,
+          grnProductId: grnItem?.id,
           productId: item.productId,
           productName: item.productName,
           sku: item.sku,
@@ -356,8 +382,8 @@ export function VendorBillCostingPage() {
           supplierUnitCost: item.unitCost,
           lineDiscount: item.lineDiscount || 0,
           currentSellingPrice: currentPrice,
-          newSellingPrice: Math.round(item.landedUnitCost * 1.3) || currentPrice,
-          minFloorPricePercentage: (item as any).minFloorPricePercentage ?? 0,
+          newSellingPrice: currentPrice,
+          minFloorPricePercentage: floorPct,
           priceScope: 'BATCH_ONLY',
           historicalPurchasePrice: item.historicalPurchasePrice,
         };
@@ -421,7 +447,12 @@ export function VendorBillCostingPage() {
           item.productId
         );
         const actualCost = histPrice > 0 ? histPrice : (item.unitCostSnapshot || 0);
-        const currentPrice = (item as any).currentSellingPrice || Math.round(actualCost * 1.35);
+        const backendPrice = (item as any).currentSellingPrice;
+        const currentPrice =
+          backendPrice !== undefined && Number(backendPrice) > 0
+            ? Number(backendPrice)
+            : Math.round(actualCost * 1.35);
+        const backendFloor = (item as any).minFloorPricePercentage;
 
         return {
           id: item.id || `line-${idx}`,
@@ -434,8 +465,8 @@ export function VendorBillCostingPage() {
           supplierUnitCost: actualCost,
           lineDiscount: 0,
           currentSellingPrice: currentPrice,
-          newSellingPrice: Math.round(actualCost * 1.35) || currentPrice,
-          minFloorPricePercentage: (item as any).minFloorPricePercentage ?? 0,
+          newSellingPrice: currentPrice,
+          minFloorPricePercentage: backendFloor !== undefined ? Number(backendFloor) : 0,
           priceScope: globalPricingScope,
           historicalPurchasePrice: histPrice,
         };
@@ -762,7 +793,7 @@ export function VendorBillCostingPage() {
       // 3. Atomically capitalize GRN in backend
       try {
         await capitalizeGrnMutation.mutateAsync();
-        await refetchGrns();
+        await Promise.all([refetchGrns(), refetchSelectedGrn()]);
       } catch (capErr) {
         if (isBackendGrn) {
           throw capErr;

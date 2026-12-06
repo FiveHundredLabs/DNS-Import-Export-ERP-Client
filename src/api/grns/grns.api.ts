@@ -16,7 +16,7 @@ import type {
   UpdateGrnPricingPayload,
 } from './grns.types';
 
-function mapGrnProduct(record: GrnProductApiRecord): GRNItem {
+function mapGrnProduct(record: GrnProductApiRecord, batch?: GrnStockBatchItem): GRNItem {
   const acceptedQuantity = record.acceptedQuantity ?? Math.max(0, record.receivedQuantity - record.damagedQuantity);
   const unitCost = Number(record.unitCost ?? 0);
   const serialNumbers = Array.isArray(record.cableSpecs?.serialNumbers)
@@ -41,6 +41,20 @@ function mapGrnProduct(record: GrnProductApiRecord): GRNItem {
 
   const unitBarcodes = unitRecords.map((u) => u.unitBarcode).filter(Boolean);
 
+  const resolvedSellingPrice =
+    batch?.sellingPrice !== undefined && batch?.sellingPrice !== null
+      ? Number(batch.sellingPrice)
+      : record.product?.sellingPrice !== undefined && record.product?.sellingPrice !== null
+      ? Number(record.product.sellingPrice)
+      : undefined;
+  const resolvedMinFloor =
+    batch?.minFloorPricePercentage !== undefined && batch?.minFloorPricePercentage !== null
+      ? Number(batch.minFloorPricePercentage)
+      : record.product?.minFloorPricePercentage !== undefined &&
+        record.product?.minFloorPricePercentage !== null
+      ? Number(record.product.minFloorPricePercentage)
+      : undefined;
+
   return {
     id: record.id,
     productId: record.productId,
@@ -59,11 +73,18 @@ function mapGrnProduct(record: GrnProductApiRecord): GRNItem {
     uom: record.uom || record.product?.unitOfMeasure || 'PCS',
     hasSerialNumber: record.product?.hasSerialNumber,
     cableSpecs: record.cableSpecs as GRNItem['cableSpecs'],
-  };
+    ...(resolvedSellingPrice !== undefined ? { currentSellingPrice: resolvedSellingPrice } : {}),
+    ...(resolvedMinFloor !== undefined ? { minFloorPricePercentage: resolvedMinFloor } : {}),
+  } as GRNItem;
 }
 
 export function mapGrn(record: GrnApiRecord): GRN {
-  const items = (record.grnProducts ?? []).map(mapGrnProduct);
+  const batchByProductId = new Map(
+    (record.stockBatches ?? []).map((b) => [b.productId, b]),
+  );
+  const items = (record.grnProducts ?? []).map((p) =>
+    mapGrnProduct(p, batchByProductId.get(p.productId)),
+  );
   const calculatedValue = items.reduce((total, item) => total + item.lineValue, 0);
 
   return {
