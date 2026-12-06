@@ -8,6 +8,7 @@ export const ROLE_ACCESS = {
   creditTermsConfig: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
   approvalEngine: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
   productPriceAdmin: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
+  financeLedger: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER', 'FINANCE_OFFICER'] as readonly UserRole[],
 } as const;
 
 export function hasAnyRole(role: UserRole | null | undefined, allowedRoles: readonly UserRole[]): boolean {
@@ -73,7 +74,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'purchasing:returns_create',
     'purchasing:payments_view',
     'purchasing:returns_approve',
-    'purchasing:payments_view',
   ],
   MANAGER: [
     'view:manager_dashboard',
@@ -264,7 +264,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'purchasing:reports',
     'purchasing:returns_view',
     'purchasing:returns_create',
-    'purchasing:payments_view',
   ],
   PURCHASING_MANAGER: [
     'view:purchasing_dashboard',
@@ -281,7 +280,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'purchasing:returns_create',
     'purchasing:payments_view',
     'purchasing:returns_approve',
-    'purchasing:payments_view',
   ],
 };
 
