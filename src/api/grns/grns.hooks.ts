@@ -139,6 +139,8 @@ export function useIntakeUnits(id: string) {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
+        queryClient.invalidateQueries({ queryKey: ['products'] });
+        queryClient.invalidateQueries({ queryKey: ['inventory'] });
       },
     },
     queryClient,
@@ -154,6 +156,8 @@ export function useSubmitGrn(id: string) {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
+        queryClient.invalidateQueries({ queryKey: ['products'] });
+        queryClient.invalidateQueries({ queryKey: ['inventory'] });
       },
     },
     queryClient,
@@ -169,6 +173,8 @@ export function useVerifyGrn(id: string) {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
+        queryClient.invalidateQueries({ queryKey: ['products'] });
+        queryClient.invalidateQueries({ queryKey: ['inventory'] });
       },
     },
     queryClient,
@@ -184,6 +190,8 @@ export function useApproveGrn(id: string) {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
+        queryClient.invalidateQueries({ queryKey: ['products'] });
+        queryClient.invalidateQueries({ queryKey: ['inventory'] });
       },
     },
     queryClient,
@@ -199,6 +207,8 @@ export function useRejectGrn(id: string) {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
+        queryClient.invalidateQueries({ queryKey: ['products'] });
+        queryClient.invalidateQueries({ queryKey: ['inventory'] });
       },
     },
     queryClient,
@@ -231,6 +241,8 @@ export function useCompleteGrnCosting(id: string) {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
+        queryClient.invalidateQueries({ queryKey: ['products'] });
+        queryClient.invalidateQueries({ queryKey: ['inventory'] });
       },
     },
     queryClient,
@@ -246,6 +258,8 @@ export function useAssignGrnPricing(id: string) {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
+        queryClient.invalidateQueries({ queryKey: ['products'] });
+        queryClient.invalidateQueries({ queryKey: ['inventory'] });
       },
     },
     queryClient,

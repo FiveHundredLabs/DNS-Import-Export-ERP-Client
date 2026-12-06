@@ -99,7 +99,16 @@ export interface GrnProductApiRecord {
   acceptedQuantity: number;
   unitCost: string | number;
   cableSpecs?: Record<string, unknown> | null;
-  product?: { name?: string; sku?: string; unitOfMeasure?: string | null; hasSerialNumber?: boolean };
+  product?: {
+    name?: string;
+    sku?: string;
+    unitOfMeasure?: string | null;
+    hasSerialNumber?: boolean;
+    costPrice?: string | number | null;
+    sellingPrice?: string | number | null;
+    minFloorPricePercentage?: string | number | null;
+    minimumSellingPrice?: string | number | null;
+  };
 }
 
 export interface GrnUnitApiRecord {
@@ -149,6 +158,7 @@ export interface GrnApiRecord {
   approvedByName?: string | null;
   approvedAt?: string | null;
   grnProducts?: GrnProductApiRecord[];
+  stockBatches?: GrnStockBatchItem[];
   costing?: {
     totalLandedCost?: string | number | null;
     freightCharges?: string | number | null;
