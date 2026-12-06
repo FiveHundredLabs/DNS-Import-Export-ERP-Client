@@ -56,6 +56,7 @@ function useInvalidateOrders() {
   return async (id?: string, invalidateInventory = false) => {
     await queryClient.invalidateQueries({ queryKey: orderQueryKeys.lists() });
     await queryClient.invalidateQueries({ queryKey: approvalQueryKeys.all });
+    await queryClient.invalidateQueries({ queryKey: ['delivery-notes'] });
     if (id) {
       await queryClient.invalidateQueries({ queryKey: orderQueryKeys.detail(id) });
       await queryClient.invalidateQueries({ queryKey: orderQueryKeys.activity(id) });

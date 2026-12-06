@@ -5,7 +5,13 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 60_000, // 1 minute default for ERP operational data
       gcTime: 300_000, // 5 minutes garbage collection
-      retry: 1,
+      retry: (failureCount, error: unknown) => {
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        if (status && status >= 400 && status < 500) {
+          return false;
+        }
+        return failureCount < 1;
+      },
       refetchOnWindowFocus: false, // Prevents unexpected refetches during multi-tab ERP sessions
     },
     mutations: {
