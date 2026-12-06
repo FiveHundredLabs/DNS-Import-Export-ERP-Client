@@ -5,6 +5,8 @@ import {
   useQueryClient,
   UseQueryResult,
 } from '@tanstack/react-query';
+import { useAuthorizedQuery } from '../useAuthorizedQuery';
+import { ROLE_ACCESS } from '../../rules/permissions';
 import { productsApi } from './products.api';
 import {
   CreateProductPayload,
@@ -127,9 +129,10 @@ export function useBatchPricePreview(
   productId: string,
   enabled = false,
 ): UseQueryResult<BatchPricePreviewResponse, Error> {
-  return useQuery({
+  return useAuthorizedQuery({
     queryKey: productQueryKeys.batchPreview(productId),
     queryFn: ({ signal }) => productsApi.previewBatchPriceUpdate(productId, signal),
+    allowedRoles: ROLE_ACCESS.productPriceAdmin,
     enabled: enabled && Boolean(productId),
     staleTime: 10_000,
   });
@@ -154,9 +157,10 @@ export function useFloorPercentagePreview(
   productId: string,
   enabled = false,
 ): UseQueryResult<FloorPercentagePreviewResponse, Error> {
-  return useQuery({
+  return useAuthorizedQuery({
     queryKey: productQueryKeys.floorPreview(productId),
     queryFn: ({ signal }) => productsApi.previewFloorPercentageUpdate(productId, signal),
+    allowedRoles: ROLE_ACCESS.productPriceAdmin,
     enabled: enabled && Boolean(productId),
     staleTime: 10_000,
   });

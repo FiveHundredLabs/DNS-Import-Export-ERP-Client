@@ -1,5 +1,19 @@
 import { UserRole, Permission } from '../types/auth';
 
+/**
+ * Centralized role groups for restricted API capabilities.
+ * Keeps frontend query gating aligned with backend @Roles(...) guards in one place.
+ */
+export const ROLE_ACCESS = {
+  creditTermsConfig: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
+  approvalEngine: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
+  productPriceAdmin: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
+} as const;
+
+export function hasAnyRole(role: UserRole | null | undefined, allowedRoles: readonly UserRole[]): boolean {
+  return Boolean(role && allowedRoles.includes(role));
+}
+
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   DIRECTOR: [
     'view:director_dashboard',
@@ -298,7 +312,7 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   if (path.startsWith('/customers')) {
     return hasPermission(role, 'customers:view');
   }
-  if (path.startsWith('/approvals')) {
+  if (path.startsWith('/approvals/my-approvals') || path.startsWith('/my-approvals')) {
     return (
       role === 'DIRECTOR' ||
       role === 'MANAGER' ||
@@ -307,6 +321,17 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
       role === 'STOCK_MANAGER' ||
       role === 'PURCHASING_MANAGER'
     );
+  }
+  if (path.startsWith('/approvals/orders')) {
+    return (
+      role === 'DIRECTOR' ||
+      role === 'MANAGER' ||
+      role === 'SALES_MANAGER' ||
+      role === 'AREA_MANAGER'
+    );
+  }
+  if (path.startsWith('/approvals')) {
+    return hasAnyRole(role, ROLE_ACCESS.approvalEngine);
   }
   if (path.startsWith('/quotations')) {
     return hasPermission(role, 'quotations:view');

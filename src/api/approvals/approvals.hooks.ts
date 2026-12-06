@@ -1,4 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuthorizedQuery } from '../useAuthorizedQuery';
+import { ROLE_ACCESS } from '../../rules/permissions';
 import { approvalsApi } from './approvals.api';
 import type { ApprovalActionPayload, ApprovalQueryParams } from './approvals.types';
 
@@ -17,18 +19,20 @@ export const approvalQueryKeys = {
 };
 
 export function useApprovalEngineOverview(enabled = true) {
-  return useQuery({
+  return useAuthorizedQuery({
     queryKey: approvalQueryKeys.engineOverview(),
     queryFn: ({ signal }) => approvalsApi.getEngineOverview(signal),
+    allowedRoles: ROLE_ACCESS.approvalEngine,
     enabled,
     staleTime: 30_000,
   });
 }
 
 export function useApprovalEngineRequests(params?: ApprovalQueryParams, enabled = true) {
-  return useQuery({
+  return useAuthorizedQuery({
     queryKey: approvalQueryKeys.engineRequests(params),
     queryFn: ({ signal }) => approvalsApi.getEngineRequests(params, signal),
+    allowedRoles: ROLE_ACCESS.approvalEngine,
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 15_000,
