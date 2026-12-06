@@ -97,15 +97,15 @@ export function GRNCreateEditPage() {
 
   const approvedPurchaseOrders = usePurchaseOrders({ status: 'APPROVED' });
   const purchaseOrders = useMemo(
+    () => approvedPurchaseOrders.purchaseOrders || [],
+    [approvedPurchaseOrders.purchaseOrders],
+  );
+  const selectablePurchaseOrders = useMemo(
     () =>
-      (approvedPurchaseOrders.purchaseOrders || []).filter((po: any) => {
-        // Enforce 1 GRN per PO: Exclude POs that already have a GRN, unless editing that specific GRN
-        if (po.grn && (!activeGrnId || po.grn.id !== activeGrnId)) {
-          return false;
-        }
-        return true;
-      }),
-    [approvedPurchaseOrders.purchaseOrders, activeGrnId],
+      purchaseOrders.filter(
+        (po: any) => !po.grn || (activeGrnId && po.grn.id === activeGrnId),
+      ),
+    [purchaseOrders, activeGrnId],
   );
   const purchaseOrdersLoading = approvedPurchaseOrders.loading;
 
@@ -308,11 +308,20 @@ export function GRNCreateEditPage() {
 
   // Handle selecting an existing Purchase Order (PO)
   const handleSelectPO = async (poId: string) => {
+    const po = purchaseOrders.find((p: any) => p.id === poId);
+    if (!po) return;
+    if ((po as any).grn && (!activeGrnId || (po as any).grn.id !== activeGrnId)) {
+      const existingGrn = (po as any).grn;
+      toast.error(
+        existingGrn.status === 'PENDING_STOCK_MANAGER_APPROVAL'
+          ? `GRN ${existingGrn.grnNumber} for PO ${po.poNumber} is already pending approval.`
+          : `PO ${po.poNumber} already has GRN ${existingGrn.grnNumber}.`,
+      );
+      return;
+    }
     const requestId = ++poSelectionRequest.current;
     setSelectedPoId(poId);
     setItems([]);
-    const po = purchaseOrders.find((p) => p.id === poId);
-    if (!po) return;
 
     try {
       const remaining = await purchaseOrdersApi.remainingItems(poId);
@@ -1327,7 +1336,11 @@ export function GRNCreateEditPage() {
 
       await queryClient.invalidateQueries({ queryKey: purchaseOrderQueryKeys.all });
       await refetchGrns();
-      toast.success(`GRN ${saved.grnNumber} saved as ${saved.status}`);
+      toast.success(
+        saved.status === 'SUBMITTED'
+          ? `GRN ${saved.grnNumber} automatically approved and forwarded to Finance.`
+          : `GRN ${saved.grnNumber} saved as ${saved.status}`,
+      );
       navigate(`/inventory/grn/${saved.id}`, { state: getParentReturnState() });
     } catch (e: any) {
       toast.error(extractErrorMessage(e) || e.message || 'Error saving GRN');
@@ -1391,6 +1404,9 @@ export function GRNCreateEditPage() {
           setActiveGrnId(savedGrn.id);
         }
       }
+
+      await queryClient.invalidateQueries({ queryKey: purchaseOrderQueryKeys.all });
+      await refetchGrns();
 
       if (savedGrn?.grnProducts) {
         setItems((prev) =>
@@ -1663,21 +1679,39 @@ export function GRNCreateEditPage() {
                     </span>
                   </label>
                   <Select value={selectedPoId} onValueChange={handleSelectPO}>
-                    <SelectTrigger className="h-9 text-xs" disabled={purchaseOrdersLoading || purchaseOrders.length === 0}>
+                    <SelectTrigger className="h-9 text-xs" disabled={purchaseOrdersLoading || selectablePurchaseOrders.length === 0}>
                       <SelectValue placeholder="Choose Purchase Order (e.g. PO-2026-0891)" />
                     </SelectTrigger>
                     <SelectContent>
-                      {purchaseOrders.map((po) => (
-                        <SelectItem key={po.id} value={po.id} className="text-xs">
-                          <span className="font-mono font-semibold">{po.poNumber}</span> · {po.supplierName} ({po.itemCount} lines)
-                        </SelectItem>
-                      ))}
+                      {purchaseOrders.map((po: any) => {
+                        const hasOtherGrn = Boolean(
+                          po.grn && (!activeGrnId || po.grn.id !== activeGrnId),
+                        );
+                        const grnBadge = hasOtherGrn
+                          ? po.grn.status === 'PENDING_STOCK_MANAGER_APPROVAL'
+                            ? ` · GRN Pending Approval (${po.grn.grnNumber})`
+                            : ` · GRN Created (${po.grn.grnNumber})`
+                          : '';
+                        return (
+                          <SelectItem
+                            key={po.id}
+                            value={po.id}
+                            disabled={hasOtherGrn}
+                            className="text-xs"
+                          >
+                            <span className="font-mono font-semibold">{po.poNumber}</span> · {po.supplierName} ({po.itemCount} lines)
+                            {grnBadge && (
+                              <span className="ml-1 text-amber-700 font-semibold">{grnBadge}</span>
+                            )}
+                          </SelectItem>
+                        );
+                      })}
                     </SelectContent>
                   </Select>
                   {purchaseOrdersLoading && (
                     <p className="text-[11px] text-slate-500">Loading approved and partially received Purchase Orders…</p>
                   )}
-                  {!purchaseOrdersLoading && purchaseOrders.length === 0 && (
+                  {!purchaseOrdersLoading && selectablePurchaseOrders.length === 0 && (
                     <p className="text-[11px] text-amber-700">No approved Purchase Orders with open receiving status are available.</p>
                   )}
                   {approvedPurchaseOrders.error && (
@@ -1685,10 +1719,10 @@ export function GRNCreateEditPage() {
                       {approvedPurchaseOrders.error}
                     </p>
                   )}
-                  {selectedPoId === '' && purchaseOrders.length > 0 && (
+                  {selectedPoId === '' && selectablePurchaseOrders.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                       <span className="text-[10px] text-slate-400 font-medium">Quick select:</span>
-                      {purchaseOrders.slice(0, 4).map((po) => (
+                      {selectablePurchaseOrders.slice(0, 4).map((po) => (
                         <button
                           key={po.id}
                           type="button"
