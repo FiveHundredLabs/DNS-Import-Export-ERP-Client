@@ -64,6 +64,8 @@ import {
   Tag,
 } from 'lucide-react';
 import { batchInventoryService } from '../../services/BatchInventoryService';
+import { productsApi } from '../../api/products/products.api';
+import { StockBatch } from '../../types/inventory';
 
 interface LocalItem {
   id: string;
@@ -96,6 +98,41 @@ export function OrderCreateEditPage() {
   const [isCustomerSelectorOpen, setIsCustomerSelectorOpen] = useState(false);
   const [items, setItems] = useState<LocalItem[]>([]);
   const [isProductSelectorOpen, setIsProductSelectorOpen] = useState(false);
+  const [liveBatchesByProduct, setLiveBatchesByProduct] = useState<Record<string, StockBatch[]>>({});
+
+  const loadActiveBatchesForProduct = async (product: Product): Promise<StockBatch[]> => {
+    try {
+      const res = await productsApi.getBatchPricing(product.id);
+      const activeOnly: StockBatch[] = (res.batches ?? [])
+        .filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0)
+        .map((b) => ({
+          id: b.id,
+          batchNumber: b.batchNumber,
+          productId: product.id,
+          productName: product.name,
+          sku: product.sku,
+          grnId: b.grnId,
+          grnNumber: b.grnNumber,
+          warehouseId: 'WH-MAIN',
+          receivedDate: b.receivedDate,
+          initialQuantity: b.initialQuantity,
+          availableQuantity: b.availableQuantity,
+          unitCost: b.unitCost,
+          sellingPrice: b.sellingPrice,
+          minFloorPricePercentage: b.minFloorPricePercentage,
+          status: 'ACTIVE',
+        }));
+      batchInventoryService.syncProductBatches(product.id, activeOnly);
+      setLiveBatchesByProduct((prev) => ({ ...prev, [product.id]: activeOnly }));
+      return activeOnly;
+    } catch {
+      const fallback = batchInventoryService
+        .getActiveBatches(product.id)
+        .filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0);
+      setLiveBatchesByProduct((prev) => ({ ...prev, [product.id]: fallback }));
+      return fallback;
+    }
+  };
 
   const [requestedCreditDays, setRequestedCreditDays] = useState<number>(30);
   const [additionalDiscountPercentage, setAdditionalDiscountPercentage] = useState<number>(0);
@@ -174,6 +211,7 @@ export function OrderCreateEditPage() {
           for (const it of existing.items) {
             const prod = await productService.getProduct(it.productId);
             if (prod) {
+              await loadActiveBatchesForProduct(prod);
               localItems.push({
                 id: it.id,
                 product: prod,
@@ -204,6 +242,7 @@ export function OrderCreateEditPage() {
             for (const it of quote.items) {
               const prod = await productService.getProduct(it.productId);
               if (prod) {
+                await loadActiveBatchesForProduct(prod);
                 localItems.push({
                   id: `it-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
                   product: prod,
@@ -248,18 +287,22 @@ export function OrderCreateEditPage() {
     setIsCustomerSelectorOpen(false);
   };
 
-  const handleAddProduct = (product: Product) => {
+  const handleAddProduct = async (product: Product) => {
     const available = Math.max(0, (product.stockOnHand ?? 0) - (product.damagedStock ?? 0));
     if (available <= 0) {
       toast.error(`"${product.name}" has 0 available stock and cannot be added.`);
       return;
     }
 
+    const activeBatches = await loadActiveBatchesForProduct(product);
+
     const existingIdx = items.findIndex((i) => i.product.id === product.id);
     if (existingIdx >= 0) {
       const next = [...items];
       const cur = next[existingIdx];
-      const selectedBatch = cur.selectedBatchId ? batchInventoryService.getBatchById(cur.selectedBatchId) : null;
+      const selectedBatch = cur.selectedBatchId
+        ? activeBatches.find((b) => b.id === cur.selectedBatchId) ?? null
+        : null;
       const maxAllowed = selectedBatch
         ? selectedBatch.availableQuantity
         : Math.max(0, (product.stockOnHand ?? 0) - (product.damagedStock ?? 0));
@@ -271,7 +314,6 @@ export function OrderCreateEditPage() {
       next[existingIdx].quantity += 1;
       setItems(next);
     } else {
-      const activeBatches = batchInventoryService.getActiveBatches(product.id);
       const defaultBatch = activeBatches[0];
       setItems([
         ...items,
@@ -379,16 +421,32 @@ export function OrderCreateEditPage() {
   ]);
 
   // Strict Minimum Floor Price: MinimumFloorPrice = CostPrice * (1 + FloorPercentage / 100)
+  // Uses the specific selected batch's cost & minimum floor percentage when a batch is selected.
   const computeItemMinimumFloorPrice = (it: LocalItem): number => {
-    const costPrice =
-      it.product.pricing.latestBatchCostPrice ??
-      it.product.pricing.costPrice ??
-      0;
-    const floorPct =
-      it.product.pricing.minFloorPricePercentage ??
-      it.product.minFloorPricePercentage ??
-      it.product.pricing.latestBatchFloorPct ??
-      0;
+    const productBatches = (
+      liveBatchesByProduct[it.product.id] ??
+      batchInventoryService.getActiveBatches(it.product.id)
+    ).filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0);
+    const selectedBatch = it.selectedBatchId
+      ? productBatches.find((b) => b.id === it.selectedBatchId) ?? null
+      : null;
+
+    const costPrice = selectedBatch
+      ? selectedBatch.unitCost > 0
+        ? selectedBatch.unitCost
+        : it.product.pricing.costPrice ?? 0
+      : it.product.pricing.latestBatchCostPrice ??
+        it.product.pricing.costPrice ??
+        0;
+    const floorPct = selectedBatch
+      ? selectedBatch.minFloorPricePercentage ??
+        it.product.pricing.minFloorPricePercentage ??
+        it.product.minFloorPricePercentage ??
+        0
+      : it.product.pricing.minFloorPricePercentage ??
+        it.product.minFloorPricePercentage ??
+        it.product.pricing.latestBatchFloorPct ??
+        0;
     if (costPrice > 0) {
       return Number((costPrice * (1 + floorPct / 100)).toFixed(2));
     }
@@ -417,7 +475,7 @@ export function OrderCreateEditPage() {
         };
       })
       .filter((it) => it.isBreached);
-  }, [items, additionalDiscountPercentage]);
+  }, [items, additionalDiscountPercentage, liveBatchesByProduct]);
 
 
   const handleSubmit = async (saveAsDraft: boolean, remark?: string, shouldApprove?: boolean) => {
@@ -857,8 +915,13 @@ export function OrderCreateEditPage() {
                         ? it.discountPercentage > 0
                         : it.discountPercentage > maxAllowed;
 
-                    const productBatches = batchInventoryService.getActiveBatches(it.product.id);
-                    const selectedBatch = it.selectedBatchId ? batchInventoryService.getBatchById(it.selectedBatchId) : null;
+                    const productBatches = (
+                      liveBatchesByProduct[it.product.id] ??
+                      batchInventoryService.getActiveBatches(it.product.id)
+                    ).filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0);
+                    const selectedBatch = it.selectedBatchId
+                      ? productBatches.find((b) => b.id === it.selectedBatchId) ?? null
+                      : null;
                     const availableStock = selectedBatch
                       ? selectedBatch.availableQuantity
                       : Math.max(0, (it.product.stockOnHand ?? 0) - (it.product.damagedStock ?? 0));
