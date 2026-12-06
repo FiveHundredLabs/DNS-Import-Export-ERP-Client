@@ -258,14 +258,6 @@ export function ProductListPage() {
                 onViewBatchPricing={(p) => setSelectedProductForBatchPricing(p)}
                 onEdit={canEdit ? (p) => setSelectedProductForEdit(p) : undefined}
                 onUpdateFloorPercentage={canEdit ? (p) => setSelectedProductForFloorPct(p) : undefined}
-                onProposePrice={
-                  canEdit
-                    ? (p) => {
-                        setSelectedProductForProposal(p);
-                        setProposalModalOpen(true);
-                      }
-                    : undefined
-                }
               />
 
               {/* Server-Side Pagination Controls */}
@@ -351,18 +343,6 @@ export function ProductListPage() {
               showroomDiscount: product.pricing?.showroomDiscountPercentage || 5,
             };
             await createProductMutation.mutateAsync(payload);
-          }}
-        />
-      )}
-
-      {/* Price Change Proposal Modal (Existing Mock Implementation Preserved) */}
-      {canEdit && (
-        <ProductPriceProposalModal
-          product={selectedProductForProposal}
-          open={proposalModalOpen}
-          onOpenChange={setProposalModalOpen}
-          onSubmitProposal={async (params) => {
-            await productService.proposePriceChange(params);
           }}
         />
       )}

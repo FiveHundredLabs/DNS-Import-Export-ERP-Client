@@ -346,6 +346,9 @@ const AreaListPage = React.lazy(() =>
 const TeamListPage = React.lazy(() =>
   import('./features/administration/TeamListPage').then(m => ({ default: m.TeamListPage || m.default }))
 );
+const AuditLogPage = React.lazy(() =>
+  import('./features/administration/AuditLogPage').then(m => ({ default: m.AuditLogPage }))
+);
 const PurchasingDashboard = React.lazy(() =>
   import('./features/purchasing/PurchasingDashboard').then(m => ({ default: m.PurchasingDashboard || m.default }))
 );
@@ -1024,6 +1027,22 @@ export function App() {
           element={
             <ProtectedRoute>
               <TeamListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="audit"
+          element={
+            <ProtectedRoute>
+              <AuditLogPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="approvals/audit-logs"
+          element={
+            <ProtectedRoute>
+              <AuditLogPage />
             </ProtectedRoute>
           }
         />
