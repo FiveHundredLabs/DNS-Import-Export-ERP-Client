@@ -288,7 +288,8 @@ export function OrderDetailPage() {
     canApproveOrder(
       currentUser.role,
       order.currentApprovalOwnerRole || order.currentApproverRole || order.targetApproverRole,
-      order.isSpecialApproval
+      order.isSpecialApproval,
+      order.salesRepId === currentUser.id
     );
 
   const userCanEscalate =
