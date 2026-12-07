@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { Customer } from '../../types/customer';
 import { useCustomers } from '../../hooks/useCustomers';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -33,14 +33,22 @@ export function CustomerSelector({
   const [isOpen, setIsOpen] = useState(isModalMode);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const { customers, loading } = useCustomers({
+  const { customers: rawCustomers, loading } = useCustomers({
     search: debouncedSearch,
-    assignedRepId,
+    salesRepId: assignedRepId,
     areaId,
     page: 1,
     status: 'ACTIVE',
     pageSize: 25,
   });
+
+  const customers = useMemo(() => {
+    return rawCustomers.filter((c) => {
+      if (areaId && c.areaId !== areaId) return false;
+      if (assignedRepId && c.assignedRepId !== assignedRepId) return false;
+      return true;
+    });
+  }, [rawCustomers, areaId, assignedRepId]);
 
   // Handle outside click to close floating dropdown
   useEffect(() => {

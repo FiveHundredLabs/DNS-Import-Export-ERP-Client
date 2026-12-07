@@ -6,7 +6,7 @@ import { useOrders } from '../../hooks/useOrders';
 import { useTax } from '../../hooks/useTax';
 import { customerService } from '../../services/CustomerService';
 import { productService } from '../../services/ProductService';
-import { quotationService } from '../../services/QuotationService';
+import { quotationsApi } from '../../api/quotations/quotations.api';
 import { invoiceService } from '../../services/InvoiceService';
 import { toast } from 'sonner';
 import { Customer } from '../../types/customer';
@@ -63,7 +63,6 @@ import {
   Boxes,
   Tag,
 } from 'lucide-react';
-import { batchInventoryService } from '../../services/BatchInventoryService';
 import { productsApi } from '../../api/products/products.api';
 import { StockBatch } from '../../types/inventory';
 
@@ -122,15 +121,11 @@ export function OrderCreateEditPage() {
           minFloorPricePercentage: b.minFloorPricePercentage,
           status: 'ACTIVE',
         }));
-      batchInventoryService.syncProductBatches(product.id, activeOnly);
       setLiveBatchesByProduct((prev) => ({ ...prev, [product.id]: activeOnly }));
       return activeOnly;
     } catch {
-      const fallback = batchInventoryService
-        .getActiveBatches(product.id)
-        .filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0);
-      setLiveBatchesByProduct((prev) => ({ ...prev, [product.id]: fallback }));
-      return fallback;
+      setLiveBatchesByProduct((prev) => ({ ...prev, [product.id]: [] }));
+      return [];
     }
   };
 
@@ -179,6 +174,10 @@ export function OrderCreateEditPage() {
         setPageLoading(true);
 
         if (isEdit && id) {
+          if (['SALES_REP', 'AREA_MANAGER'].includes(currentUser.role)) {
+            setFormError('Sales Representatives and Area Managers do not have permission to edit Sales Orders.');
+            return;
+          }
           const existing = await ordersApi.getById(id);
           if (!existing) {
             setFormError('Sales Order not found.');
@@ -226,7 +225,7 @@ export function OrderCreateEditPage() {
           setItems(localItems);
         } else if (quotationId) {
           // Pre-fill from converted or referenced Quotation
-          const quote = await quotationService.getQuotationById(quotationId);
+          const quote = await quotationsApi.getById(quotationId);
           if (quote) {
             const cust = await customerService.getCustomer(quote.customerId);
             if (cust) {
@@ -349,7 +348,8 @@ export function OrderCreateEditPage() {
         selectedUnitPrice: item.product.pricing.currentSellingPrice,
       };
     } else {
-      const batch = batchInventoryService.getBatchById(batchId);
+      const productBatches = liveBatchesByProduct[item.product.id] ?? [];
+      const batch = productBatches.find((b) => b.id === batchId);
       if (batch) {
         next[index] = {
           ...item,
@@ -370,7 +370,10 @@ export function OrderCreateEditPage() {
     const next = [...items];
     const item = next[index];
     if (field === 'quantity') {
-      const selectedBatch = item.selectedBatchId ? batchInventoryService.getBatchById(item.selectedBatchId) : null;
+      const productBatches = liveBatchesByProduct[item.product.id] ?? [];
+      const selectedBatch = item.selectedBatchId
+        ? productBatches.find((b) => b.id === item.selectedBatchId) ?? null
+        : null;
       const maxAllowed = selectedBatch
         ? selectedBatch.availableQuantity
         : Math.max(0, (item.product.stockOnHand ?? 0) - (item.product.damagedStock ?? 0));
@@ -431,8 +434,7 @@ export function OrderCreateEditPage() {
   // Uses the specific selected batch's cost & minimum floor percentage when a batch is selected.
   const computeItemMinimumFloorPrice = (it: LocalItem): number => {
     const productBatches = (
-      liveBatchesByProduct[it.product.id] ??
-      batchInventoryService.getActiveBatches(it.product.id)
+      liveBatchesByProduct[it.product.id] ?? []
     ).filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0);
     const selectedBatch = it.selectedBatchId
       ? productBatches.find((b) => b.id === it.selectedBatchId) ?? null
@@ -508,7 +510,10 @@ export function OrderCreateEditPage() {
 
       // Restrict: quantity cannot exceed available stock
       for (const i of items) {
-        const selectedBatch = i.selectedBatchId ? batchInventoryService.getBatchById(i.selectedBatchId) : null;
+        const productBatches = liveBatchesByProduct[i.product.id] ?? [];
+        const selectedBatch = i.selectedBatchId
+          ? productBatches.find((b) => b.id === i.selectedBatchId) ?? null
+          : null;
         const availableStock = selectedBatch
           ? selectedBatch.availableQuantity
           : Math.max(0, (i.product.stockOnHand ?? 0) - (i.product.damagedStock ?? 0));
@@ -924,8 +929,7 @@ export function OrderCreateEditPage() {
                         : it.discountPercentage > maxAllowed;
 
                     const productBatches = (
-                      liveBatchesByProduct[it.product.id] ??
-                      batchInventoryService.getActiveBatches(it.product.id)
+                      liveBatchesByProduct[it.product.id] ?? []
                     ).filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0);
                     const selectedBatch = it.selectedBatchId
                       ? productBatches.find((b) => b.id === it.selectedBatchId) ?? null

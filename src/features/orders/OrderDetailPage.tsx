@@ -289,17 +289,20 @@ export function OrderDetailPage() {
       currentUser.role,
       order.currentApprovalOwnerRole || order.currentApproverRole || order.targetApproverRole,
       order.isSpecialApproval,
-      order.salesRepId === currentUser.id
+      ((order as { createdBy?: string }).createdBy || order.salesRepId) === currentUser.id
     );
 
+  const canModifyOrCancelOrder = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(
+    currentUser.role,
+  );
   const userCanEscalate =
     isPendingOrSpecial &&
     order.approvalStage === 'SALES_MANAGER_APPROVAL' &&
     canEscalateOrder(currentUser.role);
   const allowedEscalations = userCanEscalate ? getAllowedEscalationTargets(currentUser.role) : [];
   const userCanCancel =
-    canCancelOrder(order.status) &&
-    (currentUser.role !== 'SALES_REP' || order.salesRepId === currentUser.id);
+    canModifyOrCancelOrder &&
+    canCancelOrder(order.status);
 
   return (
     <div className="space-y-6 w-full pb-12">
@@ -335,8 +338,8 @@ export function OrderDetailPage() {
             Full Activity Log
           </Button>
 
-          {/* Edit (if DRAFT or pending approval) */}
-          {(order.status === 'DRAFT' || isPendingOrSpecial) && (
+          {/* Edit (if DRAFT or pending approval, restricted to Sales Manager / Manager / Director) */}
+          {canModifyOrCancelOrder && (order.status === 'DRAFT' || isPendingOrSpecial) && (
             <Button
               variant="outline"
               size="sm"
@@ -1119,7 +1122,7 @@ export function OrderDetailPage() {
             </div>
 
             <DialogFooter className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
-              {actionType === 'APPROVE' && (
+              {actionType === 'APPROVE' && canModifyOrCancelOrder && (
                 <Button
                   type="button"
                   variant="outline"

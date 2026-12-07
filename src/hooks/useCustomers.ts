@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Customer, CommercialTerms, CustomerApprovalStage, CustomerStatus } from '../types/customer';
 import { customersApi } from '../api/customers/customers.api';
@@ -20,6 +20,13 @@ export function useCustomers(initialFilters?: ListCustomersParams) {
   const [filters, setFilters] = useState<ListCustomersParams>(
     initialFilters || { page: 1, pageSize: 20 }
   );
+
+  const serializedInitialFilters = JSON.stringify(initialFilters ?? null);
+  useEffect(() => {
+    if (initialFilters) {
+      setFilters(initialFilters);
+    }
+  }, [serializedInitialFilters]);
 
   const customersQuery = useCustomersQuery(filters);
   const outstandingsQuery = useCustomersOutstandings();
