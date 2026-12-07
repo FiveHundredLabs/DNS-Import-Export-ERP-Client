@@ -148,6 +148,7 @@ export interface DamagedStockApiItem {
   category: string | null;
   damagedQuantity: number;
   scrapOffQuantity: number;
+  updatedAt: string | null;
   physicalUnits: DamagedPhysicalUnitItem[];
 }
 
@@ -172,23 +173,53 @@ export interface PaginatedDamagedStockResponse {
 export interface RecoverDamagedStockPayload {
   productId: string;
   quantity: number;
-  unitBarcodes?: string[];
+  unitBarcodes: string[];
   notes?: string;
 }
 
 export interface ScrapDamagedStockPayload {
   productId: string;
   quantity: number;
-  unitBarcodes?: string[];
+  unitBarcodes: string[];
   reason: string;
 }
 
 export interface ReturnDamagedToSupplierPayload {
   productId: string;
-  supplierId?: string;
+  supplierId: string;
   unitBarcodes: string[];
   reason: string;
-  unitCost?: number;
+}
+
+export interface PendingSupplierReturn {
+  id: string;
+  returnNumber: string;
+  supplier: { id: string; name: string };
+  product: { id: string; name: string; sku: string };
+  quantity: number;
+  totalEstimatedValue: string;
+  reason: string;
+  financeStatus: 'PENDING_FINANCE_REVIEW';
+  createdBy: { id: string; fullName: string };
+  createdAt: string;
+  units: Array<{ barcode: string; estimatedUnitCost: string }>;
+}
+
+export interface ListSupplierReturnsParams {
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PaginatedSupplierReturnsResponse {
+  data: PendingSupplierReturn[];
+  meta: {
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+    hasNextPage?: boolean;
+    hasPreviousPage?: boolean;
+  };
 }
 
 export interface DamagedUnitsQueryParams {
