@@ -1,16 +1,24 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Quotation,
   QuotationFilters,
   QuotationSummary,
   CreateQuotationInput,
   UpdateQuotationInput,
-  ConvertedOrderPayload,
 } from '../types/quotation';
-import { quotationService } from '../services/QuotationService';
-import { orderService } from '../services/OrderService';
+import {
+  useQuotationsQuery,
+  useQuotationSummaryQuery,
+  useCreateQuotation,
+  useUpdateQuotation,
+  useSubmitQuotation,
+  useApproveQuotation,
+  useRejectQuotation,
+  useConvertQuotationToOrder,
+} from '../api/quotations/quotations.hooks';
+import type { QuotationListParams } from '../api/quotations/quotations.types';
 import { SalesOrder } from '../types/order';
-import { useAuth } from './useAuth';
+import { extractErrorMessage } from '../api/client';
 
 const EMPTY_SUMMARY: QuotationSummary = {
   totalCount: 0,
@@ -24,92 +32,113 @@ const EMPTY_SUMMARY: QuotationSummary = {
 };
 
 export function useQuotations(initialFilters?: QuotationFilters) {
-  const { currentUser } = useAuth();
-  const [quotations, setQuotations] = useState<Quotation[]>([]);
-  const [summary, setSummary] = useState<QuotationSummary>(EMPTY_SUMMARY);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<QuotationFilters>(
-    initialFilters || { page: 1, pageSize: 15, status: 'ALL', sortByDate: 'desc' }
+    initialFilters || { page: 1, pageSize: 15, status: 'ALL', sortByDate: 'desc' },
   );
-  const [total, setTotal] = useState<number>(0);
-  const [totalPages, setTotalPages] = useState<number>(1);
 
-  const fetchQuotations = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const userContext = {
-        userId: currentUser.id,
-        role: currentUser.role,
-        areaId: currentUser.areaId,
-      };
-      const [res, summaryRes] = await Promise.all([
-        quotationService.listQuotations(filters, userContext),
-        quotationService.getQuotationSummary(filters, userContext),
-      ]);
-      setQuotations(res.data);
-      setTotal(res.total);
-      setTotalPages(res.totalPages);
-      setSummary(summaryRes);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch quotations');
-    } finally {
-      setLoading(false);
-    }
-  }, [filters, currentUser]);
+  const apiParams = useMemo<QuotationListParams>(
+    () => ({
+      page: filters.page ?? 1,
+      pageSize: filters.pageSize ?? 15,
+      status: filters.status && filters.status !== 'ALL' ? filters.status : undefined,
+      customerId: filters.customerId || undefined,
+      salesRepId: filters.salesRepId || undefined,
+      areaId: filters.areaId || undefined,
+      search: filters.search?.trim() || undefined,
+      sortByDate: filters.sortByDate ?? 'desc',
+    }),
+    [filters],
+  );
 
-  useEffect(() => {
-    fetchQuotations();
-  }, [fetchQuotations]);
+  const listQuery = useQuotationsQuery(apiParams);
+  const summaryQuery = useQuotationSummaryQuery(apiParams);
+  const createMutation = useCreateQuotation();
+  const updateMutation = useUpdateQuotation();
+  const submitMutation = useSubmitQuotation();
+  const approveMutation = useApproveQuotation();
+  const rejectMutation = useRejectQuotation();
+  const convertMutation = useConvertQuotationToOrder();
 
   const createQuotation = async (input: CreateQuotationInput): Promise<Quotation> => {
-    const created = await quotationService.createQuotation(input, currentUser);
-    await fetchQuotations();
-    return created;
+    return createMutation.mutateAsync({
+      customerId: input.customerId,
+      items: input.items.map((i) => ({
+        productId: i.productId,
+        quantity: i.quantity,
+        requestedDiscountPercentage: i.requestedDiscountPercentage ?? 0,
+      })),
+      validDays: input.validDays,
+      validUntil: input.validUntil,
+      creditDays: input.creditDays,
+      notes: input.notes,
+      termsAndConditions: input.termsAndConditions,
+      taxEnabled: input.taxEnabled,
+      taxRatePercentage: input.taxRatePercentage,
+      saveAsDraft: input.saveAsDraft,
+    });
   };
 
   const updateQuotation = async (
     id: string,
-    updates: UpdateQuotationInput
+    updates: UpdateQuotationInput,
   ): Promise<Quotation> => {
-    const updated = await quotationService.updateQuotation(id, updates, currentUser);
-    await fetchQuotations();
-    return updated;
+    return updateMutation.mutateAsync({
+      id,
+      payload: {
+        items: updates.items?.map((i) => ({
+          productId: i.productId,
+          quantity: i.quantity,
+          requestedDiscountPercentage: i.requestedDiscountPercentage ?? 0,
+        })),
+        validDays: updates.validDays,
+        validUntil: updates.validUntil,
+        creditDays: updates.creditDays,
+        notes: updates.notes,
+        termsAndConditions: updates.termsAndConditions,
+        taxEnabled: updates.taxEnabled,
+        taxRatePercentage: updates.taxRatePercentage,
+        saveAsDraft: updates.saveAsDraft,
+      },
+    });
   };
 
   const submitForApproval = async (id: string, reason?: string): Promise<Quotation> => {
-    const submitted = await quotationService.submitForApproval(id, currentUser, reason);
-    await fetchQuotations();
-    return submitted;
+    return submitMutation.mutateAsync({ id, remark: reason });
   };
 
   const approveQuotation = async (id: string, comment: string): Promise<Quotation> => {
-    const approved = await quotationService.approveQuotation(id, currentUser, comment);
-    await fetchQuotations();
-    return approved;
+    return approveMutation.mutateAsync({ id, remark: comment });
   };
 
   const rejectQuotation = async (id: string, reason: string): Promise<Quotation> => {
-    const rejected = await quotationService.rejectQuotation(id, currentUser, reason);
-    await fetchQuotations();
-    return rejected;
+    return rejectMutation.mutateAsync({ id, reason });
   };
 
   const convertToSalesOrder = async (
     id: string,
-    details?: { deliveryAddress?: string; deliveryDate?: string; customerPoNumber?: string }
+    details?: { deliveryAddress?: string; deliveryDate?: string; customerPoNumber?: string },
   ): Promise<SalesOrder> => {
-    const order = await orderService.convertQuotationToOrder(id, currentUser, details);
-    await fetchQuotations();
-    return order;
+    const converted = await convertMutation.mutateAsync({
+      id,
+      payload: {
+        deliveryDate: details?.deliveryDate,
+        poId: details?.customerPoNumber,
+      },
+    });
+    return converted as unknown as SalesOrder;
   };
 
   const issueQuotation = async (id: string): Promise<Quotation> => {
-    const issued = await quotationService.issueQuotation(id, currentUser);
-    await fetchQuotations();
-    return issued;
+    return submitMutation.mutateAsync({ id });
   };
+
+  const quotations = listQuery.data?.data ?? [];
+  const total = listQuery.data?.meta.total ?? 0;
+  const pageSize = filters.pageSize ?? 15;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const summary = summaryQuery.data ?? EMPTY_SUMMARY;
+  const loading = listQuery.isLoading;
+  const error = listQuery.error ? extractErrorMessage(listQuery.error) : null;
 
   return {
     quotations,
@@ -120,7 +149,9 @@ export function useQuotations(initialFilters?: QuotationFilters) {
     setFilters,
     total,
     totalPages,
-    refetch: fetchQuotations,
+    refetch: async () => {
+      await Promise.all([listQuery.refetch(), summaryQuery.refetch()]);
+    },
     createQuotation,
     updateQuotation,
     submitForApproval,
