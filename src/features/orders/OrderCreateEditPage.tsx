@@ -158,7 +158,7 @@ export function OrderCreateEditPage() {
     isPendingOrder &&
     existingOrder &&
     canApproveOrder(
-      currentUser.role,
+      currentUser?.role || 'SALES_REP',
       existingOrder.currentApprovalOwnerRole ||
         existingOrder.currentApproverRole ||
         existingOrder.targetApproverRole,
@@ -274,8 +274,15 @@ export function OrderCreateEditPage() {
 
   // When customer changes, update defaults
   const handleSelectCustomer = (customer: Customer) => {
-    if (currentUser.role === 'SALES_REP' && customer.assignedRepId && customer.assignedRepId !== currentUser.id) {
+    if (currentUser?.role === 'SALES_REP' && customer.assignedRepId && customer.assignedRepId !== currentUser.id) {
       setFormError(`Cannot select ${customer.name}: this customer is assigned to another sales representative.`);
+      return;
+    }
+    if (
+      currentUser?.role === 'AREA_MANAGER' &&
+      (!currentUser.areaId || (customer.areaId && customer.areaId !== currentUser.areaId))
+    ) {
+      setFormError(`Cannot select ${customer.name}: Area Managers can only create orders for customers in their assigned area.`);
       return;
     }
     setFormError(null);
@@ -775,7 +782,8 @@ export function OrderCreateEditPage() {
               <CustomerSelector
                 onSelect={handleSelectCustomer}
                 selectedCustomerId={selectedCustomer?.id}
-                assignedRepId={currentUser.role === 'SALES_REP' ? currentUser.id : undefined}
+                assignedRepId={currentUser?.role === 'SALES_REP' ? currentUser.id : undefined}
+                areaId={currentUser?.role === 'AREA_MANAGER' ? (currentUser.areaId ?? undefined) : undefined}
               />
             </div>
           )}
