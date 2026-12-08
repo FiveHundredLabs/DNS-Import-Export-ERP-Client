@@ -10,6 +10,8 @@ import {
   UpdateCustomerStatusPayload,
   CustomerFinancialsResponse,
   CustomerOutstandingItem,
+  CustomerCollectionsOverviewQuery,
+  CustomerCollectionsOverviewResponse,
   ListCustomersParams,
   PaginatedCustomersResponse,
 } from './customers.types';
@@ -19,6 +21,8 @@ export const customerQueryKeys = {
   lists: () => [...customerQueryKeys.all, 'list'] as const,
   list: (params?: ListCustomersParams) => [...customerQueryKeys.lists(), params] as const,
   outstandings: () => [...customerQueryKeys.all, 'outstandings'] as const,
+  collectionsOverview: (params?: CustomerCollectionsOverviewQuery) =>
+    [...customerQueryKeys.all, 'collections-overview', params] as const,
   details: () => [...customerQueryKeys.all, 'detail'] as const,
   detail: (id: string) => [...customerQueryKeys.details(), id] as const,
   financials: (id: string) => [...customerQueryKeys.all, 'financials', id] as const,
@@ -66,6 +70,19 @@ export function useCustomersOutstandings(
     queryFn: ({ signal }) => customersApi.getOutstandingsGrouped(signal),
     enabled: options?.enabled ?? true,
     staleTime: 30_000,
+  });
+}
+
+export function useCustomerCollectionsOverview(
+  params?: CustomerCollectionsOverviewQuery,
+  options?: { enabled?: boolean },
+): UseQueryResult<CustomerCollectionsOverviewResponse, Error> {
+  return useQuery({
+    queryKey: customerQueryKeys.collectionsOverview(params),
+    queryFn: ({ signal }) => customersApi.getCollectionsOverview(params, signal),
+    enabled: options?.enabled ?? true,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
   });
 }
 

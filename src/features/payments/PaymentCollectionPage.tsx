@@ -59,6 +59,20 @@ export function PaymentCollectionPage() {
     return searchParams.get('type') === 'other' ? 'other' : 'sales';
   });
 
+  useEffect(() => {
+    if (!isFinance && receiptType === 'sales') {
+      const custId = searchParams.get('customerId');
+      const invId = searchParams.get('invoiceId');
+      if (custId) {
+        navigate(`/payments/collect/${custId}${invId ? `?invoiceId=${invId}` : ''}`, {
+          replace: true,
+        });
+      } else {
+        navigate('/payments/collect', { replace: true });
+      }
+    }
+  }, [isFinance, receiptType, searchParams, navigate]);
+
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [customerInvoices, setCustomerInvoices] = useState<Invoice[]>([]);
   const [invoicesLoading, setInvoicesLoading] = useState(false);

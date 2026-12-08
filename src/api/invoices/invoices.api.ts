@@ -14,6 +14,7 @@ function buildQuery(params: InvoiceQuery = {}): string {
   if (params.page) query.set('page', String(params.page));
   if (params.limit) query.set('limit', String(Math.min(params.limit, 100)));
   if (params.status) query.set('status', params.status);
+  if (params.collectionStatus) query.set('collectionStatus', params.collectionStatus);
   if (params.orderId) query.set('orderId', params.orderId);
   if (params.customerId) query.set('customerId', params.customerId);
   if (params.salesRepId) query.set('salesRepId', params.salesRepId);

@@ -177,6 +177,21 @@ export class AuthService {
     return user;
   }
 
+  async refreshCurrentUser(): Promise<User | null> {
+    if (!this.currentUser) return null;
+    try {
+      const response = await apiClient.get<ApiSuccessResponse<BackendUser>>('/auth/me', {
+        suppressErrorToast: true,
+        suppressErrorRedirect: true,
+      });
+      const fresh = mapUser(response.data.data);
+      this.setCurrentUser(fresh);
+      return fresh;
+    } catch {
+      return this.currentUser;
+    }
+  }
+
   async logout(): Promise<void> {
     try {
       if (this.currentUser) {
