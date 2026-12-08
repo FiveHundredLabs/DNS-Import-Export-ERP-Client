@@ -22,11 +22,21 @@ import type {
   ListAvailableInventoryUnitsParams,
   PaginatedAvailableInventoryUnitsResponse,
   ProductInventoryDetailsResponse,
+  ListSupplierReturnsParams,
+  PaginatedSupplierReturnsResponse,
+  ListStockAdjustmentsParams,
+  PaginatedStockAdjustmentsResponse,
+  CreateStockAdjustmentPayload,
+  ApproveStockAdjustmentPayload,
+  RejectStockAdjustmentPayload,
 } from './inventory.types';
 
 export const inventoryQueryKeys = {
   all: ['inventory'] as const,
   balances: () => [...inventoryQueryKeys.all, 'balances'] as const,
+  adjustments: () => [...inventoryQueryKeys.all, 'adjustments'] as const,
+  adjustmentsList: (params?: ListStockAdjustmentsParams) =>
+    [...inventoryQueryKeys.adjustments(), params] as const,
   balancesList: (params?: ListStockBalancesParams) =>
     [...inventoryQueryKeys.balances(), params] as const,
   balanceDetail: (productId: string) =>
@@ -41,9 +51,51 @@ export const inventoryQueryKeys = {
   damaged: () => [...inventoryQueryKeys.all, 'damaged'] as const,
   damagedList: (params?: ListDamagedStockParams) =>
     [...inventoryQueryKeys.damaged(), params] as const,
+  supplierReturns: () => [...inventoryQueryKeys.all, 'supplier-returns'] as const,
+  supplierReturnsList: (params?: ListSupplierReturnsParams) =>
+    [...inventoryQueryKeys.supplierReturns(), params] as const,
   damagedUnits: (productId: string, params?: DamagedUnitsQueryParams) =>
     [...inventoryQueryKeys.damaged(), productId, 'units', params] as const,
+  scrapOffUnits: (productId: string, params?: DamagedUnitsQueryParams) =>
+    [...inventoryQueryKeys.all, 'scrap-off-units', productId, params] as const,
 };
+
+export function useStockAdjustments(
+  params: ListStockAdjustmentsParams = {},
+): UseQueryResult<PaginatedStockAdjustmentsResponse, Error> {
+  return useQuery({
+    queryKey: inventoryQueryKeys.adjustmentsList(params),
+    queryFn: ({ signal }) => inventoryApi.getStockAdjustments(params, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+  });
+}
+
+export function useCreateStockAdjustment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateStockAdjustmentPayload) => inventoryApi.createStockAdjustment(payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all }),
+  });
+}
+
+export function useApproveStockAdjustment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: ApproveStockAdjustmentPayload }) =>
+      inventoryApi.approveStockAdjustment(id, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all }),
+  });
+}
+
+export function useRejectStockAdjustment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: RejectStockAdjustmentPayload }) =>
+      inventoryApi.rejectStockAdjustment(id, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all }),
+  });
+}
 
 export function useProductInventoryDetails(
   productId: string | undefined,
@@ -128,6 +180,19 @@ export function useDamagedStock(
   });
 }
 
+export function usePendingSupplierReturns(
+  params: ListSupplierReturnsParams = {},
+  options?: { enabled?: boolean },
+): UseQueryResult<PaginatedSupplierReturnsResponse, Error> {
+  return useQuery({
+    queryKey: inventoryQueryKeys.supplierReturnsList(params),
+    queryFn: ({ signal }) => inventoryApi.getPendingSupplierReturns(params, signal),
+    enabled: options?.enabled ?? true,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+}
+
 export function useRecoverDamagedStock() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -156,6 +221,20 @@ export function useDamagedUnits(
   return useQuery({
     queryKey: inventoryQueryKeys.damagedUnits(productId ?? '', params),
     queryFn: ({ signal }) => inventoryApi.getDamagedUnits(productId!, params, signal),
+    enabled: Boolean(productId) && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+  });
+}
+
+export function useScrapOffUnits(
+  productId: string | undefined,
+  params: DamagedUnitsQueryParams = {},
+  enabled = true,
+): UseQueryResult<PaginatedDamagedUnitsResponse, Error> {
+  return useQuery({
+    queryKey: inventoryQueryKeys.scrapOffUnits(productId ?? '', params),
+    queryFn: ({ signal }) => inventoryApi.getScrapOffUnits(productId!, params, signal),
     enabled: Boolean(productId) && enabled,
     placeholderData: keepPreviousData,
     staleTime: 15_000,

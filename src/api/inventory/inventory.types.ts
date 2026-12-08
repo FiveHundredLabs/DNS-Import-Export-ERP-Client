@@ -100,6 +100,14 @@ export interface StockMovementApiItem {
   batchId?: string | null;
   movementType: string;
   quantity: number;
+  quantityDelta?: number | null;
+  availableAfter?: number | null;
+  reservedAfter?: number | null;
+  dispatchAfter?: number | null;
+  deliveredAfter?: number | null;
+  soldAfter?: number | null;
+  damagedAfter?: number | null;
+  scrapOffAfter?: number | null;
   referenceDocumentType: string;
   referenceDocumentId?: string | null;
   performedById?: string | null;
@@ -130,6 +138,59 @@ export interface PaginatedStockMovementsResponse {
   };
 }
 
+export type StockAdjustmentStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECT';
+
+export interface StockAdjustmentApiItem {
+  id: string;
+  adjustmentNumber: string;
+  productId: string;
+  quantityDiff: number;
+  reason: string;
+  status: StockAdjustmentStatus;
+  initiatedById: string;
+  approvedById: string | null;
+  rejectionReason: string | null;
+  approvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  product: { id: string; sku: string; name: string };
+  initiatedBy: { id: string; fullName: string; email: string };
+  approvedBy?: { id: string; fullName: string; email: string } | null;
+}
+
+export interface ListStockAdjustmentsParams {
+  page?: number;
+  pageSize?: number;
+  productId?: string;
+  status?: StockAdjustmentStatus;
+}
+
+export interface PaginatedStockAdjustmentsResponse {
+  data: StockAdjustmentApiItem[];
+  meta: {
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+    hasNextPage?: boolean;
+    hasPreviousPage?: boolean;
+  };
+}
+
+export interface CreateStockAdjustmentPayload {
+  productId: string;
+  quantityDiff: number;
+  reason: string;
+}
+
+export interface ApproveStockAdjustmentPayload {
+  reason?: string;
+}
+
+export interface RejectStockAdjustmentPayload {
+  rejectionReason: string;
+}
+
 export interface DamagedPhysicalUnitItem {
   id: string;
   barcode: string;
@@ -148,6 +209,7 @@ export interface DamagedStockApiItem {
   category: string | null;
   damagedQuantity: number;
   scrapOffQuantity: number;
+  updatedAt: string | null;
   physicalUnits: DamagedPhysicalUnitItem[];
 }
 
@@ -172,23 +234,53 @@ export interface PaginatedDamagedStockResponse {
 export interface RecoverDamagedStockPayload {
   productId: string;
   quantity: number;
-  unitBarcodes?: string[];
+  unitBarcodes: string[];
   notes?: string;
 }
 
 export interface ScrapDamagedStockPayload {
   productId: string;
   quantity: number;
-  unitBarcodes?: string[];
+  unitBarcodes: string[];
   reason: string;
 }
 
 export interface ReturnDamagedToSupplierPayload {
   productId: string;
-  supplierId?: string;
+  supplierId: string;
   unitBarcodes: string[];
   reason: string;
-  unitCost?: number;
+}
+
+export interface PendingSupplierReturn {
+  id: string;
+  returnNumber: string;
+  supplier: { id: string; name: string };
+  product: { id: string; name: string; sku: string };
+  quantity: number;
+  totalEstimatedValue: string;
+  reason: string;
+  financeStatus: 'PENDING_FINANCE_REVIEW';
+  createdBy: { id: string; fullName: string };
+  createdAt: string;
+  units: Array<{ barcode: string; estimatedUnitCost: string }>;
+}
+
+export interface ListSupplierReturnsParams {
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PaginatedSupplierReturnsResponse {
+  data: PendingSupplierReturn[];
+  meta: {
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+    hasNextPage?: boolean;
+    hasPreviousPage?: boolean;
+  };
 }
 
 export interface DamagedUnitsQueryParams {

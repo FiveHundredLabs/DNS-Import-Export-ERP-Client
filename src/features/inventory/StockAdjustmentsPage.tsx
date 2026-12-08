@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -25,69 +25,57 @@ import { Textarea } from '../../components/ui/textarea';
 import { PageHeader } from '../../components/common/PageHeader';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { useAuth } from '../../hooks/useAuth';
-import { useInventory } from '../../hooks/useInventory';
-import { approvalService } from '../../services/ApprovalService';
-import { stockAdjustmentService, StockAdjustmentMetadata } from '../../services/StockAdjustmentService';
-import { useProducts } from '../../hooks/useProducts';
-import { ApprovalRequest } from '../../types/approval';
+import {
+  useApproveStockAdjustment,
+  useCreateStockAdjustment,
+  useRejectStockAdjustment,
+  useStockAdjustments,
+  useStockBalances,
+} from '../../api/inventory/inventory.hooks';
+import type { StockAdjustmentApiItem } from '../../api/inventory/inventory.types';
 import { formatDateTime } from '../../utils/formatters';
 
 type Direction = 'ADD' | 'REMOVE';
 
-function statusVariant(status: ApprovalRequest['status']) {
+function statusVariant(status: StockAdjustmentApiItem['status']) {
   if (status === 'APPROVED') return 'success' as const;
-  if (status === 'REJECTED') return 'destructive' as const;
+  if (status === 'REJECT') return 'destructive' as const;
   return 'warning' as const;
 }
 
 export function StockAdjustmentsPage() {
-  const { currentUser, role } = useAuth();
-  const { stockBalances, loading: inventoryLoading } = useInventory();
-  const { products } = useProducts({ page: 1, pageSize: 200 });
-  const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { role } = useAuth();
+  const stockBalancesQuery = useStockBalances({ page: 1, pageSize: 100 });
+  const adjustmentsQuery = useStockAdjustments({ page: 1, pageSize: 100 });
+  const createAdjustment = useCreateStockAdjustment();
+  const approveAdjustment = useApproveStockAdjustment();
+  const rejectAdjustment = useRejectStockAdjustment();
+  const stockBalances = stockBalancesQuery.data?.data ?? [];
+  const adjustments = adjustmentsQuery.data?.data ?? [];
+  const inventoryLoading = stockBalancesQuery.isPending;
+  const loading = adjustmentsQuery.isPending;
   const [search, setSearch] = useState('');
   const [selectedBalanceId, setSelectedBalanceId] = useState('');
   const [direction, setDirection] = useState<Direction>('ADD');
   const [quantity, setQuantity] = useState('');
   const [reason, setReason] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [selectedApproval, setSelectedApproval] = useState<ApprovalRequest | null>(null);
+  const [selectedApproval, setSelectedApproval] = useState<StockAdjustmentApiItem | null>(null);
   const [approvalComment, setApprovalComment] = useState('');
   const [action, setAction] = useState<'APPROVE' | 'REJECT'>('APPROVE');
-  const [processingAction, setProcessingAction] = useState(false);
+  const submitting = createAdjustment.isPending;
+  const processingAction = approveAdjustment.isPending || rejectAdjustment.isPending;
 
   const canCreate = role === 'STOCK_MANAGER';
   const canApprove = role === 'MANAGER' || role === 'DIRECTOR';
 
-  const loadApprovals = async () => {
-    setLoading(true);
-    try {
-      const requests = await approvalService.getPendingApprovals(role);
-      setApprovals(requests.filter((request) => request.documentType === 'STOCK_ADJUSTMENT'));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to load stock adjustments');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    stockAdjustmentService.initialize();
-    void loadApprovals();
-  }, [role]);
-
   const balanceRows = useMemo(() => {
-    return stockBalances.map((balance: any) => {
-      const product = balance.product || products.find((item) => item.id === balance.productId);
-      return {
-        ...balance,
-        productName: product?.name ?? balance.productName ?? balance.productId,
-        sku: product?.sku ?? balance.sku ?? 'N/A',
-        availableQuantity: Number(balance.availableQuantity ?? 0),
-      };
-    });
-  }, [stockBalances, products]);
+    return stockBalances.map((balance) => ({
+      ...balance,
+      productName: balance.name,
+      sku: balance.sku,
+      availableQuantity: Number(balance.stages.available ?? 0),
+    }));
+  }, [stockBalances]);
 
   const selectedBalance = balanceRows.find((balance) => balance.id === selectedBalanceId);
 
@@ -102,13 +90,13 @@ export function StockAdjustmentsPage() {
 
   const visibleApprovals = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return approvals;
-    return approvals.filter((request) =>
-      `${request.title} ${request.description} ${request.documentReferenceNumber} ${request.initiatorName}`
+    if (!query) return adjustments;
+    return adjustments.filter((request) =>
+      `${request.adjustmentNumber} ${request.product?.name} ${request.product?.sku} ${request.reason} ${request.initiatedBy?.fullName}`
         .toLowerCase()
         .includes(query)
     );
-  }, [approvals, search]);
+  }, [adjustments, search]);
 
   const handleSubmit = async () => {
     const parsedQuantity = Number(quantity);
@@ -129,28 +117,17 @@ export function StockAdjustmentsPage() {
       return;
     }
 
-    setSubmitting(true);
     try {
-      const metadata: StockAdjustmentMetadata = {
+      await createAdjustment.mutateAsync({
         productId: selectedBalance.productId,
-        productName: selectedBalance.productName,
-        locationId: selectedBalance.locationId,
-        locationType: selectedBalance.locationType,
-        quantity: parsedQuantity,
-        direction,
+        quantityDiff: direction === 'ADD' ? parsedQuantity : -parsedQuantity,
         reason: reason.trim(),
-        requestedById: currentUser.id,
-        requestedByName: currentUser.name,
-      };
-      await stockAdjustmentService.submit(metadata);
-      toast.success('Stock adjustment submitted to the Manager for approval');
+      });
+      toast.success('Stock adjustment submitted for Manager or Director approval');
       setQuantity('');
       setReason('');
-      await loadApprovals();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to submit adjustment');
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -160,24 +137,24 @@ export function StockAdjustmentsPage() {
       toast.error('Add a clear comment before processing this request');
       return;
     }
-    setProcessingAction(true);
     try {
-      await approvalService.processAction(
-        selectedApproval.id,
-        action,
-        currentUser.id,
-        currentUser.name,
-        role,
-        approvalComment.trim()
-      );
-      toast.success(action === 'APPROVE' ? 'Adjustment approved and stock updated' : 'Adjustment rejected');
+      if (action === 'APPROVE') {
+        await approveAdjustment.mutateAsync({
+          id: selectedApproval.id,
+          payload: { reason: approvalComment.trim() },
+        });
+        toast.success('Adjustment approved and stock updated');
+      } else {
+        await rejectAdjustment.mutateAsync({
+          id: selectedApproval.id,
+          payload: { rejectionReason: approvalComment.trim() },
+        });
+        toast.success('Adjustment rejected');
+      }
       setSelectedApproval(null);
       setApprovalComment('');
-      await loadApprovals();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to process adjustment');
-    } finally {
-      setProcessingAction(false);
     }
   };
 
@@ -185,10 +162,10 @@ export function StockAdjustmentsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Stock Adjustments"
-        subtitle="Record physical count variances and route every change through Manager approval."
+        subtitle="Record physical count variances and route every change through Manager or Director approval."
         badge={<Badge variant="info">Controlled inventory workflow</Badge>}
         actions={
-          <Button variant="outline" size="sm" onClick={() => void loadApprovals()} className="gap-1.5">
+          <Button variant="outline" size="sm" onClick={() => { void adjustmentsQuery.refetch(); void stockBalancesQuery.refetch(); }} className="gap-1.5">
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </Button>
         }
@@ -213,7 +190,7 @@ export function StockAdjustmentsPage() {
             </div>
             <div>
               <p className="text-xs font-medium text-slate-500">Pending Review</p>
-              <p className="text-xl font-bold text-amber-600">{approvals.filter((item) => item.status === 'PENDING').length}</p>
+              <p className="text-xl font-bold text-amber-600">{adjustments.filter((item) => item.status === 'PENDING_APPROVAL').length}</p>
             </div>
           </CardContent>
         </Card>
@@ -272,10 +249,10 @@ export function StockAdjustmentsPage() {
                   onChange={(event) => setSelectedBalanceId(event.target.value)}
                   className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 shadow-2xs transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                 >
-                  <option value="">Choose a product and location from stock balances...</option>
+                  <option value="">Choose a product from warehouse stock...</option>
                   {balanceRows.map((balance) => (
                     <option key={balance.id} value={balance.id}>
-                      {balance.productName} · SKU: {balance.sku} · {balance.locationType} ({balance.availableQuantity} available)
+                      {balance.productName} · SKU: {balance.sku} · {balance.availableQuantity} available
                     </option>
                   ))}
                 </select>
@@ -464,6 +441,8 @@ export function StockAdjustmentsPage() {
         <CardContent className="p-0">
           {loading || inventoryLoading ? (
             <div className="p-4"><TableLoadingSkeleton rows={4} cols={5} /></div>
+          ) : adjustmentsQuery.isError ? (
+            <div className="p-8 text-center text-sm text-rose-700">{adjustmentsQuery.error.message || 'Failed to load stock adjustment requests.'}</div>
           ) : visibleApprovals.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">No stock adjustment requests found.</div>
           ) : (
@@ -472,13 +451,13 @@ export function StockAdjustmentsPage() {
                 <thead className="border-y border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Request</th><th className="px-4 py-3">Variance</th><th className="px-4 py-3">Requested by</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Action</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {visibleApprovals.map((request) => {
-                    const metadata = request.metadata as Partial<StockAdjustmentMetadata> | undefined;
+                    const isIncrease = request.quantityDiff > 0;
                     return <tr key={request.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3"><p className="font-semibold text-slate-800">{request.documentReferenceNumber}</p><p className="text-xs text-slate-500">{request.title}</p><p className="text-[11px] text-slate-400">{formatDateTime(request.createdAt)}</p></td>
-                      <td className="px-4 py-3"><span className={metadata?.direction === 'ADD' ? 'font-semibold text-emerald-700' : 'font-semibold text-rose-700'}>{metadata?.direction === 'ADD' ? '+' : '-'}{metadata?.quantity ?? 0}</span><p className="text-xs text-slate-500">{metadata?.locationType} · {metadata?.locationId}</p></td>
-                      <td className="px-4 py-3">{request.initiatorName}<p className="text-xs text-slate-500">{metadata?.reason}</p></td>
-                      <td className="px-4 py-3"><Badge variant={statusVariant(request.status)}>{request.status}</Badge></td>
-                      <td className="px-4 py-3 text-right">{canApprove && request.status === 'PENDING' ? <Button size="sm" onClick={() => { setSelectedApproval(request); setAction('APPROVE'); }} className="gap-1.5"><CheckCircle2 className="h-3.5 w-3.5" />Review</Button> : <span className="text-xs text-slate-400">View only</span>}</td>
+                      <td className="px-4 py-3"><p className="font-semibold text-slate-800">{request.adjustmentNumber}</p><p className="text-xs text-slate-500">{request.product?.name || request.productId}</p><p className="text-[11px] text-slate-400">{formatDateTime(request.createdAt)}</p></td>
+                      <td className="px-4 py-3"><span className={isIncrease ? 'font-semibold text-emerald-700' : 'font-semibold text-rose-700'}>{request.quantityDiff > 0 ? '+' : ''}{request.quantityDiff}</span></td>
+                      <td className="px-4 py-3">{request.initiatedBy?.fullName || request.initiatedBy?.email || 'Unknown'}<p className="text-xs text-slate-500">{request.reason}</p></td>
+                      <td className="px-4 py-3"><Badge variant={statusVariant(request.status)}>{request.status === 'REJECT' ? 'REJECTED' : request.status.replace(/_/g, ' ')}</Badge></td>
+                      <td className="px-4 py-3 text-right">{canApprove && request.status === 'PENDING_APPROVAL' ? <Button size="sm" onClick={() => { setSelectedApproval(request); setAction('APPROVE'); }} className="gap-1.5"><CheckCircle2 className="h-3.5 w-3.5" />Review</Button> : <span className="text-xs text-slate-400">View only</span>}</td>
                     </tr>;
                   })}
                 </tbody>
@@ -492,11 +471,11 @@ export function StockAdjustmentsPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Review Stock Adjustment</DialogTitle>
-            <DialogDescription>{selectedApproval?.title} · {selectedApproval?.documentReferenceNumber}</DialogDescription>
+            <DialogDescription>{selectedApproval?.product?.name} · {selectedApproval?.adjustmentNumber}</DialogDescription>
           </DialogHeader>
           <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-sm">
-            <p className="font-medium text-slate-800">{selectedApproval?.description}</p>
-            <p className="mt-1 text-xs text-slate-500">Requested by: <strong className="text-slate-700">{selectedApproval?.initiatorName}</strong></p>
+            <p className="font-medium text-slate-800">{(selectedApproval?.quantityDiff ?? 0) > 0 ? '+' : ''}{selectedApproval?.quantityDiff} units. {selectedApproval?.reason}</p>
+            <p className="mt-1 text-xs text-slate-500">Requested by: <strong className="text-slate-700">{selectedApproval?.initiatedBy?.fullName || selectedApproval?.initiatedBy?.email}</strong></p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <button
