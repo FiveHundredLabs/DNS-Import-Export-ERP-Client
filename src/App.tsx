@@ -79,9 +79,6 @@ const GRNUnitStickersPage = React.lazy(() =>
 const StockBalancePage = React.lazy(() =>
   import('./features/inventory/StockBalancePage').then(m => ({ default: m.StockBalancePage || m.default }))
 );
-const StockAdjustmentsPage = React.lazy(() =>
-  import('./features/inventory/StockAdjustmentsPage').then(m => ({ default: m.StockAdjustmentsPage || m.default }))
-);
 const DamagedStockPage = React.lazy(() =>
   import('./features/inventory/DamagedStockPage').then(m => ({ default: m.DamagedStockPage || m.default }))
 );
@@ -668,14 +665,6 @@ export function App() {
           element={
             <ProtectedRoute>
               <StockBalancePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="inventory/stock-adjustments"
-          element={
-            <ProtectedRoute>
-              <StockAdjustmentsPage />
             </ProtectedRoute>
           }
         />

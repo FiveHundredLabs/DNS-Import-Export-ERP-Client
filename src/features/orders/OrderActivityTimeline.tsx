@@ -257,8 +257,8 @@ export function OrderActivityTimeline({
       toast.success('Order approved! Stock automatically reserved in inventory.');
       setActionModal(null);
       if (onOrderUpdated) onOrderUpdated(updated);
-    } catch (err: any) {
-      toast.error(err.message || 'Approval failed');
+    } catch {
+      // Error toast is already shown by the shared API interceptor (backend message).
     } finally {
       setIsSubmitting(false);
     }
@@ -274,8 +274,8 @@ export function OrderActivityTimeline({
       await queryClient.invalidateQueries({ queryKey: orderQueryKeys.all });
       toast.success(`Order ${order.orderNumber} sent for approval!`);
       if (onOrderUpdated) onOrderUpdated(updated);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to submit order for approval');
+    } catch {
+      // Error toast is already shown by the shared API interceptor (backend message).
     } finally {
       setIsSubmitting(false);
     }
