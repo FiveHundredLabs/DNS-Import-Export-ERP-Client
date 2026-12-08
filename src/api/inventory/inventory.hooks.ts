@@ -24,19 +24,11 @@ import type {
   ProductInventoryDetailsResponse,
   ListSupplierReturnsParams,
   PaginatedSupplierReturnsResponse,
-  ListStockAdjustmentsParams,
-  PaginatedStockAdjustmentsResponse,
-  CreateStockAdjustmentPayload,
-  ApproveStockAdjustmentPayload,
-  RejectStockAdjustmentPayload,
 } from './inventory.types';
 
 export const inventoryQueryKeys = {
   all: ['inventory'] as const,
   balances: () => [...inventoryQueryKeys.all, 'balances'] as const,
-  adjustments: () => [...inventoryQueryKeys.all, 'adjustments'] as const,
-  adjustmentsList: (params?: ListStockAdjustmentsParams) =>
-    [...inventoryQueryKeys.adjustments(), params] as const,
   balancesList: (params?: ListStockBalancesParams) =>
     [...inventoryQueryKeys.balances(), params] as const,
   balanceDetail: (productId: string) =>
@@ -59,43 +51,6 @@ export const inventoryQueryKeys = {
   scrapOffUnits: (productId: string, params?: DamagedUnitsQueryParams) =>
     [...inventoryQueryKeys.all, 'scrap-off-units', productId, params] as const,
 };
-
-export function useStockAdjustments(
-  params: ListStockAdjustmentsParams = {},
-): UseQueryResult<PaginatedStockAdjustmentsResponse, Error> {
-  return useQuery({
-    queryKey: inventoryQueryKeys.adjustmentsList(params),
-    queryFn: ({ signal }) => inventoryApi.getStockAdjustments(params, signal),
-    placeholderData: keepPreviousData,
-    staleTime: 15_000,
-  });
-}
-
-export function useCreateStockAdjustment() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: CreateStockAdjustmentPayload) => inventoryApi.createStockAdjustment(payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all }),
-  });
-}
-
-export function useApproveStockAdjustment() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: ApproveStockAdjustmentPayload }) =>
-      inventoryApi.approveStockAdjustment(id, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all }),
-  });
-}
-
-export function useRejectStockAdjustment() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: RejectStockAdjustmentPayload }) =>
-      inventoryApi.rejectStockAdjustment(id, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all }),
-  });
-}
 
 export function useProductInventoryDetails(
   productId: string | undefined,

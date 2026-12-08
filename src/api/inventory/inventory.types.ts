@@ -138,59 +138,6 @@ export interface PaginatedStockMovementsResponse {
   };
 }
 
-export type StockAdjustmentStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECT';
-
-export interface StockAdjustmentApiItem {
-  id: string;
-  adjustmentNumber: string;
-  productId: string;
-  quantityDiff: number;
-  reason: string;
-  status: StockAdjustmentStatus;
-  initiatedById: string;
-  approvedById: string | null;
-  rejectionReason: string | null;
-  approvedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  product: { id: string; sku: string; name: string };
-  initiatedBy: { id: string; fullName: string; email: string };
-  approvedBy?: { id: string; fullName: string; email: string } | null;
-}
-
-export interface ListStockAdjustmentsParams {
-  page?: number;
-  pageSize?: number;
-  productId?: string;
-  status?: StockAdjustmentStatus;
-}
-
-export interface PaginatedStockAdjustmentsResponse {
-  data: StockAdjustmentApiItem[];
-  meta: {
-    total: number;
-    page: number;
-    pageSize: number;
-    totalPages: number;
-    hasNextPage?: boolean;
-    hasPreviousPage?: boolean;
-  };
-}
-
-export interface CreateStockAdjustmentPayload {
-  productId: string;
-  quantityDiff: number;
-  reason: string;
-}
-
-export interface ApproveStockAdjustmentPayload {
-  reason?: string;
-}
-
-export interface RejectStockAdjustmentPayload {
-  rejectionReason: string;
-}
-
 export interface DamagedPhysicalUnitItem {
   id: string;
   barcode: string;

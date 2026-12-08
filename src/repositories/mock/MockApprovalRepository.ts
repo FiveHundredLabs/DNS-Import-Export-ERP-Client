@@ -103,12 +103,6 @@ export class MockApprovalRepository implements IApprovalRepository {
       ) {
         return true;
       }
-      if (
-        (userRole === 'MANAGER' || userRole === 'STOCK_MANAGER') &&
-        a.documentType === 'STOCK_ADJUSTMENT'
-      ) {
-        return true;
-      }
       // Domain-specific visibility for Sales
       if (
         (userRole === 'SALES_MANAGER' || userRole === 'SALES_REP' || userRole === 'AREA_MANAGER') &&

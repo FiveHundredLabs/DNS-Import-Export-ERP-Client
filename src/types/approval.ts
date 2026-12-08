@@ -10,8 +10,7 @@ export type ApprovalDocumentType =
   | 'GRN_RECEIPT'
   | 'PAYMENT_RECEIPT'
   | 'EXPENSE_CLAIM'
-  | 'PURCHASE_ORDER'
-  | 'STOCK_ADJUSTMENT';
+  | 'PURCHASE_ORDER';
 
 export type ApprovalRequestStatus =
   | 'PENDING'
