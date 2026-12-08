@@ -3233,12 +3233,18 @@ export function GRNCreateEditPage() {
               )}
               title={
                 isConfirmedForSubmit
-                  ? 'Submit GRN for Manager Approval'
+                  ? isStockKeeper
+                    ? 'Submit GRN for Manager Approval'
+                    : 'Submit GRN for Finance Approval'
                   : 'Check the confirmation box above in Step 5 to enable submission'
               }
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              {submitting ? 'Submitting...' : 'Submit for Manager Approval'}
+              {submitting
+                ? 'Submitting...'
+                : isStockKeeper
+                  ? 'Submit for Manager Approval'
+                  : 'Submit to Finance'}
             </Button>
           )}
         </div>
