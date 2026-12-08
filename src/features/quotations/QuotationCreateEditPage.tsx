@@ -89,7 +89,6 @@ export function QuotationCreateEditPage() {
   const [isCustomerSelectorOpen, setIsCustomerSelectorOpen] = useState(false);
   const [items, setItems] = useState<LocalItem[]>([]);
   const [liveBatchesByProduct, setLiveBatchesByProduct] = useState<Record<string, StockBatch[]>>({});
-  const [isProductSelectorOpen, setIsProductSelectorOpen] = useState(false);
   const [savedTaxConfig, setSavedTaxConfig] = useState<{ taxEnabled: boolean; taxRate: number } | null>(null);
   const [creditDays, setCreditDays] = useState<number>(30);
   const [validUntil, setValidUntil] = useState(
@@ -266,7 +265,6 @@ export function QuotationCreateEditPage() {
         },
       ]);
     }
-    setIsProductSelectorOpen(false);
   };
 
   const handleSelectBatch = (index: number, batchId: string) => {
@@ -558,15 +556,14 @@ export function QuotationCreateEditPage() {
         title={`Product Line Items (${items.length})`}
         icon={Package}
         noPadding
+        overflowVisible
         actions={
-          <Button
-            size="sm"
-            onClick={() => setIsProductSelectorOpen(true)}
-            className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs h-8 gap-1.5 font-medium cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Product
-          </Button>
+          <div className="w-full sm:w-80">
+            <ProductSelector
+              onSelect={handleAddProduct}
+              placeholder="Search & add product by name, SKU, or barcode..."
+            />
+          </div>
         }
       >
         {items.length === 0 ? (
@@ -574,7 +571,7 @@ export function QuotationCreateEditPage() {
             <Package className="h-8 w-8 text-slate-300 mx-auto mb-2" />
             <p className="font-medium text-slate-600">No product line items added yet.</p>
             <p className="text-[11px] text-slate-400 mt-1">
-              Click "Add Product" to select items from the central catalog.
+              Search by product name, SKU, or barcode above to add items from the central catalog.
             </p>
           </div>
         ) : (
@@ -858,16 +855,6 @@ export function QuotationCreateEditPage() {
           </CardContent>
         </Card>
       </div>
-
-      {/* Product Selector Catalog Modal */}
-      <Dialog open={isProductSelectorOpen} onOpenChange={setIsProductSelectorOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Add Product Item</DialogTitle>
-          </DialogHeader>
-          <ProductSelector onSelect={handleAddProduct} />
-        </DialogContent>
-      </Dialog>
 
       {/* Sticky Document Action Bar */}
       <DocumentActionBar

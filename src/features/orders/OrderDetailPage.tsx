@@ -13,6 +13,7 @@ import {
   useCloseOrder,
 } from '../../api/orders/orders.hooks';
 import { toast } from 'sonner';
+import { extractErrorMessage } from '../../api/client';
 import { invoiceService } from '../../services/InvoiceService';
 import { customerService } from '../../services/CustomerService';
 import { SalesOrder, OrderStatus } from '../../types/order';
@@ -118,6 +119,7 @@ export function OrderDetailPage() {
     'APPROVE' | 'REJECT' | 'ESCALATE_SALES_MANAGER' | 'ESCALATE_MANAGER' | 'ESCALATE_DIRECTOR' | 'CANCEL' | null
   >(null);
   const [actionComment, setActionComment] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
 
   useEffect(() => {
@@ -180,8 +182,10 @@ export function OrderDetailPage() {
       setIsCloseOrderOpen(false);
       setClosureReasonNotes('');
       await refetchOrder();
-    } catch {
-      // Error toast is already shown by the shared API interceptor (backend message).
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Failed to close Sales Order.'), {
+        id: 'order-action-error',
+      });
     } finally {
       setIsSubmittingClosure(false);
     }
@@ -193,14 +197,17 @@ export function OrderDetailPage() {
       await submitOrderMutation.mutateAsync({ id: order.id, payload: {} });
       toast.success(`Sales Order ${order.orderNumber} submitted for approval.`);
       await refetchOrder();
-    } catch {
-      // Error toast is already shown by the shared API interceptor (backend message).
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Failed to submit Sales Order for approval.'), {
+        id: 'order-action-error',
+      });
     }
   };
 
   const handleActionConfirm = async () => {
     if (!order || !actionType) return;
     try {
+      setActionError(null);
       setIsActionSubmitting(true);
       if (actionType === 'APPROVE') {
         await approveOrderMutation.mutateAsync({
@@ -243,9 +250,34 @@ export function OrderDetailPage() {
       }
       setActionType(null);
       setActionComment('');
+      setActionError(null);
       await refetchOrder();
-    } catch {
-      // Error toast is already shown by the shared API interceptor (backend message).
+    } catch (err) {
+      const backendMessage = extractErrorMessage(
+        err,
+        'Unable to complete Sales Order action. Please try again.',
+      );
+      const isInsufficientStock =
+        backendMessage.toLowerCase().includes('insufficient stock') ||
+        backendMessage.toLowerCase().includes('available stock is insufficient');
+
+      if (actionType === 'APPROVE' && isInsufficientStock) {
+        const guidance =
+          'Click "Edit Order First", adjust the order quantity based on available stock, and then try approving again.';
+        const fullMessage = `${backendMessage}\n\n${guidance}`;
+        setActionError(fullMessage);
+        toast.error(
+          <div className="space-y-1.5 text-xs">
+            <div className="font-bold">Order Cannot Be Approved — Insufficient Stock</div>
+            <div className="whitespace-pre-line">{backendMessage}</div>
+            <div className="font-semibold pt-0.5">{guidance}</div>
+          </div>,
+          { id: 'order-action-error', duration: 12000 },
+        );
+      } else {
+        setActionError(backendMessage);
+        toast.error(backendMessage, { id: 'order-action-error', duration: 8000 });
+      }
     } finally {
       setIsActionSubmitting(false);
     }
@@ -1080,7 +1112,13 @@ export function OrderDetailPage() {
 
       {/* Action Dialog Modal */}
       {actionType && (
-        <Dialog open={!!actionType} onOpenChange={() => setActionType(null)}>
+        <Dialog
+          open={!!actionType}
+          onOpenChange={() => {
+            setActionType(null);
+            setActionError(null);
+          }}
+        >
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-slate-900">
@@ -1107,8 +1145,18 @@ export function OrderDetailPage() {
               </DialogDescription>
             </DialogHeader>
 
-            <div className="py-2">
-              <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
+            <div className="py-2 space-y-3">
+              {actionError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 space-y-1">
+                  <div className="font-bold flex items-center gap-1.5 text-rose-900">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+                    <span>Approval Failed</span>
+                  </div>
+                  <div className="whitespace-pre-line leading-relaxed">{actionError}</div>
+                </div>
+              )}
+              <div>
+                <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
                 {actionType === 'APPROVE' ? 'Approval Notes (Optional)' : 'Explanatory Reason (Required)'}
               </label>
               <textarea
@@ -1128,6 +1176,7 @@ export function OrderDetailPage() {
                 rows={3}
                 className="w-full rounded-md border border-slate-200 p-2 text-sm focus:ring-1 focus:ring-primary"
               />
+              </div>
             </div>
 
             <DialogFooter className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
@@ -1150,7 +1199,10 @@ export function OrderDetailPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setActionType(null)}
+                  onClick={() => {
+                    setActionType(null);
+                    setActionError(null);
+                  }}
                   disabled={isActionSubmitting}
                 >
                   Cancel

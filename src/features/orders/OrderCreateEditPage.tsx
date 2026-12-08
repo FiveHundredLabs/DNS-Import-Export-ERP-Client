@@ -96,7 +96,6 @@ export function OrderCreateEditPage() {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [isCustomerSelectorOpen, setIsCustomerSelectorOpen] = useState(false);
   const [items, setItems] = useState<LocalItem[]>([]);
-  const [isProductSelectorOpen, setIsProductSelectorOpen] = useState(false);
   const [liveBatchesByProduct, setLiveBatchesByProduct] = useState<Record<string, StockBatch[]>>({});
 
   const loadActiveBatchesForProduct = async (product: Product): Promise<StockBatch[]> => {
@@ -342,7 +341,6 @@ export function OrderCreateEditPage() {
         },
       ]);
     }
-    setIsProductSelectorOpen(false);
   };
 
   const handleSelectBatch = (index: number, batchId: string) => {
@@ -881,24 +879,22 @@ export function OrderCreateEditPage() {
       </div>
 
       {/* Product Line Items */}
-      <Card className="shadow-2xs">
-        <CardHeader className="py-3 px-4 border-b border-slate-200 flex flex-row items-center justify-between">
+      <Card className="shadow-2xs overflow-visible">
+        <CardHeader className="py-3 px-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <CardTitle className="text-base font-semibold text-slate-900">
             Order Line Items ({items.length})
           </CardTitle>
-          <Button
-            size="sm"
-            onClick={() => setIsProductSelectorOpen(true)}
-            className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs gap-1.5 font-medium cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Product Item
-          </Button>
+          <div className="w-full sm:w-96">
+            <ProductSelector
+              onSelect={handleAddProduct}
+              placeholder="Search & add product by name, SKU, or barcode..."
+            />
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           {items.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-400 italic">
-              No products added yet. Click "Add Product Item" to select products from the Product Master.
+              No products added yet. Use the search box above to find and add products from the Product Master.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -1176,16 +1172,6 @@ export function OrderCreateEditPage() {
           )}
         </CardContent>
       </Card>
-
-      {/* Product Selector Modal */}
-      <Dialog open={isProductSelectorOpen} onOpenChange={(open) => setIsProductSelectorOpen(open)}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Add Product Item</DialogTitle>
-          </DialogHeader>
-          <ProductSelector onSelect={handleAddProduct} />
-        </DialogContent>
-      </Dialog>
 
       {/* Sticky Document Action Bar */}
       <DocumentActionBar
