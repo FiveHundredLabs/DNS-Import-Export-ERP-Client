@@ -21,9 +21,49 @@ import type {
   AvailableInventoryUnit,
   ListSupplierReturnsParams,
   PaginatedSupplierReturnsResponse,
+  ListStockAdjustmentsParams,
+  PaginatedStockAdjustmentsResponse,
+  CreateStockAdjustmentPayload,
+  StockAdjustmentApiItem,
+  ApproveStockAdjustmentPayload,
+  RejectStockAdjustmentPayload,
 } from './inventory.types';
 
 export const inventoryApi = {
+  getStockAdjustments: async (
+    params: ListStockAdjustmentsParams = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedStockAdjustmentsResponse> => {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(Math.min(params.pageSize, 100)));
+    if (params.status) query.set('status', params.status);
+    if (params.productId) query.set('productId', params.productId);
+    const qs = query.toString();
+    const result = await apiGetPaginated<StockAdjustmentApiItem>(
+      `/inventory/adjustments${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+    const pageSize = result.meta.pageSize || params.pageSize || 20;
+    return {
+      data: result.data,
+      meta: {
+        ...result.meta,
+        pageSize,
+        totalPages: Math.ceil(result.meta.total / Math.max(pageSize, 1)),
+      },
+    };
+  },
+
+  createStockAdjustment: (payload: CreateStockAdjustmentPayload) =>
+    apiPost<StockAdjustmentApiItem>('/inventory/adjustments', payload),
+
+  approveStockAdjustment: (id: string, payload: ApproveStockAdjustmentPayload) =>
+    apiPost<StockAdjustmentApiItem>(`/inventory/adjustments/${encodeURIComponent(id)}/approve`, payload),
+
+  rejectStockAdjustment: (id: string, payload: RejectStockAdjustmentPayload) =>
+    apiPost<StockAdjustmentApiItem>(`/inventory/adjustments/${encodeURIComponent(id)}/reject`, payload),
+
   getProductInventoryDetails: (
     productId: string,
     signal?: AbortSignal,

@@ -12,6 +12,7 @@ const inventoryHookMocks = vi.hoisted(() => ({
   useStockBalances: vi.fn(),
   useProductInventoryDetails: vi.fn(),
   useAvailableInventoryUnits: vi.fn(),
+  useStockMovements: vi.fn(),
 }));
 
 vi.mock('../hooks/useAuth', () => ({
@@ -63,6 +64,30 @@ const availableUnits = {
   meta: { total: 1, page: 1, pageSize: 25, totalPages: 1 },
 };
 
+const productActivity = {
+  data: [{
+    id: 'movement-1',
+    productId: 'product-1',
+    movementType: 'ADJUSTMENT',
+    quantity: 5,
+    quantityDelta: 5,
+    availableAfter: 17,
+    reservedAfter: 3,
+    dispatchAfter: 1,
+    deliveredAfter: 2,
+    soldAfter: 10,
+    damagedAfter: 1,
+    scrapOffAfter: 0,
+    referenceDocumentType: 'STOCK_ADJUSTMENT',
+    referenceDocumentId: 'ADJ-2026-000001',
+    performedByName: 'Devin Director',
+    reason: 'Approved physical count surplus',
+    createdAt: '2026-06-15T10:30:00.000Z',
+    actor: { id: 'director-1', fullName: 'Devin Director', email: 'director@example.test' },
+  }],
+  meta: { total: 1, page: 1, pageSize: 20, totalPages: 1 },
+};
+
 describe('Inventory dashboard product stock view', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -99,6 +124,14 @@ describe('Inventory dashboard product stock view', () => {
       error: null,
       refetch: vi.fn(),
     }));
+    inventoryHookMocks.useStockMovements.mockImplementation((params: { productId?: string }, options: { enabled?: boolean }) => ({
+      data: options.enabled ? productActivity : undefined,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+      requestedParams: params,
+    }));
   });
 
   it('renders a concise inventory header and warehouse location', async () => {
@@ -132,6 +165,23 @@ describe('Inventory dashboard product stock view', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /Serial numbers/i }));
     expect(await screen.findByText('SN-ANGLE-001')).toBeInTheDocument();
+  });
+
+  it('shows approved stock adjustment activity with resulting stage balances and performer', async () => {
+    render(<MemoryRouter><InventoryDashboardPage /></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole('button', { name: /View details for Angle Grinder/i }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Activity history' }));
+
+    expect(await screen.findByText('Approved physical count surplus')).toBeInTheDocument();
+    expect(screen.getByText(/ADJ-2026-000001/)).toBeInTheDocument();
+    expect(screen.getByText('+5')).toBeInTheDocument();
+    expect(screen.getByText('Available 17')).toBeInTheDocument();
+    expect(screen.getAllByText('Devin Director').length).toBeGreaterThan(0);
+    expect(inventoryHookMocks.useStockMovements).toHaveBeenLastCalledWith(
+      { page: 1, pageSize: 20, productId: 'product-1' },
+      { enabled: true },
+    );
   });
 
   it('retains the quarantine and serial registry navigation tabs', async () => {
