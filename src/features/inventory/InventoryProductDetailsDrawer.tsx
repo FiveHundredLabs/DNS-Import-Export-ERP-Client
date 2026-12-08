@@ -13,9 +13,10 @@ import { PaginationControls } from '../../components/common/PaginationControls';
 import {
   useAvailableInventoryUnits,
   useProductInventoryDetails,
+  useStockMovements,
 } from '../../api/inventory/inventory.hooks';
 import type { StockBalanceApiItem } from '../../api/inventory/inventory.types';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatDateTime } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import { Barcode, Hash, Package, Search } from 'lucide-react';
 
@@ -35,6 +36,8 @@ export function InventoryProductDetailsDrawer({
   const productId = product?.productId;
   const detailsQuery = useProductInventoryDetails(productId, open);
   const details = detailsQuery.data;
+  const [view, setView] = useState<'DETAILS' | 'ACTIVITY'>('DETAILS');
+  const [activityPage, setActivityPage] = useState(1);
   const [unitView, setUnitView] = useState<'BARCODES' | 'SERIALS'>('BARCODES');
   const [unitPage, setUnitPage] = useState(1);
   const [unitSearch, setUnitSearch] = useState('');
@@ -50,7 +53,13 @@ export function InventoryProductDetailsDrawer({
   }, [debouncedUnitSearch, unitView, productId]);
 
   useEffect(() => {
+    setActivityPage(1);
+  }, [productId]);
+
+  useEffect(() => {
     if (!open) {
+      setView('DETAILS');
+      setActivityPage(1);
       setUnitView('BARCODES');
       setUnitPage(1);
       setUnitSearch('');
@@ -71,6 +80,12 @@ export function InventoryProductDetailsDrawer({
   const units = unitsQuery.data?.data ?? [];
   const unitMeta = unitsQuery.data?.meta;
   const isSerialized = details?.product.hasSerialNumber ?? false;
+  const activityQuery = useStockMovements(
+    { page: activityPage, pageSize: 20, productId },
+    { enabled: open && view === 'ACTIVITY' && Boolean(productId) },
+  );
+  const activities = activityQuery.data?.data ?? [];
+  const activityMeta = activityQuery.data?.meta;
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} width="4xl">
@@ -102,6 +117,115 @@ export function InventoryProductDetailsDrawer({
       </DrawerHeader>
 
       <DrawerContent className="space-y-5 bg-slate-50/60">
+        <div className="flex gap-2 border-b border-slate-200" role="tablist" aria-label="Product inventory views">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'DETAILS'}
+            onClick={() => setView('DETAILS')}
+            className={cn('border-b-2 px-3 py-2 text-sm font-semibold', view === 'DETAILS' ? 'border-primary text-primary' : 'border-transparent text-slate-500')}
+          >
+            Stock details
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'ACTIVITY'}
+            onClick={() => setView('ACTIVITY')}
+            className={cn('border-b-2 px-3 py-2 text-sm font-semibold', view === 'ACTIVITY' ? 'border-primary text-primary' : 'border-transparent text-slate-500')}
+          >
+            Activity history
+          </button>
+        </div>
+
+        {view === 'ACTIVITY' ? (
+          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-100 px-4 py-3">
+              <h3 className="text-sm font-semibold text-slate-900">Product activity</h3>
+              <p className="mt-0.5 text-xs text-slate-500">Recorded stock movements and resulting stage balances where captured.</p>
+            </div>
+            {activityQuery.isPending ? (
+              <div className="space-y-2 p-4" aria-label="Loading product activity">
+                {[0, 1, 2].map((item) => <div key={item} className="h-12 animate-pulse rounded-md bg-slate-100" />)}
+              </div>
+            ) : activityQuery.isError ? (
+              <div className="p-6 text-center">
+                <p className="text-sm font-medium text-slate-800">Could not load product activity.</p>
+                <p className="mt-1 text-xs text-slate-500">{activityQuery.error.message}</p>
+                <Button className="mt-3" size="sm" variant="outline" onClick={() => void activityQuery.refetch()}>Try again</Button>
+              </div>
+            ) : activities.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-500">No stock activity has been recorded for this product.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1120px] text-sm">
+                  <thead className="bg-slate-50 text-left text-xs text-slate-500">
+                    <tr>
+                      <th className="px-3 py-3 font-medium">Date &amp; time</th>
+                      <th className="px-3 py-3 font-medium">Activity</th>
+                      <th className="px-3 py-3 text-right font-medium">Quantity</th>
+                      <th className="px-3 py-3 font-medium">Balance after</th>
+                      <th className="px-3 py-3 font-medium">Reference / reason</th>
+                      <th className="px-3 py-3 font-medium">Performed by</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {activities.map((activity) => {
+                      const hasSnapshot = [activity.availableAfter, activity.reservedAfter, activity.dispatchAfter, activity.deliveredAfter, activity.soldAfter, activity.damagedAfter, activity.scrapOffAfter].every((value) => value !== null && value !== undefined);
+                      const quantity = activity.quantityDelta ?? activity.quantity;
+                      const hasSignedDelta = activity.quantityDelta !== null && activity.quantityDelta !== undefined;
+                      return (
+                        <tr key={activity.id} className="align-top">
+                          <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">{formatDateTime(activity.createdAt)}</td>
+                          <td className="px-3 py-3">
+                            <Badge variant="outline" className="font-mono text-[10px]">{activity.movementType.replace(/_/g, ' ')}</Badge>
+                          </td>
+                          <td className={cn('px-3 py-3 text-right font-mono font-semibold', hasSignedDelta ? (quantity < 0 ? 'text-rose-700' : 'text-emerald-700') : 'text-slate-700')}>
+                            {hasSignedDelta && quantity > 0 ? '+' : ''}{quantity}
+                          </td>
+                          <td className="px-3 py-3 text-xs text-slate-700">
+                            {hasSnapshot ? (
+                              <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+                                <span>Available {activity.availableAfter}</span>
+                                <span>Reserved {activity.reservedAfter}</span>
+                                <span>Dispatch {activity.dispatchAfter}</span>
+                                <span>Delivered {activity.deliveredAfter}</span>
+                                <span>Sold {activity.soldAfter}</span>
+                                <span>Damaged {activity.damagedAfter}</span>
+                                <span>Scrap off {activity.scrapOffAfter}</span>
+                              </div>
+                            ) : <span className="text-slate-400">Not recorded</span>}
+                          </td>
+                          <td className="max-w-[360px] px-3 py-3 text-xs text-slate-600">
+                            <p className="font-medium text-slate-700">{activity.referenceDocumentType}{activity.referenceDocumentId ? ` · ${activity.referenceDocumentId}` : ''}</p>
+                            <p className="mt-1">{activity.reason || '—'}</p>
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
+                            {activity.actor?.fullName || activity.performedByName || activity.actor?.email || 'System'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {activityMeta && activityMeta.total > 0 && (
+              <div className="border-t border-slate-100 px-4 py-2">
+                <PaginationControls
+                  currentPage={activityMeta.page}
+                  totalItems={activityMeta.total}
+                  pageSize={activityMeta.pageSize}
+                  onPageChange={setActivityPage}
+                  pageSizeOptions={[20]}
+                  label="activities"
+                  compact
+                />
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
         {detailsQuery.isPending && (
           <div className="space-y-3" aria-label="Loading product details">
             {[0, 1, 2].map((item) => (
@@ -328,6 +452,8 @@ export function InventoryProductDetailsDrawer({
                 </>
               )}
             </section>
+          </>
+        )}
           </>
         )}
       </DrawerContent>

@@ -19,9 +19,51 @@ import type {
   PaginatedAvailableInventoryUnitsResponse,
   ProductInventoryDetailsResponse,
   AvailableInventoryUnit,
+  ListSupplierReturnsParams,
+  PaginatedSupplierReturnsResponse,
+  ListStockAdjustmentsParams,
+  PaginatedStockAdjustmentsResponse,
+  CreateStockAdjustmentPayload,
+  StockAdjustmentApiItem,
+  ApproveStockAdjustmentPayload,
+  RejectStockAdjustmentPayload,
 } from './inventory.types';
 
 export const inventoryApi = {
+  getStockAdjustments: async (
+    params: ListStockAdjustmentsParams = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedStockAdjustmentsResponse> => {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(Math.min(params.pageSize, 100)));
+    if (params.status) query.set('status', params.status);
+    if (params.productId) query.set('productId', params.productId);
+    const qs = query.toString();
+    const result = await apiGetPaginated<StockAdjustmentApiItem>(
+      `/inventory/adjustments${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+    const pageSize = result.meta.pageSize || params.pageSize || 20;
+    return {
+      data: result.data,
+      meta: {
+        ...result.meta,
+        pageSize,
+        totalPages: Math.ceil(result.meta.total / Math.max(pageSize, 1)),
+      },
+    };
+  },
+
+  createStockAdjustment: (payload: CreateStockAdjustmentPayload) =>
+    apiPost<StockAdjustmentApiItem>('/inventory/adjustments', payload),
+
+  approveStockAdjustment: (id: string, payload: ApproveStockAdjustmentPayload) =>
+    apiPost<StockAdjustmentApiItem>(`/inventory/adjustments/${encodeURIComponent(id)}/approve`, payload),
+
+  rejectStockAdjustment: (id: string, payload: RejectStockAdjustmentPayload) =>
+    apiPost<StockAdjustmentApiItem>(`/inventory/adjustments/${encodeURIComponent(id)}/reject`, payload),
+
   getProductInventoryDetails: (
     productId: string,
     signal?: AbortSignal,
@@ -138,6 +180,27 @@ export const inventoryApi = {
     };
   },
 
+  getPendingSupplierReturns: async (
+    params: ListSupplierReturnsParams = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedSupplierReturnsResponse> => {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(Math.min(params.pageSize, 20)));
+    const qs = query.toString();
+    const result = await apiGetPaginated<PaginatedSupplierReturnsResponse['data'][number]>(
+      `/inventory/damaged/supplier-returns${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+    return {
+      data: result.data,
+      meta: {
+        ...result.meta,
+        totalPages: Math.ceil(result.meta.total / Math.max(result.meta.pageSize || 20, 1)),
+      },
+    };
+  },
+
   recoverDamagedStock: (payload: RecoverDamagedStockPayload) =>
     apiPost<{ productId: string; recoveredQuantity: number; message: string }>(
       '/inventory/damaged/recover',
@@ -175,8 +238,40 @@ export const inventoryApi = {
     };
   },
 
+  getScrapOffUnits: async (
+    productId: string,
+    params: DamagedUnitsQueryParams = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedDamagedUnitsResponse> => {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(Math.min(params.pageSize, 200)));
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    const qs = query.toString();
+    const res = await apiGetPaginated<DamagedPhysicalUnitItem>(
+      `/inventory/scrap-off/${encodeURIComponent(productId)}/units${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+    return {
+      data: res.data,
+      meta: {
+        ...res.meta,
+        totalPages: Math.ceil(res.meta.total / Math.max(res.meta.pageSize || 24, 1)),
+      },
+    };
+  },
+
   returnDamagedToSupplier: (payload: ReturnDamagedToSupplierPayload) =>
-    apiPost<{ productId: string; returnedQuantity: number; unitBarcodes: string[]; message: string }>(
+    apiPost<{
+      id: string;
+      productId: string;
+      returnNumber: string;
+      financeStatus: 'PENDING_FINANCE_REVIEW';
+      returnedQuantity: number;
+      unitBarcodes: string[];
+      totalEstimatedValue: string;
+      message: string;
+    }>(
       '/inventory/damaged/return-to-supplier',
       payload,
       { suppressErrorToast: true },
