@@ -4,6 +4,8 @@ import { User, UserRole } from '../types/auth';
 import { usersApi } from '../api/users/users.api';
 import { userQueryKeys } from '../api/users/users.hooks';
 import { areaQueryKeys } from '../api/areas/areas.hooks';
+import { customerQueryKeys } from '../api/customers/customers.hooks';
+import { authService } from '../services/AuthService';
 import {
   UserSummary,
   UserStatus,
@@ -82,6 +84,7 @@ export function useUsers(initialParams?: ListUsersParams) {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: userQueryKeys.lists() }),
       queryClient.invalidateQueries({ queryKey: areaQueryKeys.lists() }),
+      queryClient.invalidateQueries({ queryKey: customerQueryKeys.all }),
     ]);
   }, [queryClient]);
 
@@ -97,6 +100,9 @@ export function useUsers(initialParams?: ListUsersParams) {
   const updateUser = useCallback(
     async (id: string, payload: UpdateUserPayload): Promise<UserSummary> => {
       const updated = await usersApi.updateUser(id, payload);
+      if (authService.getCurrentUser()?.id === updated.id) {
+        await authService.refreshCurrentUser();
+      }
       await invalidateUserAndAreaCaches();
       return updated;
     },

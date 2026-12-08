@@ -69,7 +69,13 @@ export function QuotationCreateEditPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
-  const { currentUser } = useAuth();
+  const { currentUser, refreshCurrentUser } = useAuth();
+
+  useEffect(() => {
+    if (currentUser?.role === 'AREA_MANAGER') {
+      void refreshCurrentUser();
+    }
+  }, [currentUser?.id, currentUser?.role, refreshCurrentUser]);
   const { createQuotation, updateQuotation } = useQuotations();
   const { taxEnabled, taxRate, taxName } = useTax();
   const { data: creditConfig } = useCreditTermsConfig();
@@ -217,7 +223,10 @@ export function QuotationCreateEditPage() {
       setFormError(`Cannot select ${customer.name}: this customer is assigned to another representative.`);
       return;
     }
-    if (currentUser.role === 'AREA_MANAGER' && currentUser.areaId && customer.areaId !== currentUser.areaId) {
+    if (
+      currentUser.role === 'AREA_MANAGER' &&
+      (!currentUser.areaId || customer.areaId !== currentUser.areaId)
+    ) {
       setFormError(`Cannot select ${customer.name}: this customer belongs to another area.`);
       return;
     }

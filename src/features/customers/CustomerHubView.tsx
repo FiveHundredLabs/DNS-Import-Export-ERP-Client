@@ -8,9 +8,9 @@ import { SalesOrder } from '../../types/order';
 import { orderService } from '../../services/OrderService';
 import { OrderStatusBadge } from '../orders/OrderStatusBadge';
 import { Invoice } from '../../types/invoice';
-import { invoiceService } from '../../services/InvoiceService';
+import { invoicesApi } from '../../api/invoices/invoices.api';
 import { Payment } from '../../types/payment';
-import { paymentService } from '../../services/PaymentService';
+import { invoicePaymentsApi, mapInvoicePaymentToUiPayment } from '../../api/invoice-payments';
 import { InvoiceStatusBadge } from '../invoices/InvoiceStatusBadge';
 import { PaymentStatusBadge } from '../payments/PaymentStatusBadge';
 import { WarrantyRecord, WarrantyClaim } from '../../types/warranty';
@@ -228,8 +228,31 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
     async function loadInvoices() {
       try {
         setInvoicesLoading(true);
-        const res = await invoiceService.getInvoices({ customerId: customer.id, pageSize: 50 });
-        setCustomerInvoices(res.data);
+        const res = await invoicesApi.list({ customerId: customer.id, limit: 50 });
+        const mapped: Invoice[] = (res.data || []).map((inv) => ({
+          id: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          orderId: inv.orderId,
+          orderNumber: inv.order?.orderNumber || '',
+          customerId: inv.customerId,
+          customerName: inv.customerName,
+          customerCode: inv.customer?.customerCode || '',
+          salesRepId: inv.salesRepId || '',
+          salesRepName: inv.salesRep?.fullName || '',
+          items: [],
+          subtotal: Number(inv.subTotal ?? 0),
+          discountTotal: Number(inv.discountTotal ?? 0),
+          taxTotal: Number(inv.taxAmount ?? 0),
+          totalAmount: Number(inv.totalAmount ?? 0),
+          paidAmount: Number(inv.paidAmount ?? 0),
+          balanceAmount: Number(inv.uncollectedAmount ?? inv.balanceAmount ?? 0),
+          issueDate: inv.invoiceDate,
+          dueDate: inv.dueDate,
+          status: (inv.collectionStatus || inv.status) as Invoice['status'],
+          createdAt: inv.createdAt,
+          updatedAt: inv.updatedAt,
+        }));
+        setCustomerInvoices(mapped);
       } catch (err) {
         console.error('Failed to load customer invoices', err);
       } finally {
@@ -243,8 +266,12 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
     async function loadPayments() {
       try {
         setPaymentsLoading(true);
-        const res = await paymentService.getPayments({ customerId: customer.id, pageSize: 50 });
-        setCustomerPayments(res.data);
+        const res = await invoicePaymentsApi.list({ limit: 50 });
+        const raw = res.data ?? res.items ?? [];
+        const forCustomer = raw
+          .filter((p) => p.invoice?.customerId === customer.id)
+          .map(mapInvoicePaymentToUiPayment);
+        setCustomerPayments(forCustomer);
       } catch (err) {
         console.error('Failed to load customer payments', err);
       } finally {
@@ -415,25 +442,25 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
             </Button>
           )}
 
-          <Button
-            size="sm"
-            variant="default"
-            disabled={customer.financials.totalOutstanding <= 0}
-            onClick={() => {
-              navigate(
-                `/payments/new?customerId=${customer.id}&amount=${customer.financials.totalOutstanding}`
-              );
-            }}
-            className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-xs"
-            title={
-              customer.financials.totalOutstanding <= 0
-                ? 'No outstanding balance to settle'
-                : `Settle full balance of ${formatCurrency(customer.financials.totalOutstanding)}`
-            }
-          >
-            <CreditCard className="h-3.5 w-3.5" />
-            Settle Full Balance ({formatCurrency(customer.financials.totalOutstanding)})
-          </Button>
+          {role !== 'DIRECTOR' && (
+            <Button
+              size="sm"
+              variant="default"
+              disabled={customer.financials.totalOutstanding <= 0}
+              onClick={() => {
+                navigate(`/payments/collect/${customer.id}`);
+              }}
+              className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-xs"
+              title={
+                customer.financials.totalOutstanding <= 0
+                  ? 'No outstanding balance to settle'
+                  : `Collect against outstanding balance of ${formatCurrency(customer.financials.totalOutstanding)}`
+              }
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              Collect Balance ({formatCurrency(customer.financials.totalOutstanding)})
+            </Button>
+          )}
 
           <Button
             size="sm"
@@ -669,13 +696,13 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                           <span className="text-[11px] text-slate-400">
                             Issued: {formatDate(inv.issueDate)}
                           </span>
-                          {inv.balanceAmount > 0 && (
+                          {inv.balanceAmount > 0 && role !== 'DIRECTOR' && (
                             <Button
                               variant="outline"
                               size="sm"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                navigate(`/payments/new?customerId=${customer.id}&invoiceId=${inv.id}`);
+                                navigate(`/payments/collect/${customer.id}?invoiceId=${inv.id}`);
                               }}
                               className="text-xs h-8 px-3 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-300 font-semibold rounded-xl"
                             >
@@ -729,13 +756,13 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                               <InvoiceStatusBadge status={inv.status} />
                             </TableCell>
                             <TableCell className="text-right">
-                              {inv.balanceAmount > 0 && (
+                              {inv.balanceAmount > 0 && role !== 'DIRECTOR' && (
                                 <Button
                                   variant="outline"
                                   size="sm"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    navigate(`/payments/new?customerId=${customer.id}&invoiceId=${inv.id}`);
+                                    navigate(`/payments/collect/${customer.id}?invoiceId=${inv.id}`);
                                   }}
                                   className="text-xs h-7 px-2 text-emerald-600 hover:text-emerald-800 border-emerald-300 font-medium"
                                   title="Pay Invoice"
@@ -983,14 +1010,16 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                   Official collection receipts issued for {customer.name}
                 </p>
               </div>
-              <Button
-                size="sm"
-                onClick={() => navigate(`/payments/new?customerId=${customer.id}`)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 gap-1.5 font-medium"
-              >
-                <PlusCircle className="h-3.5 w-3.5" />
-                Record Payment
-              </Button>
+              {role !== 'DIRECTOR' && (
+                <Button
+                  size="sm"
+                  onClick={() => navigate(`/payments/collect/${customer.id}`)}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 gap-1.5 font-medium"
+                >
+                  <PlusCircle className="h-3.5 w-3.5" />
+                  Record Payment
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               {paymentsLoading ? (
@@ -999,14 +1028,16 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                 <div className="py-8 text-center border rounded-lg border-dashed border-slate-200">
                   <CreditCard className="h-8 w-8 text-slate-300 mx-auto mb-2" />
                   <p className="text-xs text-slate-600 font-medium">No payments recorded for this customer yet.</p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => navigate(`/payments/new?customerId=${customer.id}`)}
-                    className="mt-3 text-xs font-medium"
-                  >
-                    Record First Payment
-                  </Button>
+                  {role !== 'DIRECTOR' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => navigate(`/payments/collect/${customer.id}`)}
+                      className="mt-3 text-xs font-medium"
+                    >
+                      Record First Payment
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <>

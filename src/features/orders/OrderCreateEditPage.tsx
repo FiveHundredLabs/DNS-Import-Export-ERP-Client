@@ -81,7 +81,7 @@ export function OrderCreateEditPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
-  const { currentUser } = useAuth();
+  const { currentUser, refreshCurrentUser } = useAuth();
   const { createOrder, updateOrder } = useOrders();
   const approveOrderMutation = useApproveOrder();
   const { taxEnabled, taxRate, taxName } = useTax();
@@ -273,6 +273,12 @@ export function OrderCreateEditPage() {
     loadData();
   }, [id, isEdit, quotationId, initialCustomerId, creditConfig]);
 
+  useEffect(() => {
+    if (currentUser?.role === 'AREA_MANAGER') {
+      void refreshCurrentUser();
+    }
+  }, [currentUser?.id, currentUser?.role, refreshCurrentUser]);
+
   // When customer changes, update defaults
   const handleSelectCustomer = (customer: Customer) => {
     if (currentUser?.role === 'SALES_REP' && customer.assignedRepId && customer.assignedRepId !== currentUser.id) {
@@ -281,7 +287,7 @@ export function OrderCreateEditPage() {
     }
     if (
       currentUser?.role === 'AREA_MANAGER' &&
-      (!currentUser.areaId || (customer.areaId && customer.areaId !== currentUser.areaId))
+      (!currentUser.areaId || customer.areaId !== currentUser.areaId)
     ) {
       setFormError(`Cannot select ${customer.name}: Area Managers can only create orders for customers in their assigned area.`);
       return;

@@ -9,12 +9,18 @@ function mapStatus(status: InvoicePaymentStatus): PaymentStatus {
 export function mapInvoicePaymentToUiPayment(record: InvoicePaymentRecord): Payment {
   const amount = Number(record.amount ?? 0);
   const customerId = record.invoice?.customerId ?? record.invoice?.customer?.id ?? '';
-  const customerName = record.invoice?.customer?.name ?? 'Customer';
-  const customerCode = record.invoice?.customer?.code ?? undefined;
+  const customerName =
+    record.invoice?.customer?.displayName ??
+    record.invoice?.customer?.companyName ??
+    record.invoice?.customer?.name ??
+    record.invoice?.customerName ??
+    'Customer';
+  const customerCode =
+    record.invoice?.customer?.customerCode ?? record.invoice?.customer?.code ?? undefined;
 
   return {
     id: record.id,
-    receiptNumber: record.receiptNumber,
+    receiptNumber: record.paymentNumber || record.receiptNumber || record.id,
     customerId,
     customerName,
     customerCode,
@@ -46,7 +52,7 @@ export function mapInvoicePaymentToUiPayment(record: InvoicePaymentRecord): Paym
     collectedAt: record.collectionDate || record.createdAt,
     approvedById: record.approvedBy ?? undefined,
     approvedByName: record.approver?.fullName ?? undefined,
-    approvedAt: record.approvedAt ?? undefined,
+    approvedAt: record.approvedDate ?? record.approvedAt ?? undefined,
     rejectionReason: record.rejectionReason ?? undefined,
     reversalReason: record.reversalReason ?? undefined,
     reversedById: record.reversedBy ?? undefined,

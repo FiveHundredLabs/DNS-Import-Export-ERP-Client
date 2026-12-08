@@ -1,12 +1,18 @@
 import { apiGet, apiPost } from '../client';
 import type {
   ApproveInvoicePaymentPayload,
+  BulkPaymentResponse,
   CollectionSummaryQueryParams,
+  FinanceRecipient,
   InvoicePaymentQueryParams,
   InvoicePaymentRecord,
+  MyHandoverCollectionsResponse,
   PaginatedInvoicePaymentsResponse,
+  RecordBulkPaymentPayload,
   RecordInvoicePaymentPayload,
   RejectInvoicePaymentPayload,
+  RequestHandoverPayload,
+  RequestHandoverResponse,
   ReverseInvoicePaymentPayload,
 } from './invoice-payments.types';
 
@@ -29,6 +35,42 @@ export const invoicePaymentsApi = {
     return apiPost<InvoicePaymentRecord>('/invoice-payments', payload, {
       signal,
       successMessage: 'Payment collection recorded',
+    });
+  },
+
+  recordBulk: async (
+    payload: RecordBulkPaymentPayload,
+    signal?: AbortSignal,
+  ): Promise<BulkPaymentResponse> => {
+    return apiPost<BulkPaymentResponse>('/invoice-payments/bulk', payload, {
+      signal,
+      successMessage: 'Payment collection submitted successfully',
+    });
+  },
+
+  getFinanceRecipients: async (signal?: AbortSignal): Promise<FinanceRecipient[]> => {
+    return apiGet<FinanceRecipient[]>('/invoice-payments/finance-recipients', {
+      signal,
+      suppressErrorToast: true,
+    });
+  },
+
+  getMyHandoverCollections: async (
+    signal?: AbortSignal,
+  ): Promise<MyHandoverCollectionsResponse> => {
+    return apiGet<MyHandoverCollectionsResponse>('/invoice-payments/my-handover-collections', {
+      signal,
+      suppressErrorToast: true,
+    });
+  },
+
+  requestHandover: async (
+    payload: RequestHandoverPayload,
+    signal?: AbortSignal,
+  ): Promise<RequestHandoverResponse> => {
+    return apiPost<RequestHandoverResponse>('/invoice-payments/handovers', payload, {
+      signal,
+      successMessage: 'Handover request submitted to Finance',
     });
   },
 

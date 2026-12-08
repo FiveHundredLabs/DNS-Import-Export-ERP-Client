@@ -9,6 +9,8 @@ import {
   UpdateCustomerStatusPayload,
   CustomerFinancialsResponse,
   CustomerOutstandingItem,
+  CustomerCollectionsOverviewQuery,
+  CustomerCollectionsOverviewResponse,
   ListCustomersParams,
   PaginatedCustomersResponse,
 } from './customers.types';
@@ -64,6 +66,17 @@ export const customersApi = {
     signal?: AbortSignal,
   ): Promise<Record<string, CustomerOutstandingItem>> => {
     return apiGet<Record<string, CustomerOutstandingItem>>('/customers/outstandings/grouped', {
+      signal,
+      suppressErrorToast: true,
+    });
+  },
+
+  getCollectionsOverview: async (
+    params: CustomerCollectionsOverviewQuery = {},
+    signal?: AbortSignal,
+  ): Promise<CustomerCollectionsOverviewResponse> => {
+    return apiGet<CustomerCollectionsOverviewResponse>('/customers/collections-overview', {
+      params,
       signal,
       suppressErrorToast: true,
     });
