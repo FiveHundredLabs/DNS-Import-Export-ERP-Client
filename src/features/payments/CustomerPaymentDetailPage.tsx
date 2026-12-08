@@ -9,7 +9,10 @@ import {
   useInvoicePayments,
   useRecordBulkInvoicePayment,
 } from '../../api/invoice-payments/invoice-payments.hooks';
-import type { ApiPaymentMethod, InvoicePaymentRecord } from '../../api/invoice-payments/invoice-payments.types';
+import type {
+  ApiPaymentMethod,
+  InvoicePaymentRecord,
+} from '../../api/invoice-payments/invoice-payments.types';
 import { InvoiceStatusBadge } from '../invoices/InvoiceStatusBadge';
 import { CollectionReceiptModal } from './components/CollectionReceiptModal';
 import {
@@ -17,6 +20,10 @@ import {
   downloadCollectionReceiptPdf,
   shareCollectionReceiptOnWhatsApp,
 } from '../../services/CollectionReceiptService';
+import {
+  allocateFifoAcrossInvoices,
+  type AllocationSettlementType,
+} from './utils/paymentAllocation';
 import { Card } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -26,7 +33,6 @@ import { toast } from 'sonner';
 import {
   ArrowLeft,
   Banknote,
-  Building2,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -37,21 +43,15 @@ import {
   Phone,
   Printer,
   ShieldAlert,
+  Sparkles,
   UserCheck,
 } from 'lucide-react';
 
-interface InvoiceLineDraft {
-  selected: boolean;
-  amount: string;
-  paymentMethod: ApiPaymentMethod;
-  referenceNumber: string;
-  transferDate: string;
-  chequeNumber: string;
-  chequeDate: string;
-  notes: string;
-}
-
 const DEFAULT_TODAY = () => new Date().toISOString().slice(0, 10);
+
+function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
 
 function getHandoverBadge(status?: string) {
   if (status === 'HANDED_OVER') {
@@ -69,6 +69,43 @@ function getPaymentApprovalBadge(status: string) {
   if (status === 'REVERSED') return <Badge variant="outline">Reversed</Badge>;
   if (status === 'BOUNCED') return <Badge variant="destructive">Bounced</Badge>;
   return <Badge variant="warning">Pending Finance</Badge>;
+}
+
+function getSettlementBadge(type: AllocationSettlementType) {
+  if (type === 'FULL') {
+    return (
+      <Badge variant="success" className="text-[10px]">
+        Full Settlement
+      </Badge>
+    );
+  }
+  if (type === 'PARTIAL') {
+    return (
+      <Badge variant="warning" className="text-[10px]">
+        Partial Settlement
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="outline" className="text-[10px] text-slate-500">
+      Unpaid
+    </Badge>
+  );
+}
+
+interface HistoryBatchGroup {
+  key: string;
+  receiptNumber: string;
+  collectionDate: string;
+  paymentMethod: ApiPaymentMethod;
+  referenceNumber?: string | null;
+  transferDate?: string | null;
+  chequeNumber?: string | null;
+  chequeDate?: string | null;
+  collectorName: string;
+  collectorRole?: string | null;
+  totalAmount: number;
+  items: InvoicePaymentRecord[];
 }
 
 export function CustomerPaymentDetailPage() {
@@ -93,18 +130,36 @@ export function CustomerPaymentDetailPage() {
 
   const bulkMutation = useRecordBulkInvoicePayment();
 
-  const [drafts, setDrafts] = useState<Record<string, InvoiceLineDraft>>({});
   const [activeTab, setActiveTab] = useState<'collect' | 'history'>(
     isDirector ? 'history' : 'collect',
   );
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [activeReceipt, setActiveReceipt] = useState<CollectionReceiptPayload | null>(null);
 
+  // Invoice selection & allocation state
+  const [initializedSelection, setInitializedSelection] = useState(false);
+  const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<Set<string>>(new Set());
+  const [totalCollectionInput, setTotalCollectionInput] = useState<string>('');
+  const [manualAllocations, setManualAllocations] = useState<Record<string, string>>({});
+  const [isManualMode, setIsManualMode] = useState(false);
+
+  // Payment method & reference fields
+  const [paymentMethod, setPaymentMethod] = useState<ApiPaymentMethod>('CASH');
+  const [referenceNumber, setReferenceNumber] = useState('');
+  const [transferDate, setTransferDate] = useState(DEFAULT_TODAY);
+  const [chequeNumber, setChequeNumber] = useState('');
+  const [chequeDate, setChequeDate] = useState(DEFAULT_TODAY);
+  const [notes, setNotes] = useState('');
+
   const issuedInvoices = useMemo(() => {
     const list = invoicesRes?.data ?? [];
     return list
       .filter((inv) => ['ISSUED', 'PARTIALLY_PAID', 'PAID'].includes(inv.status))
-      .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+      .sort((a, b) => {
+        const dueDiff = new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+        if (dueDiff !== 0) return dueDiff;
+        return new Date(a.invoiceDate).getTime() - new Date(b.invoiceDate).getTime();
+      });
   }, [invoicesRes]);
 
   const collectibleInvoices = useMemo(
@@ -116,170 +171,329 @@ export function CustomerPaymentDetailPage() {
     [issuedInvoices],
   );
 
-  const customerPayments = useMemo(() => {
-    const raw: InvoicePaymentRecord[] = paymentsRes?.data ?? paymentsRes?.items ?? [];
-    return raw.filter((p) => p.invoice?.customerId === effectiveCustomerId);
-  }, [paymentsRes, effectiveCustomerId]);
-
-  // Pre-select invoice if ?invoiceId= is in URL
+  // Reset initialization when customer changes
   useEffect(() => {
+    setInitializedSelection(false);
+    setSelectedInvoiceIds(new Set());
+    setTotalCollectionInput('');
+    setManualAllocations({});
+    setIsManualMode(false);
+  }, [effectiveCustomerId]);
+
+  // Default selection: ALL outstanding invoices selected (or targeted ?invoiceId= when present)
+  useEffect(() => {
+    if (initializedSelection || collectibleInvoices.length === 0) return;
+
     const targetInvoiceId = searchParams.get('invoiceId');
-    if (!targetInvoiceId || collectibleInvoices.length === 0) return;
-    const target = collectibleInvoices.find(
-      (i) => i.id === targetInvoiceId || i.invoiceNumber === targetInvoiceId,
-    );
-    if (!target) return;
-    const uncollected = Number(target.uncollectedAmount ?? target.balanceAmount ?? 0);
-    setDrafts((prev) => {
-      if (prev[target.id]?.selected) return prev;
-      return {
-        ...prev,
-        [target.id]: {
-          selected: true,
-          amount: uncollected > 0 ? String(uncollected) : '',
-          paymentMethod: 'CASH',
-          referenceNumber: '',
-          transferDate: DEFAULT_TODAY(),
-          chequeNumber: '',
-          chequeDate: DEFAULT_TODAY(),
-          notes: '',
-        },
-      };
-    });
-  }, [searchParams, collectibleInvoices]);
-
-  const getDraft = (inv: InvoiceApi): InvoiceLineDraft => {
-    const uncollected = Number(inv.uncollectedAmount ?? inv.balanceAmount ?? 0);
-    return (
-      drafts[inv.id] ?? {
-        selected: false,
-        amount: uncollected > 0 ? String(uncollected) : '',
-        paymentMethod: 'CASH',
-        referenceNumber: '',
-        transferDate: DEFAULT_TODAY(),
-        chequeNumber: '',
-        chequeDate: DEFAULT_TODAY(),
-        notes: '',
+    if (targetInvoiceId) {
+      const target = collectibleInvoices.find(
+        (i) => i.id === targetInvoiceId || i.invoiceNumber === targetInvoiceId,
+      );
+      if (target) {
+        const uncollected = Number(target.uncollectedAmount ?? target.balanceAmount ?? 0);
+        setSelectedInvoiceIds(new Set([target.id]));
+        setTotalCollectionInput(uncollected > 0 ? String(roundMoney(uncollected)) : '');
+        setIsManualMode(false);
+        setInitializedSelection(true);
+        return;
       }
-    );
+    }
+
+    setSelectedInvoiceIds(new Set(collectibleInvoices.map((i) => i.id)));
+    setInitializedSelection(true);
+  }, [initializedSelection, collectibleInvoices, searchParams]);
+
+  // Keep selectedInvoiceIds pruned to valid collectible invoices after mutations
+  useEffect(() => {
+    if (!initializedSelection) return;
+    const validIds = new Set(collectibleInvoices.map((i) => i.id));
+    setSelectedInvoiceIds((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const itemId of prev) {
+        if (validIds.has(itemId)) {
+          next.add(itemId);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [collectibleInvoices, initializedSelection]);
+
+  const allocatableInvoices = useMemo(
+    () =>
+      collectibleInvoices.map((inv) => ({
+        id: inv.id,
+        dueDate: inv.dueDate,
+        invoiceDate: inv.invoiceDate,
+        uncollectedBalance: Number(inv.uncollectedAmount ?? inv.balanceAmount ?? 0),
+      })),
+    [collectibleInvoices],
+  );
+
+  const selectedCollectibleTotal = useMemo(
+    () =>
+      roundMoney(
+        allocatableInvoices
+          .filter((inv) => selectedInvoiceIds.has(inv.id))
+          .reduce((sum, inv) => sum + inv.uncollectedBalance, 0),
+      ),
+    [allocatableInvoices, selectedInvoiceIds],
+  );
+
+  const enteredTotalAmount = useMemo(() => {
+    const parsed = Number(totalCollectionInput);
+    return Number.isFinite(parsed) && parsed > 0 ? roundMoney(parsed) : 0;
+  }, [totalCollectionInput]);
+
+  // Compute live allocation per invoice (FIFO automatic mode vs manual per-invoice override)
+  const allocationsByInvoiceId = useMemo(() => {
+    if (!isManualMode) {
+      return allocateFifoAcrossInvoices(
+        allocatableInvoices,
+        selectedInvoiceIds,
+        enteredTotalAmount,
+      );
+    }
+
+    const result: Record<
+      string,
+      { invoiceId: string; allocatedAmount: number; settlementType: AllocationSettlementType }
+    > = {};
+    for (const inv of allocatableInvoices) {
+      const isSelected = selectedInvoiceIds.has(inv.id);
+      const rawAmt = isSelected ? Number(manualAllocations[inv.id] ?? 0) : 0;
+      const alloc = Number.isFinite(rawAmt) && rawAmt > 0 ? roundMoney(Math.min(rawAmt, inv.uncollectedBalance)) : 0;
+      const settlementType: AllocationSettlementType =
+        alloc <= 0
+          ? 'UNPAID'
+          : alloc >= inv.uncollectedBalance - 0.009
+            ? 'FULL'
+            : 'PARTIAL';
+      result[inv.id] = {
+        invoiceId: inv.id,
+        allocatedAmount: alloc,
+        settlementType,
+      };
+    }
+    return result;
+  }, [isManualMode, allocatableInvoices, selectedInvoiceIds, enteredTotalAmount, manualAllocations]);
+
+  const allocationSummary = useMemo(() => {
+    let totalAllocated = 0;
+    let fullCount = 0;
+    let partialCount = 0;
+    const allocatedLines: Array<{ invoice: InvoiceApi; allocatedAmount: number }> = [];
+
+    for (const inv of collectibleInvoices) {
+      const alloc = allocationsByInvoiceId[inv.id];
+      if (!alloc || alloc.allocatedAmount <= 0) continue;
+      totalAllocated = roundMoney(totalAllocated + alloc.allocatedAmount);
+      if (alloc.settlementType === 'FULL') fullCount += 1;
+      else if (alloc.settlementType === 'PARTIAL') partialCount += 1;
+      allocatedLines.push({ invoice: inv, allocatedAmount: alloc.allocatedAmount });
+    }
+
+    const unallocatedRemainder = roundMoney(Math.max(0, enteredTotalAmount - totalAllocated));
+    const overAllocated = totalAllocated > enteredTotalAmount + 0.009;
+
+    return {
+      totalAllocated,
+      fullCount,
+      partialCount,
+      allocatedLines,
+      unallocatedRemainder,
+      overAllocated,
+    };
+  }, [collectibleInvoices, allocationsByInvoiceId, enteredTotalAmount]);
+
+  const handleTotalCollectionChange = (value: string) => {
+    setIsManualMode(false);
+    setManualAllocations({});
+    setTotalCollectionInput(value);
   };
 
-  const updateDraft = (inv: InvoiceApi, patch: Partial<InvoiceLineDraft>) => {
-    setDrafts((prev) => ({
-      ...prev,
-      [inv.id]: {
-        ...getDraft(inv),
-        ...patch,
-      },
-    }));
+  const handleFillSelectedBalance = () => {
+    setIsManualMode(false);
+    setManualAllocations({});
+    setTotalCollectionInput(selectedCollectibleTotal > 0 ? String(selectedCollectibleTotal) : '');
   };
 
-  const toggleInvoice = (inv: InvoiceApi) => {
-    const current = getDraft(inv);
-    updateDraft(inv, { selected: !current.selected });
-  };
-
-  const handleSelectAllCollectible = () => {
-    const allSelected =
-      collectibleInvoices.length > 0 &&
-      collectibleInvoices.every((inv) => getDraft(inv).selected);
-
-    setDrafts((prev) => {
-      const next = { ...prev };
-      for (const inv of collectibleInvoices) {
-        const current = next[inv.id] ?? getDraft(inv);
-        next[inv.id] = { ...current, selected: !allSelected };
+  const toggleInvoice = (invId: string) => {
+    setIsManualMode(false);
+    setManualAllocations({});
+    setSelectedInvoiceIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(invId)) {
+        next.delete(invId);
+      } else {
+        next.add(invId);
       }
       return next;
     });
   };
 
-  const selectedLines = useMemo(
-    () =>
-      collectibleInvoices
-        .map((inv) => ({ invoice: inv, draft: getDraft(inv) }))
-        .filter((x) => x.draft.selected),
-    [collectibleInvoices, drafts],
-  );
-
-  const selectedSummary = useMemo(() => {
-    let cash = 0;
-    let bank = 0;
-    let cheque = 0;
-    for (const { draft } of selectedLines) {
-      const amt = Number(draft.amount) || 0;
-      if (draft.paymentMethod === 'CASH') cash += amt;
-      else if (draft.paymentMethod === 'BANK_TRANSFER') bank += amt;
-      else if (draft.paymentMethod === 'CHEQUE') cheque += amt;
+  const handleSelectAllCollectible = () => {
+    setIsManualMode(false);
+    setManualAllocations({});
+    const allSelected =
+      collectibleInvoices.length > 0 &&
+      collectibleInvoices.every((inv) => selectedInvoiceIds.has(inv.id));
+    if (allSelected) {
+      setSelectedInvoiceIds(new Set());
+    } else {
+      setSelectedInvoiceIds(new Set(collectibleInvoices.map((inv) => inv.id)));
     }
-    return {
-      cash,
-      bank,
-      cheque,
-      total: cash + bank + cheque,
-      hasCash: cash > 0,
-    };
-  }, [selectedLines]);
+  };
+
+  const handleManualInvoiceAllocationChange = (inv: InvoiceApi, rawValue: string) => {
+    const maxInv = roundMoney(Number(inv.uncollectedAmount ?? inv.balanceAmount ?? 0));
+    if (rawValue === '') {
+      const nextManual: Record<string, string> = {};
+      for (const item of collectibleInvoices) {
+        if (!selectedInvoiceIds.has(item.id)) continue;
+        nextManual[item.id] =
+          item.id === inv.id
+            ? ''
+            : String(allocationsByInvoiceId[item.id]?.allocatedAmount ?? 0);
+      }
+      setIsManualMode(true);
+      setManualAllocations(nextManual);
+      return;
+    }
+
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed) || parsed < 0) return;
+
+    // Build baseline from current allocations so switching from FIFO to manual keeps other lines intact
+    let otherAllocated = 0;
+    const nextManual: Record<string, string> = {};
+    for (const item of collectibleInvoices) {
+      if (!selectedInvoiceIds.has(item.id)) continue;
+      if (item.id === inv.id) continue;
+      const curAmt = allocationsByInvoiceId[item.id]?.allocatedAmount ?? 0;
+      otherAllocated = roundMoney(otherAllocated + curAmt);
+      nextManual[item.id] = String(curAmt);
+    }
+
+    let capped = roundMoney(Math.min(parsed, maxInv));
+    if (enteredTotalAmount > 0) {
+      const maxByEnteredTotal = roundMoney(Math.max(0, enteredTotalAmount - otherAllocated));
+      if (capped > maxByEnteredTotal) {
+        capped = maxByEnteredTotal;
+        toast.info(
+          `Allocation capped at ${formatCurrency(capped)} so total allocated does not exceed ${formatCurrency(enteredTotalAmount)}.`,
+        );
+      }
+    } else {
+      // If user edits per-invoice before entering a total, sync totalCollectionInput to the sum
+      const newTotal = roundMoney(otherAllocated + capped);
+      setTotalCollectionInput(newTotal > 0 ? String(newTotal) : '');
+    }
+
+    nextManual[inv.id] = String(capped);
+    setIsManualMode(true);
+    setManualAllocations(nextManual);
+  };
+
+  // Group customer payment history by batchReceiptNumber so bulk collections show all allocations together
+  const customerPaymentGroups = useMemo<HistoryBatchGroup[]>(() => {
+    const raw: InvoicePaymentRecord[] = paymentsRes?.data ?? paymentsRes?.items ?? [];
+    const filtered = raw.filter((p) => p.invoice?.customerId === effectiveCustomerId);
+
+    const groups = new Map<string, HistoryBatchGroup>();
+    for (const p of filtered) {
+      const key = p.batchReceiptNumber || p.id;
+      const existing = groups.get(key);
+      if (!existing) {
+        groups.set(key, {
+          key,
+          receiptNumber: p.batchReceiptNumber || p.paymentNumber || p.receiptNumber || p.id,
+          collectionDate: p.collectionDate || p.createdAt,
+          paymentMethod: p.paymentMethod,
+          referenceNumber: p.referenceNumber,
+          transferDate: p.transferDate,
+          chequeNumber: p.chequeNumber,
+          chequeDate: p.chequeDate,
+          collectorName: p.collector?.fullName || 'Collector',
+          collectorRole: p.collector?.role?.name ?? null,
+          totalAmount: Number(p.amount),
+          items: [p],
+        });
+      } else {
+        existing.totalAmount = roundMoney(existing.totalAmount + Number(p.amount));
+        existing.items.push(p);
+      }
+    }
+
+    return Array.from(groups.values()).sort(
+      (a, b) => new Date(b.collectionDate).getTime() - new Date(a.collectionDate).getTime(),
+    );
+  }, [paymentsRes, effectiveCustomerId]);
+
+  const totalHistoryCount = useMemo(
+    () => customerPaymentGroups.reduce((sum, g) => sum + g.items.length, 0),
+    [customerPaymentGroups],
+  );
 
   const handleSubmitCollection = async () => {
     if (!canCollect) {
       toast.error('You do not have permission to collect payments.');
       return;
     }
-    if (selectedLines.length === 0) {
+    if (selectedInvoiceIds.size === 0) {
       toast.error('Select at least one outstanding invoice to collect.');
       return;
     }
+    if (enteredTotalAmount <= 0 || allocationSummary.allocatedLines.length === 0) {
+      toast.error('Enter a valid positive collection amount to allocate across selected invoices.');
+      return;
+    }
+    if (allocationSummary.overAllocated) {
+      toast.error('Total allocated amount cannot exceed the entered collection amount.');
+      return;
+    }
+    if (enteredTotalAmount > selectedCollectibleTotal + 0.01) {
+      toast.error(
+        `Collection amount (${formatCurrency(enteredTotalAmount)}) exceeds selected invoices' collectible balance (${formatCurrency(selectedCollectibleTotal)}).`,
+      );
+      return;
+    }
 
-    for (const { invoice, draft } of selectedLines) {
-      const amt = Number(draft.amount);
-      const maxCollectible = Number(invoice.uncollectedAmount ?? invoice.balanceAmount ?? 0);
-      if (!Number.isFinite(amt) || amt <= 0) {
-        toast.error(`Enter a valid positive amount for ${invoice.invoiceNumber}.`);
+    if (paymentMethod === 'BANK_TRANSFER') {
+      if (!referenceNumber.trim()) {
+        toast.error('Transfer Reference Number is mandatory for Bank Transfer.');
         return;
       }
-      if (amt > maxCollectible + 0.0001) {
-        toast.error(
-          `Amount for ${invoice.invoiceNumber} (${formatCurrency(amt)}) exceeds collectible balance (${formatCurrency(maxCollectible)}).`,
-        );
+      if (!transferDate) {
+        toast.error('Transfer Date is mandatory for Bank Transfer.');
         return;
       }
-      if (draft.paymentMethod === 'BANK_TRANSFER') {
-        if (!draft.referenceNumber.trim()) {
-          toast.error(`Transfer Reference Number is mandatory for ${invoice.invoiceNumber}.`);
-          return;
-        }
-        if (!draft.transferDate) {
-          toast.error(`Transfer Date is mandatory for ${invoice.invoiceNumber}.`);
-          return;
-        }
+    }
+    if (paymentMethod === 'CHEQUE') {
+      if (!chequeNumber.trim()) {
+        toast.error('Cheque Number is mandatory for Cheque.');
+        return;
       }
-      if (draft.paymentMethod === 'CHEQUE') {
-        if (!draft.chequeNumber.trim()) {
-          toast.error(`Cheque Number is mandatory for ${invoice.invoiceNumber}.`);
-          return;
-        }
-        if (!draft.chequeDate) {
-          toast.error(`Cheque Date is mandatory for ${invoice.invoiceNumber}.`);
-          return;
-        }
+      if (!chequeDate) {
+        toast.error('Cheque Date is mandatory for Cheque.');
+        return;
       }
     }
 
     try {
       const res = await bulkMutation.mutateAsync({
         customerId: effectiveCustomerId,
-        items: selectedLines.map(({ invoice, draft }) => ({
+        items: allocationSummary.allocatedLines.map(({ invoice, allocatedAmount }) => ({
           invoiceId: invoice.id,
-          amount: Number(draft.amount),
-          paymentMethod: draft.paymentMethod,
-          referenceNumber:
-            draft.paymentMethod === 'BANK_TRANSFER' ? draft.referenceNumber.trim() : undefined,
-          transferDate:
-            draft.paymentMethod === 'BANK_TRANSFER' ? draft.transferDate : undefined,
-          chequeNumber: draft.paymentMethod === 'CHEQUE' ? draft.chequeNumber.trim() : undefined,
-          chequeDate: draft.paymentMethod === 'CHEQUE' ? draft.chequeDate : undefined,
-          notes: draft.notes.trim() || undefined,
+          amount: allocatedAmount,
+          paymentMethod,
+          referenceNumber: paymentMethod === 'BANK_TRANSFER' ? referenceNumber.trim() : undefined,
+          transferDate: paymentMethod === 'BANK_TRANSFER' ? transferDate : undefined,
+          chequeNumber: paymentMethod === 'CHEQUE' ? chequeNumber.trim() : undefined,
+          chequeDate: paymentMethod === 'CHEQUE' ? chequeDate : undefined,
+          notes: notes.trim() || undefined,
         })),
       });
 
@@ -313,42 +527,44 @@ export function CustomerPaymentDetailPage() {
         })),
       };
 
-      setDrafts({});
+      setTotalCollectionInput('');
+      setManualAllocations({});
+      setIsManualMode(false);
+      setReferenceNumber('');
+      setChequeNumber('');
+      setNotes('');
       setActiveReceipt(receiptPayload);
-      // Automatically open Thermal Receipt modal on Cash collection (or let user print/save PDF/WhatsApp)
-      if (selectedSummary.hasCash) {
-        setReceiptModalOpen(true);
-      } else {
-        setReceiptModalOpen(true);
-      }
+      setReceiptModalOpen(true);
     } catch {
       // Error toast is already surfaced by api client
     }
   };
 
-  const buildSingleHistoryReceipt = (p: InvoicePaymentRecord): CollectionReceiptPayload => ({
-    receiptNumber: p.batchReceiptNumber || p.paymentNumber || p.id,
-    collectionDate: p.collectionDate || p.createdAt,
-    customerName: customer?.displayName || customer?.companyName || p.invoice?.customerName || 'Customer',
+  const buildGroupReceipt = (group: HistoryBatchGroup): CollectionReceiptPayload => ({
+    receiptNumber: group.receiptNumber,
+    collectionDate: group.collectionDate,
+    customerName:
+      customer?.displayName ||
+      customer?.companyName ||
+      group.items[0]?.invoice?.customerName ||
+      'Customer',
     customerCode: customer?.customerCode ?? null,
     customerPhone: customer?.primaryContactNumber ?? null,
     customerWhatsapp: customer?.whatsappNumber ?? null,
-    collectorName: p.collector?.fullName || 'Collector',
-    totalAmount: Number(p.amount),
+    collectorName: group.collectorName,
+    totalAmount: group.totalAmount,
     remainingCustomerBalance: financials?.totalOutstanding,
-    lines: [
-      {
-        invoiceId: p.invoiceId,
-        invoiceNumber: p.invoice?.invoiceNumber || p.invoiceId,
-        paymentNumber: p.paymentNumber || p.id,
-        paymentMethod: p.paymentMethod,
-        amount: Number(p.amount),
-        referenceNumber: p.referenceNumber,
-        transferDate: p.transferDate,
-        chequeNumber: p.chequeNumber,
-        chequeDate: p.chequeDate,
-      },
-    ],
+    lines: group.items.map((p) => ({
+      invoiceId: p.invoiceId,
+      invoiceNumber: p.invoice?.invoiceNumber || p.invoiceId,
+      paymentNumber: p.paymentNumber || p.id,
+      paymentMethod: p.paymentMethod,
+      amount: Number(p.amount),
+      referenceNumber: p.referenceNumber,
+      transferDate: p.transferDate,
+      chequeNumber: p.chequeNumber,
+      chequeDate: p.chequeDate,
+    })),
   });
 
   if (customerLoading || invoicesLoading) {
@@ -373,7 +589,7 @@ export function CustomerPaymentDetailPage() {
   }
 
   return (
-    <div className="p-3 sm:p-6 pb-28 sm:pb-8 max-w-6xl mx-auto space-y-4">
+    <div className="p-3 sm:p-6 pb-28 sm:pb-10 max-w-6xl mx-auto space-y-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -471,7 +687,7 @@ export function CustomerPaymentDetailPage() {
               : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
           )}
         >
-          Collection History ({customerPayments.length})
+          Collection History ({totalHistoryCount})
         </button>
         {isDirector && (
           <button
@@ -489,28 +705,9 @@ export function CustomerPaymentDetailPage() {
         )}
       </div>
 
-      {/* TAB 1: Invoice-Wise & Bulk Invoice-Wise Collection (or Director Read-Only Invoices) */}
+      {/* TAB 1: Invoice Selection & FIFO / Manual Payment Allocation */}
       {activeTab === 'collect' && (
-        <div className="space-y-3">
-          {canCollect && collectibleInvoices.length > 0 && (
-            <div className="flex items-center justify-between gap-2 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200">
-              <div className="text-xs text-slate-700">
-                Select one or multiple invoices below to record payments in a single submission.
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleSelectAllCollectible}
-                className="h-8 text-xs shrink-0"
-              >
-                {collectibleInvoices.every((i) => getDraft(i).selected)
-                  ? 'Clear Selection'
-                  : 'Select All'}
-              </Button>
-            </div>
-          )}
-
+        <div className="space-y-4">
           {(canCollect ? collectibleInvoices : issuedInvoices).length === 0 ? (
             <Card className="p-8 text-center space-y-2">
               <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto" />
@@ -522,273 +719,423 @@ export function CustomerPaymentDetailPage() {
               </p>
             </Card>
           ) : (
-            <div className="space-y-3">
-              {(canCollect ? collectibleInvoices : issuedInvoices).map((inv) => {
-                const draft = getDraft(inv);
-                const uncollected = Number(inv.uncollectedAmount ?? inv.balanceAmount ?? 0);
-                const pendingAmt = Number(inv.pendingPaymentAmount ?? 0);
-                const paidAmt = Number(inv.paidAmount ?? 0);
-                const totalAmt = Number(inv.totalAmount ?? 0);
+            <>
+              {/* Payment Amount & Method Controls (FIFO Auto-Allocator) */}
+              {canCollect && (
+                <Card className="p-4 border-slate-200 space-y-4 bg-white shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-primary" />
+                      <h2 className="text-sm font-bold text-slate-900">
+                        Payment Collection &amp; FIFO Allocation
+                      </h2>
+                    </div>
+                    <span className="text-xs text-slate-500">
+                      Selected Collectible:{' '}
+                      <strong className="text-slate-900 tabular-nums">
+                        {formatCurrency(selectedCollectibleTotal)}
+                      </strong>
+                    </span>
+                  </div>
 
-                return (
-                  <Card
-                    key={inv.id}
-                    className={cn(
-                      'p-3.5 sm:p-4 border transition-all',
-                      draft.selected && canCollect
-                        ? 'border-primary ring-2 ring-primary/15 bg-primary/[0.02]'
-                        : 'border-slate-200',
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        {canCollect && (
-                          <input
-                            type="checkbox"
-                            checked={draft.selected}
-                            onChange={() => toggleInvoice(inv)}
-                            className="mt-1 h-5 w-5 rounded border-slate-300 text-primary cursor-pointer shrink-0"
-                          />
-                        )}
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono font-bold text-sm text-slate-900">
-                              {inv.invoiceNumber}
-                            </span>
-                            <InvoiceStatusBadge
-                              status={inv.collectionStatus || inv.status}
-                            />
-                          </div>
-                          <div className="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-                            <span>Issued: {formatDate(inv.invoiceDate)}</span>
-                            <span>Due: {formatDate(inv.dueDate)}</span>
-                          </div>
-                        </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1.5">
+                        Collected Amount (LKR) *
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={totalCollectionInput}
+                          onChange={(e) => handleTotalCollectionChange(e.target.value)}
+                          placeholder="Enter total payment received..."
+                          className="flex-1 h-11 px-3 text-base font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary tabular-nums"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={handleFillSelectedBalance}
+                          disabled={selectedCollectibleTotal <= 0}
+                          className="h-11 px-3 text-xs font-semibold shrink-0"
+                        >
+                          Full ({formatCurrency(selectedCollectibleTotal)})
+                        </Button>
                       </div>
-
-                      <div className="text-right shrink-0">
-                        <div className="text-[11px] text-slate-500">Collectible</div>
-                        <div className="text-sm sm:text-base font-bold text-slate-900 tabular-nums">
-                          {formatCurrency(uncollected)}
-                        </div>
-                        <div className="text-[10.5px] text-slate-500 tabular-nums">
-                          of {formatCurrency(totalAmt)}
-                        </div>
-                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1.5">
+                        Automatically allocates oldest due date first (FIFO) across selected invoices.
+                      </p>
+                      {enteredTotalAmount > selectedCollectibleTotal + 0.01 && (
+                        <p className="text-[11px] text-red-600 font-semibold mt-1">
+                          Entered amount exceeds selected invoices&apos; collectible balance by{' '}
+                          {formatCurrency(enteredTotalAmount - selectedCollectibleTotal)}.
+                        </p>
+                      )}
                     </div>
 
-                    {(paidAmt > 0 || pendingAmt > 0) && (
-                      <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap gap-3 text-[11px]">
-                        {paidAmt > 0 && (
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1.5">
+                        Payment Method *
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            { value: 'CASH', label: 'Cash', icon: Banknote },
+                            { value: 'BANK_TRANSFER', label: 'Bank Transfer', icon: Landmark },
+                            { value: 'CHEQUE', label: 'Cheque', icon: CreditCard },
+                          ] as const
+                        ).map(({ value, label, icon: Icon }) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setPaymentMethod(value)}
+                            className={cn(
+                              'h-11 px-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer',
+                              paymentMethod === value
+                                ? 'bg-primary text-white border-primary shadow-xs'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50',
+                            )}
+                          >
+                            <Icon className="h-4 w-4 shrink-0" />
+                            <span className="truncate">{label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {paymentMethod === 'BANK_TRANSFER' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg bg-sky-50/70 p-3 border border-sky-200">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-sky-900 mb-1">
+                          Transfer Reference Number *
+                        </label>
+                        <input
+                          type="text"
+                          value={referenceNumber}
+                          onChange={(e) => setReferenceNumber(e.target.value)}
+                          placeholder="e.g. TXN-984210"
+                          className="w-full h-10 px-3 text-sm rounded-lg border border-sky-300 bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-sky-900 mb-1">
+                          Transfer Date *
+                        </label>
+                        <input
+                          type="date"
+                          value={transferDate}
+                          onChange={(e) => setTransferDate(e.target.value)}
+                          className="w-full h-10 px-3 text-sm rounded-lg border border-sky-300 bg-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {paymentMethod === 'CHEQUE' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg bg-amber-50/70 p-3 border border-amber-200">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-amber-900 mb-1">
+                          Cheque Number *
+                        </label>
+                        <input
+                          type="text"
+                          value={chequeNumber}
+                          onChange={(e) => setChequeNumber(e.target.value)}
+                          placeholder="e.g. CHQ-882194"
+                          className="w-full h-10 px-3 text-sm rounded-lg border border-amber-300 bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-amber-900 mb-1">
+                          Cheque Date *
+                        </label>
+                        <input
+                          type="date"
+                          value={chequeDate}
+                          onChange={(e) => setChequeDate(e.target.value)}
+                          className="w-full h-10 px-3 text-sm rounded-lg border border-amber-300 bg-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <input
+                      type="text"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Optional collection remarks..."
+                      className="w-full h-9 px-3 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white"
+                    />
+                  </div>
+
+                  {/* Live Allocation Distribution Summary */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span>
+                        Allocated:{' '}
+                        <strong className="text-slate-900 tabular-nums">
+                          {formatCurrency(allocationSummary.totalAllocated)}
+                        </strong>
+                      </span>
+                      <span className="text-emerald-700 font-medium">
+                        {allocationSummary.fullCount} Full
+                      </span>
+                      <span className="text-amber-700 font-medium">
+                        {allocationSummary.partialCount} Partial
+                      </span>
+                      {allocationSummary.unallocatedRemainder > 0 && (
+                        <span className="text-sky-700 font-medium">
+                          Unallocated: {formatCurrency(allocationSummary.unallocatedRemainder)}
+                        </span>
+                      )}
+                    </div>
+                    {isManualMode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsManualMode(false);
+                          setManualAllocations({});
+                        }}
+                        className="text-primary font-semibold hover:underline cursor-pointer"
+                      >
+                        Reset to FIFO Auto-Allocation
+                      </button>
+                    )}
+                  </div>
+                </Card>
+              )}
+
+              {/* Selection Header */}
+              {canCollect && collectibleInvoices.length > 0 && (
+                <div className="flex items-center justify-between gap-2 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200">
+                  <div className="text-xs text-slate-700">
+                    <strong>{selectedInvoiceIds.size}</strong> of{' '}
+                    <strong>{collectibleInvoices.length}</strong> outstanding invoice(s) selected
+                    (sorted oldest due date first).
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSelectAllCollectible}
+                    className="h-8 text-xs shrink-0"
+                  >
+                    {collectibleInvoices.every((i) => selectedInvoiceIds.has(i.id))
+                      ? 'Deselect All'
+                      : 'Select All'}
+                  </Button>
+                </div>
+              )}
+
+              {/* Invoice Cards */}
+              <div className="space-y-3">
+                {(canCollect ? collectibleInvoices : issuedInvoices).map((inv) => {
+                  const isSelected = selectedInvoiceIds.has(inv.id);
+                  const alloc = allocationsByInvoiceId[inv.id] ?? {
+                    invoiceId: inv.id,
+                    allocatedAmount: 0,
+                    settlementType: 'UNPAID' as const,
+                  };
+                  const uncollected = Number(inv.uncollectedAmount ?? inv.balanceAmount ?? 0);
+                  const pendingAmt = Number(inv.pendingPaymentAmount ?? 0);
+                  const paidAmt = Number(inv.paidAmount ?? 0);
+                  const totalAmt = Number(inv.totalAmount ?? 0);
+
+                  return (
+                    <Card
+                      key={inv.id}
+                      className={cn(
+                        'p-3.5 sm:p-4 border transition-all',
+                        isSelected && canCollect
+                          ? alloc.allocatedAmount > 0
+                            ? 'border-primary ring-2 ring-primary/15 bg-primary/[0.02]'
+                            : 'border-slate-300 bg-white'
+                          : 'border-slate-200 opacity-75 bg-slate-50/40',
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          {canCollect && (
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleInvoice(inv.id)}
+                              aria-label={`Select ${inv.invoiceNumber}`}
+                              className="mt-1 h-5 w-5 rounded border-slate-300 text-primary cursor-pointer shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono font-bold text-sm text-slate-900">
+                                {inv.invoiceNumber}
+                              </span>
+                              <InvoiceStatusBadge
+                                status={(inv.collectionStatus || inv.status) as any}
+                              />
+                              {canCollect && isSelected && getSettlementBadge(alloc.settlementType)}
+                            </div>
+                            <div className="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                              <span>Invoice Date: {formatDate(inv.invoiceDate)}</span>
+                              <span className="font-medium text-slate-700">
+                                Due Date: {formatDate(inv.dueDate)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div className="text-[11px] text-slate-500">Outstanding</div>
+                          <div className="text-sm sm:text-base font-bold text-slate-900 tabular-nums">
+                            {formatCurrency(uncollected)}
+                          </div>
+                          <div className="text-[10.5px] text-slate-500 tabular-nums">
+                            Original: {formatCurrency(totalAmt)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Financial Breakdown & Per-Invoice Allocation Input */}
+                      <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
                           <span className="text-emerald-700 font-medium">
                             Approved Paid: {formatCurrency(paidAmt)}
                           </span>
-                        )}
-                        {pendingAmt > 0 && (
-                          <span className="text-sky-700 font-medium">
-                            Pending Finance: {formatCurrency(pendingAmt)}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Per-Invoice Collection Form when selected */}
-                    {canCollect && draft.selected && (
-                      <div className="mt-3 pt-3 border-t border-slate-200 space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                              Collected Amount (LKR) *
-                            </label>
-                            <div className="flex gap-1.5">
-                              <input
-                                type="number"
-                                min="0.01"
-                                step="0.01"
-                                max={uncollected}
-                                value={draft.amount}
-                                onChange={(e) => updateDraft(inv, { amount: e.target.value })}
-                                className="flex-1 h-10 px-3 text-sm font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                              />
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => updateDraft(inv, { amount: String(uncollected) })}
-                                className="h-10 text-xs px-3"
-                              >
-                                Full
-                              </Button>
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                              Payment Method *
-                            </label>
-                            <div className="grid grid-cols-3 gap-1.5">
-                              {(
-                                [
-                                  { value: 'CASH', label: 'Cash', icon: Banknote },
-                                  { value: 'BANK_TRANSFER', label: 'Bank', icon: Landmark },
-                                  { value: 'CHEQUE', label: 'Cheque', icon: CreditCard },
-                                ] as const
-                              ).map(({ value, label, icon: Icon }) => (
-                                <button
-                                  key={value}
-                                  type="button"
-                                  onClick={() => updateDraft(inv, { paymentMethod: value })}
-                                  className={cn(
-                                    'h-10 px-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer',
-                                    draft.paymentMethod === value
-                                      ? 'bg-primary text-white border-primary shadow-xs'
-                                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50',
-                                  )}
-                                >
-                                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                                  <span>{label}</span>
-                                </button>
-                              ))}
-                            </div>
-                          </div>
+                          {pendingAmt > 0 && (
+                            <span className="text-sky-700 font-medium">
+                              Pending Finance: {formatCurrency(pendingAmt)}
+                            </span>
+                          )}
                         </div>
 
-                        {draft.paymentMethod === 'BANK_TRANSFER' && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg bg-sky-50/70 p-3 border border-sky-200">
-                            <div>
-                              <label className="block text-[11px] font-semibold text-sky-900 mb-1">
-                                Transfer Reference Number *
-                              </label>
-                              <input
-                                type="text"
-                                value={draft.referenceNumber}
-                                onChange={(e) =>
-                                  updateDraft(inv, { referenceNumber: e.target.value })
-                                }
-                                placeholder="e.g. TXN-984210"
-                                className="w-full h-10 px-3 text-sm rounded-lg border border-sky-300 bg-white"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-sky-900 mb-1">
-                                Transfer Date *
-                              </label>
-                              <input
-                                type="date"
-                                value={draft.transferDate}
-                                onChange={(e) =>
-                                  updateDraft(inv, { transferDate: e.target.value })
-                                }
-                                className="w-full h-10 px-3 text-sm rounded-lg border border-sky-300 bg-white"
-                              />
-                            </div>
+                        {canCollect && isSelected && (
+                          <div className="flex items-center gap-2 ml-auto">
+                            <span className="text-[11px] font-semibold text-slate-600">
+                              Allocated (LKR):
+                            </span>
+                            <input
+                              type="number"
+                              min="0"
+                              max={uncollected}
+                              step="0.01"
+                              value={
+                                isManualMode
+                                  ? manualAllocations[inv.id] ?? String(alloc.allocatedAmount)
+                                  : alloc.allocatedAmount > 0
+                                    ? String(alloc.allocatedAmount)
+                                    : ''
+                              }
+                              placeholder="0.00"
+                              onChange={(e) =>
+                                handleManualInvoiceAllocationChange(inv, e.target.value)
+                              }
+                              className="w-32 h-9 px-2.5 text-right text-sm font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary tabular-nums"
+                            />
                           </div>
                         )}
-
-                        {draft.paymentMethod === 'CHEQUE' && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg bg-amber-50/70 p-3 border border-amber-200">
-                            <div>
-                              <label className="block text-[11px] font-semibold text-amber-900 mb-1">
-                                Cheque Number *
-                              </label>
-                              <input
-                                type="text"
-                                value={draft.chequeNumber}
-                                onChange={(e) =>
-                                  updateDraft(inv, { chequeNumber: e.target.value })
-                                }
-                                placeholder="e.g. CHQ-882194"
-                                className="w-full h-10 px-3 text-sm rounded-lg border border-amber-300 bg-white"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-amber-900 mb-1">
-                                Cheque Date *
-                              </label>
-                              <input
-                                type="date"
-                                value={draft.chequeDate}
-                                onChange={(e) =>
-                                  updateDraft(inv, { chequeDate: e.target.value })
-                                }
-                                className="w-full h-10 px-3 text-sm rounded-lg border border-amber-300 bg-white"
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        <div>
-                          <input
-                            type="text"
-                            value={draft.notes}
-                            onChange={(e) => updateDraft(inv, { notes: e.target.value })}
-                            placeholder="Optional remarks for this invoice..."
-                            className="w-full h-9 px-3 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white"
-                          />
-                        </div>
                       </div>
-                    )}
-                  </Card>
-                );
-              })}
-            </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       )}
 
-      {/* TAB 2: Payment Collection History (Showing Collector Name, Handover Status & Receipt Actions) */}
+      {/* TAB 2: Collected Payment History (Grouped by Batch Receipt for Bulk Collections) */}
       {activeTab === 'history' && (
         <div className="space-y-3">
-          {customerPayments.length === 0 ? (
+          {customerPaymentGroups.length === 0 ? (
             <Card className="p-8 text-center text-sm text-slate-500">
               No payment collections recorded for this customer yet.
             </Card>
           ) : (
-            customerPayments.map((p) => {
-              const receipt = buildSingleHistoryReceipt(p);
+            customerPaymentGroups.map((group) => {
+              const receipt = buildGroupReceipt(group);
+              const isBulk = group.items.length > 1;
               return (
-                <Card key={p.id} className="p-3.5 sm:p-4 border-slate-200 space-y-2.5">
+                <Card key={group.key} className="p-3.5 sm:p-4 border-slate-200 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono font-bold text-sm text-slate-900">
-                          {p.paymentNumber || p.receiptNumber}
+                          {group.receiptNumber}
                         </span>
-                        {getPaymentApprovalBadge(p.status)}
-                        {getHandoverBadge(p.handoverStatus)}
+                        {isBulk && (
+                          <Badge variant="info" className="text-[10px]">
+                            Bulk ({group.items.length} invoices)
+                          </Badge>
+                        )}
+                        {!isBulk && (
+                          <>
+                            {getPaymentApprovalBadge(group.items[0].status)}
+                            {getHandoverBadge(group.items[0].handoverStatus)}
+                          </>
+                        )}
                       </div>
                       <div className="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
                         <span className="inline-flex items-center gap-1">
-                          <FileText className="h-3.5 w-3.5" />
-                          Invoice: <strong>{p.invoice?.invoiceNumber}</strong>
-                        </span>
-                        <span className="inline-flex items-center gap-1">
                           <Clock className="h-3.5 w-3.5" />
-                          {formatDateTime(p.collectionDate)}
+                          {formatDateTime(group.collectionDate)}
                         </span>
+                        {!isBulk && (
+                          <span className="inline-flex items-center gap-1">
+                            <FileText className="h-3.5 w-3.5" />
+                            Invoice: <strong>{group.items[0].invoice?.invoiceNumber}</strong>
+                          </span>
+                        )}
                       </div>
                     </div>
 
                     <div className="text-right">
                       <div className="text-base font-bold text-slate-900 tabular-nums">
-                        {formatCurrency(Number(p.amount))}
+                        {formatCurrency(group.totalAmount)}
                       </div>
                       <div className="text-[11px] font-semibold text-slate-600">
-                        {p.paymentMethod === 'BANK_TRANSFER'
-                          ? `Bank Transfer (${p.referenceNumber || '-'})`
-                          : p.paymentMethod === 'CHEQUE'
-                            ? `Cheque (${p.chequeNumber || '-'})`
+                        {group.paymentMethod === 'BANK_TRANSFER'
+                          ? `Bank Transfer (${group.referenceNumber || '-'})`
+                          : group.paymentMethod === 'CHEQUE'
+                            ? `Cheque (${group.chequeNumber || '-'})`
                             : 'Cash'}
                       </div>
                     </div>
                   </div>
 
+                  {/* Individual Invoice Allocations inside a Bulk Collection */}
+                  {isBulk && (
+                    <div className="rounded-lg bg-slate-50 border border-slate-200 divide-y divide-slate-200">
+                      {group.items.map((item) => (
+                        <div
+                          key={item.id}
+                          className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono font-semibold text-slate-900">
+                              {item.invoice?.invoiceNumber || item.invoiceId}
+                            </span>
+                            <span className="text-[11px] text-slate-500 font-mono">
+                              ({item.paymentNumber})
+                            </span>
+                            {getPaymentApprovalBadge(item.status)}
+                            {getHandoverBadge(item.handoverStatus)}
+                          </div>
+                          <span className="font-bold text-slate-900 tabular-nums">
+                            {formatCurrency(Number(item.amount))}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
                     <div className="flex items-center gap-1.5 text-slate-700">
                       <UserCheck className="h-3.5 w-3.5 text-primary" />
                       <span>
-                        Collected by: <strong>{p.collector?.fullName || 'Collector'}</strong>
-                        {p.collector?.role?.name ? ` (${p.collector.role.name})` : ''}
+                        Collected by: <strong>{group.collectorName}</strong>
+                        {group.collectorRole ? ` (${group.collectorRole})` : ''}
                       </span>
                     </div>
 
@@ -835,27 +1182,27 @@ export function CustomerPaymentDetailPage() {
         </div>
       )}
 
-      {/* Sticky Bottom Collection Bar (Mobile & Desktop) when invoices are selected */}
-      {canCollect && activeTab === 'collect' && selectedLines.length > 0 && (
+      {/* Sticky Bottom Collection Bar */}
+      {canCollect && activeTab === 'collect' && collectibleInvoices.length > 0 && (
         <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md shadow-2xl px-3 py-3 sm:px-6">
           <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
               <span className="font-bold text-slate-900">
-                {selectedLines.length} invoice(s) selected
+                {allocationSummary.allocatedLines.length} invoice(s) allocated
               </span>
-              {selectedSummary.cash > 0 && (
-                <span className="text-emerald-700 font-semibold">
-                  Cash: {formatCurrency(selectedSummary.cash)}
-                </span>
-              )}
-              {selectedSummary.bank > 0 && (
+              <span className="text-slate-600">
+                Method:{' '}
+                <strong className="text-slate-900">
+                  {paymentMethod === 'BANK_TRANSFER'
+                    ? 'Bank Transfer'
+                    : paymentMethod === 'CHEQUE'
+                      ? 'Cheque'
+                      : 'Cash'}
+                </strong>
+              </span>
+              {allocationSummary.unallocatedRemainder > 0 && (
                 <span className="text-sky-700 font-semibold">
-                  Bank: {formatCurrency(selectedSummary.bank)}
-                </span>
-              )}
-              {selectedSummary.cheque > 0 && (
-                <span className="text-amber-700 font-semibold">
-                  Cheque: {formatCurrency(selectedSummary.cheque)}
+                  Unallocated: {formatCurrency(allocationSummary.unallocatedRemainder)}
                 </span>
               )}
             </div>
@@ -866,12 +1213,17 @@ export function CustomerPaymentDetailPage() {
                   Total Collection
                 </div>
                 <div className="text-base font-black text-slate-900 tabular-nums">
-                  {formatCurrency(selectedSummary.total)}
+                  {formatCurrency(allocationSummary.totalAllocated)}
                 </div>
               </div>
               <Button
                 type="button"
-                disabled={bulkMutation.isPending}
+                disabled={
+                  bulkMutation.isPending ||
+                  allocationSummary.allocatedLines.length === 0 ||
+                  allocationSummary.overAllocated ||
+                  enteredTotalAmount > selectedCollectibleTotal + 0.01
+                }
                 onClick={handleSubmitCollection}
                 className="h-11 px-5 text-sm font-bold shadow-md"
               >
