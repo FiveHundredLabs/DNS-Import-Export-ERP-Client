@@ -132,8 +132,6 @@ export function evaluateOrderApproval(
   let loyaltyDiscountLimit = 0;
   let loyaltyDiscountBreached = false;
   let productDiscountBreached = false;
-  let hasDirectorDiscount = false;
-  let hasManagerDiscount = false;
 
   // 1. Evaluate Line Items & the two Discount Special Approval Scenarios (Scenarios 3 & 4)
   for (const item of items) {
@@ -168,7 +166,6 @@ export function evaluateOrderApproval(
           `Loyalty Discount Exceeded: "${itemName}" discount (${item.discountPercentage}%) exceeds ${loyaltyLevel} customer's permitted ${permittedLevelsLabel} allowance (${allowedProductDiscount}%).`,
         );
       }
-      hasManagerDiscount = true;
     }
 
     // Scenario 4: Final Effective Discount Exceeds Allowed Product Discount
@@ -188,11 +185,6 @@ export function evaluateOrderApproval(
         reasons.push(
           `Allowed Product Discount Exceeded: "${itemName}" final effective discount (${effectiveFinalDiscount}%) exceeds allowed product discount (${allowedProductDiscount}%).`,
         );
-      }
-      if (effectiveFinalDiscount > 15) {
-        hasDirectorDiscount = true;
-      } else {
-        hasManagerDiscount = true;
       }
     }
   }
@@ -248,12 +240,8 @@ export function evaluateOrderApproval(
 
   if (isManagerOrDirector) {
     targetApproverRole = userRole as 'MANAGER' | 'DIRECTOR';
-  } else if (isSpecialApproval) {
-    if (userRole === 'SALES_MANAGER') {
-      targetApproverRole = hasDirectorDiscount ? 'DIRECTOR' : 'MANAGER';
-    } else {
-      targetApproverRole = 'SALES_MANAGER';
-    }
+  } else if (isSpecialApproval && userRole === 'SALES_MANAGER') {
+    targetApproverRole = 'MANAGER';
   }
 
   return {
@@ -298,7 +286,7 @@ export function canApproveOrder(
   }
 
   if (userRole === 'SALES_MANAGER') {
-    if (isSpecialApproval && isOrderCreator) {
+    if (isOrderCreator && (isSpecialApproval || targetApproverRole === 'SALES_MANAGER')) {
       return false;
     }
     return targetApproverRole === 'SALES_MANAGER';

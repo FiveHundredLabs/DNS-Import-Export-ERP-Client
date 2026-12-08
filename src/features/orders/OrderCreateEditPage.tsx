@@ -157,7 +157,9 @@ export function OrderCreateEditPage() {
       existingOrder.currentApprovalOwnerRole ||
         existingOrder.currentApproverRole ||
         existingOrder.targetApproverRole,
-      existingOrder.isSpecialApproval
+      existingOrder.isSpecialApproval,
+      ((existingOrder as { createdBy?: string }).createdBy || existingOrder.salesRepId) ===
+        currentUser?.id,
     )
   );
 
