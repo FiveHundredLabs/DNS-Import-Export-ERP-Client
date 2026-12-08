@@ -180,8 +180,8 @@ export function OrderDetailPage() {
       setIsCloseOrderOpen(false);
       setClosureReasonNotes('');
       await refetchOrder();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Order closure failed.');
+    } catch {
+      // Error toast is already shown by the shared API interceptor (backend message).
     } finally {
       setIsSubmittingClosure(false);
     }
@@ -193,8 +193,8 @@ export function OrderDetailPage() {
       await submitOrderMutation.mutateAsync({ id: order.id, payload: {} });
       toast.success(`Sales Order ${order.orderNumber} submitted for approval.`);
       await refetchOrder();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Submission failed.');
+    } catch {
+      // Error toast is already shown by the shared API interceptor (backend message).
     }
   };
 
@@ -244,8 +244,8 @@ export function OrderDetailPage() {
       setActionType(null);
       setActionComment('');
       await refetchOrder();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Action failed.');
+    } catch {
+      // Error toast is already shown by the shared API interceptor (backend message).
     } finally {
       setIsActionSubmitting(false);
     }
