@@ -72,7 +72,7 @@ export function FinanceDashboardPage() {
     {
       title: 'Cost Pending GRNs',
       description: 'Convert verified Goods Received Notes into supplier liability bills.',
-      path: '/finance/ap/bills/new',
+      path: '/finance/ap/bills',
       icon: Boxes,
       badge: 'AP Daily',
       actionText: 'Cost GRNs',

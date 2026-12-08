@@ -83,6 +83,8 @@ export function PaymentCollectionPage() {
   const [chequeNumber, setChequeNumber] = useState('');
   const [chequeDate, setChequeDate] = useState('');
   const [bankName, setBankName] = useState('');
+  const [transferReference, setTransferReference] = useState('');
+  const [transferDate, setTransferDate] = useState('');
   const [notes, setNotes] = useState('');
   const [allocations, setAllocations] = useState<Record<string, number>>({});
 
@@ -385,26 +387,37 @@ export function PaymentCollectionPage() {
       return;
     }
 
+    if (paymentMethod === 'CHEQUE' && Math.abs(totalAllocated - payAmount) > 0.001) {
+      setErrorMessage('Allocate the full cheque amount to the selected invoices.');
+      return;
+    }
+
     try {
       setSubmitting(true);
-      let firstCreated: Payment | null = null;
-      for (const alloc of allocArray) {
-        const record = await invoicePaymentsApi.record({
-          invoiceId: alloc.invoiceId,
-          amount: alloc.allocatedAmount,
+      const result = await invoicePaymentsApi.recordBulk({
+        customerId: selectedCustomer.id,
+        items: allocArray.map((allocation) => ({
+          invoiceId: allocation.invoiceId,
+          amount: allocation.allocatedAmount,
           paymentMethod,
+          referenceNumber: paymentMethod === 'BANK_TRANSFER' ? transferReference.trim() : undefined,
+          transferDate: paymentMethod === 'BANK_TRANSFER' ? transferDate : undefined,
           chequeNumber: paymentMethod === 'CHEQUE' ? chequeNumber : undefined,
           chequeDate: paymentMethod === 'CHEQUE' ? chequeDate : undefined,
           bankName: paymentMethod === 'CHEQUE' ? bankName : undefined,
           notes: notes.trim() || undefined,
-        });
-        if (!firstCreated) {
-          firstCreated = mapInvoicePaymentToUiPayment(record);
-        }
-      }
+        })),
+      });
 
-      if (firstCreated) {
-        setCreatedPayment(firstCreated);
+      const first = result.payments[0];
+      if (first) {
+        const receipt = mapInvoicePaymentToUiPayment(first);
+        setCreatedPayment({
+          ...receipt,
+          amount: result.totalCollected,
+          receiptNumber: result.batchReceiptNumber || receipt.receiptNumber,
+          invoiceAllocations: allocArray,
+        });
         setReceiptModalOpen(true);
       }
     } catch (err: any) {
@@ -626,6 +639,19 @@ export function PaymentCollectionPage() {
                 />
               </div>
             </div>
+
+            {paymentMethod === 'BANK_TRANSFER' && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold">
+                  Transfer reference
+                  <Input value={transferReference} onChange={(event) => setTransferReference(event.target.value)} required />
+                </label>
+                <label className="text-xs font-semibold">
+                  Transfer date
+                  <Input type="date" value={transferDate} onChange={(event) => setTransferDate(event.target.value)} required />
+                </label>
+              </div>
+            )}
 
             {/* Cheque Specific Fields */}
             {paymentMethod === 'CHEQUE' && (
@@ -1234,7 +1260,7 @@ export function PaymentCollectionPage() {
         }}
         payment={createdPayment}
         customerBalance={
-          selectedCustomer && receiptType === 'sales'
+          selectedCustomer?.financials && receiptType === 'sales'
             ? Math.max(0, selectedCustomer.financials.totalOutstanding - (createdPayment?.amount || 0))
             : undefined
         }

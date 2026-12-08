@@ -57,7 +57,7 @@ export function ExpenseDeskPage({ defaultTab }: ExpenseDeskPageProps) {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => navigate('/finance/ap/bills/new')}
+              onClick={() => navigate('/finance/ap/bills')}
               className="text-xs h-8 gap-1.5 font-medium border-border"
             >
               <Receipt className="h-3.5 w-3.5 text-primary" />
