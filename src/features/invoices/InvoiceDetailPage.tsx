@@ -11,6 +11,7 @@ import { Textarea } from '../../components/ui/textarea';
 import { useAuth } from '../../hooks/useAuth';
 import { useInvoice, useInvoiceApprovalAction, useInvoicePdfData, useIssueInvoice, useUpdateInvoiceDraft } from '../../api/invoices/invoices.hooks';
 import type { InvoicePdfData, InvoiceStatus } from '../../api/invoices/invoices.types';
+import { InvoiceStatusBadge } from './InvoiceStatusBadge';
 import { extractErrorMessage } from '../../api/client';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { ConfirmButton } from '../../components/ui/confirm-button';
@@ -117,7 +118,7 @@ export function InvoiceDetailPage() {
 
   return (
     <main className="w-full space-y-5 px-4 py-5 sm:px-6 lg:px-8">
-      <div className="screen-only"><PageHeader title={invoice.invoiceNumber} subtitle={`${invoice.customerName} · Order ${invoice.order?.orderNumber ?? '—'}`} badge={<div className="flex items-center gap-2"><Badge variant={statusVariant(invoice.status)}>{invoice.status.replace(/_/g, ' ')}</Badge>{invoice.postedToGL && <Badge variant="success">Posted to GL</Badge>}</div>} backUrl="/invoices" backLabel="Invoices" actions={<Button variant="outline" onClick={() => void print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>} /></div>
+      <div className="screen-only"><PageHeader title={invoice.invoiceNumber} subtitle={`${invoice.customerName} · Order ${invoice.order?.orderNumber ?? '—'}`} badge={<div className="flex items-center gap-2"><InvoiceStatusBadge status={invoice.collectionStatus || invoice.status} />{invoice.postedToGL && <Badge variant="success">Posted to GL</Badge>}</div>} backUrl="/invoices" backLabel="Invoices" actions={<Button variant="outline" onClick={() => void print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>} /></div>
       {issueReasons.length > 0 && <div className="screen-only flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="font-semibold">Manager or Director approval required</p><ul className="mt-1 list-disc pl-5">{issueReasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></div></div>}
       {invoice.status === 'PENDING_APPROVAL' && exceptionReasons.length > 0 && <div className="screen-only flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="font-semibold">Exception sent for review</p><p className="mt-1">{exceptionReasons[0]}</p></div></div>}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,.75fr)]">

@@ -10,14 +10,21 @@ import { invoicePaymentsApi } from './invoice-payments.api';
 import { coaKeys } from '../finance/coa/coa.hooks';
 import { journalKeys } from '../finance/journals/journals.hooks';
 import { pdcKeys } from '../finance/pdc/pdc.hooks';
+import { customerQueryKeys } from '../customers/customers.hooks';
 import type {
   ApproveInvoicePaymentPayload,
+  BulkPaymentResponse,
   CollectionSummaryQueryParams,
+  FinanceRecipient,
   InvoicePaymentQueryParams,
   InvoicePaymentRecord,
+  MyHandoverCollectionsResponse,
   PaginatedInvoicePaymentsResponse,
+  RecordBulkPaymentPayload,
   RecordInvoicePaymentPayload,
   RejectInvoicePaymentPayload,
+  RequestHandoverPayload,
+  RequestHandoverResponse,
   ReverseInvoicePaymentPayload,
 } from './invoice-payments.types';
 
@@ -39,6 +46,8 @@ export const invoicePaymentKeys = {
   list: (params?: InvoicePaymentQueryParams) => [...invoicePaymentKeys.lists(), params] as const,
   details: () => [...invoicePaymentKeys.all, 'detail'] as const,
   detail: (id: string) => [...invoicePaymentKeys.details(), id] as const,
+  financeRecipients: () => [...invoicePaymentKeys.all, 'finance-recipients'] as const,
+  myHandoverCollections: () => [...invoicePaymentKeys.all, 'my-handover-collections'] as const,
   collectionSummary: (params?: CollectionSummaryQueryParams) =>
     [...invoicePaymentKeys.all, 'collection-summary', params] as const,
   cashHeld: (params?: CollectionSummaryQueryParams) =>
@@ -72,6 +81,36 @@ export function useInvoicePayment(id: string): UseQueryResult<InvoicePaymentReco
   );
 }
 
+export function useFinanceRecipients(
+  enabled: boolean = true,
+): UseQueryResult<FinanceRecipient[], Error> {
+  const client = useSafeQueryClient();
+  return useQuery(
+    {
+      queryKey: invoicePaymentKeys.financeRecipients(),
+      queryFn: ({ signal }) => invoicePaymentsApi.getFinanceRecipients(signal),
+      enabled,
+      staleTime: 60_000,
+    },
+    client,
+  );
+}
+
+export function useMyHandoverCollections(
+  enabled: boolean = true,
+): UseQueryResult<MyHandoverCollectionsResponse, Error> {
+  const client = useSafeQueryClient();
+  return useQuery(
+    {
+      queryKey: invoicePaymentKeys.myHandoverCollections(),
+      queryFn: ({ signal }) => invoicePaymentsApi.getMyHandoverCollections(signal),
+      enabled,
+      staleTime: 0,
+    },
+    client,
+  );
+}
+
 export function useRecordInvoicePayment() {
   const queryClient = useSafeQueryClient();
   return useMutation(
@@ -80,6 +119,35 @@ export function useRecordInvoicePayment() {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: invoicePaymentKeys.all });
         queryClient.invalidateQueries({ queryKey: ['invoices'] });
+        queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
+      },
+    },
+    queryClient,
+  );
+}
+
+export function useRecordBulkInvoicePayment() {
+  const queryClient = useSafeQueryClient();
+  return useMutation<BulkPaymentResponse, Error, RecordBulkPaymentPayload>(
+    {
+      mutationFn: (payload: RecordBulkPaymentPayload) => invoicePaymentsApi.recordBulk(payload),
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: invoicePaymentKeys.all });
+        queryClient.invalidateQueries({ queryKey: ['invoices'] });
+        queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
+      },
+    },
+    queryClient,
+  );
+}
+
+export function useRequestPaymentHandover() {
+  const queryClient = useSafeQueryClient();
+  return useMutation<RequestHandoverResponse, Error, RequestHandoverPayload>(
+    {
+      mutationFn: (payload: RequestHandoverPayload) => invoicePaymentsApi.requestHandover(payload),
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: invoicePaymentKeys.all });
       },
     },
     queryClient,
@@ -96,6 +164,7 @@ export function useApproveInvoicePayment() {
         queryClient.invalidateQueries({ queryKey: invoicePaymentKeys.all });
         queryClient.invalidateQueries({ queryKey: invoicePaymentKeys.detail(variables.id) });
         queryClient.invalidateQueries({ queryKey: ['invoices'] });
+        queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
         queryClient.invalidateQueries({ queryKey: coaKeys.all });
         queryClient.invalidateQueries({ queryKey: journalKeys.all });
         queryClient.invalidateQueries({ queryKey: pdcKeys.all });
@@ -114,6 +183,8 @@ export function useRejectInvoicePayment() {
       onSuccess: (_data, variables) => {
         queryClient.invalidateQueries({ queryKey: invoicePaymentKeys.all });
         queryClient.invalidateQueries({ queryKey: invoicePaymentKeys.detail(variables.id) });
+        queryClient.invalidateQueries({ queryKey: ['invoices'] });
+        queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
       },
     },
     queryClient,
@@ -130,6 +201,7 @@ export function useReverseInvoicePayment() {
         queryClient.invalidateQueries({ queryKey: invoicePaymentKeys.all });
         queryClient.invalidateQueries({ queryKey: invoicePaymentKeys.detail(variables.id) });
         queryClient.invalidateQueries({ queryKey: ['invoices'] });
+        queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
         queryClient.invalidateQueries({ queryKey: coaKeys.all });
         queryClient.invalidateQueries({ queryKey: journalKeys.all });
       },

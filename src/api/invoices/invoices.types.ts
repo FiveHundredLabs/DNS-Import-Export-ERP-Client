@@ -1,3 +1,5 @@
+import type { InvoiceCollectionStatus } from '../customers/customers.types';
+
 export type InvoiceStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'ISSUED' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
 export type DecimalValue = string | number;
 
@@ -5,6 +7,7 @@ export interface InvoiceQuery {
   page?: number;
   limit?: number;
   status?: InvoiceStatus;
+  collectionStatus?: InvoiceCollectionStatus;
   orderId?: string;
   customerId?: string;
   salesRepId?: string;
@@ -61,6 +64,11 @@ export interface InvoiceApi {
   taxableAmount: DecimalValue;
   taxAmount: DecimalValue;
   totalAmount: DecimalValue;
+  paidAmount?: DecimalValue;
+  balanceAmount?: DecimalValue;
+  pendingPaymentAmount?: DecimalValue;
+  uncollectedAmount?: DecimalValue;
+  collectionStatus?: InvoiceCollectionStatus | null;
   notes?: string | null;
   postedToGL?: boolean;
   journalEntryId?: string | null;

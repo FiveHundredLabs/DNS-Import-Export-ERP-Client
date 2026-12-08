@@ -108,14 +108,85 @@ export interface UpdateCustomerPayload {
   paymentTermNotes?: string;
 }
 
+export type InvoiceCollectionStatus =
+  | 'PENDING'
+  | 'NEARBY_DUE'
+  | 'OVERDUE'
+  | 'PARTIALLY_COLLECTED'
+  | 'COLLECTED'
+  | 'PARTIALLY_PAID'
+  | 'PAID';
+
 export interface CustomerFinancialsResponse {
+  totalInvoiced: number;
+  totalCollected: number;
+  pendingApprovalAmount: number;
+  approvedPaidAmount: number;
   totalOutstanding: number;
+  uncollectedBalance: number;
   currentDue: number;
   nearDue: number;
   overdue: number;
+  partiallyCollectedBalance: number;
   availableCredit: number;
   lastPaymentDate?: string | null;
   lastPaymentAmount?: number | null;
+}
+
+export interface CustomerCollectionsOverviewItem {
+  id: string;
+  customerCode: string | null;
+  companyName: string;
+  displayName: string;
+  contactPerson: string;
+  whatsappNumber: string | null;
+  primaryContactNumber: string;
+  creditLimit: number;
+  creditPeriod: number | null;
+  area?: { id: string; areaName: string } | null;
+  salesRep?: { id: string; fullName: string; displayName: string } | null;
+  outstandingInvoiceCount: number;
+  totalInvoiced: number;
+  totalCollected: number;
+  pendingApprovalAmount: number;
+  approvedPaidAmount: number;
+  totalOutstanding: number;
+  uncollectedBalance: number;
+  overdue: number;
+  nearDue: number;
+  partiallyCollectedBalance: number;
+}
+
+export interface CustomerCollectionsOverviewResponse {
+  data: CustomerCollectionsOverviewItem[];
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  };
+  kpi: {
+    totalInvoiced: number;
+    totalCollected: number;
+    pendingApprovalAmount: number;
+    approvedPaidAmount: number;
+    totalOutstanding: number;
+    uncollectedBalance: number;
+    overdue: number;
+    nearDue: number;
+  };
+  permissions: {
+    canCollect: boolean;
+  };
+}
+
+export interface CustomerCollectionsOverviewQuery {
+  page?: number;
+  limit?: number;
+  search?: string;
+  areaId?: string;
+  salesRepId?: string;
+  onlyWithOutstanding?: boolean;
 }
 
 export interface CustomerOutstandingItem {
@@ -124,6 +195,8 @@ export interface CustomerOutstandingItem {
     customerCode: string | null;
     companyName: string;
     displayName: string;
+    whatsappNumber: string | null;
+    primaryContactNumber: string;
     salesRepId: string | null;
     areaManagerId: string | null;
   };
@@ -133,11 +206,16 @@ export interface CustomerOutstandingItem {
     invoiceDate: string;
     dueDate: string;
     status: string;
+    collectionStatus: InvoiceCollectionStatus | null;
     totalAmount: string;
     paidAmount: string;
+    pendingPaymentAmount: string;
     balanceAmount: string;
+    uncollectedAmount: string;
   }>;
   totalOutstanding: string;
+  pendingApprovalAmount: string;
+  uncollectedBalance: string;
 }
 
 export interface UpdateCommercialTermsPayload {
