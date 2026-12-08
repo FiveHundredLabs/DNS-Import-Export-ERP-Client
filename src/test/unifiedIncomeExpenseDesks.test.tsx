@@ -319,7 +319,7 @@ describe('Unified Income & Expense Desks & Navigation Grouping Overhaul', () => 
   });
 
   describe('3. Sidebar Navigation Grouping Overhaul', () => {
-    it('renders the exact 10 clean, purposeful items in Sidebar for Finance', async () => {
+    it('shows Finance links and keeps collection tracking in the Finance layout', async () => {
       render(
         <MemoryRouter initialEntries={['/finance/income']}>
           <Sidebar isOpen={true} onClose={() => {}} />
@@ -346,6 +346,9 @@ describe('Unified Income & Expense Desks & Navigation Grouping Overhaul', () => 
       // Verify direct paths
       const incomeLink = screen.getByRole('link', { name: /Income & Collections/i });
       expect(incomeLink.getAttribute('href')).toBe('/finance/income');
+      const collectionsLink = screen.getByRole('link', { name: 'Sales Collection Tracking' });
+      expect(collectionsLink).toHaveAttribute('href', '/finance/collections');
+
 
       const expenseLink = screen.getByRole('link', { name: /Expense & Payables/i });
       expect(expenseLink.getAttribute('href')).toBe('/finance/expense');

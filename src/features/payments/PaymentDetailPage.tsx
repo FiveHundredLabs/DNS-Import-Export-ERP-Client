@@ -25,9 +25,9 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-export function PaymentDetailPage() {
+export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: string }) {
   const { id = '' } = useParams<{ id: string }>();
-  const goBack = useSmartBack('/payments');
+  const goBack = useSmartBack(backPath);
   const { data: payment, isLoading } = useInvoicePayment(id);
   const [receiptOpen, setReceiptOpen] = useState(false);
 
@@ -82,8 +82,8 @@ export function PaymentDetailPage() {
         <p className="text-xs text-slate-500">
           The requested payment receipt record could not be found or is outside your territory.
         </p>
-        <Link to="/payments" className="text-primary text-xs font-semibold underline block">
-          Return to Daily Handover &amp; Payments
+        <Link to={backPath} className="text-primary text-xs font-semibold underline block">
+          {backPath === '/payments' ? 'Return to Daily Handover & Payments' : 'Return to Sales Collection Tracking'}
         </Link>
       </div>
     );

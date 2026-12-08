@@ -278,7 +278,7 @@ const ProductSalesReportPage = React.lazy(() =>
   import('./features/reports/sales/ProductSalesReportPage').then(m => ({ default: m.ProductSalesReportPage || m.default }))
 );
 const SalesCollectionReportPage = React.lazy(() =>
-  import('./features/reports/sales/SalesCollectionReportPage').then(m => ({ default: m.SalesCollectionReportPage || m.default }))
+  import('./features/reports/sales/SalesCollectionReportPage').then(m => ({ default: m.SalesCollectionReportPage }))
 );
 const SalesOutstandingReportPage = React.lazy(() =>
   import('./features/reports/sales/SalesOutstandingReportPage').then(m => ({ default: m.SalesOutstandingReportPage || m.default }))
@@ -1197,6 +1197,8 @@ export function App() {
 
           {/* Unified Income & Expense Desks (Al Akleel Unified Architecture) */}
           <Route path="income" element={<IncomeDeskPage />} />
+          <Route path="collections" element={<SalesCollectionReportPage receiptBasePath="/finance/collections" />} />
+          <Route path="collections/:id" element={<PaymentDetailPage backPath="/finance/collections" />} />
           <Route path="receipts/new" element={<PaymentCollectionPage />} />
           <Route path="income/receipts/new" element={<Navigate to="/finance/receipts/new" replace />} />
           <Route path="income/new-receipt" element={<Navigate to="/finance/receipts/new" replace />} />

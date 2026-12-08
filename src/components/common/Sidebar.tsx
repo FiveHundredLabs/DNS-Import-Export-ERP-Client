@@ -340,7 +340,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'accounts', name: 'Chart of Accounts', path: '/finance/accounts', icon: BookOpen, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'categories', name: 'Categories Registry', path: '/finance/categories', icon: FolderTree, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'income-desk', name: 'Income & Collections', path: '/finance/income', icon: Banknote, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'finance-collection-tracking', name: 'Sales Collection Tracking', path: '/reports/sales/collections', icon: Banknote, category: 'finance', allowedRoles: ['FINANCE_OFFICER', 'FINANCE_MANAGER'] },
+    { id: 'finance-collection-tracking', name: 'Sales Collection Tracking', path: '/finance/collections', icon: Banknote, category: 'finance', allowedRoles: ['FINANCE_OFFICER', 'FINANCE_MANAGER'] },
     { id: 'expense-desk', name: 'Expense & Payables', path: '/finance/expense', icon: CreditCard, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'ap-bills', name: 'Vendor Bill Costing (AP)', path: '/finance/ap/bills', icon: Receipt, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'commercial-notes', name: 'Credit & Debit Notes', path: '/finance/notes', icon: RotateCcw, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
