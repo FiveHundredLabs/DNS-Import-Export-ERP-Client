@@ -1,5 +1,5 @@
-import { apiGetPaginated, apiGet, apiPost, apiPatch, apiDelete } from '../client';
-import {
+import { apiClient, apiGetPaginated, apiGet, apiPost, apiPatch, apiDelete } from '../client';
+import type {
   Customer,
   CreateCustomerStep1Payload,
   CompleteCustomerStep2Payload,
@@ -9,6 +9,7 @@ import {
   UpdateCustomerStatusPayload,
   CustomerFinancialsResponse,
   CustomerOutstandingItem,
+  CustomerCollectionsOverviewItem,
   CustomerCollectionsOverviewQuery,
   CustomerCollectionsOverviewResponse,
   ListCustomersParams,
@@ -75,11 +76,57 @@ export const customersApi = {
     params: CustomerCollectionsOverviewQuery = {},
     signal?: AbortSignal,
   ): Promise<CustomerCollectionsOverviewResponse> => {
-    return apiGet<CustomerCollectionsOverviewResponse>('/customers/collections-overview', {
+    const response = await apiClient.get('/customers/collections-overview', {
       params,
       signal,
       suppressErrorToast: true,
     });
+    const raw = response.data as Record<string, any>;
+    const payload =
+      raw?.data && !Array.isArray(raw.data) && Array.isArray(raw.data.data)
+        ? raw.data
+        : raw;
+    const items: CustomerCollectionsOverviewItem[] = Array.isArray(payload?.data)
+      ? payload.data
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : [];
+    const rawMeta = payload?.meta ?? raw?.meta ?? {};
+    const limit = Number(rawMeta.limit ?? params.limit ?? 20) || 20;
+    const total = Number(rawMeta.total ?? items.length) || 0;
+    const page = Number(rawMeta.page ?? params.page ?? 1) || 1;
+    const totalPages = Number(rawMeta.totalPages ?? Math.max(1, Math.ceil(total / limit))) || 1;
+
+    const computedKpi = items.reduce(
+      (acc, item) => ({
+        totalInvoiced: acc.totalInvoiced + (Number(item.totalInvoiced) || 0),
+        totalCollected: acc.totalCollected + (Number(item.totalCollected) || 0),
+        pendingApprovalAmount:
+          acc.pendingApprovalAmount + (Number(item.pendingApprovalAmount) || 0),
+        approvedPaidAmount: acc.approvedPaidAmount + (Number(item.approvedPaidAmount) || 0),
+        totalOutstanding: acc.totalOutstanding + (Number(item.totalOutstanding) || 0),
+        uncollectedBalance: acc.uncollectedBalance + (Number(item.uncollectedBalance) || 0),
+        overdue: acc.overdue + (Number(item.overdue) || 0),
+        nearDue: acc.nearDue + (Number(item.nearDue) || 0),
+      }),
+      {
+        totalInvoiced: 0,
+        totalCollected: 0,
+        pendingApprovalAmount: 0,
+        approvedPaidAmount: 0,
+        totalOutstanding: 0,
+        uncollectedBalance: 0,
+        overdue: 0,
+        nearDue: 0,
+      },
+    );
+
+    return {
+      data: items,
+      meta: { total, page, limit, totalPages },
+      kpi: payload?.kpi ?? computedKpi,
+      permissions: payload?.permissions ?? { canCollect: true },
+    };
   },
 
   updateCustomer: async (

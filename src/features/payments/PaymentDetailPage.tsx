@@ -1,398 +1,292 @@
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { useSmartBack } from '../../hooks/useSmartBack';
-import { Payment } from '../../types/payment';
-import { paymentService } from '../../services/PaymentService';
-import { PaymentStatusBadge } from './PaymentStatusBadge';
-import { ThermalReceiptModal } from './ThermalReceiptModal';
-import { printerService } from '../../services/PrinterService';
-import { pdfService } from '../../services/PdfService';
-import { whatsAppService } from '../../services/WhatsAppService';
-import { useAuth } from '../../hooks/useAuth';
+import { useInvoicePayment } from '../../api/invoice-payments/invoice-payments.hooks';
+import { CollectionReceiptModal } from './components/CollectionReceiptModal';
+import {
+  CollectionReceiptPayload,
+  downloadCollectionReceiptPdf,
+  shareCollectionReceiptOnWhatsApp,
+} from '../../services/CollectionReceiptService';
 import { Button } from '../../components/ui/button';
-import { ConfirmButton } from '../../components/ui/confirm-button';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/table';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
-import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
+import { Badge } from '../../components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/formatters';
+import { toast } from 'sonner';
 import {
   ArrowLeft,
-  Printer,
-  Download,
-  Send,
-  CheckCircle,
-  XCircle,
   Building,
-  CreditCard,
-  User,
   Clock,
-  ShieldCheck,
-  AlertCircle,
+  CreditCard,
+  FileDown,
+  FileText,
+  MessageSquare,
+  Printer,
+  UserCheck,
 } from 'lucide-react';
 
 export function PaymentDetailPage() {
-  const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
+  const { id = '' } = useParams<{ id: string }>();
   const goBack = useSmartBack('/payments');
-  const { role, currentUser } = useAuth();
-  const [payment, setPayment] = useState<Payment | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [thermalModalOpen, setThermalModalOpen] = useState(false);
+  const { data: payment, isLoading } = useInvoicePayment(id);
+  const [receiptOpen, setReceiptOpen] = useState(false);
 
-  // Approval / Rejection modal state
-  const [actionDialogMode, setActionDialogMode] = useState<'APPROVE' | 'REJECT' | null>(null);
-  const [actionComment, setActionComment] = useState('');
-  const [processingAction, setProcessingAction] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const receiptPayload = useMemo<CollectionReceiptPayload | null>(() => {
+    if (!payment) return null;
+    const customerName =
+      payment.invoice?.customer?.displayName ||
+      payment.invoice?.customer?.companyName ||
+      payment.invoice?.customerName ||
+      'Customer';
+    return {
+      receiptNumber: payment.batchReceiptNumber || payment.paymentNumber || payment.id,
+      collectionDate: payment.collectionDate || payment.createdAt,
+      customerName,
+      customerCode: payment.invoice?.customer?.customerCode ?? null,
+      customerPhone: payment.invoice?.customer?.primaryContactNumber ?? null,
+      customerWhatsapp: payment.invoice?.customer?.whatsappNumber ?? null,
+      collectorName: payment.collector?.fullName || 'Collector',
+      totalAmount: Number(payment.amount ?? 0),
+      remainingCustomerBalance:
+        payment.invoice?.balanceAmount !== undefined
+          ? Number(payment.invoice.balanceAmount)
+          : undefined,
+      lines: [
+        {
+          invoiceId: payment.invoiceId,
+          invoiceNumber: payment.invoice?.invoiceNumber || payment.invoiceId,
+          paymentNumber: payment.paymentNumber || payment.id,
+          paymentMethod: payment.paymentMethod,
+          amount: Number(payment.amount ?? 0),
+          referenceNumber: payment.referenceNumber,
+          transferDate: payment.transferDate,
+          chequeNumber: payment.chequeNumber,
+          chequeDate: payment.chequeDate,
+        },
+      ],
+    };
+  }, [payment]);
 
-  const isFinanceOrDirector = ['FINANCE_MANAGER', 'DIRECTOR', 'MANAGER'].includes(role);
-
-  const loadPayment = async () => {
-    if (!id) return;
-    try {
-      setLoading(true);
-      const data = await paymentService.getPaymentById(id);
-      setPayment(data);
-    } catch (err) {
-      console.error('Failed to load payment record:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadPayment();
-  }, [id]);
-
-  const handleOpenAction = (mode: 'APPROVE' | 'REJECT') => {
-    setActionDialogMode(mode);
-    setActionComment(mode === 'APPROVE' ? 'Payment funds cleared and verified.' : '');
-    setActionError(null);
-  };
-
-  const handleExecuteAction = async () => {
-    if (!payment || !actionDialogMode) return;
-    try {
-      setProcessingAction(true);
-      setActionError(null);
-
-      if (actionDialogMode === 'APPROVE') {
-        const approved = await paymentService.approvePayment(
-          payment.id,
-          currentUser,
-          actionComment
-        );
-        setPayment(approved);
-        setActionDialogMode(null);
-        setThermalModalOpen(true);
-      } else {
-        if (!actionComment || actionComment.trim().length < 3) {
-          setActionError('A rejection reason is mandatory (minimum 3 characters).');
-          return;
-        }
-        const rejected = await paymentService.rejectPayment(payment.id, actionComment, currentUser);
-        setPayment(rejected);
-        setActionDialogMode(null);
-      }
-    } catch (err: any) {
-      setActionError(err.message || 'Operation failed.');
-    } finally {
-      setProcessingAction(false);
-    }
-  };
-
-  if (loading) {
-    return <TableLoadingSkeleton />;
+  if (isLoading) {
+    return (
+      <div className="p-6 text-center text-sm text-slate-500">
+        Loading payment collection details...
+      </div>
+    );
   }
 
-  if (!payment) {
+  if (!payment || !receiptPayload) {
     return (
-      <div className="p-12 text-center max-w-md mx-auto">
+      <div className="p-12 text-center max-w-md mx-auto space-y-3">
         <h2 className="text-base font-bold text-slate-900">Payment Not Found</h2>
-        <p className="text-xs text-slate-500 mt-2">The requested payment receipt record could not be found.</p>
-        <Link to="/payments" className="text-primary text-xs font-semibold underline mt-4 block">
-          Return to Payments Registry
+        <p className="text-xs text-slate-500">
+          The requested payment receipt record could not be found or is outside your territory.
+        </p>
+        <Link to="/payments" className="text-primary text-xs font-semibold underline block">
+          Return to Daily Handover &amp; Payments
         </Link>
       </div>
     );
   }
 
-  const isPending = payment.status === 'PENDING_APPROVAL';
+  const handoverLabel =
+    payment.handoverStatus === 'HANDED_OVER'
+      ? 'Handed Over / Received by Finance'
+      : payment.handoverStatus === 'HANDOVER_REQUESTED'
+        ? 'Handover Requested'
+        : 'Collected – Not Yet Handed Over';
 
   return (
-    <div className="w-full space-y-5 pb-12">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <Button variant="ghost" size="sm" className="gap-1.5 text-xs" onClick={goBack}>
-            <ArrowLeft className="h-4 w-4" /> Back to Payments
+    <div className="p-3 sm:p-6 max-w-4xl mx-auto space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <Button type="button" variant="outline" size="sm" onClick={goBack}>
+            <ArrowLeft className="h-4 w-4 mr-1" /> Back
           </Button>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-lg font-bold font-mono text-slate-900">
+                {payment.paymentNumber || payment.receiptNumber}
+              </h1>
+              <Badge
+                variant={
+                  payment.status === 'APPROVED'
+                    ? 'success'
+                    : payment.status === 'REJECTED' || payment.status === 'BOUNCED'
+                      ? 'destructive'
+                      : 'warning'
+                }
+              >
+                {payment.status}
+              </Badge>
+              <Badge
+                variant={
+                  payment.handoverStatus === 'HANDED_OVER'
+                    ? 'success'
+                    : payment.handoverStatus === 'HANDOVER_REQUESTED'
+                      ? 'info'
+                      : 'warning'
+                }
+              >
+                {handoverLabel}
+              </Badge>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Collected on {formatDateTime(payment.collectionDate)}
+            </p>
+          </div>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isFinanceOrDirector && isPending && (
-            <>
-              <Button
-                size="sm"
-                onClick={() => handleOpenAction('APPROVE')}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shadow-sm"
-              >
-                <CheckCircle className="h-3.5 w-3.5" /> Approve Settlement
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => handleOpenAction('REJECT')}
-                className="border-rose-300 text-rose-700 hover:bg-rose-50 text-xs gap-1.5"
-              >
-                <XCircle className="h-3.5 w-3.5" /> Reject
-              </Button>
-            </>
-          )}
-
           <Button
+            type="button"
             variant="outline"
             size="sm"
-            onClick={() => setThermalModalOpen(true)}
-            className="text-xs gap-1.5"
+            onClick={() => setReceiptOpen(true)}
+            className="gap-1.5 text-xs"
           >
-            <Printer className="h-3.5 w-3.5" /> Thermal ESC/POS
+            <Printer className="h-3.5 w-3.5" /> Thermal Receipt
           </Button>
           <Button
+            type="button"
             variant="outline"
             size="sm"
-            onClick={() => pdfService.downloadReceiptPdf(payment)}
-            className="text-xs gap-1.5"
+            onClick={() => {
+              const file = downloadCollectionReceiptPdf(receiptPayload);
+              toast.success(`Downloaded ${file}`);
+            }}
+            className="gap-1.5 text-xs"
           >
-            <Download className="h-3.5 w-3.5" /> Download PDF
+            <FileDown className="h-3.5 w-3.5" /> Save PDF
           </Button>
-          <ConfirmButton
+          <Button
+            type="button"
             variant="outline"
             size="sm"
-            dialogVariant="success"
-            confirmTitle="Share WhatsApp Receipt"
-            confirmMessage={`Send payment receipt ${payment.receiptNumber} via WhatsApp to customer?`}
-            confirmText="Send via WhatsApp"
-            onConfirm={() => whatsAppService.sharePaymentReceipt(payment)}
-            className="text-xs gap-1.5 text-emerald-700 hover:text-emerald-800"
+            onClick={() => void shareCollectionReceiptOnWhatsApp(receiptPayload)}
+            className="gap-1.5 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
           >
-            <Send className="h-3.5 w-3.5" /> Share WhatsApp
-          </ConfirmButton>
+            <MessageSquare className="h-3.5 w-3.5" /> WhatsApp
+          </Button>
         </div>
       </div>
 
-      {/* Main Payment Card */}
-      <Card className="border-slate-200 shadow-sm overflow-hidden bg-white">
-        <CardContent className="p-4 sm:p-8 space-y-6">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-6">
-            <div>
-              <div className="font-mono text-xl font-semibold tabular-nums text-primary-text whitespace-nowrap shrink-0">
-                {payment.receiptNumber}
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Issued on {new Date(payment.collectedAt).toLocaleString()}
-              </p>
-              <div className="pt-2 shrink-0">
-                <PaymentStatusBadge status={payment.status} />
-              </div>
-            </div>
-
-            <div className="text-left sm:text-right">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
-                Total Amount Collected
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-primary" /> Collection Details
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Collected Amount</span>
+              <span className="font-bold text-base text-slate-900 tabular-nums">
+                {formatCurrency(Number(payment.amount))}
               </span>
-              <div className="font-mono text-2xl font-semibold tabular-nums text-slate-900 mt-1">
-                {formatCurrency(payment.amount)}
-              </div>
-              <div className="text-xs font-medium text-slate-700 mt-1">
-                Method: {payment.paymentMethod}
-              </div>
             </div>
-          </div>
-
-          {/* Details Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
-            <div className="space-y-1.5">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Customer Details
-              </span>
-              <div className="font-semibold text-slate-900 text-sm">
-                <Link to={`/customers/${payment.customerId}`} className="hover:underline text-primary">
-                  {payment.customerName}
-                </Link>
-              </div>
-              {payment.customerCode && (
-                <div className="text-slate-600 font-mono">Code: {payment.customerCode}</div>
-              )}
-              <div className="text-slate-600">
-                Collecting Officer: <span className="font-medium">{payment.salesRepName}</span>
-              </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Payment Method</span>
+              <span className="font-semibold">{payment.paymentMethod.replace('_', ' ')}</span>
             </div>
-
-            <div className="space-y-1.5 md:text-right">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Verification & Approval
-              </span>
-              {payment.chequeNumber && (
-                <div>
-                  <span className="text-slate-500">Cheque No: </span>
-                  <span className="font-mono font-semibold text-slate-800">{payment.chequeNumber}</span>
+            {payment.paymentMethod === 'BANK_TRANSFER' && (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Transfer Reference</span>
+                  <span className="font-mono font-semibold">{payment.referenceNumber || '-'}</span>
                 </div>
-              )}
-              {payment.bankName && (
-                <div>
-                  <span className="text-slate-500">Bank: </span>
-                  <span className="font-semibold text-slate-800">{payment.bankName}</span>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Transfer Date</span>
+                  <span>{payment.transferDate ? formatDate(payment.transferDate) : '-'}</span>
                 </div>
-              )}
-              {payment.chequeDate && (
-                <div>
-                  <span className="text-slate-500">Cheque Date: </span>
-                  <span className="font-semibold text-slate-800">{payment.chequeDate}</span>
+              </>
+            )}
+            {payment.paymentMethod === 'CHEQUE' && (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Cheque Number</span>
+                  <span className="font-mono font-semibold">{payment.chequeNumber || '-'}</span>
                 </div>
-              )}
-              {payment.approvedByName && (
-                <div className="text-emerald-700 font-semibold">
-                  Approved by {payment.approvedByName} on {formatDate(payment.approvedAt!)}
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Cheque Date</span>
+                  <span>{payment.chequeDate ? formatDate(payment.chequeDate) : '-'}</span>
                 </div>
-              )}
-              {payment.rejectionReason && (
-                <div className="text-rose-700 font-semibold">
-                  Rejected: {payment.rejectionReason}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Invoice Allocations */}
-          <div>
-            <h3 className="text-xs font-semibold text-slate-800 uppercase tracking-wide mb-3">
-              Allocated Invoices
-            </h3>
-            {payment.invoiceAllocations.length === 0 ? (
-              <div className="p-4 bg-slate-50 rounded-lg text-xs text-slate-500 text-center">
-                Unallocated advance collection (held on customer account).
-              </div>
-            ) : (
-              <div className="rounded-lg border border-slate-200 overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-slate-50">
-                      <TableHead>Invoice #</TableHead>
-                      <TableHead className="text-right">Allocated Amount (LKR)</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {payment.invoiceAllocations.map((alloc) => (
-                      <TableRow key={alloc.invoiceId}>
-                        <TableCell className="font-mono text-xs font-semibold text-primary">
-                          <Link to={`/invoices/${alloc.invoiceId}`} className="hover:underline">
-                            {alloc.invoiceNumber}
-                          </Link>
-                        </TableCell>
-                        <TableCell className="text-right font-mono text-xs font-semibold tabular-nums text-slate-900">
-                          {formatCurrency(alloc.allocatedAmount)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+              </>
+            )}
+            {payment.batchReceiptNumber && (
+              <div className="flex justify-between">
+                <span className="text-slate-500">Bulk Receipt Ref</span>
+                <span className="font-mono">{payment.batchReceiptNumber}</span>
               </div>
             )}
-          </div>
+            {payment.notes && (
+              <div className="pt-1 border-t border-slate-100">
+                <span className="text-slate-500 block">Notes:</span>
+                <p className="text-slate-800 mt-0.5">{payment.notes}</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-          {payment.notes && (
-            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-600">
-              <span className="font-semibold text-slate-800">Notes:</span> {payment.notes}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Building className="h-4 w-4 text-primary" /> Customer, Collector &amp; Handover
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Customer</span>
+              <span className="font-bold text-slate-900">{receiptPayload.customerName}</span>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Invoice</span>
+              <Link
+                to={`/invoices/${payment.invoiceId}`}
+                className="font-mono font-semibold text-primary hover:underline flex items-center gap-1"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {payment.invoice?.invoiceNumber}
+              </Link>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Collected By</span>
+              <span className="font-semibold inline-flex items-center gap-1">
+                <UserCheck className="h-3.5 w-3.5 text-primary" />
+                {payment.collector?.fullName || 'Collector'}
+                {payment.collector?.role?.name ? ` (${payment.collector.role.name})` : ''}
+              </span>
+            </div>
+            {payment.handoverNumber && (
+              <div className="flex justify-between">
+                <span className="text-slate-500">Handover Number</span>
+                <span className="font-mono font-semibold">{payment.handoverNumber}</span>
+              </div>
+            )}
+            {payment.handoverRecipient && (
+              <div className="flex justify-between">
+                <span className="text-slate-500">Finance Recipient</span>
+                <span className="font-semibold">{payment.handoverRecipient.fullName}</span>
+              </div>
+            )}
+            {payment.handoverRequestedAt && (
+              <div className="flex justify-between">
+                <span className="text-slate-500">Handover Requested</span>
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5 text-slate-400" />
+                  {formatDateTime(payment.handoverRequestedAt)}
+                </span>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
-      {/* Thermal Receipt Preview Modal */}
-      <ThermalReceiptModal
-        isOpen={thermalModalOpen}
-        onClose={() => setThermalModalOpen(false)}
-        payment={payment}
+      <CollectionReceiptModal
+        open={receiptOpen}
+        onClose={() => setReceiptOpen(false)}
+        receipt={receiptPayload}
       />
-
-      {/* Approval / Rejection Dialog */}
-      <Dialog
-        open={actionDialogMode !== null}
-        onOpenChange={(open) => !open && setActionDialogMode(null)}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-base font-semibold flex items-center gap-2">
-              {actionDialogMode === 'APPROVE' ? (
-                <>
-                  <CheckCircle className="h-5 w-5 text-emerald-600" />
-                  Confirm Finance Approval
-                </>
-              ) : (
-                <>
-                  <XCircle className="h-5 w-5 text-rose-600" />
-                  Reject Payment
-                </>
-              )}
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-4 text-xs py-2">
-            <div className="space-y-1.5">
-              <label className="font-medium text-slate-700 block">
-                {actionDialogMode === 'APPROVE' ? 'Approval Remark:' : 'Rejection Reason (Mandatory):'}
-              </label>
-              <Input
-                value={actionComment}
-                onChange={(e) => setActionComment(e.target.value)}
-                placeholder={
-                  actionDialogMode === 'APPROVE'
-                    ? 'Payment verified.'
-                    : 'Reason for rejection...'
-                }
-                className="text-xs"
-              />
-            </div>
-
-            {actionError && (
-              <div className="p-2.5 bg-rose-50 text-rose-700 rounded border border-rose-200 text-xs flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{actionError}</span>
-              </div>
-            )}
-          </div>
-
-          <DialogFooter className="flex flex-row justify-end gap-2 pt-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setActionDialogMode(null)}
-              disabled={processingAction}
-              className="text-xs"
-            >
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleExecuteAction}
-              disabled={processingAction}
-              className={`text-xs ${
-                actionDialogMode === 'APPROVE'
-                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                  : 'bg-rose-600 hover:bg-rose-700 text-white'
-              }`}
-            >
-              {processingAction
-                ? 'Processing...'
-                : actionDialogMode === 'APPROVE'
-                ? 'Confirm & Reconcile'
-                : 'Reject Payment'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
