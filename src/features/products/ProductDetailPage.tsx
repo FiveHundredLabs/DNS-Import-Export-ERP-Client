@@ -731,7 +731,9 @@ export function ProductDetailPage() {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-emerald-600" />
                 <span className="font-semibold text-slate-900">
-                  {product.warrantyPeriodMonths} Months Comprehensive Warranty
+                  {product.warrantyPeriodMonths > 0
+                    ? `${product.warrantyPeriodMonths} Months Comprehensive Warranty`
+                    : 'No Warranty Coverage Configured'}
                 </span>
               </div>
               <p className="text-slate-500">
