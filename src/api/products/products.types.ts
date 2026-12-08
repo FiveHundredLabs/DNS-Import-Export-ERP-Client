@@ -187,6 +187,7 @@ export interface Product {
   discountLevel2?: number;
   discountLevel3?: number;
   discountLevels: number[];
+  hasWarranty?: boolean;
   warrantyPeriodMonths: number;
   status: ProductStatus;
   approvalStatus?: string;
@@ -233,6 +234,7 @@ export interface CreateProductPayload {
   brandId?: string;
   categoryId: string;
   unitOfMeasure: ProductUnitOfMeasure;
+  hasWarranty?: boolean;
   warrantyPeriod?: number;
   costPrice?: number;
   sellingPrice?: number;
@@ -250,6 +252,7 @@ export interface UpdateProductPayload {
   brandId?: string;
   categoryId?: string;
   unitOfMeasure?: ProductUnitOfMeasure;
+  hasWarranty?: boolean;
   warrantyPeriod?: number;
   costPrice?: number;
   sellingPrice?: number;
