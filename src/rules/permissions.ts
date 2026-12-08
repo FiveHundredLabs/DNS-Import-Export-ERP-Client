@@ -41,7 +41,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'inventory:grn_approve',
     'inventory:pick_issue',
     'inventory:damaged_recover',
-    'inventory:stock_adjustment',
     'invoices:view',
     'invoices:create',
     'payments:view',
@@ -99,7 +98,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'inventory:grn_approve',
     'inventory:pick_issue',
     'inventory:damaged_recover',
-    'inventory:stock_adjustment',
     'invoices:view',
     'payments:view',
     'pos:operate',
@@ -234,7 +232,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'inventory:grn_approve',
     'inventory:pick_issue',
     'inventory:damaged_recover',
-    'inventory:stock_adjustment',
   ],
   CASHIER: [
     'view:cashier_dashboard',
@@ -343,9 +340,6 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   if (path.startsWith('/inventory')) {
     if (path.startsWith('/inventory/damaged')) {
       return role === 'STOCK_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
-    }
-    if (path.startsWith('/inventory/stock-adjustments')) {
-      return hasPermission(role, 'inventory:stock_adjustment') || role === 'MANAGER';
     }
     return hasPermission(role, 'inventory:view');
   }

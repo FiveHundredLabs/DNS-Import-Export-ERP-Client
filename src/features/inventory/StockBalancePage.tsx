@@ -122,10 +122,6 @@ export function StockBalancePage() {
   const lowCount   = filteredBalances.filter(b => b.availableForSale > 0 && b.availableForSale < 10).length;
   const totalDmg   = filteredBalances.reduce((s, b) => s + b.damagedQuantity, 0);
 
-  const handleOpenAdjust = (row: StockRow) => {
-    navigate('/inventory/stock-adjustments', { state: { productId: row.productId, balanceId: row.id } });
-  };
-
   const getStatusInfo = (avail: number) => {
     if (avail <= 0) return { label: 'Out of Stock', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
     if (avail < 10) return { label: 'Low Stock', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
@@ -379,14 +375,6 @@ export function StockBalancePage() {
                             Loc: {b.locationType}
                           </Badge>
                         ) : <span />}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-xs h-7 px-3"
-                          onClick={() => handleOpenAdjust(b)}
-                        >
-                          Request Adjustment
-                        </Button>
                       </div>
                     </div>
                   );
@@ -410,7 +398,6 @@ export function StockBalancePage() {
                       <TableHead className="w-24 text-right font-semibold text-rose-600">Damaged</TableHead>
                       <TableHead className="w-28 text-right font-semibold">Est. Value</TableHead>
                       <TableHead className="w-24 text-center">Status</TableHead>
-                      <TableHead className="w-20 text-center">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -471,16 +458,6 @@ export function StockBalancePage() {
                           <TableCell className="text-right text-xs font-mono font-medium">{formatCurrency(estValue)}</TableCell>
                           <TableCell className="text-center">
                             <InventoryStatusBadge status={label} />
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="text-xs h-7 px-2"
-                              onClick={() => handleOpenAdjust(b)}
-                            >
-                              Request Adjustment
-                            </Button>
                           </TableCell>
                         </TableRow>
                       );
