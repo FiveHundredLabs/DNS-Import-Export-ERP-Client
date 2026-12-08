@@ -279,7 +279,7 @@ export function PurchaseOrderCreateEditPage() {
     setIsNewSupplierModalOpen(false);
   };
 
-  if ((isEdit && poLoading) || supplierQuery.isLoading || productQuery.isLoading) {
+  if ((isEdit && poLoading) || supplierQuery.isLoading) {
     return <TableLoadingSkeleton />;
   }
 
@@ -343,7 +343,7 @@ export function PurchaseOrderCreateEditPage() {
         actions={<div className="flex gap-2"><Button variant="outline" disabled={submitting} onClick={() => void handleSaveOrder(false)}><Save className="mr-2 h-4 w-4" />Save Draft</Button><Button disabled={submitting} onClick={() => void handleSaveOrder(true)}><Send className="mr-2 h-4 w-4" />Submit for Review</Button></div>}
       />
 
-      {(supplierQuery.error || productQuery.error) && (
+      {supplierQuery.error && (
         <div role="alert" className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
           <AlertCircle className="h-4 w-4" />
           Supplier or product data could not be loaded. Refresh and try again.
