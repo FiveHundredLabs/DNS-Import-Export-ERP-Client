@@ -38,7 +38,10 @@ export function useOrderQuery(id: string | undefined, enabled = true) {
     queryKey: orderQueryKeys.detail(id ?? ''),
     queryFn: ({ signal }) => ordersApi.getById(id!, signal),
     enabled: Boolean(id) && enabled,
-    staleTime: 15_000,
+    // Order detail responses are authorization scoped. Revalidate every time a
+    // detail view mounts so a cached response cannot outlive a changed assignment.
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 }
 

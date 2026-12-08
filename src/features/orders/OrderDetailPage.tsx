@@ -75,11 +75,20 @@ export function OrderDetailPage() {
 
   const {
     data: order = null,
-    isLoading: loading,
+    isLoading,
+    isFetching,
+    isFetchedAfterMount,
     error: queryError,
     refetch: refetchOrder,
   } = useOrderQuery(id);
+  const loading = isLoading || (isFetching && !isFetchedAfterMount);
   const error = queryError instanceof Error ? queryError.message : queryError ? 'Failed to load order.' : null;
+  const isForbidden = Boolean(
+    queryError &&
+      typeof queryError === 'object' &&
+      'response' in queryError &&
+      (queryError as { response?: { status?: number } }).response?.status === 403,
+  );
 
   const submitOrderMutation = useSubmitOrder();
   const verifyOrderMutation = useVerifyOrder();
@@ -112,8 +121,14 @@ export function OrderDetailPage() {
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!order) return;
+    if (!order) {
+      setCustomer(null);
+      setOrderInvoices([]);
+      return;
+    }
     let cancelled = false;
+    setCustomer(null);
+    setOrderInvoices([]);
 
     async function loadRelatedData(data: SalesOrder) {
       try {
@@ -249,22 +264,16 @@ export function OrderDetailPage() {
     return <div className="p-12 text-center text-xs text-slate-500">Loading order document...</div>;
   }
 
-  const isUnauthorizedCustomerOrder =
-    Boolean(customer) &&
-    ((currentUser.role === 'SALES_REP' && customer?.assignedRepId !== currentUser.id) ||
-      (currentUser.role === 'AREA_MANAGER' &&
-        (!currentUser.areaId || customer?.areaId !== currentUser.areaId)));
-
-  if (error || !order || isUnauthorizedCustomerOrder) {
+  if (error || !order) {
     return (
       <div className="p-12 text-center space-y-3">
         <AlertTriangle className="h-10 w-10 text-rose-500 mx-auto" />
         <h3 className="font-bold text-slate-800 text-sm">
-          {isUnauthorizedCustomerOrder ? 'Access Denied' : 'Order Not Found'}
+          {isForbidden ? 'Access Denied' : 'Order Not Found'}
         </h3>
         <p className="text-xs text-slate-500">
-          {isUnauthorizedCustomerOrder
-            ? 'You do not have permission to view this Sales Order.'
+          {isForbidden
+            ? error || 'You do not have permission to view this Sales Order.'
             : error || 'The requested order could not be loaded.'}
         </p>
         <Button onClick={goBack} variant="outline" size="sm" className="mt-2">
