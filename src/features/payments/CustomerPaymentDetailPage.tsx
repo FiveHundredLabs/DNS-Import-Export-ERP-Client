@@ -133,6 +133,9 @@ export function CustomerPaymentDetailPage() {
   const [activeTab, setActiveTab] = useState<'collect' | 'history'>(
     isDirector ? 'history' : 'collect',
   );
+  const [historyStatusFilter, setHistoryStatusFilter] = useState<
+    'ALL' | 'PENDING' | 'APPROVED' | 'OTHER'
+  >('ALL');
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [activeReceipt, setActiveReceipt] = useState<CollectionReceiptPayload | null>(null);
 
@@ -431,6 +434,17 @@ export function CustomerPaymentDetailPage() {
       (a, b) => new Date(b.collectionDate).getTime() - new Date(a.collectionDate).getTime(),
     );
   }, [paymentsRes, effectiveCustomerId]);
+
+  const filteredHistoryGroups = useMemo(() => {
+    if (historyStatusFilter === 'ALL') return customerPaymentGroups;
+    return customerPaymentGroups.filter((group) =>
+      group.items.some((item) => {
+        if (historyStatusFilter === 'PENDING') return item.status === 'PENDING';
+        if (historyStatusFilter === 'APPROVED') return item.status === 'APPROVED';
+        return item.status !== 'PENDING' && item.status !== 'APPROVED';
+      }),
+    );
+  }, [customerPaymentGroups, historyStatusFilter]);
 
   const totalHistoryCount = useMemo(
     () => customerPaymentGroups.reduce((sum, g) => sum + g.items.length, 0),
@@ -1045,15 +1059,49 @@ export function CustomerPaymentDetailPage() {
         </div>
       )}
 
-      {/* TAB 2: Collected Payment History (Grouped by Batch Receipt for Bulk Collections) */}
+      {/* TAB 2: Collected Payment History (Showing Pending Finance & Approved Collections Grouped by Batch Receipt) */}
       {activeTab === 'history' && (
         <div className="space-y-3">
-          {customerPaymentGroups.length === 0 ? (
+          {customerPaymentGroups.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'ALL', label: 'All' },
+                    { id: 'PENDING', label: 'Pending Finance' },
+                    { id: 'APPROVED', label: 'Approved' },
+                    { id: 'OTHER', label: 'Rejected / Reversed' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setHistoryStatusFilter(tab.id)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer',
+                      historyStatusFilter === tab.id
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100',
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs text-slate-500">
+                Showing {filteredHistoryGroups.length} collection(s)
+              </span>
+            </div>
+          )}
+
+          {filteredHistoryGroups.length === 0 ? (
             <Card className="p-8 text-center text-sm text-slate-500">
-              No payment collections recorded for this customer yet.
+              {customerPaymentGroups.length === 0
+                ? 'No payment collections recorded for this customer yet.'
+                : 'No payment collections match the selected status filter.'}
             </Card>
           ) : (
-            customerPaymentGroups.map((group) => {
+            filteredHistoryGroups.map((group) => {
               const receipt = buildGroupReceipt(group);
               const isBulk = group.items.length > 1;
               return (
