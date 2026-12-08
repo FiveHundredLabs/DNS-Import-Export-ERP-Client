@@ -27,6 +27,7 @@ import {
   Users,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { extractErrorMessage } from '../../api/client';
 import { whatsAppService } from '../../services/WhatsAppService';
 
 interface CustomerPaymentsTabProps {
@@ -63,7 +64,8 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
     [page, searchQuery, selectedAreaId, selectedRepId, onlyWithOutstanding, isAreaManager, isRep],
   );
 
-  const { data, isLoading, isFetching, refetch } = useCustomerCollectionsOverview(queryParams);
+  const { data, isLoading, isFetching, isError, error, refetch } =
+    useCustomerCollectionsOverview(queryParams);
 
   const customers = data?.data ?? [];
   const kpi = data?.kpi ?? {
@@ -268,10 +270,23 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
         </div>
       </Card>
 
-      {/* Loading / Empty */}
+      {/* Loading / Error / Empty */}
       {isLoading ? (
         <Card className="p-8 text-center text-sm text-slate-500">
           Loading customer collections...
+        </Card>
+      ) : isError ? (
+        <Card className="p-8 text-center space-y-3 border-red-200 bg-red-50/40">
+          <AlertCircle className="h-8 w-8 text-red-500 mx-auto" />
+          <div className="text-sm font-semibold text-red-800">
+            Failed to load customer collections
+          </div>
+          <p className="text-xs text-red-700 max-w-md mx-auto">
+            {extractErrorMessage(error, 'Unable to load customer outstanding balances.')}
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={() => refetch()}>
+            Retry
+          </Button>
         </Card>
       ) : customers.length === 0 ? (
         <Card className="p-8 text-center space-y-2">

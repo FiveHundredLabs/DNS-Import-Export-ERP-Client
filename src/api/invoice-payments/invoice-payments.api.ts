@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from '../client';
+import { apiClient, apiGet, apiPost } from '../client';
 import type {
   ApproveInvoicePaymentPayload,
   BulkPaymentResponse,
@@ -21,7 +21,28 @@ export const invoicePaymentsApi = {
     params?: InvoicePaymentQueryParams,
     signal?: AbortSignal,
   ): Promise<PaginatedInvoicePaymentsResponse> => {
-    return apiGet<PaginatedInvoicePaymentsResponse>('/invoice-payments', { params, signal });
+    const response = await apiClient.get('/invoice-payments', { params, signal });
+    const raw = response.data as Record<string, any>;
+    const payload =
+      raw?.data && !Array.isArray(raw.data) && Array.isArray(raw.data.data)
+        ? raw.data
+        : raw;
+    const items: InvoicePaymentRecord[] = Array.isArray(payload?.data)
+      ? payload.data
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : Array.isArray(payload?.items)
+          ? payload.items
+          : [];
+    const rawMeta = payload?.meta ?? raw?.meta ?? {};
+    const limit = Number(rawMeta.limit ?? rawMeta.pageSize ?? params?.limit ?? 20) || 20;
+    const total = Number(rawMeta.total ?? items.length) || 0;
+    const page = Number(rawMeta.page ?? params?.page ?? 1) || 1;
+    const totalPages = Number(rawMeta.totalPages ?? Math.max(1, Math.ceil(total / limit))) || 1;
+    return {
+      data: items,
+      meta: { total, page, limit, totalPages },
+    };
   },
 
   getById: async (id: string, signal?: AbortSignal): Promise<InvoicePaymentRecord> => {
