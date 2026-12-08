@@ -108,6 +108,7 @@ export function GRNCreateEditPage() {
     [purchaseOrders, activeGrnId],
   );
   const purchaseOrdersLoading = approvedPurchaseOrders.loading;
+  const pendingApprovalGrnStatuses = ['PENDING_STOCK_MANAGER_APPROVAL', 'SUBMITTED'];
 
   // Stepper state: 1: Inbound Details, 2: Product Counts, 3: Serial Numbers, 4: Barcode Stickers, 5: Review & Sign-Off
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
@@ -312,8 +313,9 @@ export function GRNCreateEditPage() {
     if (!po) return;
     if ((po as any).grn && (!activeGrnId || (po as any).grn.id !== activeGrnId)) {
       const existingGrn = (po as any).grn;
+      const isPendingApproval = pendingApprovalGrnStatuses.includes(existingGrn.status);
       toast.error(
-        existingGrn.status === 'PENDING_STOCK_MANAGER_APPROVAL'
+        isPendingApproval
           ? `GRN ${existingGrn.grnNumber} for PO ${po.poNumber} is already pending approval.`
           : `PO ${po.poNumber} already has GRN ${existingGrn.grnNumber}.`,
       );
@@ -1679,7 +1681,7 @@ export function GRNCreateEditPage() {
                     </span>
                   </label>
                   <Select value={selectedPoId} onValueChange={handleSelectPO}>
-                    <SelectTrigger className="h-9 text-xs" disabled={purchaseOrdersLoading || selectablePurchaseOrders.length === 0}>
+                    <SelectTrigger className="h-9 text-xs" disabled={purchaseOrdersLoading || purchaseOrders.length === 0}>
                       <SelectValue placeholder="Choose Purchase Order (e.g. PO-2026-0891)" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1688,7 +1690,7 @@ export function GRNCreateEditPage() {
                           po.grn && (!activeGrnId || po.grn.id !== activeGrnId),
                         );
                         const grnBadge = hasOtherGrn
-                          ? po.grn.status === 'PENDING_STOCK_MANAGER_APPROVAL'
+                          ? pendingApprovalGrnStatuses.includes(po.grn.status)
                             ? ` · GRN Pending Approval (${po.grn.grnNumber})`
                             : ` · GRN Created (${po.grn.grnNumber})`
                           : '';
@@ -1711,8 +1713,13 @@ export function GRNCreateEditPage() {
                   {purchaseOrdersLoading && (
                     <p className="text-[11px] text-slate-500">Loading approved and partially received Purchase Orders…</p>
                   )}
-                  {!purchaseOrdersLoading && selectablePurchaseOrders.length === 0 && (
-                    <p className="text-[11px] text-amber-700">No approved Purchase Orders with open receiving status are available.</p>
+                  {!purchaseOrdersLoading && purchaseOrders.length === 0 && (
+                    <p className="text-[11px] text-amber-700">No approved Purchase Orders are available.</p>
+                  )}
+                  {!purchaseOrdersLoading && purchaseOrders.length > 0 && selectablePurchaseOrders.length === 0 && (
+                    <p className="text-[11px] text-amber-700">
+                      All approved Purchase Orders already have a GRN. Unavailable orders remain visible in the list with their GRN status.
+                    </p>
                   )}
                   {approvedPurchaseOrders.error && (
                     <p className="text-[11px] text-rose-700">

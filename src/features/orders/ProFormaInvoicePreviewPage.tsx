@@ -133,7 +133,7 @@ export function ProFormaInvoicePreviewPage() {
   const query = useOrderQuery(id);
   const order = query.data;
 
-  if (query.isLoading && !order) {
+  if (query.isLoading || (query.isFetching && !query.isFetchedAfterMount)) {
     return <div className="p-6 text-sm text-slate-600" role="status">Loading Sales Order for preview…</div>;
   }
 
