@@ -37,6 +37,10 @@ export function useAuth() {
     await authService.logout();
   }, []);
 
+  const refreshCurrentUser = useCallback(async () => {
+    return authService.refreshCurrentUser();
+  }, []);
+
   const role: UserRole = currentUser ? currentUser.role : 'DIRECTOR';
 
   const checkPermission = useCallback(
@@ -66,6 +70,7 @@ export function useAuth() {
     loginAs,
     loginWithEmail,
     logout,
+    refreshCurrentUser,
     hasPermission: checkPermission,
     canAccessRoute: canAccess,
   };
