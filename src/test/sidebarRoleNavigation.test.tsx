@@ -180,10 +180,19 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.getByTitle('Purchasing & Procurement')).toBeInTheDocument();
     });
 
-    it('removes Warranty Verification from MANAGER side and restricts to sales reps / area managers', () => {
-      expect(canAccessRoute('MANAGER', '/warranty/verification')).toBe(false);
-      expect(canAccessRoute('SALES_REP', '/warranty/verification')).toBe(true);
-      expect(canAccessRoute('AREA_MANAGER', '/warranty/verification')).toBe(true);
+    it('removes Warranty Verification from sidebar for SALES_REP and AREA_MANAGER while keeping Warranty Hub', () => {
+      const { unmount } = setupSidebarForRole('SALES_REP');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.queryByText('Warranty Verification')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Approvals & Controls'));
+      expect(screen.getByText('Warranty Hub')).toBeInTheDocument();
+      unmount();
+
+      setupSidebarForRole('AREA_MANAGER');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.queryByText('Warranty Verification')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Approvals & Controls'));
+      expect(screen.getByText('Warranty Hub')).toBeInTheDocument();
     });
 
     it('removes Invoices and Customer Onboarding from SALES_REP and removes Invoices from AREA_MANAGER', () => {
