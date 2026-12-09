@@ -277,13 +277,204 @@ export interface ReverseInvoicePaymentPayload {
   reversalReason: string;
 }
 
+export type CollectionTrackingRoleFilter =
+  | 'MANAGER'
+  | 'SALES_MANAGER'
+  | 'AREA_MANAGER'
+  | 'SALES_REP';
+
 export interface CollectionSummaryQueryParams {
   startDate?: string;
   endDate?: string;
   collectedBy?: string;
+  collectorRole?: CollectionTrackingRoleFilter;
   areaId?: string;
+  status?: InvoicePaymentStatus;
   paymentMethod?: ApiPaymentMethod;
+  search?: string;
   page?: number;
   pageSize?: number;
   limit?: number;
+}
+
+export interface ScopedCollectorOption {
+  id: string;
+  fullName: string;
+  displayName: string;
+  roleCode: string;
+  roleName: string;
+  areaId: string | null;
+  areaName: string | null;
+}
+
+export interface CollectionSummaryResponse {
+  kpi: {
+    totalCollected: number;
+    totalApproved: number;
+    cashTotal: number;
+    chequeTotal: number;
+    bankTransferTotal: number;
+    pendingCount: number;
+    approvedCount: number;
+    rejectedCount: number;
+    totalReceipts: number;
+  };
+  perCollectorSummary: Array<{
+    collectorId: string;
+    collectorName: string;
+    collectorRole: string;
+    areaId: string | null;
+    areaName: string | null;
+    totalCollected: number;
+    totalApproved: number;
+    cashCollected: number;
+    chequeCollected: number;
+    bankTransferCollected: number;
+    cashHeld: number;
+    chequeHeld: number;
+    totalHeld: number;
+    receiptCount: number;
+  }>;
+  dateWiseSummary: Array<{
+    date: string;
+    collectorId: string;
+    collectorName: string;
+    collectorRole: string;
+    areaName: string | null;
+    totalCollected: number;
+    cashAmount: number;
+    chequeAmount: number;
+    bankTransferAmount: number;
+    receiptCount: number;
+  }>;
+  scopedCollectors: ScopedCollectorOption[];
+  allowedFilterRoles: string[];
+  detailedPayments: {
+    data: Array<{
+      id: string;
+      paymentNumber: string;
+      collectionDate: string;
+      amount: number;
+      paymentMethod: ApiPaymentMethod;
+      status: InvoicePaymentStatus;
+      handoverStatus?: HandoverStatus;
+      referenceNumber: string | null;
+      transferDate?: string | null;
+      chequeNumber?: string | null;
+      chequeDate?: string | null;
+      notes: string | null;
+      rejectionReason: string | null;
+      collector: {
+        id: string;
+        fullName: string;
+        roleCode: string;
+        roleName?: string;
+        areaName: string | null;
+      };
+      invoice: {
+        id: string;
+        invoiceNumber: string;
+        customerId: string;
+        customerName: string;
+        totalAmount: number;
+        balanceAmount: number;
+      };
+    }>;
+    meta: {
+      page: number;
+      pageSize: number;
+      total: number;
+      totalPages: number;
+    };
+  };
+}
+
+export interface TeamWalletMember {
+  userId: string;
+  fullName: string;
+  displayName: string;
+  email: string;
+  roleCode: string;
+  roleName: string;
+  areaId: string | null;
+  areaName: string | null;
+  totalHeld: number;
+  cashHeld: number;
+  chequeHeld: number;
+  bankTransferHeld: number;
+  notHandedOverTotal: number;
+  handoverRequestedTotal: number;
+  todayTotal: number;
+  overdueTotal: number;
+  paymentCount: number;
+  todayCount: number;
+  overdueCount: number;
+}
+
+export interface TeamWalletResponse {
+  scopeRoles: string[];
+  consolidated: {
+    totalHeld: number;
+    cashHeld: number;
+    chequeHeld: number;
+    bankTransferHeld: number;
+    notHandedOverTotal: number;
+    handoverRequestedTotal: number;
+    todayTotal: number;
+    overdueTotal: number;
+    paymentCount: number;
+    todayCount: number;
+    overdueCount: number;
+    memberCount: number;
+    membersWithBalanceCount: number;
+  };
+  members: TeamWalletMember[];
+}
+
+export interface TeamWalletCollectionRecord {
+  id: string;
+  receiptNumber: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  customerId: string;
+  customerCode: string | null;
+  customerName: string;
+  collector: {
+    id: string;
+    fullName: string;
+    roleCode: string;
+    roleName: string;
+    areaName: string | null;
+  };
+  amount: number;
+  paymentMethod: ApiPaymentMethod;
+  referenceNumber?: string | null;
+  transferDate?: string | null;
+  chequeNumber?: string | null;
+  chequeDate?: string | null;
+  collectionDate: string;
+  collectionDateKey: string;
+  isToday: boolean;
+  daysPendingHandover: number;
+  isOverdueHandover: boolean;
+  handoverStatus: HandoverStatus;
+  status: InvoicePaymentStatus;
+}
+
+export interface TeamWalletCollectionsQueryParams {
+  collectorId?: string;
+  roleCode?: 'MANAGER' | 'SALES_MANAGER' | 'AREA_MANAGER' | 'SALES_REP';
+  todayOnly?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+export interface TeamWalletCollectionsResponse {
+  data: TeamWalletCollectionRecord[];
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  };
 }

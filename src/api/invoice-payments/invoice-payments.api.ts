@@ -3,6 +3,7 @@ import type {
   ApproveInvoicePaymentPayload,
   BulkPaymentResponse,
   CollectionSummaryQueryParams,
+  CollectionSummaryResponse,
   FinanceRecipient,
   InvoicePaymentQueryParams,
   InvoicePaymentRecord,
@@ -14,6 +15,9 @@ import type {
   RequestHandoverPayload,
   RequestHandoverResponse,
   ReverseInvoicePaymentPayload,
+  TeamWalletCollectionsQueryParams,
+  TeamWalletCollectionsResponse,
+  TeamWalletResponse,
 } from './invoice-payments.types';
 
 export const invoicePaymentsApi = {
@@ -85,6 +89,35 @@ export const invoicePaymentsApi = {
     });
   },
 
+  getTeamWallet: async (signal?: AbortSignal): Promise<TeamWalletResponse> => {
+    return apiGet<TeamWalletResponse>('/invoice-payments/team-wallet', {
+      signal,
+      suppressErrorToast: true,
+    });
+  },
+
+  getTeamWalletCollections: async (
+    params: TeamWalletCollectionsQueryParams = {},
+    signal?: AbortSignal,
+  ): Promise<TeamWalletCollectionsResponse> => {
+    const response = await apiClient.get('/invoice-payments/team-wallet/collections', {
+      params,
+      signal,
+      suppressErrorToast: true,
+    });
+    const raw = response.data as Record<string, any>;
+    const items = Array.isArray(raw?.data) ? raw.data : [];
+    const rawMeta = raw?.meta ?? {};
+    const limit = Number(rawMeta.limit ?? params.limit ?? 25) || 25;
+    const total = Number(rawMeta.total ?? items.length) || 0;
+    const page = Number(rawMeta.page ?? params.page ?? 1) || 1;
+    const totalPages = Number(rawMeta.totalPages ?? Math.max(1, Math.ceil(total / limit))) || 1;
+    return {
+      data: items,
+      meta: { total, page, limit, totalPages },
+    };
+  },
+
   requestHandover: async (
     payload: RequestHandoverPayload,
     signal?: AbortSignal,
@@ -143,8 +176,11 @@ export const invoicePaymentsApi = {
   getCollectionSummary: async (
     params?: CollectionSummaryQueryParams,
     signal?: AbortSignal,
-  ): Promise<unknown> => {
-    return apiGet('/invoice-payments/collection-summary', { params, signal });
+  ): Promise<CollectionSummaryResponse> => {
+    return apiGet<CollectionSummaryResponse>('/invoice-payments/collection-summary', {
+      params,
+      signal,
+    });
   },
 
   getCashHeld: async (
