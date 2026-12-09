@@ -80,6 +80,8 @@ export interface QuotationListParams {
   salesRepId?: string;
   areaId?: string;
   search?: string;
+  sortBy?: 'createdAt' | 'validUntil' | 'totalAmount' | 'quotationNumber';
+  sortOrder?: 'asc' | 'desc';
   sortByDate?: 'asc' | 'desc';
 }
 

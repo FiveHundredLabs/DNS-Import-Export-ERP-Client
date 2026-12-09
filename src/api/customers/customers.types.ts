@@ -133,6 +133,14 @@ export interface CustomerFinancialsResponse {
   lastPaymentAmount?: number | null;
 }
 
+export type CustomerCollectionStatusFilter =
+  | 'ALL'
+  | 'OVERDUE'
+  | 'NEAR_DUE'
+  | 'PENDING'
+  | 'PARTIALLY_PAID'
+  | 'FULLY_PAID';
+
 export interface CustomerCollectionsOverviewItem {
   id: string;
   customerCode: string | null;
@@ -146,6 +154,12 @@ export interface CustomerCollectionsOverviewItem {
   area?: { id: string; areaName: string } | null;
   salesRep?: { id: string; fullName: string; displayName: string } | null;
   outstandingInvoiceCount: number;
+  overdueInvoiceCount?: number;
+  nearDueInvoiceCount?: number;
+  pendingDueInvoiceCount?: number;
+  partiallyPaidInvoiceCount?: number;
+  fullyPaidInvoiceCount?: number;
+  collectionStatuses?: string[];
   totalInvoiced: number;
   totalCollected: number;
   pendingApprovalAmount: number;
@@ -154,7 +168,17 @@ export interface CustomerCollectionsOverviewItem {
   uncollectedBalance: number;
   overdue: number;
   nearDue: number;
+  pendingDue?: number;
   partiallyCollectedBalance: number;
+}
+
+export interface CustomerCollectionsStatusCounts {
+  all: number;
+  overdue: number;
+  nearDue: number;
+  pending: number;
+  partiallyPaid: number;
+  fullyPaid: number;
 }
 
 export interface CustomerCollectionsOverviewResponse {
@@ -174,7 +198,9 @@ export interface CustomerCollectionsOverviewResponse {
     uncollectedBalance: number;
     overdue: number;
     nearDue: number;
+    pendingDue: number;
   };
+  statusCounts: CustomerCollectionsStatusCounts;
   permissions: {
     canCollect: boolean;
   };
@@ -187,6 +213,7 @@ export interface CustomerCollectionsOverviewQuery {
   areaId?: string;
   salesRepId?: string;
   onlyWithOutstanding?: boolean;
+  collectionStatus?: CustomerCollectionStatusFilter;
 }
 
 export interface CustomerOutstandingItem {
