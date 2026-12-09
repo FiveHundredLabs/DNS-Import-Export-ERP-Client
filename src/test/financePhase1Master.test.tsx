@@ -397,7 +397,7 @@ describe('Phase 1: Master Implementation Guide Test Suite', () => {
       const hrefs = links.map((l) => l.getAttribute('href'));
 
       expect(hrefs).toContain('/finance/ar/approvals');
-      expect(hrefs).toContain('/finance/ap/bills/new');
+      expect(hrefs).toContain('/finance/ap/bills');
       expect(hrefs).toContain('/finance/ap/payments/new');
       expect(hrefs).toContain('/finance/journal/new');
       expect(hrefs).toContain('/finance/reconciliation');

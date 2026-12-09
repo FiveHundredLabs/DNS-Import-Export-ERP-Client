@@ -2,7 +2,10 @@ export type PdcStatus = 'IN_HAND' | 'CLEARED' | 'BOUNCED' | 'CANCELLED';
 
 export interface PdcCustomerSummary {
   id: string;
-  name: string;
+  name?: string;
+  displayName?: string;
+  companyName?: string;
+  customerCode?: string | null;
   code?: string | null;
 }
 
@@ -19,6 +22,7 @@ export interface PdcJournalRef {
   entryNumber: string;
   transactionDate: string;
   status: string;
+  lines?: { debit: string | number; credit: string | number; account: { code: string; name: string } }[];
 }
 
 export interface PdcChequeRecord {
@@ -30,6 +34,12 @@ export interface PdcChequeRecord {
   status: PdcStatus;
   customerId: string;
   invoiceId?: string | null;
+  paymentId?: string | null;
+  payment?: { paymentNumber: string } | null;
+  allocations?: { invoiceId: string; amount: string | number; invoice?: { invoiceNumber: string } }[];
+  receivedDate?: string;
+  clearedAt?: string | null;
+  notes?: string | null;
   invoicePaymentId?: string | null;
   clearanceDate?: string | null;
   bounceDate?: string | null;

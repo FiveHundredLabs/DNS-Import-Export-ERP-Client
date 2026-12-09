@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { buildEntryNavigationState } from '../../../utils/navigationContext';
 import { useAuth } from '../../../hooks/useAuth';
 import { useAreas } from '../../../hooks/useAreas';
 import { useUsers } from '../../../hooks/useUsers';
@@ -94,7 +95,8 @@ interface CollectionSummaryApiResponse {
   };
 }
 
-export function SalesCollectionReportPage() {
+export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { receiptBasePath?: string }) {
+  const location = useLocation();
   const { currentUser, role } = useAuth();
   const { areas } = useAreas();
   const { users } = useUsers();
@@ -483,7 +485,8 @@ export function SalesCollectionReportPage() {
                     </td>
                     <td className="py-3 px-4 text-right">
                       <Link
-                        to={`/payments/${p.id}`}
+                        to={`${receiptBasePath}/${p.id}`}
+                        state={buildEntryNavigationState(location, 'Sales Collection Tracking')}
                         className="inline-flex items-center gap-1 text-primary font-semibold hover:underline"
                       >
                         <Eye className="h-3.5 w-3.5" /> View
