@@ -152,6 +152,7 @@ export function CustomerPaymentDetailPage() {
   const [transferDate, setTransferDate] = useState(DEFAULT_TODAY);
   const [chequeNumber, setChequeNumber] = useState('');
   const [chequeDate, setChequeDate] = useState(DEFAULT_TODAY);
+  const [drawerBank, setDrawerBank] = useState('');
   const [notes, setNotes] = useState('');
 
   const issuedInvoices = useMemo(() => {
@@ -486,6 +487,10 @@ export function CustomerPaymentDetailPage() {
       }
     }
     if (paymentMethod === 'CHEQUE') {
+      if (Math.abs(allocationSummary.totalAllocated - enteredTotalAmount) > 0.001) {
+        toast.error('Allocate the full cheque amount to the selected invoices.');
+        return;
+      }
       if (!chequeNumber.trim()) {
         toast.error('Cheque Number is mandatory for Cheque.');
         return;
@@ -507,6 +512,7 @@ export function CustomerPaymentDetailPage() {
           transferDate: paymentMethod === 'BANK_TRANSFER' ? transferDate : undefined,
           chequeNumber: paymentMethod === 'CHEQUE' ? chequeNumber.trim() : undefined,
           chequeDate: paymentMethod === 'CHEQUE' ? chequeDate : undefined,
+          bankName: paymentMethod === 'CHEQUE' ? drawerBank.trim() || undefined : undefined,
           notes: notes.trim() || undefined,
         })),
       });
@@ -546,6 +552,7 @@ export function CustomerPaymentDetailPage() {
       setIsManualMode(false);
       setReferenceNumber('');
       setChequeNumber('');
+      setDrawerBank('');
       setNotes('');
       setActiveReceipt(receiptPayload);
       setReceiptModalOpen(true);
@@ -848,7 +855,7 @@ export function CustomerPaymentDetailPage() {
                   )}
 
                   {paymentMethod === 'CHEQUE' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg bg-amber-50/70 p-3 border border-amber-200">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg bg-amber-50/70 p-3 border border-amber-200">
                       <div>
                         <label className="block text-[11px] font-semibold text-amber-900 mb-1">
                           Cheque Number *
@@ -872,6 +879,14 @@ export function CustomerPaymentDetailPage() {
                           className="w-full h-10 px-3 text-sm rounded-lg border border-amber-300 bg-white"
                         />
                       </div>
+                      <label className="block text-[11px] font-semibold text-amber-900">
+                        Drawer bank
+                        <input
+                          value={drawerBank}
+                          onChange={(event) => setDrawerBank(event.target.value)}
+                          className="mt-1 h-10 w-full rounded-lg border border-amber-300 bg-white px-3 text-sm"
+                        />
+                      </label>
                     </div>
                   )}
 

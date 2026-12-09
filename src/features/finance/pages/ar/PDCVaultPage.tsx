@@ -43,23 +43,25 @@ function mapPdcRecordToUi(r: PdcChequeRecord): PostDatedCheque {
   return {
     id: r.id,
     chequeNumber: r.chequeNumber,
-    receiptId: r.invoicePaymentId || undefined,
-    receiptNumber: r.invoice?.invoiceNumber,
+    receiptId: r.paymentId || r.invoicePaymentId || undefined,
+    receiptNumber: r.allocations?.flatMap((row) => row.invoice ? [row.invoice.invoiceNumber] : []).join(', ')
+      || r.invoice?.invoiceNumber || r.payment?.paymentNumber,
     customerId: r.customerId,
-    customerName: r.customer?.name || 'Unknown Customer',
-    customerCode: r.customer?.code || undefined,
+    customerName: r.customer?.displayName || r.customer?.companyName || r.customer?.name || 'Unknown Customer',
+    customerCode: r.customer?.customerCode || r.customer?.code || undefined,
     drawerBank: r.drawerBank,
     chequeDate: r.chequeDate.slice(0, 10),
-    receivedDate: r.createdAt.slice(0, 10),
+    receivedDate: (r.receivedDate || r.createdAt).slice(0, 10),
     amount: Number(r.amount ?? 0),
     status: (r.status === 'CANCELLED' ? 'BOUNCED' : r.status) as PostDatedCheque['status'],
-    holdingAccountCode: '1018',
+    holdingAccountCode: r.intakeJournal?.lines?.find((line) => Number(line.debit) > 0)?.account.code || '',
+    receivableAccountCode: r.intakeJournal?.lines?.find((line) => Number(line.credit) > 0)?.account.code,
     journalEntryId: r.intakeJournal?.id,
     clearanceJournalId: r.clearanceJournal?.id,
-    clearedAt: r.clearanceDate || undefined,
-    clearanceDate: r.clearanceDate || undefined,
+    clearedAt: r.clearedAt || r.clearanceDate || undefined,
+    clearanceDate: r.clearedAt || r.clearanceDate || undefined,
     bounceReason: r.bounceReason || undefined,
-    notes: r.remarks || undefined,
+    notes: r.notes || r.remarks || undefined,
   };
 }
 
@@ -80,7 +82,7 @@ export function PDCVaultPage() {
   // Clearing Modal State
   const [clearingCheque, setClearingCheque] = useState<PostDatedCheque | null>(null);
   const [clearingDate, setClearingDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [targetBankAccountId, setTargetBankAccountId] = useState<string>('acc-1010');
+  const [targetBankAccountId, setTargetBankAccountId] = useState<string>('');
   const [clearingNotes, setClearingNotes] = useState<string>('');
   const [clearingProcessing, setClearingProcessing] = useState(false);
 
@@ -161,7 +163,7 @@ export function PDCVaultPage() {
   const handleOpenClear = (cheque: PostDatedCheque) => {
     setClearingCheque(cheque);
     setClearingDate(cheque.chequeDate <= todayStr ? todayStr : cheque.chequeDate);
-    setTargetBankAccountId(bankAccounts[0]?.id || 'acc-1010');
+    setTargetBankAccountId('');
     setClearingNotes(`Realization of Cheque #${cheque.chequeNumber} for ${cheque.customerName}`);
   };
 
@@ -221,7 +223,7 @@ export function PDCVaultPage() {
   };
 
   const bankAccounts = useMemo(() => {
-    return accounts.filter((a) => a.code === '1010' || a.name.toLowerCase().includes('bank'));
+    return accounts.filter((a) => a.isActive && a.name.toLowerCase().includes('bank'));
   }, [accounts]);
 
   return (
@@ -468,6 +470,7 @@ export function PDCVaultPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-900">{cheque.customerName}</div>
+                        {cheque.receiptNumber && <div className="text-xs text-muted-foreground">{cheque.receiptNumber}</div>}
                         {cheque.customerCode && (
                           <span className="font-mono text-[11px] text-slate-400">{cheque.customerCode}</span>
                         )}
@@ -662,14 +665,12 @@ export function PDCVaultPage() {
                   onChange={(e) => setTargetBankAccountId(e.target.value)}
                   className="w-full h-8 text-xs rounded-md border border-slate-300 px-2 bg-white text-slate-800"
                 >
+                  <option value="">Use configured bank account</option>
                   {bankAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
                       {acc.code} - {acc.name}
                     </option>
                   ))}
-                  {bankAccounts.length === 0 && (
-                    <option value="acc-1010">1010 - Bank Account (Operating Checking)</option>
-                  )}
                 </select>
               </div>
             </div>
@@ -694,12 +695,12 @@ export function PDCVaultPage() {
               </div>
               <div className="flex justify-between text-emerald-700 font-medium">
                 <span>
-                  Dr {bankAccounts.find((a) => a.id === targetBankAccountId)?.code || '1010'} {bankAccounts.find((a) => a.id === targetBankAccountId)?.name || 'Bank Account'}
+                  Dr {bankAccounts.find((a) => a.id === targetBankAccountId)?.code || ''} {bankAccounts.find((a) => a.id === targetBankAccountId)?.name || 'Configured bank account'}
                 </span>
                 <span className="tabular-nums">+{formatCurrency(clearingCheque.amount)}</span>
               </div>
               <div className="flex justify-between text-amber-700 font-medium">
-                <span>Cr 1018 Cheques in Hand (Relieve Vault)</span>
+                <span>Cr {clearingCheque.holdingAccountCode} Cheques in Hand</span>
                 <span className="tabular-nums">-{formatCurrency(clearingCheque.amount)}</span>
               </div>
             </div>
@@ -717,7 +718,7 @@ export function PDCVaultPage() {
           <ConfirmButton
             size="sm"
             confirmTitle="Confirm Bank Clearance?"
-            confirmMessage={`Are you sure you want to clear cheque ${clearingCheque?.chequeNumber} for ${clearingCheque ? formatCurrency(clearingCheque.amount) : ''}? This will transfer funds from 1018 Cheques in Hand to 1010 Bank Account.`}
+            confirmMessage={`Are you sure you want to clear cheque ${clearingCheque?.chequeNumber} for ${clearingCheque ? formatCurrency(clearingCheque.amount) : ''}? This will transfer funds from Cheques in Hand to the receiving bank account.`}
             confirmLabel="Confirm Clearance"
             variant="success"
             dialogVariant="success"
@@ -735,13 +736,13 @@ export function PDCVaultPage() {
               description="Realizing this cheque moves funds from Vault custody to Bank Account:"
               lines={[
                 {
-                  accountCode: bankAccounts.find((a) => a.id === targetBankAccountId)?.code || '1010',
-                  accountName: bankAccounts.find((a) => a.id === targetBankAccountId)?.name || 'Bank Account',
+                  accountCode: bankAccounts.find((a) => a.id === targetBankAccountId)?.code || '',
+                  accountName: bankAccounts.find((a) => a.id === targetBankAccountId)?.name || 'Configured bank account',
                   type: 'DEBIT',
                   amount: clearingCheque.amount,
                 },
                 {
-                  accountCode: '1018',
+                  accountCode: clearingCheque.holdingAccountCode,
                   accountName: 'Cheques in Hand (Vault Release)',
                   type: 'CREDIT',
                   amount: clearingCheque.amount,
@@ -816,13 +817,13 @@ export function PDCVaultPage() {
               description="Dishonoring this cheque reinstates A/R and reverses PDC Vault holding:"
               lines={[
                 {
-                  accountCode: '1020',
+                  accountCode: bouncingCheque.receivableAccountCode || '',
                   accountName: `Accounts Receivable (${bouncingCheque.customerName})`,
                   type: 'DEBIT',
                   amount: bouncingCheque.amount,
                 },
                 {
-                  accountCode: '1018',
+                  accountCode: bouncingCheque.holdingAccountCode,
                   accountName: 'Cheques in Hand (PDC Vault Release)',
                   type: 'CREDIT',
                   amount: bouncingCheque.amount,

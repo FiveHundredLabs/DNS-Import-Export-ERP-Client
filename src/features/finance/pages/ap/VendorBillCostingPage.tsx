@@ -137,7 +137,7 @@ export function VendorBillCostingPage() {
 
   const handleBackToGrnList = () => {
     setViewMode('list');
-    navigate('/finance/ap/bills/new?view=list');
+    navigate('/finance/ap/bills?view=list');
   };
 
   // Selected GRN state
@@ -1014,21 +1014,6 @@ export function VendorBillCostingPage() {
             { label: 'GRN Costing Queue' },
           ]}
           badge="Accounts Payable"
-          actions={
-            <Button
-              size="sm"
-              onClick={() => {
-                const first = availableGRNs[0];
-                if (first) {
-                  setSelectedGRNId(first.id);
-                  setViewMode('detail');
-                }
-              }}
-              className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
-            >
-              Cost & Price First GRN
-            </Button>
-          }
         />
 
         <Card className="border-border shadow-2xs">
@@ -1133,7 +1118,7 @@ export function VendorBillCostingPage() {
                           setSelectedGRNId(g.id);
                           setCurrentStep(g.status === 'COSTED' ? 2 : 1);
                           setViewMode('detail');
-                          navigate(`/finance/ap/bills/new?grnId=${g.id}&view=detail`);
+                          navigate(`/finance/ap/bills?grnId=${g.id}&view=detail`);
                         }}
                         className="hover:bg-slate-50 cursor-pointer"
                       >
@@ -1172,7 +1157,7 @@ export function VendorBillCostingPage() {
                               setSelectedGRNId(g.id);
                               setCurrentStep(g.status === 'COSTED' ? 2 : 1);
                               setViewMode('detail');
-                              navigate(`/finance/ap/bills/new?grnId=${g.id}&view=detail`);
+                              navigate(`/finance/ap/bills?grnId=${g.id}&view=detail`);
                             }}
                           >
                             {g.status === 'PRICED' ? 'View' : g.status === 'COSTED' ? 'Price' : 'Cost & Price'}

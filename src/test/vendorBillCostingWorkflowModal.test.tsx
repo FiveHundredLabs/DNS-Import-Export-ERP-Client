@@ -14,9 +14,9 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
 
   it('1. Navigates seamlessly from Step 1 to Step 2 and posts bill without kicking user to dashboard', async () => {
     render(
-      <MemoryRouter initialEntries={['/finance/ap/bills/new']}>
+      <MemoryRouter initialEntries={['/finance/ap/bills']}>
         <Routes>
-          <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+          <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
           <Route path="/finance/dashboard" element={<div data-testid="finance-dashboard">Dashboard</div>} />
         </Routes>
       </MemoryRouter>
@@ -53,9 +53,9 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
 
   it('2. Switches rules between Incoming Batch Only (FIFO) and Standardize All Stock in Step 2', async () => {
     render(
-      <MemoryRouter initialEntries={['/finance/ap/bills/new']}>
+      <MemoryRouter initialEntries={['/finance/ap/bills']}>
         <Routes>
-          <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+          <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
         </Routes>
       </MemoryRouter>
     );
@@ -91,9 +91,9 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
 
   it('3. Selects the GRN automatically when grnId query parameter is provided in URL', async () => {
     render(
-      <MemoryRouter initialEntries={['/finance/ap/bills/new?grnId=GRN-2025-002']}>
+      <MemoryRouter initialEntries={['/finance/ap/bills?grnId=GRN-2025-002']}>
         <Routes>
-          <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+          <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
         </Routes>
       </MemoryRouter>
     );
@@ -107,9 +107,9 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
 
   it('4. Allows user to navigate back and forth between Step 1 and Step 2 using the bottom buttons', async () => {
     render(
-      <MemoryRouter initialEntries={['/finance/ap/bills/new']}>
+      <MemoryRouter initialEntries={['/finance/ap/bills']}>
         <Routes>
-          <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+          <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
         </Routes>
       </MemoryRouter>
     );
@@ -148,9 +148,9 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
     );
 
     render(
-      <MemoryRouter initialEntries={['/finance/ap/bills/new?grnId=GRN-2025-005']}>
+      <MemoryRouter initialEntries={['/finance/ap/bills?grnId=GRN-2025-005']}>
         <Routes>
-          <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+          <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
         </Routes>
       </MemoryRouter>
     );

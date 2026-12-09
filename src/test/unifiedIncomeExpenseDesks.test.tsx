@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as renderWithTestingLibrary, screen, fireEvent, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { IncomeDeskPage } from '../features/finance/pages/IncomeDeskPage';
 import { ExpenseDeskPage } from '../features/finance/pages/ExpenseDeskPage';
@@ -8,8 +9,14 @@ import { PaymentCollectionPage } from '../features/payments/PaymentCollectionPag
 import { Sidebar } from '../components/common/Sidebar';
 import { arService } from '../features/finance/services/arService';
 import { apService } from '../features/finance/services/apService';
-import { handoverService } from '../services/HandoverService';
+import { invoicePaymentsApi } from '../api/invoice-payments';
+import type { InvoicePaymentRecord } from '../api/invoice-payments';
 import { financeRepository } from '../features/finance/api';
+
+function render(ui: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return renderWithTestingLibrary(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
 
 // Mock Auth Context
 let mockCurrentUser = {
@@ -44,7 +51,29 @@ describe('Unified Income & Expense Desks & Navigation Grouping Overhaul', () => 
   });
 
   describe('1. Unified Income Desk (/finance/income)', () => {
-    it('renders the 2-tab layout with Rep Handovers & Approvals (Queue) active by default', async () => {
+    const handoverNumber = 'HND-20261209-ABCDE';
+    const payments: InvoicePaymentRecord[] = ['1', '2'].map((number) => ({
+      id: `payment-${number}`,
+      invoiceId: `invoice-${number}`,
+      invoice: { id: `invoice-${number}`, invoiceNumber: `INV-900${number}`, customerName: 'Test Customer' },
+      paymentNumber: `REC-900${number}`,
+      paymentMethod: 'CASH',
+      amount: 5000,
+      status: 'PENDING',
+      handoverNumber,
+      handoverStatus: 'HANDOVER_REQUESTED',
+      handoverRequestedAt: '2026-12-09T09:00:00Z',
+      collectedBy: 'collector',
+      collectionDate: '2026-12-09T08:00:00Z',
+      createdAt: '2026-12-09T08:00:00Z',
+      updatedAt: '2026-12-09T09:00:00Z',
+    }));
+
+    async function openHandover(items = payments) {
+      const list = vi.spyOn(invoicePaymentsApi, 'listFinanceHandovers').mockResolvedValue({
+        groups: [{ handoverNumber, items }],
+        hasNextPage: false,
+      });
       render(
         <MemoryRouter initialEntries={['/finance/income']}>
           <Routes>
@@ -52,89 +81,87 @@ describe('Unified Income & Expense Desks & Navigation Grouping Overhaul', () => 
           </Routes>
         </MemoryRouter>
       );
+      fireEvent.click(await screen.findByText(handoverNumber));
+      return list;
+    }
 
-      // Verify the two segmented tabs
-      expect(
-        screen.getByRole('button', { name: /Rep Handovers & Approvals \(Queue\)/i })
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('button', { name: /Customer Payment Receipts/i })
-      ).toBeInTheDocument();
-
-      // Verify Cash-in-Transit metric card is rendered
-      expect(screen.getByText(/Cash In Transit/i)).toBeInTheDocument();
-
-      // Verify pending items in the queue
-      expect(screen.getByText('REC-2026-0491')).toBeInTheDocument();
-      expect(screen.getByText('REC-2026-0492')).toBeInTheDocument();
+    it('groups real queue results by handover and shows the invoice allocations when expanded', async () => {
+      const list = await openHandover();
+      expect(list).toHaveBeenCalledWith(1, 'PENDING', expect.anything());
+      expect(screen.getByRole('button', { name: /Rep Handovers & Approvals/i })).toBeInTheDocument();
+      expect(screen.getByText('INV-9001')).toBeVisible();
+      expect(screen.getByText('INV-9002')).toBeVisible();
+      expect(screen.getByText('2 pending')).toBeInTheDocument();
+      list.mockRestore();
     });
 
-    it('displays 24h handover SLA status badges (Due < 24h, Overdue > 24h, Pending)', async () => {
-      render(
-        <MemoryRouter initialEntries={['/finance/income']}>
-          <Routes>
-            <Route path="/finance/income" element={<IncomeDeskPage />} />
-          </Routes>
-        </MemoryRouter>
-      );
-
-      // Verify SLA badges appear
-      const slaBadges = screen.getAllByText(/(Due < 24h|Overdue > 24h|Pending)/i);
-      expect(slaBadges.length).toBeGreaterThanOrEqual(1);
+    it('approves only the chosen invoice allocation', async () => {
+      const approve = vi.spyOn(invoicePaymentsApi, 'approve').mockResolvedValue({ ...payments[1], status: 'APPROVED' });
+      const list = await openHandover();
+      fireEvent.click(screen.getByRole('button', { name: 'Approve INV-9002' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm approval' }));
+      await waitFor(() => expect(approve).toHaveBeenCalledWith('payment-2', { handoverNumber }));
+      expect(approve).toHaveBeenCalledTimes(1);
+      list.mockRestore();
+      approve.mockRestore();
     });
 
-    it('executes 1-click [Verify & Approve] action on a pending collection', async () => {
-      render(
-        <MemoryRouter initialEntries={['/finance/income']}>
-          <Routes>
-            <Route path="/finance/income" element={<IncomeDeskPage />} />
-          </Routes>
-        </MemoryRouter>
-      );
-
-      // Find Verify & Approve buttons
-      const approveButtons = screen.getAllByRole('button', { name: /Verify & Approve/i });
-      expect(approveButtons.length).toBeGreaterThanOrEqual(1);
-
-      // Click the first approve button
-      fireEvent.click(approveButtons[0]);
-
-      await waitFor(() => {
-        // First receipt (REC-2026-0491) was approved
-        const receipt = arService.getReceiptById('rcpt-401');
-        expect(receipt?.status).toBe('APPROVED');
-      });
+    it('requires a reason and rejects only the chosen invoice allocation', async () => {
+      const reject = vi.spyOn(invoicePaymentsApi, 'reject').mockResolvedValue({ ...payments[0], status: 'REJECTED' });
+      const list = await openHandover();
+      fireEvent.click(screen.getByRole('button', { name: 'Reject INV-9001' }));
+      const confirm = screen.getByRole('button', { name: 'Confirm rejection' });
+      expect(confirm).toBeDisabled();
+      fireEvent.change(screen.getByLabelText('Rejection reason'), { target: { value: 'Cash was short' } });
+      expect(confirm).toBeDisabled();
+      fireEvent.click(screen.getByRole('radio', { name: /Reject payment/ }));
+      fireEvent.click(confirm);
+      await waitFor(() => expect(reject).toHaveBeenCalledWith('payment-1', { rejectionReason: 'Cash was short', disposition: 'REJECT_PAYMENT', handoverNumber }));
+      expect(reject).toHaveBeenCalledTimes(1);
+      list.mockRestore();
+      reject.mockRestore();
     });
 
-    it('opens rejection modal when [Reject] is clicked and requires a mandatory reason', async () => {
-      render(
-        <MemoryRouter initialEntries={['/finance/income']}>
-          <Routes>
-            <Route path="/finance/income" element={<IncomeDeskPage />} />
-          </Routes>
-        </MemoryRouter>
-      );
-
-      const rejectButtons = screen.getAllByRole('button', { name: /^Reject$/i });
-      fireEvent.click(rejectButtons[0]);
-
-      // Rejection modal appears
-      await waitFor(() => {
-        expect(screen.getByText(/State the exact reason for rejecting this cash collection/i)).toBeInTheDocument();
+    it('returns payment for correction without rejecting the collection', async () => {
+      const reject = vi.spyOn(invoicePaymentsApi, 'reject').mockResolvedValue({
+        ...payments[0],
+        status: 'PENDING',
+        handoverStatus: 'NOT_HANDED_OVER',
       });
+      const list = await openHandover();
+      fireEvent.click(screen.getByRole('button', { name: 'Reject INV-9001' }));
+      fireEvent.click(screen.getByRole('radio', { name: /Return for correction/ }));
+      fireEvent.change(screen.getByLabelText('Rejection reason'), { target: { value: 'Fix the cash count' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm rejection' }));
+      await waitFor(() => expect(reject).toHaveBeenCalledWith('payment-1', {
+        disposition: 'RETURN_FOR_CORRECTION',
+        rejectionReason: 'Fix the cash count',
+        handoverNumber,
+      }));
+      expect(reject).toHaveBeenCalledTimes(1);
+      list.mockRestore();
+      reject.mockRestore();
+    });
 
-      // Type reason
-      const textarea = screen.getByPlaceholderText(/Deposit slip seal is illegible/i);
-      fireEvent.change(textarea, { target: { value: 'Rubber stamp illegible' } });
-
-      const confirmRejectBtn = screen.getByRole('button', { name: /Confirm Rejection/i });
-      fireEvent.click(confirmRejectBtn);
-
-      await waitFor(() => {
-        const rcpt = arService.getReceiptById('rcpt-401');
-        expect(rcpt?.status).toBe('REJECTED');
-        expect(rcpt?.rejectionReason).toBe('Rubber stamp illegible');
-      });
+    it('shows both invoices under one physical cheque decision', async () => {
+      const items = payments.map((payment): InvoicePaymentRecord => ({
+        ...payment,
+        paymentMethod: 'CHEQUE',
+        batchReceiptNumber: 'RCP-9000',
+        chequeNumber: 'CHQ-1234',
+        chequeDate: '2026-12-10',
+      }));
+      const approve = vi.spyOn(invoicePaymentsApi, 'approve').mockResolvedValue({ ...items[0], status: 'APPROVED' });
+      const list = await openHandover(items);
+      expect(screen.getAllByRole('button', { name: 'Receive cheque CHQ-1234' })).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Receive cheque CHQ-1234' }));
+      expect(screen.getByRole('list', { name: 'Linked invoices' })).toHaveTextContent('INV-9001');
+      expect(screen.getByRole('list', { name: 'Linked invoices' })).toHaveTextContent('INV-9002');
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm approval' }));
+      await waitFor(() => expect(approve).toHaveBeenCalledWith('payment-1', { handoverNumber }));
+      expect(approve).toHaveBeenCalledTimes(1);
+      list.mockRestore();
+      approve.mockRestore();
     });
 
     it('switches to Customer Payment Receipts tab and redirects to the new receipt page when + New Receipt is clicked', async () => {
@@ -292,7 +319,7 @@ describe('Unified Income & Expense Desks & Navigation Grouping Overhaul', () => 
   });
 
   describe('3. Sidebar Navigation Grouping Overhaul', () => {
-    it('renders the exact 10 clean, purposeful items in Sidebar for Finance', async () => {
+    it('shows Finance links and keeps collection tracking in the Finance layout', async () => {
       render(
         <MemoryRouter initialEntries={['/finance/income']}>
           <Sidebar isOpen={true} onClose={() => {}} />
@@ -319,6 +346,9 @@ describe('Unified Income & Expense Desks & Navigation Grouping Overhaul', () => 
       // Verify direct paths
       const incomeLink = screen.getByRole('link', { name: /Income & Collections/i });
       expect(incomeLink.getAttribute('href')).toBe('/finance/income');
+      const collectionsLink = screen.getByRole('link', { name: 'Sales Collection Tracking' });
+      expect(collectionsLink).toHaveAttribute('href', '/finance/collections');
+
 
       const expenseLink = screen.getByRole('link', { name: /Expense & Payables/i });
       expect(expenseLink.getAttribute('href')).toBe('/finance/expense');

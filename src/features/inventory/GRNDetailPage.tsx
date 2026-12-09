@@ -782,7 +782,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               <Button
                 variant="default"
                 size="sm"
-                onClick={() => navigate(`/finance/ap/bills/new?grnId=${grn.id}`)}
+                onClick={() => navigate(`/finance/ap/bills?grnId=${grn.id}`)}
                 className="gap-1.5 text-xs font-semibold bg-indigo-700 hover:bg-indigo-800 text-white shadow-xs"
               >
                 <DollarSign className="h-3.5 w-3.5" />

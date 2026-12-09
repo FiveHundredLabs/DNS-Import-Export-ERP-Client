@@ -1,3 +1,4 @@
+import { getChequeAllocationKey } from '../../api/invoice-payments';
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -126,7 +127,7 @@ export function PaymentListPage() {
 
   const allItems = handoverData?.items ?? [];
   const eligibleItems = useMemo(
-    () => allItems.filter((i) => i.handoverStatus === 'NOT_HANDED_OVER'),
+    () => allItems.filter((i) => i.status === 'PENDING' && i.handoverStatus === 'NOT_HANDED_OVER'),
     [allItems],
   );
   const eligibleMap = useMemo(
@@ -152,7 +153,16 @@ export function PaymentListPage() {
   }, [selectedItems]);
 
   const toggleSelect = (id: string) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    const item = eligibleMap.get(id);
+    if (!item) return;
+    const chequeKey = getChequeAllocationKey(item);
+    const ids = chequeKey
+      ? eligibleItems.filter((other) => getChequeAllocationKey(other) === chequeKey).map((other) => other.id)
+      : [id];
+    setSelectedIds((previous) => previous.includes(id)
+      ? previous.filter((paymentId) => !ids.includes(paymentId))
+      : [...new Set([...previous, ...ids])]);
+
   };
 
   const toggleSelectAllEligible = () => {
@@ -429,7 +439,7 @@ export function PaymentListPage() {
 
                   <div className="space-y-2">
                     {group.items.map((item) => {
-                      const isEligible = item.handoverStatus === 'NOT_HANDED_OVER';
+                      const isEligible = item.status === 'PENDING' && item.handoverStatus === 'NOT_HANDED_OVER';
                       const isChecked = selectedIds.includes(item.id);
                       const customerLabel =
                         item.invoice?.customer?.displayName ||
@@ -464,7 +474,9 @@ export function PaymentListPage() {
                                   <span className="font-mono font-bold text-xs sm:text-sm text-slate-900">
                                     {item.paymentNumber}
                                   </span>
-                                  {getHandoverBadge(item.handoverStatus)}
+                                  {isEligible && item.handoverProcessedAt ? (
+                                    <Badge variant="warning">Returned for correction</Badge>
+                                  ) : item.status === 'REJECTED' ? getApprovalBadge(item.status) : getHandoverBadge(item.handoverStatus)}
                                   {item.isHandoverOverdue && (
                                     <Badge variant="destructive" className="gap-1 font-bold">
                                       <AlertTriangle className="h-3 w-3" />
@@ -479,6 +491,8 @@ export function PaymentListPage() {
                                     {item.invoice?.invoiceNumber}
                                   </span>
                                 </div>
+
+                                {item.rejectionReason && <p className="text-xs text-destructive">{item.rejectionReason}</p>}
 
                                 <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
                                   <span>
