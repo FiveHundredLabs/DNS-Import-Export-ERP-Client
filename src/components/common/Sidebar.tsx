@@ -39,7 +39,6 @@ import {
   CheckCircle2,
   Percent,
   Layers,
-  Barcode,
   ArrowLeftRight,
   CheckSquare,
   ClipboardCheck,
@@ -310,7 +309,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       ],
     },
     { id: 'warranty', name: 'Warranty Hub', path: '/warranty', icon: ShieldCheck, category: 'approvals' },
-    { id: 'warranty-verification', name: 'Warranty Verification', path: '/warranty/verification', icon: Barcode, category: 'sales', allowedRoles: ['SALES_REP', 'AREA_MANAGER'] },
   ];
 
   // 2. Customers, Invoices, Cash in Hand & POS
