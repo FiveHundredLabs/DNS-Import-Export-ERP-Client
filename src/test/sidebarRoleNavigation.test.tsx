@@ -186,6 +186,33 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(canAccessRoute('AREA_MANAGER', '/warranty/verification')).toBe(true);
     });
 
+    it('removes Invoices and Customer Onboarding from SALES_REP and removes Invoices from AREA_MANAGER', () => {
+      expect(canAccessRoute('SALES_REP', '/invoices')).toBe(false);
+      expect(canAccessRoute('SALES_REP', '/customers/onboarding')).toBe(false);
+      expect(canAccessRoute('SALES_REP', '/customers')).toBe(true);
+      expect(canAccessRoute('SALES_REP', '/payments/collect')).toBe(true);
+
+      expect(canAccessRoute('AREA_MANAGER', '/invoices')).toBe(false);
+      expect(canAccessRoute('AREA_MANAGER', '/customers/onboarding')).toBe(true);
+      expect(canAccessRoute('AREA_MANAGER', '/payments/collect')).toBe(true);
+
+      const { unmount } = setupSidebarForRole('SALES_REP');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.queryByText('Invoices')).not.toBeInTheDocument();
+      expect(screen.getByText('Customer Collections')).toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Customers & CRM'));
+      expect(screen.queryByText('Customer Onboarding')).not.toBeInTheDocument();
+      expect(screen.getByText('Customer Master')).toBeInTheDocument();
+      unmount();
+
+      setupSidebarForRole('AREA_MANAGER');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.queryByText('Invoices')).not.toBeInTheDocument();
+      expect(screen.getByText('Customer Collections')).toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Customers & CRM'));
+      expect(screen.getByText('Customer Onboarding')).toBeInTheDocument();
+    });
+
     it('DIRECTOR sidebar includes Cash in Hand under Sales and removes Stock Manager Approvals from Inventory', () => {
       setupSidebarForRole('DIRECTOR');
 

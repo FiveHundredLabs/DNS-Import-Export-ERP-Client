@@ -416,17 +416,7 @@ export function SalesRepDashboard() {
             </span>
           </Link>
 
-          {/* 6. Invoices */}
-          <Link to="/invoices" className="flex flex-col items-center group active:scale-95 transition-transform">
-            <div className="h-11 w-11 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shadow-2xs group-hover:bg-teal-600 group-hover:text-white transition-colors">
-              <FileCheck2 className="h-5 w-5" />
-            </div>
-            <span className="text-[11px] font-medium text-slate-700 mt-1.5 truncate max-w-full group-hover:text-teal-700 transition-colors">
-              Invoices
-            </span>
-          </Link>
-
-          {/* 7. Wallet */}
+          {/* 6. Wallet */}
           <button
             type="button"
             onClick={() => navigate('/payments')}
@@ -626,7 +616,7 @@ export function SalesRepDashboard() {
                         )}
                       </div>
                       <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
-                        <span>Invoice: <Link to={`/invoices/${inv.id}`} className="font-mono font-semibold text-primary hover:underline">{inv.invoiceNumber}</Link></span>
+                        <span>Invoice: <span className="font-mono font-semibold text-slate-700">{inv.invoiceNumber}</span></span>
                         {inv.orderNumber && <span>• Order: <span className="font-mono">{inv.orderNumber}</span></span>}
                         <span>• Contact: <span className="text-slate-700 font-medium">{inv.contactPerson}</span></span>
                       </div>
