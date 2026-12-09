@@ -38,6 +38,81 @@ interface CustomerPaymentsTabProps {
   className?: string;
 }
 
+type CollectionStatusCode = Exclude<CustomerCollectionStatusFilter, 'ALL'>;
+
+const COLLECTION_STATUS_ORDER: CollectionStatusCode[] = [
+  'OVERDUE',
+  'NEAR_DUE',
+  'PENDING',
+  'PARTIALLY_PAID',
+  'FULLY_PAID',
+];
+
+const COLLECTION_STATUS_META: Record<
+  CollectionStatusCode,
+  {
+    label: string;
+    badgeClass: string;
+    rowAccentClass: string;
+    cardAccentClass: string;
+  }
+> = {
+  OVERDUE: {
+    label: 'Overdue',
+    badgeClass: 'border-red-200 bg-red-100 text-red-800 hover:bg-red-100',
+    rowAccentClass: 'border-l-4 border-l-red-500 bg-red-50/35 hover:bg-red-50/65',
+    cardAccentClass: 'border-l-4 border-l-red-500 bg-red-50/25',
+  },
+  NEAR_DUE: {
+    label: 'Near Due',
+    badgeClass: 'border-orange-200 bg-orange-100 text-orange-800 hover:bg-orange-100',
+    rowAccentClass: 'border-l-4 border-l-orange-500 bg-orange-50/35 hover:bg-orange-50/65',
+    cardAccentClass: 'border-l-4 border-l-orange-500 bg-orange-50/25',
+  },
+  PENDING: {
+    label: 'Pending',
+    badgeClass: 'border-yellow-300 bg-yellow-100 text-yellow-900 hover:bg-yellow-100',
+    rowAccentClass: 'border-l-4 border-l-yellow-500 bg-yellow-50/35 hover:bg-yellow-50/65',
+    cardAccentClass: 'border-l-4 border-l-yellow-500 bg-yellow-50/25',
+  },
+  PARTIALLY_PAID: {
+    label: 'Partially Paid',
+    badgeClass: 'border-blue-200 bg-blue-100 text-blue-800 hover:bg-blue-100',
+    rowAccentClass: 'border-l-4 border-l-blue-500 bg-blue-50/35 hover:bg-blue-50/65',
+    cardAccentClass: 'border-l-4 border-l-blue-500 bg-blue-50/25',
+  },
+  FULLY_PAID: {
+    label: 'Fully Paid',
+    badgeClass: 'border-emerald-200 bg-emerald-100 text-emerald-800 hover:bg-emerald-100',
+    rowAccentClass: 'border-l-4 border-l-emerald-500 bg-emerald-50/35 hover:bg-emerald-50/65',
+    cardAccentClass: 'border-l-4 border-l-emerald-500 bg-emerald-50/25',
+  },
+};
+
+function getPrimaryCollectionStatus(
+  statuses?: string[],
+): CollectionStatusCode | undefined {
+  if (!statuses || statuses.length === 0) return undefined;
+  return COLLECTION_STATUS_ORDER.find((code) => statuses.includes(code));
+}
+
+function renderCollectionStatusBadges(statuses?: string[]) {
+  if (!statuses || statuses.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {COLLECTION_STATUS_ORDER.filter((code) => statuses.includes(code)).map((code) => (
+        <Badge
+          key={code}
+          variant="outline"
+          className={cn('text-[10px] px-1.5 py-0 font-semibold', COLLECTION_STATUS_META[code].badgeClass)}
+        >
+          {COLLECTION_STATUS_META[code].label}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
 export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPaymentsTabProps) {
   const navigate = useNavigate();
   const { currentUser, role } = useAuth();
@@ -321,37 +396,55 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                 key: 'ALL' as const,
                 label: 'All',
                 count: statusCounts.all,
-                activeClass: 'bg-slate-900 text-white border-slate-900',
+                activeClass: 'bg-slate-800 text-white border-slate-800',
+                inactiveClass: 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100',
+                countActiveClass: 'bg-white/20 text-white',
+                countInactiveClass: 'bg-slate-200/80 text-slate-700',
               },
               {
                 key: 'OVERDUE' as const,
                 label: 'Overdue',
                 count: statusCounts.overdue,
                 activeClass: 'bg-red-600 text-white border-red-600',
+                inactiveClass: 'border-red-200 bg-red-50/80 text-red-700 hover:bg-red-100/80',
+                countActiveClass: 'bg-white/20 text-white',
+                countInactiveClass: 'bg-red-100 text-red-800',
               },
               {
                 key: 'NEAR_DUE' as const,
                 label: 'Near Due (≤ 7d)',
                 count: statusCounts.nearDue,
-                activeClass: 'bg-amber-600 text-white border-amber-600',
+                activeClass: 'bg-orange-600 text-white border-orange-600',
+                inactiveClass: 'border-orange-200 bg-orange-50/80 text-orange-700 hover:bg-orange-100/80',
+                countActiveClass: 'bg-white/20 text-white',
+                countInactiveClass: 'bg-orange-100 text-orange-800',
               },
               {
                 key: 'PENDING' as const,
                 label: 'Pending',
                 count: statusCounts.pending,
-                activeClass: 'bg-indigo-600 text-white border-indigo-600',
+                activeClass: 'bg-yellow-500 text-yellow-950 border-yellow-500',
+                inactiveClass: 'border-yellow-300 bg-yellow-50/80 text-yellow-800 hover:bg-yellow-100/80',
+                countActiveClass: 'bg-yellow-950/15 text-yellow-950',
+                countInactiveClass: 'bg-yellow-200/70 text-yellow-900',
               },
               {
                 key: 'PARTIALLY_PAID' as const,
                 label: 'Partially Paid',
                 count: statusCounts.partiallyPaid,
-                activeClass: 'bg-sky-600 text-white border-sky-600',
+                activeClass: 'bg-blue-600 text-white border-blue-600',
+                inactiveClass: 'border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100/80',
+                countActiveClass: 'bg-white/20 text-white',
+                countInactiveClass: 'bg-blue-100 text-blue-800',
               },
               {
                 key: 'FULLY_PAID' as const,
                 label: 'Fully Paid',
                 count: statusCounts.fullyPaid,
                 activeClass: 'bg-emerald-600 text-white border-emerald-600',
+                inactiveClass: 'border-emerald-200 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100/80',
+                countActiveClass: 'bg-white/20 text-white',
+                countInactiveClass: 'bg-emerald-100 text-emerald-800',
               },
             ] as const
           ).map((pill) => {
@@ -366,16 +459,14 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                 }}
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
-                  isActive
-                    ? pill.activeClass
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                  isActive ? pill.activeClass : pill.inactiveClass,
                 )}
               >
                 <span>{pill.label}</span>
                 <span
                   className={cn(
                     'rounded-full px-1.5 py-0.2 text-[10.5px] font-semibold tabular-nums',
-                    isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600',
+                    isActive ? pill.countActiveClass : pill.countInactiveClass,
                   )}
                 >
                   {pill.count}
@@ -429,11 +520,15 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
           >
             {customers.map((c) => {
               const whatsappPhone = c.whatsappNumber || c.primaryContactNumber;
+              const primaryStatus = getPrimaryCollectionStatus(c.collectionStatuses);
               return (
                 <Card
                   key={c.id}
                   onClick={() => openCustomerDetail(c)}
-                  className="p-4 border-slate-200 hover:border-primary/50 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3"
+                  className={cn(
+                    'p-4 border-slate-200 hover:border-primary/50 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3',
+                    primaryStatus && COLLECTION_STATUS_META[primaryStatus].cardAccentClass,
+                  )}
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
@@ -462,35 +557,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                       </Badge>
                     </div>
 
-                    {(c.collectionStatuses?.length ?? 0) > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {c.collectionStatuses!.includes('OVERDUE') && (
-                          <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
-                            Overdue
-                          </Badge>
-                        )}
-                        {c.collectionStatuses!.includes('NEAR_DUE') && (
-                          <Badge variant="warning" className="text-[10px] px-1.5 py-0">
-                            Near Due
-                          </Badge>
-                        )}
-                        {c.collectionStatuses!.includes('PENDING') && (
-                          <Badge className="bg-indigo-100 text-indigo-800 hover:bg-indigo-100 text-[10px] px-1.5 py-0">
-                            Pending
-                          </Badge>
-                        )}
-                        {c.collectionStatuses!.includes('PARTIALLY_PAID') && (
-                          <Badge className="bg-sky-100 text-sky-800 hover:bg-sky-100 text-[10px] px-1.5 py-0">
-                            Partially Paid
-                          </Badge>
-                        )}
-                        {c.collectionStatuses!.includes('FULLY_PAID') && (
-                          <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 text-[10px] px-1.5 py-0">
-                            Fully Paid
-                          </Badge>
-                        )}
-                      </div>
-                    )}
+                    {renderCollectionStatusBadges(c.collectionStatuses)}
 
                     <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs">
                       <div>
@@ -596,11 +663,17 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                   <tbody className="divide-y divide-slate-100 bg-white">
                     {customers.map((c) => {
                       const statuses = c.collectionStatuses ?? [];
+                      const primaryStatus = getPrimaryCollectionStatus(statuses);
                       return (
                       <tr
                         key={c.id}
                         onClick={() => openCustomerDetail(c)}
-                        className="hover:bg-slate-50/80 cursor-pointer transition-colors"
+                        className={cn(
+                          'cursor-pointer transition-colors',
+                          primaryStatus
+                            ? COLLECTION_STATUS_META[primaryStatus].rowAccentClass
+                            : 'hover:bg-slate-50/80',
+                        )}
                       >
                         <td className="py-3 px-4">
                           <div className="font-bold text-slate-900">
@@ -611,33 +684,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                           </div>
                         </td>
                         <td className="py-3 px-3">
-                          <div className="flex flex-wrap gap-1">
-                            {statuses.includes('OVERDUE') && (
-                              <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
-                                Overdue
-                              </Badge>
-                            )}
-                            {statuses.includes('NEAR_DUE') && (
-                              <Badge variant="warning" className="text-[10px] px-1.5 py-0">
-                                Near Due
-                              </Badge>
-                            )}
-                            {statuses.includes('PENDING') && (
-                              <Badge className="bg-indigo-100 text-indigo-800 hover:bg-indigo-100 text-[10px] px-1.5 py-0">
-                                Pending
-                              </Badge>
-                            )}
-                            {statuses.includes('PARTIALLY_PAID') && (
-                              <Badge className="bg-sky-100 text-sky-800 hover:bg-sky-100 text-[10px] px-1.5 py-0">
-                                Partially Paid
-                              </Badge>
-                            )}
-                            {statuses.includes('FULLY_PAID') && (
-                              <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 text-[10px] px-1.5 py-0">
-                                Fully Paid
-                              </Badge>
-                            )}
-                          </div>
+                          {renderCollectionStatusBadges(statuses)}
                         </td>
                         <td className="py-3 px-3">
                           <div className="text-slate-700">{c.area?.areaName || '-'}</div>
@@ -655,7 +702,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                         <td className="py-3 px-3 text-right tabular-nums font-semibold text-red-700">
                           {c.overdue > 0 ? formatCurrency(c.overdue) : '-'}
                         </td>
-                        <td className="py-3 px-3 text-right tabular-nums font-medium text-amber-700">
+                        <td className="py-3 px-3 text-right tabular-nums font-medium text-orange-700">
                           {c.nearDue > 0 ? formatCurrency(c.nearDue) : '-'}
                         </td>
                         <td className="py-3 px-3 text-right tabular-nums font-bold text-slate-900">
