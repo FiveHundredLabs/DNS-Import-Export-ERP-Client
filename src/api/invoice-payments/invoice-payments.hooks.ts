@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  keepPreviousData,
   QueryClient,
   QueryClientContext,
   useMutation,
@@ -15,6 +16,7 @@ import type {
   ApproveInvoicePaymentPayload,
   BulkPaymentResponse,
   CollectionSummaryQueryParams,
+  CollectionSummaryResponse,
   FinanceRecipient,
   InvoicePaymentStatus,
   InvoicePaymentQueryParams,
@@ -27,6 +29,9 @@ import type {
   RequestHandoverPayload,
   RequestHandoverResponse,
   ReverseInvoicePaymentPayload,
+  TeamWalletCollectionsQueryParams,
+  TeamWalletCollectionsResponse,
+  TeamWalletResponse,
 } from './invoice-payments.types';
 
 const defaultFallbackQueryClient = new QueryClient({
@@ -49,6 +54,9 @@ export const invoicePaymentKeys = {
   detail: (id: string) => [...invoicePaymentKeys.details(), id] as const,
   financeRecipients: () => [...invoicePaymentKeys.all, 'finance-recipients'] as const,
   myHandoverCollections: () => [...invoicePaymentKeys.all, 'my-handover-collections'] as const,
+  teamWallet: () => [...invoicePaymentKeys.all, 'team-wallet'] as const,
+  teamWalletCollections: (params?: TeamWalletCollectionsQueryParams) =>
+    [...invoicePaymentKeys.all, 'team-wallet-collections', params] as const,
   collectionSummary: (params?: CollectionSummaryQueryParams) =>
     [...invoicePaymentKeys.all, 'collection-summary', params] as const,
   cashHeld: (params?: CollectionSummaryQueryParams) =>
@@ -114,6 +122,54 @@ export function useMyHandoverCollections(
       queryFn: ({ signal }) => invoicePaymentsApi.getMyHandoverCollections(signal),
       enabled,
       staleTime: 0,
+    },
+    client,
+  );
+}
+
+export function useTeamWallet(
+  enabled: boolean = true,
+): UseQueryResult<TeamWalletResponse, Error> {
+  const client = useSafeQueryClient();
+  return useQuery(
+    {
+      queryKey: invoicePaymentKeys.teamWallet(),
+      queryFn: ({ signal }) => invoicePaymentsApi.getTeamWallet(signal),
+      enabled,
+      staleTime: 15_000,
+    },
+    client,
+  );
+}
+
+export function useTeamWalletCollections(
+  params: TeamWalletCollectionsQueryParams,
+  enabled: boolean = true,
+): UseQueryResult<TeamWalletCollectionsResponse, Error> {
+  const client = useSafeQueryClient();
+  return useQuery(
+    {
+      queryKey: invoicePaymentKeys.teamWalletCollections(params),
+      queryFn: ({ signal }) => invoicePaymentsApi.getTeamWalletCollections(params, signal),
+      enabled,
+      staleTime: 10_000,
+    },
+    client,
+  );
+}
+
+export function useCollectionSummary(
+  params: CollectionSummaryQueryParams,
+  enabled: boolean = true,
+): UseQueryResult<CollectionSummaryResponse, Error> {
+  const client = useSafeQueryClient();
+  return useQuery(
+    {
+      queryKey: invoicePaymentKeys.collectionSummary(params),
+      queryFn: ({ signal }) => invoicePaymentsApi.getCollectionSummary(params, signal),
+      enabled,
+      staleTime: 15_000,
+      placeholderData: keepPreviousData,
     },
     client,
   );

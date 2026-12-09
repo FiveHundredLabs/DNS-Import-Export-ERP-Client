@@ -108,6 +108,7 @@ export const customersApi = {
         uncollectedBalance: acc.uncollectedBalance + (Number(item.uncollectedBalance) || 0),
         overdue: acc.overdue + (Number(item.overdue) || 0),
         nearDue: acc.nearDue + (Number(item.nearDue) || 0),
+        pendingDue: acc.pendingDue + (Number(item.pendingDue) || 0),
       }),
       {
         totalInvoiced: 0,
@@ -118,14 +119,26 @@ export const customersApi = {
         uncollectedBalance: 0,
         overdue: 0,
         nearDue: 0,
+        pendingDue: 0,
       },
     );
+
+    const statusCounts = rawMeta.statusCounts ??
+      payload?.statusCounts ?? {
+        all: total,
+        overdue: items.filter((i) => i.overdue > 0).length,
+        nearDue: items.filter((i) => i.nearDue > 0).length,
+        pending: items.filter((i) => (i.pendingDue ?? 0) > 0).length,
+        partiallyPaid: items.filter((i) => i.collectionStatuses?.includes('PARTIALLY_PAID')).length,
+        fullyPaid: items.filter((i) => i.collectionStatuses?.includes('FULLY_PAID')).length,
+      };
 
     return {
       data: items,
       meta: { total, page, limit, totalPages },
-      kpi: payload?.kpi ?? computedKpi,
-      permissions: payload?.permissions ?? { canCollect: true },
+      kpi: rawMeta.kpi ?? payload?.kpi ?? computedKpi,
+      statusCounts,
+      permissions: rawMeta.permissions ?? payload?.permissions ?? { canCollect: true },
     };
   },
 
