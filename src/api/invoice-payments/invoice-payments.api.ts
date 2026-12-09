@@ -4,7 +4,9 @@ import type {
   BulkPaymentResponse,
   CollectionSummaryQueryParams,
   CollectionSummaryResponse,
+  FinanceHandoverPage,
   FinanceRecipient,
+  InvoicePaymentStatus,
   InvoicePaymentQueryParams,
   InvoicePaymentRecord,
   MyHandoverCollectionsResponse,
@@ -48,6 +50,15 @@ export const invoicePaymentsApi = {
       meta: { total, page, limit, totalPages },
     };
   },
+
+  listFinanceHandovers: (
+    page: number,
+    status?: InvoicePaymentStatus,
+    signal?: AbortSignal,
+  ) => apiGet<FinanceHandoverPage>('/invoice-payments/finance-handovers', {
+    params: { page, status },
+    signal,
+  }),
 
   getById: async (id: string, signal?: AbortSignal): Promise<InvoicePaymentRecord> => {
     return apiGet<InvoicePaymentRecord>(`/invoice-payments/${encodeURIComponent(id)}`, { signal });

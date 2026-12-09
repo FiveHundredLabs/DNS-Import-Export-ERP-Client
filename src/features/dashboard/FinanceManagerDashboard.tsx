@@ -145,7 +145,7 @@ export function FinanceManagerDashboard() {
     {
       title: 'Vendor Bill Costing (AP)',
       desc: `${costableGrnsCount} warehouse GRNs awaiting costing & 18% VAT input`,
-      path: '/finance/ap/bills/new',
+      path: '/finance/ap/bills',
       badge: costableGrnsCount > 0 ? `${costableGrnsCount} Pending` : 'Up to date',
       badgeVariant: costableGrnsCount > 0 ? 'warning' : 'outline',
       icon: Receipt,
@@ -326,7 +326,7 @@ export function FinanceManagerDashboard() {
               </div>
               <Button
                 size="sm"
-                onClick={() => navigate('/finance/ap/bills/new')}
+                onClick={() => navigate('/finance/ap/bills')}
                 className="h-7 text-[11px] bg-amber-600 hover:bg-amber-700 text-white shrink-0 font-medium"
               >
                 Cost Bills

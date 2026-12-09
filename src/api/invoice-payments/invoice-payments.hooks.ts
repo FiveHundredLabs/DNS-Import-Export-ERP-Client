@@ -18,6 +18,7 @@ import type {
   CollectionSummaryQueryParams,
   CollectionSummaryResponse,
   FinanceRecipient,
+  InvoicePaymentStatus,
   InvoicePaymentQueryParams,
   InvoicePaymentRecord,
   MyHandoverCollectionsResponse,
@@ -87,6 +88,13 @@ export function useInvoicePayment(id: string): UseQueryResult<InvoicePaymentReco
     },
     client,
   );
+}
+
+export function useFinanceHandovers(page: number, status?: InvoicePaymentStatus) {
+  return useQuery({
+    queryKey: [...invoicePaymentKeys.all, 'finance-handovers', page, status],
+    queryFn: ({ signal }) => invoicePaymentsApi.listFinanceHandovers(page, status, signal),
+  }, useSafeQueryClient());
 }
 
 export function useFinanceRecipients(

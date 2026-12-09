@@ -1,15 +1,10 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { arService, ARReceiptItem, AROpenInvoice } from '../services/arService';
-import { handoverService } from '../../../services/HandoverService';
-import { CashHandover } from '../../../types/handover';
-import { useAuth } from '../../../hooks/useAuth';
 import { useFinanceLedger } from '../hooks/useFinanceLedger';
-import { evaluate24hHandoverStatus } from '../../../rules/paymentRules';
 import { useCustomers } from '../../../hooks/useCustomers';
 import { useCreateVoucher } from '../../../api/finance';
 import { PageHeader } from '../../../components/common/PageHeader';
-import { StatCard } from '../../../components/common/StatCard';
 import { Button } from '../../../components/ui/button';
 import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Input } from '../../../components/ui/input';
@@ -37,8 +32,6 @@ import {
   ShieldCheck,
   Landmark,
   Wallet,
-  CheckCircle2,
-  FileText,
   AlertCircle,
   Clock,
   Printer,
@@ -48,7 +41,6 @@ import {
   Receipt,
   Plus,
   Coins,
-  MoreHorizontal,
   ArrowRight,
   Banknote,
   SlidersHorizontal,
@@ -59,6 +51,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Decimal from 'decimal.js';
+import { FinanceHandoverQueue } from './ar/FinanceHandoverQueue';
 
 interface IncomeDeskPageProps {
   defaultTab?: 'handovers' | 'receipts';
@@ -67,7 +60,6 @@ interface IncomeDeskPageProps {
 export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { currentUser } = useAuth();
   const { accounts } = useFinanceLedger();
   const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const createVoucherMutation = useCreateVoucher();
@@ -95,230 +87,8 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
   // QUEUE & DATA REFRESH
   // -------------------------------------------------------------------------
   const [receipts, setReceipts] = useState<ARReceiptItem[]>(() => arService.getReceipts());
-  const [handovers, setHandovers] = useState<CashHandover[]>([]);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const refreshData = () => setReceipts(arService.getReceipts());
 
-  const refreshData = async () => {
-    setReceipts(arService.getReceipts());
-    try {
-      const res = await handoverService.getHandovers({ status: 'ALL' });
-      setHandovers(res.data);
-    } catch {
-      // fallback
-    }
-  };
-
-  useEffect(() => {
-    refreshData();
-  }, [refreshKey]);
-
-  // -------------------------------------------------------------------------
-  // TAB 1: SALES REP HANDOVERS & APPROVALS QUEUE
-  // -------------------------------------------------------------------------
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<
-    'ALL' | 'PENDING_APPROVAL' | 'DUE_24H' | 'OVERDUE_24H' | 'APPROVED' | 'REJECTED'
-  >('PENDING_APPROVAL');
-
-  // Unified items list combining AR collection receipts and submitted handover batches
-  interface UnifiedQueueItem {
-    id: string;
-    type: 'RECEIPT' | 'HANDOVER';
-    referenceNumber: string;
-    customerName: string;
-    customerCode?: string;
-    salesRepName: string;
-    collectedAt: string;
-    paymentMethod: 'CASH' | 'CHEQUE' | 'BANK_TRANSFER';
-    amount: number;
-    status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
-    slaStatus: 'DUE_24H' | 'OVERDUE_24H' | 'PENDING_APPROVAL' | 'ON_TRACK';
-    rawReceipt?: ARReceiptItem;
-    rawHandover?: CashHandover;
-  }
-
-  const queueItems = useMemo<UnifiedQueueItem[]>(() => {
-    const list: UnifiedQueueItem[] = [];
-
-    // Map AR Receipts
-    receipts.forEach((r) => {
-      const sla = evaluate24hHandoverStatus({
-        collectedAt: r.collectedAt,
-        paymentMethod: r.paymentMethod,
-        status: r.status,
-        handoverStatus: r.status,
-      });
-
-      let slaStatus: 'DUE_24H' | 'OVERDUE_24H' | 'PENDING_APPROVAL' | 'ON_TRACK' = 'ON_TRACK';
-      if (r.status === 'PENDING_APPROVAL') {
-        if (sla.isOverdue) slaStatus = 'OVERDUE_24H';
-        else if (sla.isDue) slaStatus = 'DUE_24H';
-        else slaStatus = 'PENDING_APPROVAL';
-      }
-
-      list.push({
-        id: r.id,
-        type: 'RECEIPT',
-        referenceNumber: r.receiptNumber,
-        customerName: r.customerName,
-        customerCode: r.customerCode,
-        salesRepName: r.collectorName,
-        collectedAt: r.collectedAt,
-        paymentMethod: r.paymentMethod,
-        amount: r.amount,
-        status: r.status === 'APPROVED' ? 'APPROVED' : r.status === 'REJECTED' ? 'REJECTED' : 'PENDING_APPROVAL',
-        slaStatus,
-        rawReceipt: r,
-      });
-    });
-
-    // Map Submitted Handovers
-    handovers.forEach((h) => {
-      const isPending = h.status === 'PENDING_APPROVAL';
-      let slaStatus: 'DUE_24H' | 'OVERDUE_24H' | 'PENDING_APPROVAL' | 'ON_TRACK' = 'ON_TRACK';
-
-      if (isPending) {
-        const submittedTime = new Date(h.submittedAt).getTime();
-        const elapsed = (Date.now() - submittedTime) / (1000 * 60 * 60);
-        if (elapsed > 24) slaStatus = 'OVERDUE_24H';
-        else slaStatus = 'DUE_24H';
-      }
-
-      list.push({
-        id: h.id,
-        type: 'HANDOVER',
-        referenceNumber: h.handoverNumber,
-        customerName: `${h.customerCount} Customer(s) / ${h.invoiceCount} Invoice(s)`,
-        customerCode: `${h.items?.length || 0} items`,
-        salesRepName: h.salesRepName,
-        collectedAt: h.submittedAt,
-        paymentMethod: 'CASH',
-        amount: h.totalAmount,
-        status: h.status === 'APPROVED' ? 'APPROVED' : h.status === 'REJECTED' ? 'REJECTED' : 'PENDING_APPROVAL',
-        slaStatus,
-        rawHandover: h,
-      });
-    });
-
-    return list;
-  }, [receipts, handovers]);
-
-  // Metric Computations
-  const pendingItems = queueItems.filter((i) => i.status === 'PENDING_APPROVAL');
-  const cashInTransit = pendingItems
-    .filter((i) => i.paymentMethod === 'CASH')
-    .reduce((sum, i) => sum + i.amount, 0);
-  const due24hCount = pendingItems.filter((i) => i.slaStatus === 'DUE_24H').length;
-  const overdue24hCount = pendingItems.filter((i) => i.slaStatus === 'OVERDUE_24H').length;
-  const approvedCount = queueItems.filter((i) => i.status === 'APPROVED').length;
-  const rejectedCount = queueItems.filter((i) => i.status === 'REJECTED').length;
-
-  const filteredQueue = useMemo(() => {
-    return queueItems.filter((item) => {
-      if (statusFilter === 'PENDING_APPROVAL' && item.status !== 'PENDING_APPROVAL') return false;
-      if (statusFilter === 'APPROVED' && item.status !== 'APPROVED') return false;
-      if (statusFilter === 'REJECTED' && item.status !== 'REJECTED') return false;
-      if (statusFilter === 'DUE_24H' && (item.status !== 'PENDING_APPROVAL' || item.slaStatus !== 'DUE_24H'))
-        return false;
-      if (statusFilter === 'OVERDUE_24H' && (item.status !== 'PENDING_APPROVAL' || item.slaStatus !== 'OVERDUE_24H'))
-        return false;
-
-      if (!search.trim()) return true;
-      const q = search.toLowerCase();
-      return (
-        item.referenceNumber.toLowerCase().includes(q) ||
-        item.customerName.toLowerCase().includes(q) ||
-        item.salesRepName.toLowerCase().includes(q) ||
-        item.paymentMethod.toLowerCase().includes(q)
-      );
-    });
-  }, [queueItems, statusFilter, search]);
-
-  // -------------------------------------------------------------------------
-  // APPROVE / REJECT MODAL STATE
-  // -------------------------------------------------------------------------
-  const [approvingItem, setApprovingItem] = useState<UnifiedQueueItem | null>(null);
-  const [rejectingItem, setRejectingItem] = useState<UnifiedQueueItem | null>(null);
-  const [inspectingItem, setInspectingItem] = useState<UnifiedQueueItem | null>(null);
-  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
-  const [rejectionReason, setRejectionReason] = useState('');
-  const [processingId, setProcessingId] = useState<string | null>(null);
-
-  // Approval config
-  const [depositAccountId, setDepositAccountId] = useState('acc-1010');
-  const [autoFIFO, setAutoFIFO] = useState(true);
-
-  // 1-Click Fast Approval Handler
-  const handleFastApprove = async (item: UnifiedQueueItem) => {
-    try {
-      setProcessingId(item.id);
-      if (item.type === 'HANDOVER') {
-        await handoverService.approveHandover(
-          item.id,
-          currentUser,
-          'Physical cash received, verified, and settled with field receipts.'
-        );
-        toast.success(
-          `Handover ${item.referenceNumber} verified & approved! Relieved sales rep transit, posted GL double entry, and marked invoices paid.`
-        );
-      } else {
-        await arService.approveReceipt(item.id, {
-          depositAccountId:
-            item.paymentMethod === 'CHEQUE'
-              ? 'acc-1018'
-              : item.paymentMethod === 'CASH'
-              ? 'acc-1040'
-              : 'acc-1010',
-          autoFIFO: true,
-        });
-        toast.success(
-          `Receipt ${item.referenceNumber} approved! Posted Dr ${
-            item.paymentMethod === 'CHEQUE' ? '1018 PDC Vault' : item.paymentMethod === 'CASH' ? '1040 Cash' : '1010 Bank'
-          }, Cr 1020 A/R with FIFO invoice settlement.`
-        );
-      }
-      refreshData();
-    } catch (err: any) {
-      toast.error(err?.message || 'Approval failed');
-    } finally {
-      setProcessingId(null);
-    }
-  };
-
-  // Rejection Handler
-  const handleConfirmReject = async () => {
-    if (!rejectingItem) return;
-    if (!rejectionReason.trim()) {
-      toast.error('A mandatory rejection reason is required.');
-      return;
-    }
-
-    try {
-      setProcessingId(rejectingItem.id);
-      if (rejectingItem.type === 'HANDOVER') {
-        await handoverService.rejectHandover(rejectingItem.id, currentUser, rejectionReason.trim());
-        toast.info(
-          `Handover ${rejectingItem.referenceNumber} rejected and returned to sales representative.`
-        );
-      } else {
-        arService.rejectReceipt(rejectingItem.id, rejectionReason.trim());
-        toast.info(
-          `Receipt ${rejectingItem.referenceNumber} rejected and returned to sales representative.`
-        );
-      }
-      setRejectingItem(null);
-      setRejectionReason('');
-      refreshData();
-    } catch (err: any) {
-      toast.error(err?.message || 'Rejection failed');
-    } finally {
-      setProcessingId(null);
-    }
-  };
-
-  // -------------------------------------------------------------------------
-  // TAB 2: OTHER RECEIPTS & CLEARED REGISTRY
-  // -------------------------------------------------------------------------
   const [selectedReceiptForView, setSelectedReceiptForView] = useState<ARReceiptItem | null>(null);
   const [inspectingReceipt, setInspectingReceipt] = useState<ARReceiptItem | null>(null);
   const [thermalReceiptPayment, setThermalReceiptPayment] = useState<any>(null);
@@ -405,7 +175,7 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
   const customerOpenInvoices: AROpenInvoice[] = useMemo(() => {
     if (!newReceiptCustomer) return [];
     return arService.getOpenInvoicesForCustomer(newReceiptCustomer);
-  }, [newReceiptCustomer, refreshKey]);
+  }, [newReceiptCustomer]);
 
   // Auto-FIFO button in New Receipt Modal
   const handleAutoFIFOAllocate = () => {
@@ -645,9 +415,6 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
           >
             <Banknote className="h-3.5 w-3.5 text-amber-600" />
             <span>Rep Handovers & Approvals (Queue)</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-amber-100 text-amber-800 font-mono">
-              {pendingItems.length}
-            </span>
           </button>
 
           <button
@@ -673,241 +440,7 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
       {/* ========================================================================= */}
       {/* TAB 1: REP HANDOVERS & APPROVALS (QUEUE)                                  */}
       {/* ========================================================================= */}
-      {deskTab === 'HANDOVERS_QUEUE' && (
-        <div className="space-y-4">
-          {/* Uniform 4-Card KPI Summary Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="p-3.5 border-border bg-card shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Cash In Transit</span>
-                <Wallet className="h-4 w-4 text-amber-600" />
-              </div>
-              <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
-                {formatCurrency(cashInTransit)}
-              </div>
-            </Card>
-
-            <StatCard
-              title="Pending Approval"
-              value={pendingItems.length}
-              icon={Clock}
-              variant="amber"
-              selected={statusFilter === 'PENDING_APPROVAL'}
-              onClick={() => setStatusFilter('PENDING_APPROVAL')}
-            />
-
-            <StatCard
-              title="Overdue > 24 Hours"
-              value={overdue24hCount}
-              icon={AlertCircle}
-              variant="rose"
-              selected={statusFilter === 'OVERDUE_24H'}
-              onClick={() => setStatusFilter('OVERDUE_24H')}
-            />
-
-            <StatCard
-              title="Cleared / Approved"
-              value={approvedCount}
-              icon={CheckCircle2}
-              variant="emerald"
-              selected={statusFilter === 'APPROVED'}
-              onClick={() => setStatusFilter('APPROVED')}
-            />
-          </div>
-
-          {/* Search & Filter Bar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-card p-3 rounded-xl border border-border shadow-2xs">
-            <div className="relative flex-1 w-full sm:max-w-md">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by receipt #, handover #, rep, or customer..."
-                className="pl-9 text-xs h-9"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">
-                Showing <strong className="text-foreground">{filteredQueue.length}</strong> collection(s)
-              </span>
-            </div>
-          </div>
-
-          {/* Unified Approvals Queue Table */}
-          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
-            <div className="overflow-x-auto w-full">
-              <table className="w-full min-w-[1000px] text-left text-xs tabular-nums">
-                <thead className="bg-muted/60 border-b border-border text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <tr>
-                    <th className="py-3 px-4">Ref Number</th>
-                    <th className="py-3 px-4">Sales Rep (Transit)</th>
-                    <th className="py-3 px-4">Customer Details</th>
-                    <th className="py-3 px-3">Method</th>
-                    <th className="py-3 px-3">Handover SLA (24h)</th>
-                    <th className="py-3 px-4 text-right">Amount (LKR)</th>
-                    <th className="py-3 px-3 text-center">Status</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {filteredQueue.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="py-12 text-center text-xs text-muted-foreground">
-                        No pending handovers or collection receipts matching current filters.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredQueue.map((item) => {
-                      const isPending = item.status === 'PENDING_APPROVAL';
-
-                      return (
-                        <tr
-                          key={item.id}
-                          className="hover:bg-muted/40 transition-colors cursor-pointer"
-                          onClick={() => setInspectingItem(item)}
-                        >
-                          <td className="py-3 px-4 font-mono font-bold text-foreground">
-                            {item.referenceNumber}
-                            <span className="block text-[10px] text-muted-foreground font-normal">
-                              {item.type === 'HANDOVER' ? 'Handover Batch' : 'Field Receipt'}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="font-semibold text-foreground flex items-center gap-1.5 max-w-[200px]">
-                              <User className="h-3 w-3 text-primary shrink-0" />
-                              <span className="truncate">{item.salesRepName}</span>
-                            </div>
-                            <span className="text-[10px] text-muted-foreground">
-                              {formatDateTime(item.collectedAt)}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="font-semibold text-foreground truncate max-w-[220px]" title={item.customerName}>
-                              {item.customerName}
-                            </div>
-                            {item.customerCode && (
-                              <span className="font-mono text-[10px] text-muted-foreground">
-                                {item.customerCode}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3">
-                            <Badge variant="outline" className="text-[10px] py-0 font-medium capitalize">
-                              {item.paymentMethod.toLowerCase()}
-                            </Badge>
-                          </td>
-                          <td className="py-3 px-3">
-                            {item.slaStatus === 'OVERDUE_24H' ? (
-                              <Badge variant="destructive" className="text-[10px] py-0 font-semibold gap-1">
-                                <AlertCircle className="h-3 w-3" />
-                                <span>Overdue &gt; 24h</span>
-                              </Badge>
-                            ) : item.slaStatus === 'DUE_24H' ? (
-                              <Badge
-                                variant="outline"
-                                className="text-[10px] py-0 font-semibold border-amber-300 text-amber-800 bg-amber-50 gap-1"
-                              >
-                                <Clock className="h-3 w-3" />
-                                <span>Due &lt; 24h</span>
-                              </Badge>
-                            ) : item.status === 'APPROVED' ? (
-                              <Badge
-                                variant="outline"
-                                className="text-[10px] py-0 font-semibold border-emerald-300 text-emerald-800 bg-emerald-50 gap-1"
-                              >
-                                <Check className="h-3 w-3" />
-                                <span>Cleared</span>
-                              </Badge>
-                            ) : (
-                              <span className="text-muted-foreground text-[11px]">On Track</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono font-bold text-foreground whitespace-nowrap">
-                            {formatCurrency(item.amount)}
-                          </td>
-                          <td className="py-3 px-3 text-center">
-                            <Badge
-                              variant="outline"
-                              className={cn(
-                                'text-[10px] py-0 font-semibold',
-                                item.status === 'APPROVED' && 'border-emerald-300 bg-emerald-50 text-emerald-800',
-                                item.status === 'PENDING_APPROVAL' && 'border-amber-300 bg-amber-50 text-amber-800',
-                                item.status === 'REJECTED' && 'border-rose-300 bg-rose-50 text-rose-800'
-                              )}
-                            >
-                              {item.status === 'APPROVED'
-                                ? 'Approved'
-                                : item.status === 'PENDING_APPROVAL'
-                                ? 'Pending'
-                                : 'Rejected'}
-                            </Badge>
-                          </td>
-                          <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                            <div className="relative inline-flex items-center gap-1.5 justify-end">
-                              {isPending && (
-                                <Button
-                                  size="sm"
-                                  onClick={() => handleFastApprove(item)}
-                                  disabled={processingId === item.id}
-                                  className="h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold gap-1 shadow-2xs cursor-pointer"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  <span>Verify & Approve</span>
-                                </Button>
-                              )}
-
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                aria-label="More row actions"
-                                aria-expanded={openActionMenuId === item.id}
-                                onClick={() =>
-                                  setOpenActionMenuId((prev) => (prev === item.id ? null : item.id))
-                                }
-                                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
-                              >
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-
-                              {openActionMenuId === item.id && (
-                                <div className="absolute right-0 top-full mt-1 z-30 w-32 rounded-lg border border-border bg-card shadow-lg py-1 text-left">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenActionMenuId(null);
-                                      setInspectingItem(item);
-                                    }}
-                                    className="w-full px-3 py-1.5 text-xs text-foreground hover:bg-muted text-left cursor-pointer"
-                                  >
-                                    Inspect
-                                  </button>
-                                  {isPending && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenActionMenuId(null);
-                                        setRejectingItem(item);
-                                      }}
-                                      className="w-full px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
-                                    >
-                                      Reject
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
+      {deskTab === 'HANDOVERS_QUEUE' && <FinanceHandoverQueue />}
 
       {/* ========================================================================= */}
       {/* TAB 2: CUSTOMER & OTHER RECEIPTS REGISTRY                                 */}
@@ -1541,113 +1074,6 @@ export function IncomeDeskPage({ defaultTab }: IncomeDeskPageProps) {
             >
               {savingReceipt ? 'Posting...' : 'Save & Post Receipt'}
             </ConfirmButton>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ========================================================================= */}
-      {/* MODAL: MANDATORY REJECTION REASON                                         */}
-      {/* ========================================================================= */}
-      <Dialog open={!!rejectingItem} onOpenChange={(open) => !open && setRejectingItem(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-rose-700 flex items-center gap-2">
-              <AlertCircle className="h-5 w-5 text-rose-600" />
-              <span>Reject Collection ({rejectingItem?.referenceNumber})</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              State the exact reason for rejecting this cash collection. The collection will be returned to{' '}
-              {rejectingItem?.salesRepName}.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-3 py-2 text-xs">
-            <label className="block font-semibold">
-              Rejection Reason <span className="text-rose-500">*</span>
-            </label>
-            <Textarea
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="e.g. Deposit slip seal is illegible, cheque drawer name mismatch, or cash shortage..."
-              className="text-xs"
-              rows={4}
-            />
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setRejectingItem(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={handleConfirmReject}
-              disabled={!rejectionReason.trim()}
-              className="cursor-pointer"
-            >
-              Confirm Rejection
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ========================================================================= */}
-      {/* MODAL: INSPECT ITEM DETAILS                                               */}
-      {/* ========================================================================= */}
-      <Dialog open={!!inspectingItem} onOpenChange={(open) => !open && setInspectingItem(null)}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold flex items-center gap-2">
-              <FileText className="h-5 w-5 text-primary" />
-              <span>Inspection: {inspectingItem?.referenceNumber}</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              High-detail breakdown of collection handover and physical receipt.
-            </DialogDescription>
-          </DialogHeader>
-
-          {inspectingItem && (
-            <div className="space-y-3 py-2 text-xs">
-              <div className="grid grid-cols-2 gap-3 p-3 bg-muted/40 rounded-xl border border-border">
-                <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Reference</span>
-                  <span className="font-mono font-bold text-foreground">{inspectingItem.referenceNumber}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Total Amount</span>
-                  <span className="font-mono font-bold text-foreground text-sm">
-                    {formatCurrency(inspectingItem.amount)}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Sales Rep</span>
-                  <span className="font-semibold text-foreground">{inspectingItem.salesRepName}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Payment Method</span>
-                  <span className="capitalize font-semibold text-foreground">{inspectingItem.paymentMethod.toLowerCase()}</span>
-                </div>
-              </div>
-
-              {inspectingItem.rawReceipt?.attachmentUrl && (
-                <div>
-                  <span className="font-semibold text-foreground block mb-1">Physical Deposit Slip / Cheque Image</span>
-                  <div className="rounded-lg overflow-hidden border border-border">
-                    <img
-                      src={inspectingItem.rawReceipt.attachmentUrl}
-                      alt="Deposit Slip"
-                      className="w-full h-48 object-cover"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setInspectingItem(null)}>
-              Close
-            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

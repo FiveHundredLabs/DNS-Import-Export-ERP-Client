@@ -90,6 +90,7 @@ export interface InvoicePaymentRecord {
     status: string;
     chequeDate: string;
   } | null;
+  chequeInstrument?: InvoicePaymentRecord['pdcCheque'];
   journalEntry?: {
     id: string;
     entryNumber: string;
@@ -102,6 +103,14 @@ export interface InvoicePaymentRecord {
     status: string;
     transactionDate: string;
   } | null;
+}
+
+export interface FinanceHandoverPage {
+  groups: {
+    handoverNumber: string;
+    items: InvoicePaymentRecord[];
+  }[];
+  hasNextPage: boolean;
 }
 
 export interface InvoicePaymentQueryParams {
@@ -147,6 +156,7 @@ export interface BulkPaymentItemPayload {
   transferDate?: string;
   chequeNumber?: string;
   chequeDate?: string;
+  bankName?: string;
   notes?: string;
 }
 
@@ -192,6 +202,8 @@ export interface HandoverCollectionItem {
   transferDate?: string | null;
   chequeNumber?: string | null;
   chequeDate?: string | null;
+  rejectionReason?: string | null;
+  bankName?: string | null;
   handoverStatus: HandoverStatus;
   handoverNumber?: string | null;
   handoverRequestedAt?: string | null;
@@ -267,10 +279,15 @@ export interface RequestHandoverResponse {
 
 export interface ApproveInvoicePaymentPayload {
   notes?: string;
+  handoverNumber?: string;
 }
+
+export type PaymentRejectionDisposition = 'RETURN_FOR_CORRECTION' | 'REJECT_PAYMENT';
 
 export interface RejectInvoicePaymentPayload {
   rejectionReason: string;
+  disposition?: PaymentRejectionDisposition;
+  handoverNumber?: string;
 }
 
 export interface ReverseInvoicePaymentPayload {

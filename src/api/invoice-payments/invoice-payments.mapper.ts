@@ -62,3 +62,10 @@ export function mapInvoicePaymentToUiPayment(record: InvoicePaymentRecord): Paym
     updatedAt: record.updatedAt,
   };
 }
+
+export function getChequeAllocationKey(
+  payment: Pick<InvoicePaymentRecord, 'paymentMethod' | 'batchReceiptNumber' | 'chequeNumber' | 'chequeDate' | 'bankName'>,
+) {
+  if (payment.paymentMethod !== 'CHEQUE' || !payment.batchReceiptNumber) return null;
+  return JSON.stringify([payment.batchReceiptNumber, payment.chequeNumber, payment.chequeDate, payment.bankName]);
+}

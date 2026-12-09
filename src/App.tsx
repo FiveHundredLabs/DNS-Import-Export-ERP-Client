@@ -217,9 +217,6 @@ const SupplierDebitNotesPage = React.lazy(() =>
 const BatchSupplierPaymentPage = React.lazy(() =>
   import('./features/finance/pages/ap/BatchSupplierPaymentPage').then(m => ({ default: m.BatchSupplierPaymentPage || m.default }))
 );
-const ReceiptApprovalQueuePage = React.lazy(() =>
-  import('./features/finance/pages/ar/ReceiptApprovalQueuePage').then(m => ({ default: m.ReceiptApprovalQueuePage || m.default }))
-);
 const ARCollectionAllocationPage = React.lazy(() =>
   import('./features/finance/pages/ar/ARCollectionAllocationPage').then(m => ({ default: m.ARCollectionAllocationPage || m.default }))
 );
@@ -245,7 +242,7 @@ const CashBookPage = React.lazy(() =>
   import('./features/finance/pages/CashBookPage').then(m => ({ default: m.CashBookPage || m.default }))
 );
 const IncomeDeskPage = React.lazy(() =>
-  import('./features/finance/pages/IncomeDeskPage').then(m => ({ default: m.IncomeDeskPage || m.default }))
+  import('./features/finance/pages/IncomeDeskPage').then(m => ({ default: m.IncomeDeskPage }))
 );
 const ExpenseDeskPage = React.lazy(() =>
   import('./features/finance/pages/ExpenseDeskPage').then(m => ({ default: m.ExpenseDeskPage || m.default }))
@@ -281,7 +278,7 @@ const ProductSalesReportPage = React.lazy(() =>
   import('./features/reports/sales/ProductSalesReportPage').then(m => ({ default: m.ProductSalesReportPage || m.default }))
 );
 const SalesCollectionReportPage = React.lazy(() =>
-  import('./features/reports/sales/SalesCollectionReportPage').then(m => ({ default: m.SalesCollectionReportPage || m.default }))
+  import('./features/reports/sales/SalesCollectionReportPage').then(m => ({ default: m.SalesCollectionReportPage }))
 );
 const SalesOutstandingReportPage = React.lazy(() =>
   import('./features/reports/sales/SalesOutstandingReportPage').then(m => ({ default: m.SalesOutstandingReportPage || m.default }))
@@ -1201,19 +1198,21 @@ export function App() {
 
           {/* Unified Income & Expense Desks (Al Akleel Unified Architecture) */}
           <Route path="income" element={<IncomeDeskPage />} />
+          <Route path="collections" element={<SalesCollectionReportPage receiptBasePath="/finance/collections" />} />
+          <Route path="collections/:id" element={<PaymentDetailPage backPath="/finance/collections" />} />
           <Route path="receipts/new" element={<PaymentCollectionPage />} />
           <Route path="income/receipts/new" element={<Navigate to="/finance/receipts/new" replace />} />
           <Route path="income/new-receipt" element={<Navigate to="/finance/receipts/new" replace />} />
           <Route path="expense" element={<ExpenseDeskPage />} />
 
           {/* Accounts Payable (AP) Workflows */}
-          <Route path="ap/bills/new" element={<VendorBillCostingPage />} />
+          <Route path="ap/bills" element={<VendorBillCostingPage />} />
           <Route path="ap/advances" element={<SupplierAdvancePaymentsPage />} />
           <Route path="ap/debit-notes" element={<SupplierDebitNotesPage />} />
           <Route path="ap/payments/new" element={<BatchSupplierPaymentPage />} />
 
           {/* Accounts Receivable (AR) & Collections */}
-          <Route path="ar/approvals" element={<ReceiptApprovalQueuePage />} />
+          <Route path="ar/approvals" element={<Navigate to="/finance/income?tab=handovers" replace />} />
           <Route path="ar/allocate" element={<ARCollectionAllocationPage />} />
           <Route path="ar/pdc-vault" element={<PDCVaultPage />} />
           <Route path="ar/credit-notes" element={<CustomerCreditNotesPage />} />

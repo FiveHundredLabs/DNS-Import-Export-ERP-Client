@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { buildEntryNavigationState } from '../../../utils/navigationContext';
+import { useUsers } from '../../../hooks/useUsers';
+import { invoicePaymentsApi } from '../../../api/invoice-payments/invoice-payments.api';
 import {
   AlertCircle,
   Banknote,
@@ -105,7 +108,8 @@ function getStatusBadge(status: InvoicePaymentStatus) {
   }
 }
 
-export function SalesCollectionReportPage() {
+export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { receiptBasePath?: string }) {
+  const location = useLocation();
   const { currentUser, role } = useAuth();
   const roleCode = currentUser?.role ?? role ?? '';
 
@@ -872,7 +876,8 @@ export function SalesCollectionReportPage() {
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <Link
-                          to={`/payments/${p.id}`}
+                          to={`${receiptBasePath}/${p.id}`}
+                          state={buildEntryNavigationState(location, 'Sales Collection Tracking')}
                           className="inline-flex items-center gap-1 text-primary font-semibold hover:underline"
                         >
                           <Eye className="h-3.5 w-3.5" /> View

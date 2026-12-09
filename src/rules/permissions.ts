@@ -354,6 +354,9 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
       hasPermission(role, 'payments:approve')
     );
   }
+  if (path === '/finance/collections' || path.startsWith('/finance/collections/')) {
+    return role === 'FINANCE_OFFICER' || role === 'FINANCE_MANAGER';
+  }
   if (path.startsWith('/finance')) {
     return (
       hasPermission(role, 'finance:expenses') ||
