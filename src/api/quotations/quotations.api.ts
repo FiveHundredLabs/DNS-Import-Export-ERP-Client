@@ -10,12 +10,24 @@ import {
   type UpdateQuotationPayload,
 } from './quotations.types';
 
+function normalizeQuotationParams(params: QuotationListParams = {}) {
+  const { sortByDate, sortBy, sortOrder, ...rest } = params;
+  return {
+    ...rest,
+    ...(sortBy || sortByDate ? { sortBy: sortBy ?? 'createdAt' } : {}),
+    ...(sortOrder || sortByDate ? { sortOrder: sortOrder ?? sortByDate } : {}),
+  };
+}
+
 export const quotationsApi = {
   list: async (
     params: QuotationListParams = {},
     signal?: AbortSignal,
   ): Promise<{ data: Quotation[]; meta: { total: number; page: number; pageSize: number } }> => {
-    const res = await apiGetPaginated<ApiQuotation>('/quotations', { params, signal });
+    const res = await apiGetPaginated<ApiQuotation>('/quotations', {
+      params: normalizeQuotationParams(params),
+      signal,
+    });
     return {
       data: (res.data ?? []).map(mapApiQuotationToQuotation),
       meta: res.meta,
@@ -26,14 +38,20 @@ export const quotationsApi = {
     params: QuotationListParams = {},
     signal?: AbortSignal,
   ): Promise<QuotationSummary> => {
-    return apiGet<ApiQuotationSummary>('/quotations/summary', { params, signal });
+    return apiGet<ApiQuotationSummary>('/quotations/summary', {
+      params: normalizeQuotationParams(params),
+      signal,
+    });
   },
 
   findPendingApprovals: async (
     params: QuotationListParams = {},
     signal?: AbortSignal,
   ): Promise<{ data: Quotation[]; meta: { total: number; page: number; pageSize: number } }> => {
-    const res = await apiGetPaginated<ApiQuotation>('/quotations/approvals', { params, signal });
+    const res = await apiGetPaginated<ApiQuotation>('/quotations/approvals', {
+      params: normalizeQuotationParams(params),
+      signal,
+    });
     return {
       data: (res.data ?? []).map(mapApiQuotationToQuotation),
       meta: res.meta,

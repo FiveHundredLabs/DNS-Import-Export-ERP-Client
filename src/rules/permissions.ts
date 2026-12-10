@@ -55,8 +55,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'finance:voucher_create',
     'finance:voucher_approve',
     'warranty:view',
-    'warranty:claims',
-    'warranty:record_notes',
     'commissions:view',
     'commissions:manage',
     'reports:all',
@@ -109,8 +107,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'finance:voucher_create',
     'finance:voucher_approve',
     'warranty:view',
-    'warranty:claims',
-    'warranty:record_notes',
     'commissions:view',
     'commissions:manage',
     'reports:all',
@@ -149,8 +145,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'invoices:issue',
     'payments:view',
     'warranty:view',
-    'warranty:claims',
-    'warranty:record_notes',
     'commissions:view',
     'commissions:manage',
     'reports:all',
@@ -198,7 +192,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'quotations:create',
     'orders:view',
     'orders:create',
-    'invoices:view',
     'payments:view',
     'warranty:view',
     'commissions:view',
@@ -211,7 +204,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'quotations:create',
     'orders:view',
     'orders:create',
-    'invoices:view',
     'payments:view',
     'payments:create',
     'warranty:view',
@@ -303,6 +295,12 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   }
   if (path.startsWith('/products')) {
     return hasPermission(role, 'products:view');
+  }
+  if (path.startsWith('/customers/onboarding')) {
+    if (role === 'SALES_REP') {
+      return false;
+    }
+    return hasPermission(role, 'customers:view');
   }
   if (path.startsWith('/customers')) {
     return hasPermission(role, 'customers:view');

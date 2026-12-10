@@ -25,9 +25,6 @@ export function InvoiceCreatePage() {
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [deliveryPage, setDeliveryPage] = useState(1);
   const [selectedDeliveryNoteIds, setSelectedDeliveryNoteIds] = useState<string[]>([]);
-  const [vatEnabled, setVatEnabled] = useState(false);
-  const [vatRate, setVatRate] = useState('');
-  const [creditDays, setCreditDays] = useState('');
   const [notes, setNotes] = useState('');
   const debouncedSearch = useDebounce(orderSearch.trim(), 350);
   const ordersQuery = useOrdersQuery({ page: orderPage, limit: 10, status: orderStatus, search: debouncedSearch || undefined });
@@ -53,17 +50,11 @@ export function InvoiceCreatePage() {
     event.preventDefault();
     if (!selectedOrderId) return toast.error('Select a delivered Sales Order.');
     if (!selectedDeliveryNoteIds.length) return toast.error('Select at least one Delivery Note with delivered units.');
-    const parsedVatRate = vatEnabled ? Number(vatRate) : undefined;
-    if (vatEnabled && (!Number.isFinite(parsedVatRate) || parsedVatRate! <= 0)) return toast.error('Enter a valid VAT rate greater than zero.');
-    const parsedCreditDays = creditDays.trim() ? Number(creditDays) : undefined;
-    if (parsedCreditDays !== undefined && (!Number.isInteger(parsedCreditDays) || parsedCreditDays < 0)) return toast.error('Credit days must be a non-negative whole number.');
     try {
       const draft = await createDraft.mutateAsync({
         orderId: selectedOrderId,
         deliveryNoteIds: selectedDeliveryNoteIds,
-        vatEnabled,
-        ...(vatEnabled ? { vatRate: parsedVatRate } : {}),
-        ...(parsedCreditDays !== undefined ? { creditDays: parsedCreditDays } : {}),
+        vatEnabled: false,
         notes: notes.trim() || undefined,
       });
       toast.success(`Draft ${draft.invoiceNumber} saved. No unit barcodes are assigned until it is issued.`);
@@ -101,9 +92,7 @@ export function InvoiceCreatePage() {
             <Card>
               <CardHeader><CardTitle>Invoice Terms</CardTitle></CardHeader>
               <CardContent className="space-y-4">
-                <label className="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={vatEnabled} onChange={(event) => setVatEnabled(event.target.checked)} />Apply VAT</label>
-                {vatEnabled && <label className="block space-y-1 text-sm font-medium text-slate-700">VAT rate (%) <span className="text-rose-600">*</span><Input required type="number" min="0.01" max="100" step="0.01" value={vatRate} onChange={(event) => setVatRate(event.target.value)} placeholder="Enter applicable VAT rate" /></label>}
-                <label className="block space-y-1 text-sm font-medium text-slate-700">Credit days <span className="text-xs font-normal text-slate-500">(blank uses approved order/customer terms)</span><Input type="number" min="0" step="1" value={creditDays} onChange={(event) => setCreditDays(event.target.value)} placeholder="Use approved terms" /></label>
+                <p className="text-xs text-slate-500">Credit days are automatically inherited from the approved Sales Order / customer terms.</p>
                 <label className="block space-y-1 text-sm font-medium text-slate-700">Invoice notes<Textarea maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional invoice remarks" /></label>
               </CardContent>
             </Card>

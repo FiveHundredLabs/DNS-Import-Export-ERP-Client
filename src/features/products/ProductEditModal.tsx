@@ -37,6 +37,7 @@ export function ProductEditModal({
 }: ProductEditModalProps) {
   // Safe editable state
   const [description, setDescription] = useState('');
+  const [hasWarranty, setHasWarranty] = useState<boolean>(false);
   const [warrantyPeriod, setWarrantyPeriod] = useState<number>(0);
   const [hasSerialNumber, setHasSerialNumber] = useState<boolean>(false);
   const [minFloorPricePercentage, setMinFloorPricePercentage] = useState<number>(0);
@@ -53,7 +54,9 @@ export function ProductEditModal({
   useEffect(() => {
     if (product && open) {
       setDescription(product.description || '');
-      setWarrantyPeriod(product.warrantyPeriodMonths || 0);
+      const initialWarranty = product.warrantyPeriodMonths || 0;
+      setHasWarranty(initialWarranty > 0);
+      setWarrantyPeriod(initialWarranty);
       setHasSerialNumber(Boolean(product.requiresSerialNumber));
       setMinFloorPricePercentage(
         product.minFloorPricePercentage ?? product.pricing?.minFloorPricePercentage ?? 0,
@@ -86,8 +89,8 @@ export function ProductEditModal({
       setFormError('Showroom Discount must be between 0% and 100%.');
       return;
     }
-    if (warrantyPeriod < 0) {
-      setFormError('Warranty period cannot be negative.');
+    if (hasWarranty && (!Number.isInteger(warrantyPeriod) || warrantyPeriod < 1)) {
+      setFormError('Warranty period must be at least 1 month when warranty is enabled.');
       return;
     }
     if (lowStockAlertLevel < 0) {
@@ -105,7 +108,8 @@ export function ProductEditModal({
         id: product.id,
         payload: {
           description: description.trim() || undefined,
-          warrantyPeriod: Number(warrantyPeriod),
+          hasWarranty,
+          warrantyPeriod: hasWarranty ? Math.trunc(Number(warrantyPeriod)) : 0,
           hasSerialNumber,
           minFloorPricePercentage: Number(minFloorPricePercentage),
           showroomDiscount: Number(showroomDiscount),
@@ -229,16 +233,53 @@ export function ProductEditModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 block">
-                  Warranty Period (Months)
-                </label>
-                <Input
-                  type="number"
-                  min="0"
-                  value={warrantyPeriod}
-                  onChange={(e) => setWarrantyPeriod(parseInt(e.target.value) || 0)}
-                  className="font-mono text-xs"
-                />
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-slate-700 block">
+                    Has Warranty
+                  </label>
+                  <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHasWarranty(true);
+                        if (!warrantyPeriod || warrantyPeriod < 1) setWarrantyPeriod(12);
+                      }}
+                      className={`px-2 py-0.5 rounded font-medium cursor-pointer ${
+                        hasWarranty ? 'bg-primary text-white' : 'text-slate-600'
+                      }`}
+                    >
+                      Yes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHasWarranty(false);
+                        setWarrantyPeriod(0);
+                      }}
+                      className={`px-2 py-0.5 rounded font-medium cursor-pointer ${
+                        !hasWarranty ? 'bg-slate-700 text-white' : 'text-slate-600'
+                      }`}
+                    >
+                      No
+                    </button>
+                  </div>
+                </div>
+                {hasWarranty ? (
+                  <Input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={warrantyPeriod || ''}
+                    onChange={(e) => setWarrantyPeriod(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    className="font-mono text-xs"
+                    placeholder="Months"
+                  />
+                ) : (
+                  <p className="text-[11px] text-slate-500 pt-1">Disabled (0 months)</p>
+                )}
+                <p className="text-[10px] text-slate-400">
+                  Applies only to future issued invoices; previously sold units keep their original period.
+                </p>
               </div>
 
               <div className="space-y-1.5">

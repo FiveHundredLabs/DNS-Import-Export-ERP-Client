@@ -17,10 +17,14 @@ export const areaQueryKeys = {
   detail: (id: string) => [...areaQueryKeys.details(), id] as const,
 };
 
-export function useAreas(params?: ListAreasParams): UseQueryResult<PaginatedAreasResponse, Error> {
+export function useAreas(
+  params?: ListAreasParams,
+  options?: { enabled?: boolean },
+): UseQueryResult<PaginatedAreasResponse, Error> {
   return useQuery({
     queryKey: areaQueryKeys.list(params),
     queryFn: ({ signal }) => areasApi.listAreas(params, signal),
+    enabled: options?.enabled ?? true,
     staleTime: 60_000,
   });
 }

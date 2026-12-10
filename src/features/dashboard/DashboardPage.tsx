@@ -33,7 +33,7 @@ export function DashboardPage() {
   const { currentUser, role } = useAuth();
   const navigate = useNavigate();
 
-  if (role === 'CASHIER') {
+  if (role === 'CASHIER' || role === 'SHOWROOM_CASHIER') {
     return <CashierStandaloneNotice />;
   }
 

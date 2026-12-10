@@ -4,7 +4,10 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAreas } from '../../hooks/useAreas';
 import { useUsers } from '../../hooks/useUsers';
 import { useCustomerCollectionsOverview } from '../../api/customers/customers.hooks';
-import type { CustomerCollectionsOverviewItem } from '../../api/customers/customers.types';
+import type {
+  CustomerCollectionStatusFilter,
+  CustomerCollectionsOverviewItem,
+} from '../../api/customers/customers.types';
 import { Customer } from '../../types/customer';
 import { formatCurrency } from '../../utils/formatters';
 import { Card } from '../../components/ui/card';
@@ -35,6 +38,81 @@ interface CustomerPaymentsTabProps {
   className?: string;
 }
 
+type CollectionStatusCode = Exclude<CustomerCollectionStatusFilter, 'ALL'>;
+
+const COLLECTION_STATUS_ORDER: CollectionStatusCode[] = [
+  'OVERDUE',
+  'NEAR_DUE',
+  'PENDING',
+  'PARTIALLY_PAID',
+  'FULLY_PAID',
+];
+
+const COLLECTION_STATUS_META: Record<
+  CollectionStatusCode,
+  {
+    label: string;
+    badgeClass: string;
+    rowAccentClass: string;
+    cardAccentClass: string;
+  }
+> = {
+  OVERDUE: {
+    label: 'Overdue',
+    badgeClass: 'border-red-200 bg-red-100 text-red-800 hover:bg-red-100',
+    rowAccentClass: 'border-l-4 border-l-red-500 bg-red-50/35 hover:bg-red-50/65',
+    cardAccentClass: 'border-l-4 border-l-red-500 bg-red-50/25',
+  },
+  NEAR_DUE: {
+    label: 'Near Due',
+    badgeClass: 'border-orange-200 bg-orange-100 text-orange-800 hover:bg-orange-100',
+    rowAccentClass: 'border-l-4 border-l-orange-500 bg-orange-50/35 hover:bg-orange-50/65',
+    cardAccentClass: 'border-l-4 border-l-orange-500 bg-orange-50/25',
+  },
+  PENDING: {
+    label: 'Pending',
+    badgeClass: 'border-yellow-300 bg-yellow-100 text-yellow-900 hover:bg-yellow-100',
+    rowAccentClass: 'border-l-4 border-l-yellow-500 bg-yellow-50/35 hover:bg-yellow-50/65',
+    cardAccentClass: 'border-l-4 border-l-yellow-500 bg-yellow-50/25',
+  },
+  PARTIALLY_PAID: {
+    label: 'Partially Paid',
+    badgeClass: 'border-blue-200 bg-blue-100 text-blue-800 hover:bg-blue-100',
+    rowAccentClass: 'border-l-4 border-l-blue-500 bg-blue-50/35 hover:bg-blue-50/65',
+    cardAccentClass: 'border-l-4 border-l-blue-500 bg-blue-50/25',
+  },
+  FULLY_PAID: {
+    label: 'Fully Paid',
+    badgeClass: 'border-emerald-200 bg-emerald-100 text-emerald-800 hover:bg-emerald-100',
+    rowAccentClass: 'border-l-4 border-l-emerald-500 bg-emerald-50/35 hover:bg-emerald-50/65',
+    cardAccentClass: 'border-l-4 border-l-emerald-500 bg-emerald-50/25',
+  },
+};
+
+function getPrimaryCollectionStatus(
+  statuses?: string[],
+): CollectionStatusCode | undefined {
+  if (!statuses || statuses.length === 0) return undefined;
+  return COLLECTION_STATUS_ORDER.find((code) => statuses.includes(code));
+}
+
+function renderCollectionStatusBadges(statuses?: string[]) {
+  if (!statuses || statuses.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {COLLECTION_STATUS_ORDER.filter((code) => statuses.includes(code)).map((code) => (
+        <Badge
+          key={code}
+          variant="outline"
+          className={cn('text-[10px] px-1.5 py-0 font-semibold', COLLECTION_STATUS_META[code].badgeClass)}
+        >
+          {COLLECTION_STATUS_META[code].label}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
 export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPaymentsTabProps) {
   const navigate = useNavigate();
   const { currentUser, role } = useAuth();
@@ -50,6 +128,8 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAreaId, setSelectedAreaId] = useState<string>('ALL');
   const [selectedRepId, setSelectedRepId] = useState<string>('ALL');
+  const [collectionStatus, setCollectionStatus] =
+    useState<CustomerCollectionStatusFilter>('ALL');
   const [onlyWithOutstanding, setOnlyWithOutstanding] = useState<boolean>(true);
 
   const queryParams = useMemo(
@@ -59,9 +139,19 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
       search: searchQuery.trim() || undefined,
       areaId: !isAreaManager && !isRep && selectedAreaId !== 'ALL' ? selectedAreaId : undefined,
       salesRepId: !isRep && selectedRepId !== 'ALL' ? selectedRepId : undefined,
-      onlyWithOutstanding,
+      collectionStatus,
+      onlyWithOutstanding: collectionStatus === 'FULLY_PAID' ? false : onlyWithOutstanding,
     }),
-    [page, searchQuery, selectedAreaId, selectedRepId, onlyWithOutstanding, isAreaManager, isRep],
+    [
+      page,
+      searchQuery,
+      selectedAreaId,
+      selectedRepId,
+      collectionStatus,
+      onlyWithOutstanding,
+      isAreaManager,
+      isRep,
+    ],
   );
 
   const { data, isLoading, isFetching, isError, error, refetch } =
@@ -77,6 +167,15 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
     uncollectedBalance: 0,
     overdue: 0,
     nearDue: 0,
+    pendingDue: 0,
+  };
+  const statusCounts = data?.statusCounts ?? {
+    all: 0,
+    overdue: 0,
+    nearDue: 0,
+    pending: 0,
+    partiallyPaid: 0,
+    fullyPaid: 0,
   };
   const canCollect = !isDirector && (data?.permissions?.canCollect ?? true);
   const meta = data?.meta ?? { total: 0, page: 1, limit: 20, totalPages: 1 };
@@ -167,7 +266,16 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
           </div>
         </Card>
 
-        <Card className="p-3.5 border-red-200 bg-red-50/40">
+        <Card
+          onClick={() => {
+            setCollectionStatus('OVERDUE');
+            setPage(1);
+          }}
+          className={cn(
+            'p-3.5 border-red-200 bg-red-50/40 cursor-pointer transition-all hover:shadow-sm',
+            collectionStatus === 'OVERDUE' && 'ring-2 ring-red-400',
+          )}
+        >
           <div className="flex items-center justify-between text-xs text-red-700 font-medium">
             <span>Overdue Balance</span>
             <AlertCircle className="h-4 w-4 text-red-600" />
@@ -178,7 +286,16 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
           <div className="text-[11px] text-red-600/90 mt-0.5">Past credit due date</div>
         </Card>
 
-        <Card className="p-3.5 border-amber-200 bg-amber-50/40">
+        <Card
+          onClick={() => {
+            setCollectionStatus('NEAR_DUE');
+            setPage(1);
+          }}
+          className={cn(
+            'p-3.5 border-amber-200 bg-amber-50/40 cursor-pointer transition-all hover:shadow-sm',
+            collectionStatus === 'NEAR_DUE' && 'ring-2 ring-amber-400',
+          )}
+        >
           <div className="flex items-center justify-between text-xs text-amber-800 font-medium">
             <span>Nearby Due (≤ 7 Days)</span>
             <Clock className="h-4 w-4 text-amber-600" />
@@ -202,7 +319,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
       </div>
 
       {/* Search & Filters Bar */}
-      <Card className="p-3 sm:p-4 border-slate-200">
+      <Card className="p-3 sm:p-4 border-slate-200 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -255,19 +372,113 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
             </select>
           )}
 
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={onlyWithOutstanding}
-              onChange={(e) => {
-                setOnlyWithOutstanding(e.target.checked);
-                setPage(1);
-              }}
-              className="rounded border-slate-300"
-            />
-            Outstanding only
-          </label>
+          {collectionStatus === 'ALL' && (
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={onlyWithOutstanding}
+                onChange={(e) => {
+                  setOnlyWithOutstanding(e.target.checked);
+                  setPage(1);
+                }}
+                className="rounded border-slate-300"
+              />
+              Outstanding only
+            </label>
+          )}
         </div>
+
+        {/* Collection Status Filter Pills */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
+          {(
+            [
+              {
+                key: 'ALL' as const,
+                label: 'All',
+                count: statusCounts.all,
+                activeClass: 'bg-slate-800 text-white border-slate-800',
+                inactiveClass: 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100',
+                countActiveClass: 'bg-white/20 text-white',
+                countInactiveClass: 'bg-slate-200/80 text-slate-700',
+              },
+              {
+                key: 'OVERDUE' as const,
+                label: 'Overdue',
+                count: statusCounts.overdue,
+                activeClass: 'bg-red-600 text-white border-red-600',
+                inactiveClass: 'border-red-200 bg-red-50/80 text-red-700 hover:bg-red-100/80',
+                countActiveClass: 'bg-white/20 text-white',
+                countInactiveClass: 'bg-red-100 text-red-800',
+              },
+              {
+                key: 'NEAR_DUE' as const,
+                label: 'Near Due (≤ 7d)',
+                count: statusCounts.nearDue,
+                activeClass: 'bg-orange-600 text-white border-orange-600',
+                inactiveClass: 'border-orange-200 bg-orange-50/80 text-orange-700 hover:bg-orange-100/80',
+                countActiveClass: 'bg-white/20 text-white',
+                countInactiveClass: 'bg-orange-100 text-orange-800',
+              },
+              {
+                key: 'PENDING' as const,
+                label: 'Pending',
+                count: statusCounts.pending,
+                activeClass: 'bg-yellow-500 text-yellow-950 border-yellow-500',
+                inactiveClass: 'border-yellow-300 bg-yellow-50/80 text-yellow-800 hover:bg-yellow-100/80',
+                countActiveClass: 'bg-yellow-950/15 text-yellow-950',
+                countInactiveClass: 'bg-yellow-200/70 text-yellow-900',
+              },
+              {
+                key: 'PARTIALLY_PAID' as const,
+                label: 'Partially Paid',
+                count: statusCounts.partiallyPaid,
+                activeClass: 'bg-blue-600 text-white border-blue-600',
+                inactiveClass: 'border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100/80',
+                countActiveClass: 'bg-white/20 text-white',
+                countInactiveClass: 'bg-blue-100 text-blue-800',
+              },
+              {
+                key: 'FULLY_PAID' as const,
+                label: 'Fully Paid',
+                count: statusCounts.fullyPaid,
+                activeClass: 'bg-emerald-600 text-white border-emerald-600',
+                inactiveClass: 'border-emerald-200 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100/80',
+                countActiveClass: 'bg-white/20 text-white',
+                countInactiveClass: 'bg-emerald-100 text-emerald-800',
+              },
+            ] as const
+          ).map((pill) => {
+            const isActive = collectionStatus === pill.key;
+            return (
+              <button
+                key={pill.key}
+                type="button"
+                onClick={() => {
+                  setCollectionStatus(pill.key);
+                  setPage(1);
+                }}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                  isActive ? pill.activeClass : pill.inactiveClass,
+                )}
+              >
+                <span>{pill.label}</span>
+                <span
+                  className={cn(
+                    'rounded-full px-1.5 py-0.2 text-[10.5px] font-semibold tabular-nums',
+                    isActive ? pill.countActiveClass : pill.countInactiveClass,
+                  )}
+                >
+                  {pill.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-slate-500">
+          Partially paid customers also appear under Overdue, Near Due, or Pending based on their
+          remaining invoice due dates.
+        </p>
       </Card>
 
       {/* Loading / Error / Empty */}
@@ -309,11 +520,15 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
           >
             {customers.map((c) => {
               const whatsappPhone = c.whatsappNumber || c.primaryContactNumber;
+              const primaryStatus = getPrimaryCollectionStatus(c.collectionStatuses);
               return (
                 <Card
                   key={c.id}
                   onClick={() => openCustomerDetail(c)}
-                  className="p-4 border-slate-200 hover:border-primary/50 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3"
+                  className={cn(
+                    'p-4 border-slate-200 hover:border-primary/50 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3',
+                    primaryStatus && COLLECTION_STATUS_META[primaryStatus].cardAccentClass,
+                  )}
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
@@ -341,6 +556,8 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                         {c.outstandingInvoiceCount} inv
                       </Badge>
                     </div>
+
+                    {renderCollectionStatusBadges(c.collectionStatuses)}
 
                     <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs">
                       <div>
@@ -433,6 +650,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
                     <tr>
                       <th className="py-3 px-4">Customer</th>
+                      <th className="py-3 px-3">Status</th>
                       <th className="py-3 px-3">Area / Rep</th>
                       <th className="py-3 px-3 text-right">Total Invoiced</th>
                       <th className="py-3 px-3 text-right">Pending Finance</th>
@@ -443,11 +661,19 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white">
-                    {customers.map((c) => (
+                    {customers.map((c) => {
+                      const statuses = c.collectionStatuses ?? [];
+                      const primaryStatus = getPrimaryCollectionStatus(statuses);
+                      return (
                       <tr
                         key={c.id}
                         onClick={() => openCustomerDetail(c)}
-                        className="hover:bg-slate-50/80 cursor-pointer transition-colors"
+                        className={cn(
+                          'cursor-pointer transition-colors',
+                          primaryStatus
+                            ? COLLECTION_STATUS_META[primaryStatus].rowAccentClass
+                            : 'hover:bg-slate-50/80',
+                        )}
                       >
                         <td className="py-3 px-4">
                           <div className="font-bold text-slate-900">
@@ -456,6 +682,9 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                           <div className="text-[11px] text-slate-500">
                             {c.customerCode || 'No Code'} • {c.primaryContactNumber}
                           </div>
+                        </td>
+                        <td className="py-3 px-3">
+                          {renderCollectionStatusBadges(statuses)}
                         </td>
                         <td className="py-3 px-3">
                           <div className="text-slate-700">{c.area?.areaName || '-'}</div>
@@ -473,7 +702,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                         <td className="py-3 px-3 text-right tabular-nums font-semibold text-red-700">
                           {c.overdue > 0 ? formatCurrency(c.overdue) : '-'}
                         </td>
-                        <td className="py-3 px-3 text-right tabular-nums font-medium text-amber-700">
+                        <td className="py-3 px-3 text-right tabular-nums font-medium text-orange-700">
                           {c.nearDue > 0 ? formatCurrency(c.nearDue) : '-'}
                         </td>
                         <td className="py-3 px-3 text-right tabular-nums font-bold text-slate-900">
@@ -504,7 +733,8 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                           </Button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

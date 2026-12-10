@@ -949,6 +949,7 @@ export function App() {
         <Route path="reports/sales/targets" element={<ProtectedRoute><SalesTargetReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/customers" element={<ProtectedRoute><CustomerSalesReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/products" element={<ProtectedRoute><ProductSalesReportPage /></ProtectedRoute>} />
+        <Route path="payments/collection-tracking" element={<ProtectedRoute><SalesCollectionReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/collections" element={<ProtectedRoute><SalesCollectionReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/outstanding" element={<ProtectedRoute><SalesOutstandingReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/profitability" element={<ProtectedRoute><SalesProfitabilityReportPage /></ProtectedRoute>} />

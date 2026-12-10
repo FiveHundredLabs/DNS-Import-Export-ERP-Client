@@ -4,14 +4,11 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import {
   useFinanceRecipients,
-  useInvoicePayments,
   useMyHandoverCollections,
   useRequestPaymentHandover,
 } from '../../api/invoice-payments/invoice-payments.hooks';
-import type {
-  HandoverCollectionItem,
-  InvoicePaymentRecord,
-} from '../../api/invoice-payments/invoice-payments.types';
+import type { HandoverCollectionItem } from '../../api/invoice-payments/invoice-payments.types';
+import { TeamCashInHandTab } from './components/TeamCashInHandTab';
 import { Card } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -90,18 +87,26 @@ export function PaymentListPage() {
   const { role } = useAuth();
 
   const isDirector = role === 'DIRECTOR';
+  const isSalesRep = role === 'SALES_REP';
   const canCollectOrHandover = ['SALES_REP', 'AREA_MANAGER', 'SALES_MANAGER', 'MANAGER'].includes(
     role ?? '',
   );
+  const canViewTeamWallet = !isSalesRep && [
+    'AREA_MANAGER',
+    'SALES_MANAGER',
+    'MANAGER',
+    'DIRECTOR',
+    'FINANCE_MANAGER',
+    'FINANCE_OFFICER',
+  ].includes(role ?? '');
 
-  const [activeTab, setActiveTab] = useState<'handover' | 'ledger'>(
-    canCollectOrHandover ? 'handover' : 'ledger',
+  const [activeTab, setActiveTab] = useState<'my_wallet' | 'team_wallet'>(
+    canCollectOrHandover ? 'my_wallet' : 'team_wallet',
   );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [handoverModalOpen, setHandoverModalOpen] = useState(false);
   const [recipientFinanceUserId, setRecipientFinanceUserId] = useState('');
   const [handoverNotes, setHandoverNotes] = useState('');
-  const [ledgerPage, setLedgerPage] = useState(1);
 
   const {
     data: handoverData,
@@ -115,15 +120,6 @@ export function PaymentListPage() {
   );
 
   const requestHandoverMutation = useRequestPaymentHandover();
-
-  const {
-    data: ledgerRes,
-    isLoading: ledgerLoading,
-    refetch: refetchLedger,
-  } = useInvoicePayments({ page: ledgerPage, limit: 25 });
-
-  const ledgerItems: InvoicePaymentRecord[] = ledgerRes?.data ?? ledgerRes?.items ?? [];
-  const ledgerMeta = ledgerRes?.meta ?? { total: 0, page: 1, limit: 25, totalPages: 1 };
 
   const allItems = handoverData?.items ?? [];
   const eligibleItems = useMemo(
@@ -221,31 +217,32 @@ export function PaymentListPage() {
         <div>
           <h1 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
             <Wallet className="h-5 w-5 text-primary" />
-            {canCollectOrHandover ? 'Daily Payment Handover & Collections' : 'Payment Collections Registry'}
+            Cash in Hand (Wallet)
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            {canCollectOrHandover
-              ? 'Manage your recorded invoice-wise collections and submit end-of-day handovers to Finance.'
-              : 'Read-only visibility into customer collections, collector details, and Finance handover statuses.'}
+            {isDirector
+              ? 'Consolidated cash and payment balances currently held by Managers, Sales Managers, Area Managers, and Sales Reps.'
+              : isSalesRep
+                ? 'Your current cash in hand, associated invoice collections, and end-of-day handovers to Finance.'
+                : 'Manage your own Cash in Hand balance and inspect team collections within your territory scope.'}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              if (canCollectOrHandover) void refetchHandover();
-              void refetchLedger();
-            }}
-            disabled={handoverFetching}
-            className="h-9 text-xs gap-1.5"
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5', handoverFetching && 'animate-spin')} />
-            Refresh
-          </Button>
-          {canCollectOrHandover && eligibleItems.length > 0 && (
+          {canCollectOrHandover && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void refetchHandover()}
+              disabled={handoverFetching}
+              className="h-9 text-xs gap-1.5"
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5', handoverFetching && 'animate-spin')} />
+              Refresh
+            </Button>
+          )}
+          {canCollectOrHandover && activeTab === 'my_wallet' && eligibleItems.length > 0 && (
             <Button
               type="button"
               size="sm"
@@ -263,44 +260,48 @@ export function PaymentListPage() {
         <div className="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-900 flex items-center gap-2">
           <ShieldAlert className="h-4 w-4 text-sky-600 shrink-0" />
           <span>
-            <strong>Director View:</strong> You can inspect all collections, collector names, and
-            handover statuses. Payment collection and handover submission are restricted to collectors.
+            <strong>Director View:</strong> Directors do not hold personal cash. Inspect team
+            wallets from Managers down to Sales Reps and view consolidated invoices below.
           </span>
         </div>
       )}
 
-      {/* Tabs */}
-      {canCollectOrHandover && (
+      {/* Role-Based Tabs: My Cash in Hand (hidden for Director) & Team Cash in Hand (hidden for Sales Rep) */}
+      {(canCollectOrHandover || canViewTeamWallet) && (
         <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('handover')}
-            className={cn(
-              'px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-              activeTab === 'handover'
-                ? 'bg-primary text-white shadow-xs'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
-            )}
-          >
-            My Daily Handover ({eligibleItems.length} pending)
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('ledger')}
-            className={cn(
-              'px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-              activeTab === 'ledger'
-                ? 'bg-primary text-white shadow-xs'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
-            )}
-          >
-            Visible Payment Ledger ({ledgerMeta.total})
-          </button>
+          {canCollectOrHandover && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('my_wallet')}
+              className={cn(
+                'px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                activeTab === 'my_wallet'
+                  ? 'bg-primary text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
+              )}
+            >
+              My Cash in Hand ({eligibleItems.length} pending)
+            </button>
+          )}
+          {canViewTeamWallet && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('team_wallet')}
+              className={cn(
+                'px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                activeTab === 'team_wallet'
+                  ? 'bg-primary text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
+              )}
+            >
+              Team Cash in Hand
+            </button>
+          )}
         </div>
       )}
 
-      {/* TAB 1: My Daily Handover (Strictly Collector's Own Collections) */}
-      {canCollectOrHandover && activeTab === 'handover' && (
+      {/* TAB 1: My Cash in Hand (Strictly Logged-in User's Own Balance & Invoices) */}
+      {canCollectOrHandover && activeTab === 'my_wallet' && (
         <div className="space-y-4">
           {/* Overdue Handover Warning Banner */}
           {(summary?.notHandedOverTotals.overdueCount ?? 0) > 0 && (
@@ -552,108 +553,13 @@ export function PaymentListPage() {
         </div>
       )}
 
-      {/* TAB 2: Visible Payment Ledger (Read-Only for Director & All Authorized Roles) */}
-      {(activeTab === 'ledger' || !canCollectOrHandover) && (
-        <div className="space-y-3">
-          {ledgerLoading ? (
-            <Card className="p-8 text-center text-sm text-slate-500">
-              Loading payment ledger...
-            </Card>
-          ) : ledgerItems.length === 0 ? (
-            <Card className="p-8 text-center text-sm text-slate-500">
-              No payment collections found within your access scope.
-            </Card>
-          ) : (
-            <div className="space-y-2.5">
-              {ledgerItems.map((p) => {
-                const customerName =
-                  p.invoice?.customer?.displayName ||
-                  p.invoice?.customer?.companyName ||
-                  p.invoice?.customerName ||
-                  'Customer';
-                return (
-                  <Card
-                    key={p.id}
-                    onClick={() => navigate(`/payments/${p.id}`)}
-                    className="p-3.5 border-slate-200 hover:border-primary/50 cursor-pointer transition-all"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono font-bold text-sm text-slate-900">
-                            {p.paymentNumber || p.receiptNumber}
-                          </span>
-                          {getApprovalBadge(p.status)}
-                          {getHandoverBadge(p.handoverStatus)}
-                        </div>
-                        <div className="text-xs text-slate-700">
-                          <strong>{customerName}</strong> • Invoice{' '}
-                          <span className="font-mono font-semibold">
-                            {p.invoice?.invoiceNumber}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5">
-                          <span className="inline-flex items-center gap-1 text-slate-700">
-                            <UserCheck className="h-3.5 w-3.5 text-primary" />
-                            Collected by: <strong>{p.collector?.fullName || 'Collector'}</strong>
-                          </span>
-                          <span>
-                            {getMethodLabel(p.paymentMethod)} ({getMethodRef(p)})
-                          </span>
-                          <span>{formatDateTime(p.collectionDate)}</span>
-                        </div>
-                        {p.handoverRecipient && (
-                          <div className="text-[11px] text-sky-800">
-                            Handover {p.handoverNumber} →{' '}
-                            <strong>{p.handoverRecipient.fullName}</strong>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="text-right">
-                        <div className="text-base font-bold text-slate-900 tabular-nums">
-                          {formatCurrency(Number(p.amount))}
-                        </div>
-                      </div>
-                    </div>
-                  </Card>
-                );
-              })}
-
-              {ledgerMeta.totalPages > 1 && (
-                <div className="flex items-center justify-between text-xs text-slate-600 pt-1">
-                  <span>
-                    Page {ledgerMeta.page} of {ledgerMeta.totalPages} ({ledgerMeta.total} total)
-                  </span>
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={ledgerMeta.page <= 1}
-                      onClick={() => setLedgerPage((p) => Math.max(1, p - 1))}
-                    >
-                      Previous
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={ledgerMeta.page >= ledgerMeta.totalPages}
-                      onClick={() => setLedgerPage((p) => p + 1)}
-                    >
-                      Next
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+      {/* TAB 2: Team Cash in Hand (RBAC-Scoped Team Balances & Invoice-Wise Drill-Down) */}
+      {canViewTeamWallet && (activeTab === 'team_wallet' || !canCollectOrHandover) && (
+        <TeamCashInHandTab isDirector={isDirector} />
       )}
 
       {/* Sticky Bottom Handover Bar (Mobile-First) */}
-      {canCollectOrHandover && activeTab === 'handover' && selectedItems.length > 0 && (
+      {canCollectOrHandover && activeTab === 'my_wallet' && selectedItems.length > 0 && (
         <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md shadow-2xl px-3 py-3 sm:px-6">
           <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">

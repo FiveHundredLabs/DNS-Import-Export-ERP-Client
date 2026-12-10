@@ -1,96 +1,118 @@
-import { apiClient } from '../axios';
+import { apiGet, apiGetPaginated, apiPost } from '../client';
+import type {
+  CashDenominationInput,
+  PosCashMovementItem,
+  PosCashMovementStatus,
+  PosCurrentSessionResponse,
+  PosDailyTokenCurrentResponse,
+  PosDailyTokenIssuedResponse,
+  PosReconciliationSummary,
+  PosSessionItem,
+  PosSessionStatus,
+  PosTerminal,
+} from './pos.types';
 
-export type PosSessionStatus = 'OPEN' | 'CLOSED';
-export type PosPaymentMethod = 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'CHEQUE' | 'SPLIT';
-export type PosCashMovementType = 'CASH_IN' | 'CASH_OUT' | 'HANDOVER';
-export type PosRefundCondition = 'RESTOCKABLE' | 'DAMAGED';
-
-export interface PosCheckoutItemPayload {
-  productId: string;
-  barcode: string;
-  unitPrice: number;
-  discountPercentage?: number;
-  taxPercentage?: number;
-}
-
-export interface PosCheckoutPayload {
-  requestId?: string;
-  sessionId: string;
-  customerId?: string;
-  customerName?: string;
-  items: PosCheckoutItemPayload[];
-  paymentMethod: PosPaymentMethod;
-  cashTendered?: number;
-  cashAmount?: number;
-  cardAmount?: number;
-  bankTransferAmount?: number;
-  chequeAmount?: number;
-  chequeNumber?: string;
-  chequeBankName?: string;
-  chequeDate?: string;
+function createIdempotencyHeaders() {
+  const key =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return { headers: { 'Idempotency-Key': key } };
 }
 
 export const posApi = {
-  openSession: async (payload: { terminalCode?: string; openingBalance: number; notes?: string }) => {
-    const { data } = await apiClient.post('/pos/sessions/open', payload);
-    return data;
-  },
+  getTerminals: () => apiGet<PosTerminal[]>('/pos/terminals'),
 
-  listSessions: async (status?: PosSessionStatus) => {
-    const { data } = await apiClient.get('/pos/sessions', {
-      params: status ? { status } : undefined,
-    });
-    return data;
-  },
+  getCurrentSession: (terminalCode?: string) =>
+    apiGet<PosCurrentSessionResponse>('/pos/sessions/current', {
+      params: terminalCode ? { terminalCode } : undefined,
+    }),
 
-  getSession: async (id: string) => {
-    const { data } = await apiClient.get(`/pos/sessions/${id}`);
-    return data;
-  },
+  listSessions: (params?: {
+    status?: PosSessionStatus;
+    businessDate?: string;
+    page?: number;
+    limit?: number;
+  }) => apiGetPaginated<PosSessionItem>('/pos/sessions', { params }),
 
-  recordCashMovement: async (
+  approveDayStart: (
     sessionId: string,
-    payload: { type: PosCashMovementType; amount: number; reason: string; referenceNumber?: string },
-  ) => {
-    const { data } = await apiClient.post(`/pos/sessions/${sessionId}/cash-movements`, payload);
-    return data;
-  },
-
-  closeSession: async (sessionId: string, payload: { actualCash: number; notes?: string }) => {
-    const { data } = await apiClient.post(`/pos/sessions/${sessionId}/close`, payload);
-    return data;
-  },
-
-  checkout: async (payload: PosCheckoutPayload) => {
-    const { data } = await apiClient.post('/pos/transactions/checkout', payload);
-    return data;
-  },
-
-  listTransactions: async (sessionId?: string) => {
-    const { data } = await apiClient.get('/pos/transactions', {
-      params: sessionId ? { sessionId } : undefined,
-    });
-    return data;
-  },
-
-  getTransaction: async (id: string) => {
-    const { data } = await apiClient.get(`/pos/transactions/${id}`);
-    return data;
-  },
-
-  voidTransaction: async (id: string, reason: string) => {
-    const { data } = await apiClient.post(`/pos/transactions/${id}/void`, { reason });
-    return data;
-  },
-
-  refundTransaction: async (
-    id: string,
     payload: {
-      reason: string;
-      items: Array<{ transactionItemId: string; condition: PosRefundCondition; quantity?: number }>;
+      denominations: CashDenominationInput;
+      clientCalculatedTotal?: string;
+      confirmZeroFloat?: boolean;
+      approvalNotes?: string;
     },
-  ) => {
-    const { data } = await apiClient.post(`/pos/transactions/${id}/refund`, payload);
-    return data;
-  },
+  ) =>
+    apiPost<Record<string, unknown>>(
+      `/pos/sessions/${sessionId}/approve-day-start`,
+      payload,
+      createIdempotencyHeaders(),
+    ),
+
+  rejectDayStart: (sessionId: string, rejectionReason: string) =>
+    apiPost<Record<string, unknown>>(`/pos/sessions/${sessionId}/reject-day-start`, {
+      rejectionReason,
+    }),
+
+  getCurrentDailyToken: () => apiGet<PosDailyTokenCurrentResponse>('/pos/tokens/daily/current'),
+
+  generateDailyToken: (reason?: string) =>
+    apiPost<PosDailyTokenIssuedResponse>(
+      '/pos/tokens/daily',
+      reason ? { reason } : {},
+      createIdempotencyHeaders(),
+    ),
+
+  revokeDailyToken: (reason: string) =>
+    apiPost<Record<string, unknown>>('/pos/tokens/daily/revoke', { reason }),
+
+  listCashMovements: (params?: { sessionId?: string; status?: PosCashMovementStatus }) =>
+    apiGet<PosCashMovementItem[]>('/pos/cash-movements', { params }),
+
+  approveCashMovement: (
+    movementId: string,
+    payload: {
+      denominations: CashDenominationInput;
+      clientCalculatedTotal?: string;
+      approvalNotes?: string;
+    },
+  ) =>
+    apiPost<Record<string, unknown>>(
+      `/pos/cash-movements/${movementId}/approve`,
+      payload,
+      createIdempotencyHeaders(),
+    ),
+
+  rejectCashMovement: (movementId: string, rejectionReason: string) =>
+    apiPost<Record<string, unknown>>(`/pos/cash-movements/${movementId}/reject`, {
+      rejectionReason,
+    }),
+
+  getReconciliationSummary: (sessionId: string) =>
+    apiGet<PosReconciliationSummary>(`/pos/sessions/${sessionId}/reconciliation`),
+
+  reconcileSession: (
+    sessionId: string,
+    payload: {
+      denominations: CashDenominationInput;
+      clientCalculatedTotal?: string;
+      varianceReason?: string;
+    },
+  ) =>
+    apiPost<Record<string, unknown>>(
+      `/pos/sessions/${sessionId}/reconcile`,
+      payload,
+      createIdempotencyHeaders(),
+    ),
+
+  decideVariance: (
+    sessionId: string,
+    payload: { decision: 'APPROVE' | 'REJECT_RECOUNT'; decisionNotes: string },
+  ) =>
+    apiPost<Record<string, unknown>>(
+      `/pos/sessions/${sessionId}/variance-decision`,
+      payload,
+      createIdempotencyHeaders(),
+    ),
 };
