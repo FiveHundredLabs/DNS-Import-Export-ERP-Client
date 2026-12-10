@@ -1160,10 +1160,6 @@ export function OrderCreateEditPage() {
                 <span>Total Discount:</span>
                 <span className="font-mono font-medium tabular-nums">- {formatCurrency(evaluation.discountAmount)}</span>
               </div>
-              <div className="flex justify-between w-64 text-slate-600">
-                <span>{taxEnabled ? `${taxRate}% ${taxName || 'VAT'}:` : 'Tax:'}</span>
-                <span className="font-mono font-medium tabular-nums">{formatCurrency(evaluation.taxAmount)}</span>
-              </div>
               <div className="flex justify-between w-64 border-t border-slate-300 pt-2 font-semibold text-sm text-slate-900">
                 <span>Grand Total:</span>
                 <span className="font-mono font-semibold text-primary tabular-nums">{formatCurrency(evaluation.totalAmount)}</span>
