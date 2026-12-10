@@ -1,3 +1,4 @@
+import { ShowroomPostingRegister } from './journal/ShowroomPostingRegister';
 import { FinanceLink } from '../components/FinanceLink';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -29,11 +30,15 @@ export function IncomeDeskPage({ defaultTab }: { defaultTab?: 'handovers' | 'rec
         }
       />
       <nav aria-label="Income desk" className="flex flex-wrap gap-2">
-        <Button variant={tab === 'receipts' ? 'outline' : 'default'} onClick={() => setParams({ tab: 'handovers' })}>Finance handovers</Button>
+        <Button variant={tab === 'handovers' ? 'default' : 'outline'} onClick={() => setParams({ tab: 'handovers' })}>Finance handovers</Button>
         <Button variant={tab === 'receipts' ? 'default' : 'outline'} onClick={() => setParams({ tab: 'receipts' })}>Invoice receipts</Button>
+        <Button variant={tab === 'showroom-postings' ? 'default' : 'outline'}
+          onClick={() => setParams({ tab: 'showroom-postings' })}>POS and warranty journals</Button>
         <FinanceLink variant="ghost" to="/finance/notes?tab=credit">Customer credit notes</FinanceLink>
       </nav>
-      {tab === 'receipts' ? <InvoiceReceipts /> : <FinanceHandoverQueue />}
+      {tab === 'receipts' && <InvoiceReceipts />}
+      {tab === 'showroom-postings' && <ShowroomPostingRegister />}
+      {tab !== 'receipts' && tab !== 'showroom-postings' && <FinanceHandoverQueue />}
     </div>
   );
 }

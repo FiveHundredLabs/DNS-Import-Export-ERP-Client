@@ -203,6 +203,7 @@ export interface ReturnDamagedToSupplierPayload {
 export type SupplierReturnSettlement = 'PAYABLE_CREDIT' | 'SUPPLIER_CLAIM';
 
 export interface SupplierReturnDebitNote {
+  journalEntry?: { entryNumber: string } | null;
   id: string;
   noteNumber: string;
   amount: string;

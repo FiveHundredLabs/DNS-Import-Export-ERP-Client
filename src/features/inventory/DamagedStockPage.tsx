@@ -171,8 +171,12 @@ function DamagedBarcodeSelectorPanel({
                   <div className="font-mono font-bold text-[11px] text-slate-900 truncate">
                     {u.barcode}
                   </div>
-                  {u.quarantineCost === null && (
-                    <span className="text-xs text-amber-700">Finance valuation needed</span>
+                  {u.status === 'WARRANTY_CLAIMED' ? (
+                    <span className="text-[10px] text-amber-700">Expensed via 5030</span>
+                  ) : (
+                    u.quarantineCost === null && (
+                      <span className="text-xs text-amber-700">Finance valuation needed</span>
+                    )
                   )}
                   {u.serialNumber && (
                     <div className="font-mono text-[10px] text-slate-500 truncate">
@@ -182,9 +186,13 @@ function DamagedBarcodeSelectorPanel({
                 </div>
                 <Badge
                   variant="outline"
-                  className="text-[9px] px-1 py-0 bg-rose-50 text-rose-700 border-rose-200 shrink-0"
+                  className={
+                    u.status === 'WARRANTY_CLAIMED'
+                      ? 'text-[9px] px-1 py-0 bg-amber-50 text-amber-700 border-amber-200 shrink-0'
+                      : 'text-[9px] px-1 py-0 bg-rose-50 text-rose-700 border-rose-200 shrink-0'
+                  }
                 >
-                  DAMAGED
+                  {u.status === 'WARRANTY_CLAIMED' ? 'WARRANTY' : 'DAMAGED'}
                 </Badge>
               </label>
             );

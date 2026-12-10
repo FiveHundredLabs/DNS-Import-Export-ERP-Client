@@ -14,7 +14,7 @@ export function listSupplierReturnDebitNotes(
 ) {
   const query = new URLSearchParams({ page: String(page), pageSize: '20' });
   if (status !== 'ALL') query.set('status', status);
-  return apiGetPaginated<PendingSupplierReturn>(`${path}?${query}`, { signal });
+  return apiGetPaginated<PendingSupplierReturn>(`${path}/register?${query}`, { signal });
 }
 
 export function postSupplierReturnDebitNote(returnId: string, settlement: SupplierReturnSettlement) {

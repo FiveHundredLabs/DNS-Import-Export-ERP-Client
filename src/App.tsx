@@ -146,7 +146,7 @@ const POSSessionsPage = React.lazy(() =>
   import('./features/pos/POSSessionsPage').then(m => ({ default: m.POSSessionsPage || m.default }))
 );
 const WarrantyHubPage = React.lazy(() =>
-  import('./features/warranty/WarrantyHubPage').then(m => ({ default: m.WarrantyHubPage || m.default }))
+  import('./features/warranty/WarrantyHubPage').then(m => ({ default: m.WarrantyHubPage }))
 );
 const SalesRepWarrantyPage = React.lazy(() =>
   import('./features/warranty/SalesRepWarrantyPage').then(m => ({ default: m.SalesRepWarrantyPage || m.default }))

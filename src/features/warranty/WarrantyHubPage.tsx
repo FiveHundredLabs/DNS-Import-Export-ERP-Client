@@ -312,6 +312,7 @@ export function WarrantyHubPage() {
 
   // Modals state
   const [isNewClaimOpen, setIsNewClaimOpen] = useState(false);
+  const [liveReplacementOpen, setLiveReplacementOpen] = useState(false);
   const [resolvingClaim, setResolvingClaim] = useState<WarrantyClaim | null>(null);
   const [activeFollowUp, setActiveFollowUp] = useState<ShopWarrantyFollowUp | null>(null);
   const [isRecordNoteOpen, setIsRecordNoteOpen] = useState(false);
@@ -430,6 +431,22 @@ export function WarrantyHubPage() {
 
   return (
     <div className="space-y-6">
+      {(role === 'DIRECTOR' || role === 'MANAGER' || role === 'SHOWROOM_MANAGER') && (
+        <div className="flex justify-end">
+          <Button variant="outline" onClick={() => setLiveReplacementOpen(true)}>
+            Issue approved replacement
+          </Button>
+        </div>
+      )}
+      {liveReplacementOpen && (
+        <ResolveClaimModal
+          claim={null}
+          open
+          liveReferenceOnly
+          onOpenChange={setLiveReplacementOpen}
+          onSuccess={() => void loadClaims()}
+        />
+      )}
       {/* Top Banner / Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
@@ -809,7 +826,7 @@ export function WarrantyHubPage() {
                       </div>
                       <div className="p-2.5 bg-white border border-slate-200 rounded-lg">
                         <span className="text-[10px] text-slate-400 uppercase font-semibold block">Invoice Date</span>
-                        <span className="font-semibold text-slate-800 block mt-0.5">{formatDate(dossier.distributorInvoiceDate)}</span>
+                        <span className="font-semibold text-slate-800 block mt-0.5">{dossier.distributorInvoiceDate ? formatDate(dossier.distributorInvoiceDate) : '—'}</span>
                       </div>
                     </div>
 
@@ -821,7 +838,7 @@ export function WarrantyHubPage() {
                       </div>
                       <div className="p-2.5 bg-white border border-slate-200 rounded-lg">
                         <span className="text-[10px] text-slate-400 uppercase font-semibold block">GRN Date</span>
-                        <span className="font-semibold text-slate-800 block mt-0.5">{formatDate(dossier.grnDate)}</span>
+                        <span className="font-semibold text-slate-800 block mt-0.5">{dossier.grnDate ? formatDate(dossier.grnDate) : '—'}</span>
                       </div>
                     </div>
 
@@ -1277,7 +1294,7 @@ export function WarrantyHubPage() {
                       <div className="p-2.5 bg-white border border-slate-200 rounded-lg">
                         <span className="text-[10px] text-slate-400 uppercase font-semibold block">Original Invoice</span>
                         <span className="font-mono font-medium text-slate-800 block mt-0.5">{claimDossier.distributorInvoiceNumber}</span>
-                        <span className="text-[10px] text-slate-400">{formatDate(claimDossier.distributorInvoiceDate)}</span>
+                        <span className="text-[10px] text-slate-400">{claimDossier.distributorInvoiceDate ? formatDate(claimDossier.distributorInvoiceDate) : '—'}</span>
                       </div>
                       <div className="p-2.5 bg-white border border-slate-200 rounded-lg">
                         <span className="text-[10px] text-slate-400 uppercase font-semibold block">GRN & Sales Rep</span>

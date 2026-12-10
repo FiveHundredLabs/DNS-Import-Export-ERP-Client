@@ -101,7 +101,7 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
                 ))}
               </ul>
             </details>
-            {note?.journalEntryId && <p className="font-mono text-xs text-muted-foreground">Journal {note.journalEntryId}</p>}
+            {note?.journalEntryId && <p className="font-mono text-xs text-muted-foreground">Journal {note.journalEntry?.entryNumber ?? note.journalEntryId}</p>}
             {note && record.financeStatus === 'PENDING_FINANCE_REVIEW' && hasPermission('finance:voucher_approve') && (
               <div className="flex flex-wrap items-end gap-3">
                 <label className="grid gap-1 text-sm">

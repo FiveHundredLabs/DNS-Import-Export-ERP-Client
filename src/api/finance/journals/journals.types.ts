@@ -11,7 +11,11 @@ export type JournalSourceType =
   | 'BANK_RECONCILIATION'
   | 'PERIOD_CLOSING'
   | 'OPENING_BALANCE'
-  | 'SYSTEM_REVERSAL';
+  | 'SYSTEM_REVERSAL'
+  | 'POS_SALE'
+  | 'POS_REFUND'
+  | 'POS_SHIFT_VARIANCE'
+  | 'WARRANTY_REPLACEMENT';
 
 export interface JournalLineItem {
   id?: string;
