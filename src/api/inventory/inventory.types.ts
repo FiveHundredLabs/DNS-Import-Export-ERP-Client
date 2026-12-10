@@ -139,6 +139,7 @@ export interface PaginatedStockMovementsResponse {
 }
 
 export interface DamagedPhysicalUnitItem {
+  quarantineCost?: string | null;
   id: string;
   barcode: string;
   serialNumber?: string | null;
@@ -199,6 +200,17 @@ export interface ReturnDamagedToSupplierPayload {
   reason: string;
 }
 
+export type SupplierReturnSettlement = 'PAYABLE_CREDIT' | 'SUPPLIER_CLAIM';
+
+export interface SupplierReturnDebitNote {
+  id: string;
+  noteNumber: string;
+  amount: string;
+  journalEntryId: string | null;
+  postedAt: string | null;
+  settlement: SupplierReturnSettlement | null;
+}
+
 export interface PendingSupplierReturn {
   id: string;
   returnNumber: string;
@@ -207,7 +219,8 @@ export interface PendingSupplierReturn {
   quantity: number;
   totalEstimatedValue: string;
   reason: string;
-  financeStatus: 'PENDING_FINANCE_REVIEW';
+  financeStatus: 'PENDING_FINANCE_REVIEW' | 'POSTED';
+  debitNote: SupplierReturnDebitNote | null;
   createdBy: { id: string; fullName: string };
   createdAt: string;
   units: Array<{ barcode: string; estimatedUnitCost: string }>;

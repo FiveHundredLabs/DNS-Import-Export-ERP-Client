@@ -54,6 +54,7 @@ export interface OpeningBalanceBatch {
 }
 
 export interface OpeningBalanceQueryParams {
+  search?: string;
   status?: OpeningBalanceBatchStatus;
   asOfDate?: string;
   page?: number;

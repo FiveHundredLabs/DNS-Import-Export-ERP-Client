@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowLeft, TrendingUp, Scale, FileSpreadsheet, BookOpen, Receipt, Users, LayoutGrid, Layers } from 'lucide-react';
+import { ArrowLeft, TrendingUp, Scale, FileSpreadsheet, BookOpen, Receipt, LayoutGrid, Layers } from 'lucide-react';
 import { cn } from '../../../../utils/cn';
 
 interface ReportTab {
@@ -15,7 +15,6 @@ const REPORT_TABS: ReportTab[] = [
   { name: 'Trial Balance', path: '/finance/reports/trial-balance', icon: FileSpreadsheet },
   { name: 'General Ledger', path: '/finance/reports/general-ledger', icon: BookOpen },
   { name: '18% VAT Summary', path: '/finance/reports/vat', icon: Receipt },
-  { name: 'Commissions', path: '/finance/commissions', icon: Users },
 ];
 
 export function ReportHeaderNav() {

@@ -11,9 +11,9 @@ import {
   useUpdateCategory,
   useDeleteCategory,
   useJournals,
-  usePostDirectJournal,
+  useOpeningBalanceBatches,
+  openingBalancesApi,
   useCreateOpeningBalanceBatch,
-  useValidateOpeningBalanceBatch,
   usePostOpeningBalanceBatch,
   FinanceAccount,
 } from '../../../api/finance';
@@ -21,7 +21,7 @@ import { Account, AccountClass, AccountSubClass } from '../api/types';
 import { AccountModal } from '../components/AccountModal';
 import { CategoryModal } from '../components/CategoryModal';
 import { OpeningBalanceWizard } from '../components/OpeningBalanceWizard';
-import { categoryService, FinanceCategory } from '../services/categoryService';
+import type { FinanceCategory } from '../services/categoryService';
 import { formatCurrency } from '../../../utils/formatters';
 import { cn } from '../../../utils/cn';
 import {
@@ -137,7 +137,7 @@ const CLASSIFICATION_GROUPS: ClassificationGroup[] = [
   },
 ];
 
-const OPENING_BALANCE_STORAGE_KEY = 'dns_finance_opening_balances_completed';
+const OPENING_BALANCE_DESCRIPTION = 'System Setup: Opening Balances Ledger Initiation';
 
 interface ChartOfAccountsPageProps {
   defaultView?: 'ACCOUNTS' | 'CATEGORIES';
@@ -147,7 +147,9 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
   const navigate = useNavigate();
   const { data: rawAccounts = [], isLoading: accountsLoading, refetch: refetchAccounts } = useAccounts({ limit: 100 });
   const { data: apiCategories = [], isLoading: categoriesLoading, refetch: refetchCategories } = useCategories();
-  const { data: journals = [] } = useJournals();
+  const setupBatches = useOpeningBalanceBatches({ search: OPENING_BALANCE_DESCRIPTION });
+  const legacySetup = useJournals({ search: OPENING_BALANCE_DESCRIPTION, status: 'POSTED' });
+  const legacyReference = useJournals({ search: 'SETUP-OB-INIT', status: 'POSTED' });
 
   const loading = accountsLoading || categoriesLoading;
 
@@ -157,25 +159,18 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
   const createCategoryMutation = useCreateCategory();
   const updateCategoryMutation = useUpdateCategory();
   const deleteCategoryMutation = useDeleteCategory();
-  const postJournalMutation = usePostDirectJournal();
   const createOpeningBatchMutation = useCreateOpeningBalanceBatch();
-  const validateOpeningBatchMutation = useValidateOpeningBalanceBatch();
   const postOpeningBatchMutation = usePostOpeningBalanceBatch();
 
-  const categories: FinanceCategory[] = useMemo(() => {
-    if (apiCategories && apiCategories.length > 0) {
-      return apiCategories.map((c) => ({
-        id: c.id,
-        code: c.code,
-        name: c.name,
-        accountClass: c.rootClass as AccountClass,
-        parentId: c.parentId,
-        isSystem: c.isSystem,
-        order: c.sortOrder,
-      }));
-    }
-    return categoryService.getCategories();
-  }, [apiCategories]);
+  const categories: FinanceCategory[] = useMemo(() => apiCategories.map((c) => ({
+    id: c.id,
+    code: c.code,
+    name: c.name,
+    accountClass: c.rootClass as AccountClass,
+    parentId: c.parentId,
+    isSystem: c.isSystem,
+    order: c.sortOrder,
+  })), [apiCategories]);
 
   const accounts: Account[] = useMemo(() => {
     if (rawAccounts && rawAccounts.length > 0) {
@@ -269,17 +264,11 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
 
   // Opening Balance Wizard State & Permanent Lock Check
   const [showWizard, setShowWizard] = useState(false);
-  const [openingBalancesCompleted, setOpeningBalancesCompleted] = useState(() => {
-    try {
-      return localStorage.getItem(OPENING_BALANCE_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-
-  const isObInitLocked = useMemo(() => {
-    return openingBalancesCompleted || journals.some((j) => (j as any).referenceNumber?.trim().toUpperCase() === 'SETUP-OB-INIT' || j.description?.includes('SETUP-OB-INIT'));
-  }, [openingBalancesCompleted, journals]);
+  const [openingBatchId, setOpeningBatchId] = useState<string>();
+  const setupVerified = setupBatches.isSuccess && legacySetup.isSuccess && legacyReference.isSuccess;
+  const isObInitLocked = setupBatches.data?.some((batch) => batch.status === 'POSTED') ||
+    Boolean(legacySetup.data?.length || legacyReference.data?.length);
+  const validatedSetup = setupBatches.data?.find((batch) => batch.status === 'VALIDATED');
 
   const refreshCategories = () => {
     refetchCategories();
@@ -484,47 +473,21 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
   const handleSaveOpeningBalances = async (
     lines: { accountId: string; debit: number; credit: number; description?: string }[]
   ) => {
-    let postedViaBatch = false;
-    try {
-      const batch = await createOpeningBatchMutation.mutateAsync({
-        asOfDate: new Date().toISOString().slice(0, 10),
-        description: 'System Setup: Opening Balances Ledger Initiation',
-        items: lines.map((l) => ({
-          accountId: l.accountId,
-          debit: l.debit || 0,
-          credit: l.credit || 0,
-          description: l.description,
-        })),
-      });
-
-      if (batch?.id) {
-        await validateOpeningBatchMutation.mutateAsync(batch.id);
-        await postOpeningBatchMutation.mutateAsync(batch.id);
-        postedViaBatch = true;
-      }
-    } catch (batchErr) {
-      console.warn('Backend opening-balances batch API fallback to direct journal:', batchErr);
+    const items = lines.map(({ accountId, debit, credit, description }) => ({ accountId, debit, credit, description }));
+    const draftId = openingBatchId ?? setupBatches.data?.find((batch) => batch.status === 'DRAFT')?.id;
+    const draft = draftId ? await openingBalancesApi.getById(draftId) : undefined;
+    if (draft?.status !== 'POSTED') {
+      const batch = draft
+        ? await openingBalancesApi.update(draft.id, { items })
+        : await createOpeningBatchMutation.mutateAsync({
+            asOfDate: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Colombo' }).format(new Date()),
+            description: OPENING_BALANCE_DESCRIPTION,
+            items,
+          });
+      setOpeningBatchId(batch.id);
+      await postOpeningBatchMutation.mutateAsync(batch.id);
     }
-
-    if (!postedViaBatch) {
-      await postJournalMutation.mutateAsync({
-        transactionDate: new Date().toISOString().slice(0, 10),
-        description: 'System Setup: Opening Balances Ledger Initiation',
-        lines: lines.map((l) => ({
-          accountId: l.accountId,
-          debit: l.debit || 0,
-          credit: l.credit || 0,
-          description: l.description,
-        })),
-      });
-    }
-
-    try {
-      localStorage.setItem(OPENING_BALANCE_STORAGE_KEY, 'true');
-    } catch {
-      // ignore
-    }
-    setOpeningBalancesCompleted(true);
+    await setupBatches.refetch();
     setShowWizard(false);
     refetchAccounts();
   };
@@ -629,7 +592,18 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
       </div>
 
       {/* Opening Balance Banner - Required for System Setup & Invariant Tests */}
-      {!isObInitLocked && (
+      {(setupBatches.isError || legacySetup.isError || legacyReference.isError) && (
+        <p role="alert" className="text-sm text-destructive">Opening balance setup status is unavailable. Reload before posting opening balances.</p>
+      )}
+      {setupVerified && !isObInitLocked && validatedSetup && (
+        <ConfirmButton
+          disabled={postOpeningBatchMutation.isPending}
+          confirmTitle="Post validated opening balances?"
+          confirmMessage={`Post the existing validated batch ${validatedSetup.batchNumber} to the general ledger.`}
+          onConfirm={async () => { await postOpeningBatchMutation.mutateAsync(validatedSetup.id); }}
+        >Post validated opening balances</ConfirmButton>
+      )}
+      {setupVerified && !isObInitLocked && !validatedSetup && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 bg-sky-50 border border-sky-200 rounded-xl text-xs">
           <div className="flex items-center gap-2.5">
             <Sparkles className="h-4 w-4 text-sky-600 shrink-0" />

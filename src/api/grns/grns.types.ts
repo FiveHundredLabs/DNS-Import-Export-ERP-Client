@@ -7,6 +7,12 @@ export interface AppliedSupplierAdvanceItem {
   amount: number;
 }
 
+export interface GrnSupplierCostInput {
+  grnProductId: string;
+  unitCost: number;
+  lineDiscount: number;
+}
+
 export interface UpdateGrnCostingPayload {
   freightCharges?: number;
   otherLandingCosts?: number;
@@ -14,8 +20,7 @@ export interface UpdateGrnCostingPayload {
   isVatRecoverable?: boolean;
   apportionMethod?: ApportionMethod;
   appliedAdvances?: AppliedSupplierAdvanceItem[];
-  postedToGL?: boolean;
-  journalEntryId?: string;
+  items?: GrnSupplierCostInput[];
   expensesBreakdown?: Record<string, any>;
 }
 
@@ -23,6 +28,7 @@ export interface ProductPricingItemPayload {
   grnProductId: string;
   sellingPrice: number;
   minFloorPricePercentage?: number;
+  priceScope?: 'BATCH_ONLY' | 'ALL_STOCK';
 }
 
 export interface UpdateGrnPricingPayload {
@@ -45,17 +51,21 @@ export interface LandedCostItemBreakdown {
 }
 
 export interface GrnCostingCalculationResponse {
-  apportionMethod: ApportionMethod;
-  isVatRecoverable: boolean;
-  itemsSubtotal: string | number;
-  freightCharges: string | number;
-  otherLandingCosts: string | number;
-  vatAmount: string | number;
-  totalLandingAdditions: string | number;
-  totalGoodStockValue: string | number;
-  totalDamagedStockValue: string | number;
-  totalLandedCost: string | number;
-  itemBreakdown: LandedCostItemBreakdown[];
+  grnId: string;
+  grnNumber: string;
+  status: GRN['status'];
+  costing: {
+    paymentAllocations: Array<{
+      paymentId: string;
+      allocatedAmount: string | number;
+      payment?: { paymentNumber: string };
+    }>;
+  } | null;
+  calculation: {
+    totalGoodStockValue: string | number;
+    totalDamagedStockValue: string | number;
+  };
+  breakdown: LandedCostItemBreakdown[];
 }
 
 export interface GrnStockBatchItem {
@@ -80,6 +90,7 @@ export interface CapitalizeGrnResponse {
   grnNumber: string;
   status: string;
   stockBatches?: GrnStockBatchItem[];
+  costing?: GrnApiRecord['costing'];
   journal?: {
     id: string;
     entryNumber: string;
@@ -160,6 +171,8 @@ export interface GrnApiRecord {
   grnProducts?: GrnProductApiRecord[];
   stockBatches?: GrnStockBatchItem[];
   costing?: {
+    itemsSubtotal?: string | number | null;
+    appliedAdvanceAmount?: string | number | null;
     totalLandedCost?: string | number | null;
     freightCharges?: string | number | null;
     otherLandingCosts?: string | number | null;

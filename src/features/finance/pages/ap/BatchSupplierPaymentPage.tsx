@@ -951,7 +951,7 @@ export function BatchSupplierPaymentPage({
               variant="ghost"
               size="sm"
               type="button"
-              onClick={() => setDeskMode('REGISTRY')}
+              onClick={() => navigate('/finance/cash-book?type=payment')}
               className="text-xs h-8 gap-1.5 text-muted-foreground hover:text-foreground"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
@@ -981,7 +981,7 @@ export function BatchSupplierPaymentPage({
               variant={deskMode === 'REGISTRY' ? 'default' : 'outline'}
               size="sm"
               type="button"
-              onClick={() => setDeskMode('REGISTRY')}
+              onClick={() => navigate('/finance/cash-book?type=payment')}
               className={cn(
                 'text-xs h-8 gap-1.5',
                 deskMode === 'REGISTRY' && 'bg-primary text-white font-semibold'
@@ -1033,7 +1033,7 @@ export function BatchSupplierPaymentPage({
 
           <button
             type="button"
-            onClick={() => setDeskMode('OTHER_PAYMENTS')}
+            onClick={() => navigate('/finance/cash-book?type=payment&view=new')}
             className={cn(
               'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer',
               deskMode === 'OTHER_PAYMENTS'
@@ -1047,7 +1047,7 @@ export function BatchSupplierPaymentPage({
 
           <button
             type="button"
-            onClick={() => setDeskMode('REGISTRY')}
+            onClick={() => navigate('/finance/cash-book?type=payment')}
             className={cn(
               'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer',
               deskMode === 'REGISTRY'
@@ -1125,7 +1125,7 @@ export function BatchSupplierPaymentPage({
                 variant="outline"
                 size="sm"
                 type="button"
-                onClick={() => setDeskMode('REGISTRY')}
+                onClick={() => navigate('/finance/cash-book?type=payment')}
                 className="text-xs h-8 gap-1.5 font-medium border-border"
                 title="View All Vouchers Registry"
               >

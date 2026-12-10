@@ -171,6 +171,9 @@ function DamagedBarcodeSelectorPanel({
                   <div className="font-mono font-bold text-[11px] text-slate-900 truncate">
                     {u.barcode}
                   </div>
+                  {u.quarantineCost === null && (
+                    <span className="text-xs text-amber-700">Finance valuation needed</span>
+                  )}
                   {u.serialNumber && (
                     <div className="font-mono text-[10px] text-slate-500 truncate">
                       SN: {u.serialNumber}
@@ -401,8 +404,8 @@ export function DamagedStockPage() {
     setActiveItem(item);
     setActionBarcodes(selected);
     setActionQuantity(selected.length);
-    setActionReason('Defective OEM components returned under warranty claim');
-    setActionSupplierId(suppliers[0]?.id || '');
+    setActionReason('');
+    setActionSupplierId('');
     setReturnModalOpen(true);
   };
 
@@ -413,7 +416,7 @@ export function DamagedStockPage() {
     setActiveItem(item);
     setActionBarcodes(selected);
     setActionQuantity(selected.length);
-    setActionReason('Irreparable physical damage during storage handling');
+    setActionReason('');
     setScrapModalOpen(true);
   };
 
@@ -424,25 +427,25 @@ export function DamagedStockPage() {
     setActiveItem(item);
     setActionBarcodes(selected);
     setActionQuantity(selected.length);
-    setActionReason('Internal contacts cleaned, re-aligned, and certified operational');
+    setActionReason('');
     setRepairModalOpen(true);
   };
 
   // 1. Submit Return to Supplier (Barcode-Level)
   const handleSubmitReturn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeItem || actionBarcodes.length === 0) return;
+    if (!activeItem || actionBarcodes.length === 0 || !actionSupplierId || !actionReason.trim()) return;
     try {
       setProcessing(true);
-      await returnToSupplierMutation.mutateAsync({
+      const supplierReturn = await returnToSupplierMutation.mutateAsync({
         productId: activeItem.product.id,
-        supplierId: actionSupplierId || undefined,
+        supplierId: actionSupplierId,
         unitBarcodes: actionBarcodes,
         reason: actionReason.trim(),
       });
 
       clearBarcodesForProduct(activeItem.product.id);
-      toast.success('Supplier return recorded. Finance review is pending.');
+      toast.success(`Supplier debit note ${supplierReturn.debitNoteNumber} created for Finance review.`);
       setReturnModalOpen(false);
     } catch (err: unknown) {
       toast.error(extractErrorMessage(err) || 'Failed to return stock to supplier');
@@ -1019,6 +1022,7 @@ export function DamagedStockPage() {
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                   <div>
                     <div className="font-mono text-xs font-bold text-indigo-900">{record.returnNumber}</div>
+                    {record.debitNote && <div className="text-xs text-slate-600">Debit note {record.debitNote.noteNumber}</div>}
                     <div className="text-sm font-semibold text-slate-900">{record.product.name} <span className="font-mono text-xs text-slate-500">({record.product.sku})</span></div>
                     <div className="text-xs text-slate-600">Supplier: {record.supplier.name} · {record.quantity} returned unit(s)</div>
                   </div>
