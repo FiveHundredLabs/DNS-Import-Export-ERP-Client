@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from '../../client';
+import { apiGet, apiGetPaginated, apiPost } from '../../client';
 import type {
   FiscalPeriod,
   CreateFiscalPeriodPayload,
@@ -6,12 +6,16 @@ import type {
   ReopenFiscalPeriodPayload,
   FiscalPeriodQueryParams,
   YearEndCloseResponse,
+  YearEndClosePreview,
 } from './fiscal-periods.types';
 
 export const fiscalPeriodsApi = {
   list: async (params?: FiscalPeriodQueryParams, signal?: AbortSignal): Promise<FiscalPeriod[]> => {
     return apiGet<FiscalPeriod[]>('/finance/fiscal-periods', { params, signal });
   },
+
+  listPage: (params: FiscalPeriodQueryParams, signal?: AbortSignal) =>
+    apiGetPaginated<FiscalPeriod>('/finance/fiscal-periods', { params, signal }),
 
   getById: async (id: string, signal?: AbortSignal): Promise<FiscalPeriod> => {
     return apiGet<FiscalPeriod>(`/finance/fiscal-periods/${id}`, { signal });
@@ -37,6 +41,9 @@ export const fiscalPeriodsApi = {
       successMessage: 'Fiscal period reopened successfully',
     });
   },
+
+  previewYearEndClose: (id: string, signal?: AbortSignal) =>
+    apiGet<YearEndClosePreview>(`/finance/fiscal-periods/${id}/year-end-close/preview`, { signal }),
 
   executeYearEndClose: async (id: string, signal?: AbortSignal): Promise<YearEndCloseResponse> => {
     return apiPost<YearEndCloseResponse>(`/finance/fiscal-periods/${id}/year-end-close`, {}, {

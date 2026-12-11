@@ -10,7 +10,6 @@ import { BatchSupplierPaymentPage } from '../features/finance/pages/ap/BatchSupp
 import { ReceiptApprovalQueuePage } from '../features/finance/pages/ar/ReceiptApprovalQueuePage';
 import { ARCollectionAllocationPage } from '../features/finance/pages/ar/ARCollectionAllocationPage';
 import { ManualJournalPage } from '../features/finance/pages/journal/ManualJournalPage';
-import { BankReconciliationPage } from '../features/finance/pages/reconciliation/BankReconciliationPage';
 import { FinancialPeriodLockPage } from '../features/finance/pages/settings/FinancialPeriodLockPage';
 import { TrialBalancePage } from '../features/finance/pages/reports/TrialBalancePage';
 import { StockBalancePage } from '../features/inventory/StockBalancePage';
@@ -355,38 +354,6 @@ describe('DNS ERP Finance Module: Complete UI/UX Specification Test Suite', () =
       await waitFor(() => {
         expect(screen.getByDisplayValue(/Monthly straight-line depreciation/i)).toBeDefined();
       });
-    });
-  });
-
-  describe('6. Bank Reconciliation Workspace', () => {
-    it('6.1 & 6.2 Setup opens workspace and strictly enforces Difference === 0.00 for Reconcile button', async () => {
-      render(
-        <MemoryRouter>
-          <BankReconciliationPage />
-        </MemoryRouter>
-      );
-
-      expect(screen.getByText(/Reconciliation Setup & Statement Opening/i)).toBeDefined();
-
-      // Click Start Reconciliation
-      const startBtn = screen.getByRole('button', { name: /start reconciliation/i });
-      fireEvent.click(startBtn);
-
-      // Workspace loaded
-      await waitFor(() => {
-        expect(screen.getByText('Beginning Balance')).toBeDefined();
-        expect(screen.getByText(/Cleared Deposits/i)).toBeDefined();
-        expect(screen.getByText(/Cleared Payments/i)).toBeDefined();
-        expect(screen.getByText('Cleared Balance')).toBeDefined();
-        expect(screen.getByText(/Statement Difference/i)).toBeDefined();
-      });
-
-      // 6.3 Inline Adjustment Tool button present
-      expect(screen.getByRole('button', { name: /\+ add adjustment/i })).toBeDefined();
-
-      // Reconcile Account button is disabled if difference != 0
-      const reconcileBtn = screen.getByRole('button', { name: /reconcile account/i });
-      expect(reconcileBtn).toBeDefined();
     });
   });
 

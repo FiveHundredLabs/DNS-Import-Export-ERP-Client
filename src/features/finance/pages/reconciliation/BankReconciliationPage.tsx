@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { extractErrorMessage } from '../../../../api/client';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
 import { CurrencyInput } from '../../components/CurrencyInput';
@@ -9,6 +10,7 @@ import {
   useAddBankAdjustment,
   useToggleClearance,
   useReconciliationHistory,
+  useReconciliationWorkspace,
 } from '../../../../api/finance';
 import { Button } from '../../../../components/ui/button';
 import { ConfirmButton } from '../../../../components/ui/confirm-button';
@@ -34,7 +36,6 @@ import {
   ArrowRight,
   ShieldCheck,
   RotateCcw,
-  Upload,
   Sparkles,
   Lock,
   FileText,
@@ -42,28 +43,11 @@ import {
   History,
   CheckSquare,
   Square,
-  LayoutList,
-  Columns2,
   ArrowDownLeft,
   ArrowUpRight,
   Check,
-  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-
-import {
-  bankReconciliationService,
-  ReconciliationPeriod,
-} from '../../services/bankReconciliationService';
-import {
-  parseBankStatement,
-  SAMPLE_CSV_STATEMENT,
-  SAMPLE_MT940_STATEMENT,
-  ParseBankStatementResult,
-} from '../../services/bankStatementParser';
-import {
-  autoMatchTransactions,
-} from '../../services/bankReconciliationMatcher';
 
 export interface BankStatementTransaction {
   id: string;
@@ -72,7 +56,7 @@ export interface BankStatementTransaction {
   description: string;
   type: 'DEPOSIT' | 'PAYMENT';
   amount: number;
-  debit: number;  // GL: Dr Bank (Deposit) | Bank Stmt: Payment/Outflow
+  debit: number; // GL: Dr Bank (Deposit) | Bank Stmt: Payment/Outflow
   credit: number; // GL: Cr Bank (Payment) | Bank Stmt: Deposit/Inflow
   isCleared: boolean;
   matchedSystemTxId?: string;
@@ -80,125 +64,14 @@ export interface BankStatementTransaction {
   matchConfidence?: 'EXACT' | 'DATE_TOLERANCE' | 'FUZZY' | 'MANUAL';
 }
 
-const INITIAL_SYSTEM_TRANSACTIONS: BankStatementTransaction[] = [
-  {
-    id: 'tx-1',
-    date: '2026-09-02',
-    reference: 'DEP-8841',
-    description: 'Customer bulk payment deposit (REC-2026-0480)',
-    type: 'DEPOSIT',
-    amount: 885000,
-    debit: 885000,
-    credit: 0,
-    isCleared: false,
-  },
-  {
-    id: 'tx-2',
-    date: '2026-09-05',
-    reference: 'CHQ-1049',
-    description: 'Supplier settlement Kelani Cables PLC (BILL-2026-003)',
-    type: 'PAYMENT',
-    amount: 450000,
-    debit: 0,
-    credit: 450000,
-    isCleared: false,
-  },
-  {
-    id: 'tx-3',
-    date: '2026-09-12',
-    reference: 'DEP-9012',
-    description: 'Wholesale dealer direct transfer Muthurajawela',
-    type: 'DEPOSIT',
-    amount: 212400,
-    debit: 212400,
-    credit: 0,
-    isCleared: false,
-  },
-  {
-    id: 'tx-4',
-    date: '2026-09-18',
-    reference: 'CHQ-1052',
-    description: 'Vendor payment Schneider Electric (BILL-2026-001)',
-    type: 'PAYMENT',
-    amount: 1318000,
-    debit: 0,
-    credit: 1318000,
-    isCleared: false,
-  },
-  {
-    id: 'tx-5',
-    date: '2026-09-22',
-    reference: 'DEP-9045',
-    description: 'Southern Solar deposit (REC-2026-0493)',
-    type: 'DEPOSIT',
-    amount: 531000,
-    debit: 531000,
-    credit: 0,
-    isCleared: false,
-  },
-];
-
-const INITIAL_STATEMENT_ROWS: BankStatementTransaction[] = [
-  {
-    id: 'stmt-1',
-    date: '2026-09-02',
-    reference: 'DEP-8841',
-    description: 'Customer bulk payment deposit REC-2026-0480',
-    type: 'DEPOSIT',
-    amount: 885000,
-    debit: 0,
-    credit: 885000,
-    isCleared: false,
-  },
-  {
-    id: 'stmt-2',
-    date: '2026-09-05',
-    reference: 'CHQ-1049',
-    description: 'Supplier settlement Kelani Cables PLC BILL-2026-003',
-    type: 'PAYMENT',
-    amount: 450000,
-    debit: 450000,
-    credit: 0,
-    isCleared: false,
-  },
-  {
-    id: 'stmt-3',
-    date: '2026-09-12',
-    reference: 'DEP-9012',
-    description: 'Wholesale dealer direct transfer Muthurajawela',
-    type: 'DEPOSIT',
-    amount: 212400,
-    debit: 0,
-    credit: 212400,
-    isCleared: false,
-  },
-  {
-    id: 'stmt-4',
-    date: '2026-09-18',
-    reference: 'CHQ-1052',
-    description: 'Vendor payment Schneider Electric BILL-2026-001',
-    type: 'PAYMENT',
-    amount: 1318000,
-    debit: 1318000,
-    credit: 0,
-    isCleared: false,
-  },
-  {
-    id: 'stmt-5',
-    date: '2026-09-22',
-    reference: 'DEP-9045',
-    description: 'Southern Solar deposit REC-2026-0493',
-    type: 'DEPOSIT',
-    amount: 531000,
-    debit: 0,
-    credit: 531000,
-    isCleared: false,
-  },
-];
-
 export function BankReconciliationPage() {
   const navigate = useNavigate();
-  const { accounts, postJournalEntry } = useFinanceLedger();
+  const {
+    accounts,
+    fetchAccounts,
+    loading,
+    error: accountsError,
+  } = useFinanceLedger();
 
   // Filter bank accounts (1010/1015/Bank)
   const bankAccounts = useMemo(() => {
@@ -208,224 +81,137 @@ export function BankReconciliationPage() {
         (a.code.startsWith('1010') ||
           a.code.startsWith('1015') ||
           a.code.startsWith('1018') ||
-          a.name.toLowerCase().includes('bank'))
+          a.name.toLowerCase().includes('bank')),
     );
   }, [accounts]);
 
-  // Setup Form State
-  const [selectedAccountId, setSelectedAccountId] = useState<string>('acc-1010');
-  const [statementEndingDate, setStatementEndingDate] = useState<string>('2026-09-30');
-  const [targetStatementBalance, setTargetStatementBalance] = useState<number>(2360400);
-  const [isWorkspaceActive, setIsWorkspaceActive] = useState<boolean>(false);
-
-  // Locked Prior Balance State
-  const [beginningBalance, setBeginningBalance] = useState<number>(() => {
-    return bankReconciliationService.getBeginningBalance('acc-1010', 0).balance;
-  });
-  const [isLockedFromPrior, setIsLockedFromPrior] = useState<boolean>(() => {
-    return bankReconciliationService.getBeginningBalance('acc-1010', 0).isLockedFromPrior;
-  });
-  const [priorReconciledPeriod, setPriorReconciledPeriod] = useState<ReconciliationPeriod | null>(() => {
-    return bankReconciliationService.getBeginningBalance('acc-1010', 0).priorPeriod;
-  });
-
-  // Split-Pane Transactions
-  const [systemTransactions, setSystemTransactions] = useState<BankStatementTransaction[]>(
-    INITIAL_SYSTEM_TRANSACTIONS
-  );
-  const [statementTransactions, setStatementTransactions] = useState<BankStatementTransaction[]>(
-    INITIAL_STATEMENT_ROWS
-  );
-
-  // Interactive Pane Search & Filters
+  const [selectedAccountId, setSelectedAccountId] = useState('');
+  const [statementEndingDate, setStatementEndingDate] = useState('');
+  const [targetStatementBalance, setTargetStatementBalance] =
+    useState<number>();
   const [systemSearch, setSystemSearch] = useState('');
-  const [systemFilter, setSystemFilter] = useState<'ALL' | 'CLEARED' | 'UNCLEARED'>('ALL');
-  const [statementSearch, setStatementSearch] = useState('');
-  const [statementFilter, setStatementFilter] = useState<'ALL' | 'CLEARED' | 'UNCLEARED'>('ALL');
-  const [activeHoverId, setActiveHoverId] = useState<string | null>(null);
-  const [dateToleranceDays, setDateToleranceDays] = useState<number>(3);
-  const [workspaceViewMode, setWorkspaceViewMode] = useState<'MANUAL' | 'SPLIT'>('MANUAL');
-  const [manualTypeFilter, setManualTypeFilter] = useState<'ALL' | 'DEPOSITS' | 'PAYMENTS'>('ALL');
-
-  // Statement Upload Modal State
-  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
-  const [statementRawText, setStatementRawText] = useState('');
-  const [uploadedFileName, setUploadedFileName] = useState('');
-  const [parsedPreview, setParsedPreview] = useState<ParseBankStatementResult | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [systemFilter, setSystemFilter] = useState<
+    'ALL' | 'CLEARED' | 'UNCLEARED'
+  >('ALL');
+  const [manualTypeFilter, setManualTypeFilter] = useState<
+    'ALL' | 'DEPOSITS' | 'PAYMENTS'
+  >('ALL');
 
   // Inline Adjustment Modal State
   const [isAdjustmentModalOpen, setIsAdjustmentModalOpen] = useState(false);
-  const [adjustmentDirection, setAdjustmentDirection] = useState<'PAYMENT' | 'DEPOSIT'>('PAYMENT');
+  const [adjustmentDirection, setAdjustmentDirection] = useState<
+    'PAYMENT' | 'DEPOSIT'
+  >('PAYMENT');
   const [adjustmentType, setAdjustmentType] = useState<
     'FEE' | 'INTEREST' | 'DIRECT_DEPOSIT' | 'DIRECT_PAYMENT'
   >('FEE');
   const [adjustmentAmount, setAdjustmentAmount] = useState<number>(0);
+  const adjustmentRequest = useRef<{ signature: string; id: string } | null>(
+    null,
+  );
   const [adjustmentDescription, setAdjustmentDescription] = useState('');
   const [offsetAccountId, setOffsetAccountId] = useState('');
-  const [submittingAdjustment, setSubmittingAdjustment] = useState(false);
-
-  // Prior Audit History Drawer / Modal
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
-  const [reconciliationHistory, setReconciliationHistory] = useState<ReconciliationPeriod[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-
-  // TanStack Query Hooks for Bank Reconciliation API
+  const [activeSessionId, setActiveSessionId] = useState('');
+  const isWorkspaceActive = Boolean(activeSessionId);
   const startSessionMutation = useStartReconciliationSession();
-  const completeReconciliationMutation = useCompleteReconciliation(activeSessionId || '');
-  const addAdjustmentMutation = useAddBankAdjustment(activeSessionId || '');
-  const toggleClearanceMutation = useToggleClearance(activeSessionId || '');
-
-  const queryAccountId = useMemo(() => {
-    if (!selectedAccountId) return undefined;
-    const found = bankAccounts.find((b) => b.id === selectedAccountId || b.code === selectedAccountId);
-    return found?.id || selectedAccountId;
-  }, [bankAccounts, selectedAccountId]);
-
-  const { data: apiHistory } = useReconciliationHistory(
-    queryAccountId ? { accountId: queryAccountId } : undefined
+  const completeReconciliationMutation =
+    useCompleteReconciliation(activeSessionId);
+  const addAdjustmentMutation = useAddBankAdjustment(activeSessionId);
+  const toggleClearanceMutation = useToggleClearance(activeSessionId);
+  const workspace = useReconciliationWorkspace(activeSessionId);
+  const selectedBankAccount = bankAccounts.find(
+    (account) => account.id === selectedAccountId,
+  );
+  const history = useReconciliationHistory(
+    selectedAccountId ? { accountId: selectedAccountId } : undefined,
+  );
+  const reconciliationHistory = selectedAccountId ? (history.data ?? []) : [];
+  const openSession = reconciliationHistory.find(
+    (item) => item.status === 'IN_PROGRESS',
+  );
+  const priorReconciledPeriod = reconciliationHistory.find(
+    (item) =>
+      item.status === 'RECONCILED' &&
+      (!statementEndingDate ||
+        item.statementEndingDate.slice(0, 10) < statementEndingDate),
+  );
+  const isLockedFromPrior = Boolean(priorReconciledPeriod);
+  const beginningBalance = Number(
+    workspace.data?.metrics.beginningBalance ??
+      priorReconciledPeriod?.statementEndingBalance ??
+      0,
+  );
+  const busy =
+    toggleClearanceMutation.isPending ||
+    addAdjustmentMutation.isPending ||
+    completeReconciliationMutation.isPending;
+  const submittingAdjustment = addAdjustmentMutation.isPending;
+  const systemTransactions = useMemo(
+    () =>
+      (workspace.data?.transactions ?? []).map((line) => ({
+        id: line.journalLineId,
+        date: line.transactionDate,
+        reference: line.entryNumber,
+        description: line.description ?? '',
+        debit: Number(line.debit),
+        credit: Number(line.credit),
+        isCleared: line.isCleared,
+      })),
+    [workspace.data],
   );
 
-  // Auto-select first real bank account when accounts load
   useEffect(() => {
-    if (bankAccounts.length > 0 && selectedAccountId === 'acc-1010') {
+    if (!selectedAccountId && bankAccounts[0])
       setSelectedAccountId(bankAccounts[0].id);
-    }
   }, [bankAccounts, selectedAccountId]);
 
-  // Update Beginning Balance dynamically from prior reconciled period whenever account changes
-  useEffect(() => {
-    const acc = bankAccounts.find((b) => b.id === selectedAccountId || b.code === selectedAccountId) || bankAccounts[0];
-    const accId = acc ? acc.id : selectedAccountId || 'acc-1010';
-
-    const begBalInfo = bankReconciliationService.getBeginningBalance(accId, 0);
-    setBeginningBalance(begBalInfo.balance);
-    setIsLockedFromPrior(begBalInfo.isLockedFromPrior);
-    setPriorReconciledPeriod(begBalInfo.priorPeriod);
-
-    // Refresh history
-    setReconciliationHistory(bankReconciliationService.getReconciliationHistory(accId));
-  }, [bankAccounts, selectedAccountId]);
-
-  useEffect(() => {
-    if (Array.isArray(apiHistory) && apiHistory.length > 0) {
-      setReconciliationHistory(
-        apiHistory.map((item) => ({
-          id: item.id,
-          accountId: (item as any).accountId || item.bankAccountId || item.bankAccount?.code || '',
-          accountCode: (item as any).accountCode || item.bankAccount?.code || '',
-          accountName: (item as any).accountName || item.bankAccount?.name || 'Bank Account',
-          statementEndingDate: item.statementEndingDate,
-          beginningBalance: 0,
-          endingBalance: parseFloat(item.statementEndingBalance) || 0,
-          clearedDeposits: 0,
-          clearedPayments: 0,
-          clearedBalance: parseFloat(item.statementEndingBalance) || 0,
-          difference: 0,
-          clearedCount: (item as any).clearedCount || 0,
-          status: item.status === 'RECONCILED' ? 'RECONCILED' : 'IN_PROGRESS',
-          reconciledBy: item.reconciledBy || 'Finance Auditor',
-          reconciledAt: item.reconciledAt || item.createdAt,
-          notes: item.notes || undefined,
-        }))
-      );
-    }
-  }, [apiHistory]);
-
-  // Sync selected bank account with fallback to prevent null during initial async load
-  const selectedBankAccount = useMemo(() => {
-    const found =
-      accounts.find((a) => a.id === selectedAccountId || a.code === selectedAccountId) ||
-      bankAccounts[0];
-    if (found) return found;
-    return {
-      id: 'acc-1010',
-      code: '1010',
-      name: 'Bank Account',
-      accountClass: 'ASSET' as const,
-      accountSubClass: 'CURRENT_ASSET' as const,
-      currentBalance: beginningBalance,
-    };
-  }, [accounts, selectedAccountId, bankAccounts, beginningBalance]);
+  const resume = (session: {
+    id: string;
+    statementEndingDate: string;
+    statementEndingBalance: string;
+  }) => {
+    setStatementEndingDate(session.statementEndingDate.slice(0, 10));
+    setTargetStatementBalance(Number(session.statementEndingBalance));
+    setActiveSessionId(session.id);
+  };
 
   const handleStartReconciliation = async () => {
-    const accId = selectedAccountId || bankAccounts[0]?.id || 'acc-1010';
-    if (!accId) {
-      toast.error('Please select a bank account.');
+    if (
+      !selectedBankAccount ||
+      !statementEndingDate ||
+      targetStatementBalance === undefined ||
+      startSessionMutation.isPending
+    )
       return;
-    }
-    if (!statementEndingDate) {
-      toast.error('Please enter a statement ending date.');
-      return;
-    }
-    if (!selectedAccountId) {
-      setSelectedAccountId(accId);
-    }
-
     try {
       const session = await startSessionMutation.mutateAsync({
-        financeAccountId: accId,
+        financeAccountId: selectedBankAccount.id,
         statementEndingDate,
         statementEndingBalance: targetStatementBalance,
-        notes: `Reconciliation initiated for ${statementEndingDate}`,
       });
-      if (session?.id) {
-        setActiveSessionId(session.id);
-      }
-    } catch (err) {
-      console.warn('Backend start reconciliation session unavailable, continuing with local workspace:', err);
-    }
-
-    setIsWorkspaceActive(true);
-    toast.success('Bank reconciliation workspace initialized.');
-  };
-
-  // Toggle single system transaction cleared
-  const handleToggleSystemCleared = async (id: string) => {
-    const targetTx = systemTransactions.find((t) => t.id === id);
-    const nextCleared = targetTx ? !targetTx.isCleared : true;
-
-    setSystemTransactions((prev) =>
-      prev.map((t) => {
-        if (t.id === id) {
-          // If unchecking, clear pairing link
-          return {
-            ...t,
-            isCleared: nextCleared,
-            matchedStatementLineId: nextCleared ? t.matchedStatementLineId : undefined,
-          };
-        }
-        return t;
-      })
-    );
-
-    if (activeSessionId) {
-      try {
-        await toggleClearanceMutation.mutateAsync({
-          journalLineIds: [id],
-          action: nextCleared ? 'CLEAR' : 'UNCLEAR',
-        });
-      } catch (err) {
-        console.warn('Backend toggleClearance mutation skipped:', err);
-      }
+      resume(session);
+    } catch (error) {
+      toast.error(extractErrorMessage(error));
     }
   };
 
-  // Toggle single statement line cleared
-  const handleToggleStatementCleared = (id: string) => {
-    setStatementTransactions((prev) =>
-      prev.map((t) => {
-        if (t.id === id) {
-          const nextCleared = !t.isCleared;
-          return {
-            ...t,
-            isCleared: nextCleared,
-            matchedSystemTxId: nextCleared ? t.matchedSystemTxId : undefined,
-          };
-        }
-        return t;
-      })
-    );
+  const setClearance = async (journalLineIds: string[], clear: boolean) => {
+    if (!workspace.data || busy || !journalLineIds.length) return;
+    try {
+      await toggleClearanceMutation.mutateAsync({
+        journalLineIds,
+        action: clear ? 'CLEAR' : 'UNCLEAR',
+      });
+    } catch (error) {
+      toast.error(extractErrorMessage(error));
+      void workspace.refetch();
+    }
+  };
+
+  const handleToggleSystemCleared = (id: string) => {
+    const row = systemTransactions.find((item) => item.id === id);
+    if (row) void setClearance([id], !row.isCleared);
   };
 
   // Header Status Bar & Reconciliation Audit Calculations with decimal.js
@@ -484,368 +270,60 @@ export function BankReconciliationPage() {
     };
   }, [systemTransactions, beginningBalance, targetStatementBalance]);
 
-  // Reconcile Button is STRICTLY disabled unless Difference equals exactly 0.00
-  const isReconciled = useMemo(() => {
-    return Math.abs(difference) <= 0.001;
-  }, [difference]);
+  const isReconciled =
+    workspace.data?.metrics.isBalanced === true &&
+    workspace.data.session.status === 'IN_PROGRESS';
 
-  // Phase 4: Complete Reconciliation and lock ending balance for subsequent period
   const handleFinishReconciliation = async () => {
-    if (!isReconciled) {
-      toast.error('Reconciliation error: Difference must equal exactly 0.00 before closing.');
-      return;
-    }
-    if (!selectedBankAccount) {
-      toast.error('Bank account not selected.');
-      return;
-    }
-
+    if (!isReconciled || busy) return;
     try {
-      if (activeSessionId) {
-        try {
-          await completeReconciliationMutation.mutateAsync({
-            reconciliationNotes: `Month-end reconciliation closed with zero audit variance. Target ending balance: ${formatCurrency(
-              targetStatementBalance
-            )}`,
-          });
-        } catch (apiErr) {
-          console.warn('Backend completeReconciliation failed, falling back to local service:', apiErr);
-        }
-      }
-
-      const clearedCount = systemTransactions.filter((t) => t.isCleared).length;
-
-      const savedPeriod = bankReconciliationService.completeReconciliation({
-        accountId: selectedBankAccount.id,
-        accountCode: selectedBankAccount.code,
-        accountName: selectedBankAccount.name,
-        statementEndingDate,
-        beginningBalance,
-        endingBalance: targetStatementBalance,
-        clearedDeposits,
-        clearedPayments,
-        clearedBalance,
-        difference: 0,
-        clearedCount,
-        reconciledBy: 'Finance Controller / Treasury',
-        notes: `Month-end reconciliation closed with zero audit variance. Target ending balance: ${formatCurrency(
-          targetStatementBalance
-        )}`,
-      });
-
-      // Update state for next period: beginning balance dynamically locks to this ending balance!
-      setBeginningBalance(savedPeriod.endingBalance);
-      setIsLockedFromPrior(true);
-      setPriorReconciledPeriod(savedPeriod);
-      setReconciliationHistory(
-        bankReconciliationService.getReconciliationHistory(selectedBankAccount.id)
-      );
-
-      toast.success(
-        `Bank Account ${selectedBankAccount.code} successfully reconciled as of ${statementEndingDate}! Beginning balance for next period locked to ${formatCurrency(
-          savedPeriod.endingBalance
-        )}.`
-      );
-      setIsWorkspaceActive(false);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to finalize reconciliation');
+      await completeReconciliationMutation.mutateAsync();
+      setActiveSessionId('');
+      setStatementEndingDate('');
+      setTargetStatementBalance(undefined);
+    } catch (error) {
+      toast.error(extractErrorMessage(error));
+      void workspace.refetch();
     }
   };
 
-  // Heuristic Auto-Match Engine Execution
-  const handleRunAutoMatch = () => {
-    const result = autoMatchTransactions(systemTransactions, statementTransactions, {
-      dateToleranceDays,
-    });
-
-    setSystemTransactions(result.systemTransactions);
-    setStatementTransactions(result.statementTransactions);
-
-    toast.success(
-      `Heuristic Auto-Match complete: ${result.matchedCount} transaction(s) auto-cleared (${result.matchRatePercentage}% match rate).`
-    );
-  };
-
-  // Reset/Unmatch all transactions
-  const handleResetMatches = () => {
-    setSystemTransactions((prev) =>
-      prev.map((t) => ({
-        ...t,
-        isCleared: false,
-        matchedStatementLineId: undefined,
-        matchConfidence: undefined,
-      }))
-    );
-    setStatementTransactions((prev) =>
-      prev.map((t) => ({
-        ...t,
-        isCleared: false,
-        matchedSystemTxId: undefined,
-        matchConfidence: undefined,
-      }))
-    );
-    toast.info('All transaction matches and cleared flags have been reset.');
-  };
-
-  // Statement Parsing & Upload
-  const handleParseInput = (rawText: string, filename?: string) => {
-    setStatementRawText(rawText);
-    const parsed = parseBankStatement(rawText, filename);
-    setParsedPreview(parsed);
-  };
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploadedFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target?.result as string;
-      handleParseInput(content, file.name);
-    };
-    reader.readAsText(file);
-  };
-
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const file = e.dataTransfer?.files?.[0];
-    if (!file) return;
-
-    setUploadedFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target?.result as string;
-      handleParseInput(content, file.name);
-    };
-    reader.readAsText(file);
-  };
-
-  const handleLoadSampleCSV = () => {
-    setUploadedFileName('sample_statement.csv');
-    handleParseInput(SAMPLE_CSV_STATEMENT, 'sample_statement.csv');
-  };
-
-  const handleLoadSampleMT940 = () => {
-    setUploadedFileName('swift_statement.940');
-    handleParseInput(SAMPLE_MT940_STATEMENT, 'swift_statement.940');
-  };
-
-  const handleApplyStatementToWorkspace = () => {
-    if (!parsedPreview || !parsedPreview.success || parsedPreview.transactions.length === 0) {
-      toast.error('No valid transactions parsed to import.');
-      return;
-    }
-
-    // Auto-update ending balance if available in statement metadata
-    if (parsedPreview.metadata.closingBalance !== undefined) {
-      setTargetStatementBalance(parsedPreview.metadata.closingBalance);
-    }
-    if (parsedPreview.metadata.closingDate) {
-      setStatementEndingDate(parsedPreview.metadata.closingDate);
-    }
-
-    setStatementTransactions(parsedPreview.transactions);
-    setIsUploadModalOpen(false);
-    toast.success(
-      `Imported ${parsedPreview.transactions.length} statement rows (${parsedPreview.metadata.format} format).`
-    );
-  };
-
-  // Inline Adjustment Tool: Save adjustment, post to GL, and appear in Left Pane ALREADY CHECKED as Cleared
   const handleSaveAdjustment = async () => {
-    if (adjustmentAmount <= 0) {
-      toast.error('Adjustment amount must be greater than zero.');
+    if (
+      !workspace.data ||
+      busy ||
+      adjustmentAmount <= 0 ||
+      adjustmentDescription.trim().length < 3 ||
+      !offsetAccountId
+    )
       return;
-    }
-    if (!selectedBankAccount) {
-      toast.error('Bank account not selected.');
-      return;
-    }
-
     try {
-      setSubmittingAdjustment(true);
-
-      // Find expense/income account
-      let adjAccount = accounts.find((a) => a.id === offsetAccountId);
-      if (!adjAccount) {
-        if (adjustmentType === 'FEE') {
-          adjAccount = accounts.find((a) => a.code === '6030' || a.accountClass === 'EXPENSE') || {
-            id: 'acc-6030',
-            code: '6030',
-            name: 'Office Rent & Utilities',
-            accountClass: 'EXPENSE' as const,
-          } as any;
-        } else if (adjustmentType === 'DIRECT_PAYMENT') {
-          adjAccount = accounts.find((a) => a.code === '6010' || a.accountClass === 'EXPENSE') || {
-            id: 'acc-6010',
-            code: '6010',
-            name: 'General Operating Overheads',
-            accountClass: 'EXPENSE' as const,
-          } as any;
-        } else if (adjustmentType === 'INTEREST') {
-          adjAccount = accounts.find((a) => a.code === '4010' || a.accountClass === 'INCOME') || {
-            id: 'acc-4010',
-            code: '4010',
-            name: 'Sales Revenue',
-            accountClass: 'INCOME' as const,
-          } as any;
-        } else {
-          adjAccount = accounts.find((a) => a.code === '1030' || a.code === '4010' || a.accountClass === 'INCOME') || {
-            id: 'acc-4010',
-            code: '4010',
-            name: 'Direct Customer Remittance / Sales',
-            accountClass: 'INCOME' as const,
-          } as any;
-        }
+      const adjustment = {
+        transactionDate: statementEndingDate,
+        type:
+          adjustmentDirection === 'PAYMENT'
+            ? ('PAYMENT' as const)
+            : ('RECEIPT' as const),
+        offsetAccountId,
+        amount: adjustmentAmount,
+        description: adjustmentDescription.trim(),
+      };
+      const signature = JSON.stringify([activeSessionId, adjustment]);
+      if (adjustmentRequest.current?.signature !== signature) {
+        adjustmentRequest.current = { signature, id: crypto.randomUUID() };
       }
-
-      const isFee = adjustmentType === 'FEE';
-      const isPayment = adjustmentType === 'FEE' || adjustmentType === 'DIRECT_PAYMENT';
-      const fallbackId = isPayment ? 'acc-6030' : 'acc-4010';
-      const resolvedAdjAccountId = adjAccount?.id || fallbackId;
-
-      const lines = isPayment
-        ? [
-            {
-              accountId: resolvedAdjAccountId,
-              debit: adjustmentAmount,
-              credit: 0,
-              description: adjustmentDescription || (isFee ? 'Bank Service Charge & Processing Fee' : 'Direct Bank Outflow / Standing Order'),
-            },
-            {
-              accountId: selectedBankAccount.id,
-              debit: 0,
-              credit: adjustmentAmount,
-              description: 'Bank account fee deduction',
-            },
-          ]
-        : [
-            {
-              accountId: selectedBankAccount.id,
-              debit: adjustmentAmount,
-              credit: 0,
-              description: 'Credit interest earned',
-            },
-            {
-              accountId: resolvedAdjAccountId,
-              debit: 0,
-              credit: adjustmentAmount,
-              description: adjustmentDescription || (adjustmentType === 'INTEREST' ? 'Bank Interest Income Earned' : 'Direct customer remittance'),
-            },
-          ];
-
-      const journalDesc = `Bank Reconciliation Adjustment: ${
-        isFee
-          ? 'Bank Fee'
-          : adjustmentType === 'INTEREST'
-          ? 'Interest Income'
-          : adjustmentType === 'DIRECT_DEPOSIT'
-          ? 'Direct Customer Deposit'
-          : 'Direct Bank Payment'
-      }`;
-
-      if (activeSessionId) {
-        try {
-          await addAdjustmentMutation.mutateAsync({
-            transactionDate: statementEndingDate,
-            type: isPayment ? 'PAYMENT' : 'RECEIPT',
-            offsetAccountId: resolvedAdjAccountId,
-            amount: adjustmentAmount,
-            description: journalDesc,
-            referenceNumber: `ADJ-REC-${Date.now().toString().slice(-4)}`,
-          });
-        } catch (adjErr) {
-          console.warn('Backend addAdjustment API skipped/failed, falling back to local posting:', adjErr);
-        }
-      }
-
-      await postJournalEntry({
-        date: statementEndingDate,
-        description: journalDesc,
-        reference: `ADJ-REC-${Date.now().toString().slice(-4)}`,
-        source: 'MANUAL',
-        lines,
+      await addAdjustmentMutation.mutateAsync({
+        ...adjustment,
+        requestId: adjustmentRequest.current.id,
       });
-
-      const uniqueId = Date.now();
-      const sysId = `tx-adj-${uniqueId}`;
-      const stmtId = `stmt-adj-${uniqueId}`;
-
-      const refCode = isFee ? 'ADJ-FEE' : adjustmentType === 'INTEREST' ? 'ADJ-INT' : adjustmentType === 'DIRECT_DEPOSIT' ? 'ADJ-DEP' : 'ADJ-PMT';
-      const txMemo = adjustmentDescription || (isFee ? 'Bank Fee & Charges' : adjustmentType === 'INTEREST' ? 'Interest Income' : adjustmentType === 'DIRECT_DEPOSIT' ? 'Direct Bank Deposit' : 'Direct Bank Payment');
-
-      // Append transaction to system transactions ALREADY CHECKED as Cleared
-      const newSysTx: BankStatementTransaction = {
-        id: sysId,
-        date: statementEndingDate,
-        reference: refCode,
-        description: txMemo,
-        type: isPayment ? 'PAYMENT' : 'DEPOSIT',
-        amount: adjustmentAmount,
-        debit: isPayment ? 0 : adjustmentAmount,
-        credit: isPayment ? adjustmentAmount : 0,
-        isCleared: true,
-        matchedStatementLineId: stmtId,
-        matchConfidence: 'EXACT',
-      };
-
-      // Append paired line to statement pane
-      const newStmtRow: BankStatementTransaction = {
-        id: stmtId,
-        date: statementEndingDate,
-        reference: refCode,
-        description: txMemo,
-        type: isPayment ? 'PAYMENT' : 'DEPOSIT',
-        amount: adjustmentAmount,
-        debit: isPayment ? adjustmentAmount : 0,
-        credit: isPayment ? 0 : adjustmentAmount,
-        isCleared: true,
-        matchedSystemTxId: sysId,
-        matchConfidence: 'EXACT',
-      };
-
-      setSystemTransactions((prev) => [newSysTx, ...prev]);
-      setStatementTransactions((prev) => [newStmtRow, ...prev]);
-
+      adjustmentRequest.current = null;
       setIsAdjustmentModalOpen(false);
       setAdjustmentAmount(0);
       setAdjustmentDescription('');
-      toast.success(
-        `Adjustment of ${formatCurrency(adjustmentAmount)} posted to GL and added as Cleared.`
-      );
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to post adjustment');
-    } finally {
-      setSubmittingAdjustment(false);
+      void fetchAccounts();
+    } catch (error) {
+      toast.error(extractErrorMessage(error));
     }
   };
-
-  const handleDeleteAdjustment = (adjId: string, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    setSystemTransactions((prev) => prev.filter((t) => t.id !== adjId));
-    setStatementTransactions((prev) =>
-      prev.filter((t) => t.matchedSystemTxId !== adjId && t.id !== adjId)
-    );
-    toast.success('Adjustment entry removed.');
-  };
-
-  // Filtered lists for System & Statement panes
-  const filteredSystemList = useMemo(() => {
-    return systemTransactions.filter((tx) => {
-      if (systemFilter === 'CLEARED' && !tx.isCleared) return false;
-      if (systemFilter === 'UNCLEARED' && tx.isCleared) return false;
-      if (systemSearch.trim()) {
-        const query = systemSearch.toLowerCase();
-        return (
-          tx.reference.toLowerCase().includes(query) ||
-          tx.description.toLowerCase().includes(query) ||
-          tx.amount.toString().includes(query)
-        );
-      }
-      return true;
-    });
-  }, [systemTransactions, systemFilter, systemSearch]);
 
   // Full-width manual verification filtered list (includes transaction type tabs: deposits vs payments)
   const filteredManualSystemList = useMemo(() => {
@@ -859,44 +337,12 @@ export function BankReconciliationPage() {
         return (
           tx.reference.toLowerCase().includes(query) ||
           tx.description.toLowerCase().includes(query) ||
-          tx.amount.toString().includes(query)
+          (tx.debit || tx.credit).toString().includes(query)
         );
       }
       return true;
     });
   }, [systemTransactions, systemFilter, manualTypeFilter, systemSearch]);
-
-  const handleMarkAllVisibleCleared = () => {
-    const visibleIds = new Set(filteredManualSystemList.map((t) => t.id));
-    setSystemTransactions((prev) =>
-      prev.map((t) => (visibleIds.has(t.id) ? { ...t, isCleared: true } : t))
-    );
-    toast.success(`Marked ${visibleIds.size} transaction(s) as Cleared.`);
-  };
-
-  const handleUnmarkAllVisible = () => {
-    const visibleIds = new Set(filteredManualSystemList.map((t) => t.id));
-    setSystemTransactions((prev) =>
-      prev.map((t) => (visibleIds.has(t.id) ? { ...t, isCleared: false } : t))
-    );
-    toast.info(`Unmarked ${visibleIds.size} transaction(s).`);
-  };
-
-  const filteredStatementList = useMemo(() => {
-    return statementTransactions.filter((stmt) => {
-      if (statementFilter === 'CLEARED' && !stmt.isCleared) return false;
-      if (statementFilter === 'UNCLEARED' && stmt.isCleared) return false;
-      if (statementSearch.trim()) {
-        const query = statementSearch.toLowerCase();
-        return (
-          stmt.reference.toLowerCase().includes(query) ||
-          stmt.description.toLowerCase().includes(query) ||
-          stmt.amount.toString().includes(query)
-        );
-      }
-      return true;
-    });
-  }, [statementTransactions, statementFilter, statementSearch]);
 
   return (
     <div className="space-y-6">
@@ -909,7 +355,10 @@ export function BankReconciliationPage() {
         ]}
         onBack={() => navigate('/finance')}
         badge={
-          <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs">
+          <Badge
+            variant="outline"
+            className="bg-primary/10 text-primary border-primary/20 text-xs"
+          >
             Phase 4 Treasury & Audit Control
           </Badge>
         }
@@ -929,11 +378,11 @@ export function BankReconciliationPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setIsWorkspaceActive(false)}
+                onClick={() => setActiveSessionId('')}
                 className="text-xs h-8 gap-1.5 font-medium border-border"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset Setup</span>
+                <span>Back to setup</span>
               </Button>
             )}
           </div>
@@ -946,7 +395,7 @@ export function BankReconciliationPage() {
           {/* Step 1: Setup */}
           <div
             onClick={() => {
-              if (isWorkspaceActive) setIsWorkspaceActive(false);
+              if (isWorkspaceActive) setActiveSessionId('');
             }}
             className={`flex items-center gap-3 p-3 rounded-lg transition-all cursor-pointer ${
               !isWorkspaceActive
@@ -964,9 +413,13 @@ export function BankReconciliationPage() {
               {!isWorkspaceActive ? '1' : <CheckCircle2 className="h-4 w-4" />}
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-bold truncate">Step 1: Setup & Statement</div>
+              <div className="text-xs font-bold truncate">
+                Step 1: Setup & Statement
+              </div>
               <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                {selectedBankAccount ? `${selectedBankAccount.code} • Statement Opening` : 'Account & Opening Balances'}
+                {selectedBankAccount
+                  ? `${selectedBankAccount.code} • Statement Opening`
+                  : 'Account & Opening Balances'}
               </div>
             </div>
           </div>
@@ -974,14 +427,14 @@ export function BankReconciliationPage() {
           {/* Step 2: Match & Clear */}
           <div
             onClick={() => {
-              if (!isWorkspaceActive) handleStartReconciliation();
+              if (!isWorkspaceActive && openSession) resume(openSession);
             }}
             className={`flex items-center gap-3 p-3 rounded-lg transition-all cursor-pointer ${
               isWorkspaceActive && !isReconciled
                 ? 'bg-primary-light border-2 border-primary text-primary-text shadow-2xs'
                 : isWorkspaceActive && isReconciled
-                ? 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100/70'
-                : 'bg-slate-50/50 border border-slate-200/60 text-slate-400'
+                  ? 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100/70'
+                  : 'bg-slate-50/50 border border-slate-200/60 text-slate-400'
             }`}
           >
             <div
@@ -989,18 +442,24 @@ export function BankReconciliationPage() {
                 isWorkspaceActive && isReconciled
                   ? 'bg-emerald-600 text-white'
                   : isWorkspaceActive
-                  ? 'bg-primary text-white shadow-xs'
-                  : 'bg-slate-200 text-slate-500'
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'bg-slate-200 text-slate-500'
               }`}
             >
-              {isWorkspaceActive && isReconciled ? <CheckCircle2 className="h-4 w-4" /> : '2'}
+              {isWorkspaceActive && isReconciled ? (
+                <CheckCircle2 className="h-4 w-4" />
+              ) : (
+                '2'
+              )}
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-bold truncate">Step 2: Match & Clear</div>
+              <div className="text-xs font-bold truncate">
+                Step 2: Match & Clear
+              </div>
               <div className="text-[11px] text-slate-500 truncate mt-0.5">
                 {isWorkspaceActive
                   ? `${systemTransactions.filter((t) => t.isCleared).length} cleared • Variance Matching`
-                  : 'Auto-Match & Pair Transactions'}
+                  : 'Manually clear statement transactions'}
               </div>
             </div>
           </div>
@@ -1023,7 +482,9 @@ export function BankReconciliationPage() {
               3
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-bold truncate">Step 3: Finalize & Adjust</div>
+              <div className="text-xs font-bold truncate">
+                Step 3: Finalize & Adjust
+              </div>
               <div className="text-[11px] text-slate-500 truncate mt-0.5">
                 {isWorkspaceActive && isReconciled
                   ? 'Balanced 0.00 • Lock Period'
@@ -1047,13 +508,17 @@ export function BankReconciliationPage() {
                   Reconciliation Setup & Statement Opening
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Specify the bank account, cut-off ending date, and closing balance from your physical or electronic statement.
+                  Specify the bank account, cut-off ending date, and closing
+                  balance from your physical or electronic statement.
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <Badge variant="outline" className="bg-emerald-50 text-emerald-800 border-emerald-200 text-xs py-1 px-2.5 flex items-center gap-1.5">
+              <Badge
+                variant="outline"
+                className="bg-emerald-50 text-emerald-800 border-emerald-200 text-xs py-1 px-2.5 flex items-center gap-1.5"
+              >
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                 <span>Manual Verification Ready</span>
               </Badge>
@@ -1061,7 +526,7 @@ export function BankReconciliationPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left Column (7 cols): Parameters & Quick Method Info */}
+            {/* Statement details */}
             <div className="lg:col-span-7 space-y-5">
               {/* Bank Account dropdown */}
               <div>
@@ -1069,26 +534,44 @@ export function BankReconciliationPage() {
                   Bank Account <span className="text-rose-500">*</span>
                 </label>
                 <Select
-                  value={selectedAccountId}
-                  onChange={(e) => setSelectedAccountId(e.target.value)}
+                  value={selectedAccountId || 'choose-account'}
+                  placeholder={
+                    loading ? 'Loading accounts…' : 'Select a bank account'
+                  }
+                  onChange={(e) => {
+                    setSelectedAccountId(e.target.value);
+                    setStatementEndingDate('');
+                    setTargetStatementBalance(undefined);
+                  }}
                   className="h-10 text-xs"
                 >
+                  <option value="choose-account" disabled>
+                    {loading ? 'Loading accounts…' : 'Select a bank account'}
+                  </option>
                   {bankAccounts.map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.code} - {b.name} (Live Ledger Balance: {formatCurrency(b.currentBalance)})
+                      {b.code} - {b.name} (Live Ledger Balance:{' '}
+                      {formatCurrency(b.currentBalance)})
                     </option>
                   ))}
                 </Select>
+                {accountsError && (
+                  <p role="alert" className="mt-1 text-xs text-red-700">
+                    {accountsError}
+                  </p>
+                )}
               </div>
 
               {/* Statement Ending Date & Target Balance */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Statement Ending Date <span className="text-rose-500">*</span>
+                    Statement Ending Date{' '}
+                    <span className="text-rose-500">*</span>
                   </label>
                   <Input
                     type="date"
+                    aria-label="Statement ending date"
                     value={statementEndingDate}
                     onChange={(e) => setStatementEndingDate(e.target.value)}
                     className="h-10 text-xs"
@@ -1101,10 +584,13 @@ export function BankReconciliationPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Target Statement Balance (From Physical / Electronic Statement) <span className="text-rose-500">*</span>
+                    Target Statement Balance (From Physical / Electronic
+                    Statement) <span className="text-rose-500">*</span>
                   </label>
                   <CurrencyInput
-                    value={targetStatementBalance}
+                    aria-label="Statement ending balance"
+                    value={targetStatementBalance ?? ''}
+                    allowNegative
                     onChange={(val) => setTargetStatementBalance(val)}
                     placeholder="0.00"
                   />
@@ -1118,10 +604,14 @@ export function BankReconciliationPage() {
               <div className="p-4 rounded-xl border border-primary/20 bg-primary-light/30 space-y-2">
                 <div className="flex items-center gap-2 text-primary font-semibold text-xs">
                   <Sparkles className="h-4 w-4 text-primary" />
-                  <span>Streamlined Manual Reconciliation (No File Upload Needed)</span>
+                  <span>Manual statement verification</span>
                 </div>
                 <p className="text-[11.5px] text-slate-600 leading-relaxed">
-                  You can reconcile directly against your physical paper statement or online banking portal. Simply tick the system ledger transactions that have cleared on your statement. The system continuously calculates cleared deposits, payments, and variance in real-time until difference equals exactly 0.00.
+                  You can reconcile directly against your physical paper
+                  statement or online banking portal. Simply tick the system
+                  ledger transactions that have cleared on your statement. The
+                  system continuously calculates cleared deposits, payments, and
+                  variance in real-time until difference equals exactly 0.00.
                 </p>
               </div>
             </div>
@@ -1136,11 +626,17 @@ export function BankReconciliationPage() {
                       Locked Prior Balance (Beginning Balance)
                     </span>
                     {isLockedFromPrior ? (
-                      <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200 text-[10px] font-medium">
+                      <Badge
+                        variant="outline"
+                        className="bg-amber-50 text-amber-800 border-amber-200 text-[10px] font-medium"
+                      >
                         Locked to Prior Reconciled Period
                       </Badge>
                     ) : (
-                      <Badge variant="outline" className="bg-slate-100 text-slate-700 border-slate-200 text-[10px]">
+                      <Badge
+                        variant="outline"
+                        className="bg-slate-100 text-slate-700 border-slate-200 text-[10px]"
+                      >
                         Opening Balance Baseline
                       </Badge>
                     )}
@@ -1151,12 +647,15 @@ export function BankReconciliationPage() {
                     </span>
                     {priorReconciledPeriod && (
                       <span className="text-[11px] text-slate-500 block mt-1.5">
-                        As of period ended {formatDate(priorReconciledPeriod.statementEndingDate)} (Reconciled by {priorReconciledPeriod.reconciledBy})
+                        As of period ended{' '}
+                        {formatDate(priorReconciledPeriod.statementEndingDate)}{' '}
+                        (Reconciled by {priorReconciledPeriod.reconciledBy})
                       </span>
                     )}
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed mt-2.5 border-t border-slate-200/80 pt-2.5">
-                    Notice: In accordance with statutory audit controls, the beginning balance dynamically locks to the ending balance of the previously reconciled period and does not fluctuate with live ledger balance.
+                    The previous completed statement supplies the opening
+                    balance for the next period.
                   </p>
                 </div>
 
@@ -1171,28 +670,41 @@ export function BankReconciliationPage() {
           </div>
 
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsUploadModalOpen(true)}
-              className="text-xs gap-1.5 border-slate-300 w-full sm:w-auto"
-            >
-              <Upload className="h-3.5 w-3.5 text-primary" />
-              <span>Upload Statement First (CSV / MT940)</span>
-            </Button>
-
+            {openSession && (
+              <Button variant="outline" onClick={() => resume(openSession)}>
+                Resume {formatDate(openSession.statementEndingDate)}
+              </Button>
+            )}
             <Button
               onClick={handleStartReconciliation}
+              disabled={
+                !selectedBankAccount ||
+                !statementEndingDate ||
+                targetStatementBalance === undefined ||
+                startSessionMutation.isPending
+              }
               className="bg-primary hover:bg-primary-hover text-white shadow-xs font-semibold gap-1.5 w-full sm:w-auto px-6 h-10 text-xs"
             >
-              <span>Start Reconciliation</span>
+              <span>
+                {openSession &&
+                openSession.statementEndingDate.slice(0, 10) ===
+                  statementEndingDate
+                  ? 'Update statement and resume'
+                  : 'Start Reconciliation'}
+              </span>
               <ArrowRight className="h-4 w-4" />
             </Button>
           </div>
         </Card>
       ) : (
-        /* 6.2 Split-Pane Matching Dashboard */
+        /* Manual reconciliation workspace */
         <div className="space-y-6">
+          {workspace.isPending && (
+            <p role="status">Loading cash book transactions…</p>
+          )}
+          {workspace.isError && (
+            <p role="alert">{extractErrorMessage(workspace.error)}</p>
+          )}
           {/* Header Status Bar */}
           <Card className="p-4 border-slate-200 bg-slate-50 shadow-xs">
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-xs">
@@ -1249,7 +761,8 @@ export function BankReconciliationPage() {
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-rose-600 font-bold font-mono text-sm tabular-nums">
-                      <AlertTriangle className="h-4 w-4" /> {formatCurrency(differenceAbs)}
+                      <AlertTriangle className="h-4 w-4" />{' '}
+                      {formatCurrency(differenceAbs)}
                     </span>
                   )}
                 </div>
@@ -1259,91 +772,7 @@ export function BankReconciliationPage() {
 
           {/* De-cluttered Matching Control Toolbar */}
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white p-3 rounded-lg border border-slate-200 shadow-2xs">
-            {/* Left Cluster: View Switcher (and optional feed tools only when in SPLIT mode) */}
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Workspace View Mode Selector */}
-              <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setWorkspaceViewMode('MANUAL')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition-all ${
-                    workspaceViewMode === 'MANUAL'
-                      ? 'bg-white text-primary shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <LayoutList className="h-3.5 w-3.5" />
-                  <span>Manual Verification (Full Width)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkspaceViewMode('SPLIT')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition-all ${
-                    workspaceViewMode === 'SPLIT'
-                      ? 'bg-white text-primary shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Columns2 className="h-3.5 w-3.5" />
-                  <span>Split-Pane Feed Match</span>
-                </button>
-              </div>
-
-              {/* Electronic Feed Tools (ONLY shown when user switches to Split-Pane Feed Match mode) */}
-              {workspaceViewMode === 'SPLIT' && (
-                <>
-                  <div className="flex items-center bg-slate-50 p-1 rounded-md border border-slate-200 gap-1.5">
-                    <Button
-                      size="sm"
-                      onClick={handleRunAutoMatch}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 text-xs font-semibold h-7 px-2.5 shadow-2xs"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>Auto-Match (Heuristic)</span>
-                    </Button>
-
-                    <div className="flex items-center gap-1 text-xs text-slate-600 px-1.5">
-                      <span className="text-[10px] font-medium text-slate-400 uppercase">Window:</span>
-                      <Select
-                        value={dateToleranceDays.toString()}
-                        onChange={(e) => setDateToleranceDays(parseInt(e.target.value, 10))}
-                        className="h-6 text-xs border-0 bg-transparent py-0 px-1 font-semibold text-slate-700 focus:ring-0"
-                      >
-                        <option value="0">±0d Exact</option>
-                        <option value="1">±1d</option>
-                        <option value="3">±3d Standard</option>
-                        <option value="7">±7d Relaxed</option>
-                      </Select>
-                    </div>
-
-                    <ConfirmButton
-                      variant="ghost"
-                      size="sm"
-                      confirmTitle="Reset Auto-Matches?"
-                      confirmMessage="Are you sure you want to reset all cleared auto-matches in this reconciliation workspace?"
-                      confirmLabel="Reset Matches"
-                      dialogVariant="warning"
-                      onConfirm={handleResetMatches}
-                      className="h-7 px-2 text-[11px] text-slate-500 hover:text-slate-800 cursor-pointer"
-                    >
-                      Reset
-                    </ConfirmButton>
-                  </div>
-
-                  {/* Upload Statement Button */}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setIsUploadModalOpen(true)}
-                    className="gap-1.5 text-xs text-slate-700 border-slate-300 h-8"
-                  >
-                    <Upload className="h-3.5 w-3.5 text-primary" />
-                    <span>Upload Statement</span>
-                  </Button>
-                </>
-              )}
-            </div>
-
+            <h2 className="text-sm font-semibold">Manual verification</h2>
             {/* Right Cluster: Adjustments & Completion */}
             <div className="flex flex-wrap items-center gap-2">
               {/* Direct Debit vs Credit Adjustment Action Buttons */}
@@ -1375,7 +804,8 @@ export function BankReconciliationPage() {
                       },
                       {
                         accountCode: selectedBankAccount?.code || '1010',
-                        accountName: selectedBankAccount?.name || 'Bank Account',
+                        accountName:
+                          selectedBankAccount?.name || 'Bank Account',
                         type: 'CREDIT',
                         amount: 500,
                       },
@@ -1406,7 +836,7 @@ export function BankReconciliationPage() {
                       accountCode: selectedBankAccount?.code || '1010',
                       accountName: `${selectedBankAccount?.name || 'Bank Account'} (Closing Target)`,
                       type: 'DEBIT',
-                      amount: targetStatementBalance,
+                      amount: targetStatementBalance ?? 0,
                     },
                     {
                       accountCode: '1010',
@@ -1425,7 +855,7 @@ export function BankReconciliationPage() {
                   variant="default"
                   dialogVariant="success"
                   onConfirm={handleFinishReconciliation}
-                  disabled={!isReconciled}
+                  disabled={!isReconciled || busy}
                   className="gap-1.5 bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs disabled:opacity-50 h-8 cursor-pointer"
                 >
                   <ShieldCheck className="h-4 w-4" />
@@ -1436,664 +866,370 @@ export function BankReconciliationPage() {
           </div>
 
           {/* FULL-WIDTH MANUAL RECONCILIATION TABLE */}
-          {workspaceViewMode === 'MANUAL' && (
-            <Card className="border-slate-200 shadow-2xs overflow-hidden w-full bg-white space-y-0">
-              {/* Guidance Callout: Explains Unrealized vs Unrecognized categories */}
-              <div className="p-3.5 bg-sky-50/70 border-b border-sky-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-lg bg-sky-100 text-sky-800 shrink-0">
-                    <FileText className="h-4 w-4" />
-                  </div>
-                  <div className="text-xs space-y-1">
-                    <span className="font-bold text-sky-950 block">Two Core Reconciliation Categories:</span>
-                    <div className="text-sky-800 text-[11.5px] leading-relaxed flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-1">
-                      <span>
-                        1. <strong>Unrealized by Bank (In ERP, not in Bank):</strong> Unpresented cheques & in-transit deposits. <em>Leave unchecked; they automatically carry forward.</em>
-                      </span>
-                      <span>
-                        2. <strong>Unrecognized in ERP (On Bank Statement, not in ERP):</strong> Bank fees, interest, direct deposits. <em>Use the &quot;+ Add Adjustment&quot; button above to post into ERP.</em>
-                      </span>
-                    </div>
-                  </div>
+          <Card className="border-slate-200 shadow-2xs overflow-hidden w-full bg-white space-y-0">
+            {/* Guidance Callout: Explains Unrealized vs Unrecognized categories */}
+            <div className="p-3.5 bg-sky-50/70 border-b border-sky-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-lg bg-sky-100 text-sky-800 shrink-0">
+                  <FileText className="h-4 w-4" />
                 </div>
-              </div>
-
-              {/* Table Subheader & Filters */}
-              <div className="p-3.5 bg-white border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-slate-900">
-                      System Records (GL {selectedBankAccount?.code}) — Manual Statement Verification
+                <div className="text-xs space-y-1">
+                  <span className="font-bold text-sky-950 block">
+                    Two Core Reconciliation Categories:
+                  </span>
+                  <div className="text-sky-800 text-[11.5px] leading-relaxed flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-1">
+                    <span>
+                      1.{' '}
+                      <strong>Unrealized by Bank (In ERP, not in Bank):</strong>{' '}
+                      Unpresented cheques & in-transit deposits.{' '}
+                      <em>
+                        Leave unchecked; they automatically carry forward.
+                      </em>
                     </span>
-                    <Badge variant="outline" className="text-xs bg-slate-50 text-slate-700 font-semibold">
-                      {systemTransactions.length} lines total
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Click any transaction row or checkbox to verify. Difference continuously calculates to 0.00.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Transaction Inflow/Outflow Type Tabs */}
-                  <div className="flex items-center bg-slate-50 p-0.5 rounded-lg border border-slate-200 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setManualTypeFilter('ALL')}
-                      className={`px-2.5 py-1 rounded font-medium transition-colors ${
-                        manualTypeFilter === 'ALL'
-                          ? 'bg-slate-900 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      All ({systemTransactions.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setManualTypeFilter('DEPOSITS')}
-                      className={`px-2.5 py-1 rounded font-medium transition-colors ${
-                        manualTypeFilter === 'DEPOSITS'
-                          ? 'bg-primary text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Deposits (Dr) ({systemTransactions.filter((t) => t.debit > 0).length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setManualTypeFilter('PAYMENTS')}
-                      className={`px-2.5 py-1 rounded font-medium transition-colors ${
-                        manualTypeFilter === 'PAYMENTS'
-                          ? 'bg-emerald-700 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Payments (Cr) ({systemTransactions.filter((t) => t.credit > 0).length})
-                    </button>
-                  </div>
-
-                  {/* Status Pills */}
-                  <div className="flex items-center bg-slate-50 p-0.5 rounded-lg border border-slate-200 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setSystemFilter('ALL')}
-                      className={`px-2.5 py-1 rounded font-medium ${
-                        systemFilter === 'ALL' ? 'bg-primary text-white' : 'text-slate-600'
-                      }`}
-                    >
-                      All
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSystemFilter('UNCLEARED')}
-                      className={`px-2.5 py-1 rounded font-medium ${
-                        systemFilter === 'UNCLEARED' ? 'bg-amber-600 text-white' : 'text-slate-600'
-                      }`}
-                    >
-                      Open ({systemTransactions.filter((t) => !t.isCleared).length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSystemFilter('CLEARED')}
-                      className={`px-2.5 py-1 rounded font-medium ${
-                        systemFilter === 'CLEARED' ? 'bg-emerald-600 text-white' : 'text-slate-600'
-                      }`}
-                    >
-                      Cleared ({systemTransactions.filter((t) => t.isCleared).length})
-                    </button>
-                  </div>
-
-                  {/* Batch Tools */}
-                  <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleMarkAllVisibleCleared}
-                      className="text-xs h-7 px-2.5 text-emerald-700 border-emerald-300 hover:bg-emerald-50"
-                    >
-                      <CheckSquare className="h-3.5 w-3.5 mr-1" />
-                      <span>Clear All Visible</span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleUnmarkAllVisible}
-                      className="text-xs h-7 px-2 text-slate-500 hover:text-slate-800"
-                    >
-                      <Square className="h-3.5 w-3.5 mr-1" />
-                      <span>Unmark</span>
-                    </Button>
+                    <span>
+                      2.{' '}
+                      <strong>
+                        Unrecognized in ERP (On Bank Statement, not in ERP):
+                      </strong>{' '}
+                      Bank fees, interest, direct deposits.{' '}
+                      <em>
+                        Use the &quot;+ Add Adjustment&quot; button above to
+                        post into ERP.
+                      </em>
+                    </span>
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Search Bar */}
-              <div className="p-2 border-b border-slate-100 bg-white">
-                <div className="relative">
-                  <Search className="h-4 w-4 absolute left-3 top-2.5 text-slate-400" />
-                  <Input
-                    placeholder="Search reference (DEP/CHQ), memo description, or amount..."
-                    value={systemSearch}
-                    onChange={(e) => setSystemSearch(e.target.value)}
-                    className="h-9 pl-9 text-xs border-slate-200 w-full"
-                  />
+            {/* Table Subheader & Filters */}
+            <div className="p-3.5 bg-white border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-sm text-slate-900">
+                    System Records (GL {selectedBankAccount?.code}) — Manual
+                    Statement Verification
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className="text-xs bg-slate-50 text-slate-700 font-semibold"
+                  >
+                    {systemTransactions.length} lines total
+                  </Badge>
                 </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Click any transaction row or checkbox to verify. Difference
+                  continuously calculates to 0.00.
+                </p>
               </div>
 
-              {/* Full Width Transactions Table */}
-              <div className="overflow-x-auto w-full">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                    <tr>
-                      <th className="px-4 py-3 w-16 text-center">Verify</th>
-                      <th className="px-4 py-3 whitespace-nowrap">Date</th>
-                      <th className="px-4 py-3 whitespace-nowrap">Reference / Cheque</th>
-                      <th className="px-4 py-3">Description / Payee</th>
-                      <th className="px-4 py-3 text-center">Type</th>
-                      <th className="px-4 py-3 text-right">Inflow / Deposit (Dr)</th>
-                      <th className="px-4 py-3 text-right">Outflow / Payment (Cr)</th>
-                      <th className="px-4 py-3 text-center">Reconciliation Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredManualSystemList.map((tx) => {
-                      return (
-                        <tr
-                          key={tx.id}
-                          onClick={() => handleToggleSystemCleared(tx.id)}
-                          className={`transition-colors cursor-pointer ${
-                            tx.isCleared
-                              ? 'bg-emerald-50/50 hover:bg-emerald-50/80'
-                              : 'hover:bg-slate-50/80'
-                          }`}
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Transaction Inflow/Outflow Type Tabs */}
+                <div className="flex items-center bg-slate-50 p-0.5 rounded-lg border border-slate-200 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setManualTypeFilter('ALL')}
+                    className={`px-2.5 py-1 rounded font-medium transition-colors ${
+                      manualTypeFilter === 'ALL'
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    All ({systemTransactions.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setManualTypeFilter('DEPOSITS')}
+                    className={`px-2.5 py-1 rounded font-medium transition-colors ${
+                      manualTypeFilter === 'DEPOSITS'
+                        ? 'bg-primary text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Deposits (Dr) (
+                    {systemTransactions.filter((t) => t.debit > 0).length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setManualTypeFilter('PAYMENTS')}
+                    className={`px-2.5 py-1 rounded font-medium transition-colors ${
+                      manualTypeFilter === 'PAYMENTS'
+                        ? 'bg-emerald-700 text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Payments (Cr) (
+                    {systemTransactions.filter((t) => t.credit > 0).length})
+                  </button>
+                </div>
+
+                {/* Status Pills */}
+                <div className="flex items-center bg-slate-50 p-0.5 rounded-lg border border-slate-200 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setSystemFilter('ALL')}
+                    className={`px-2.5 py-1 rounded font-medium ${
+                      systemFilter === 'ALL'
+                        ? 'bg-primary text-white'
+                        : 'text-slate-600'
+                    }`}
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSystemFilter('UNCLEARED')}
+                    className={`px-2.5 py-1 rounded font-medium ${
+                      systemFilter === 'UNCLEARED'
+                        ? 'bg-amber-600 text-white'
+                        : 'text-slate-600'
+                    }`}
+                  >
+                    Open (
+                    {systemTransactions.filter((t) => !t.isCleared).length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSystemFilter('CLEARED')}
+                    className={`px-2.5 py-1 rounded font-medium ${
+                      systemFilter === 'CLEARED'
+                        ? 'bg-emerald-600 text-white'
+                        : 'text-slate-600'
+                    }`}
+                  >
+                    Cleared (
+                    {systemTransactions.filter((t) => t.isCleared).length})
+                  </button>
+                </div>
+
+                {/* Batch Tools */}
+                <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      void setClearance(
+                        filteredManualSystemList
+                          .filter((row) => !row.isCleared)
+                          .map((row) => row.id),
+                        true,
+                      )
+                    }
+                    disabled={
+                      busy ||
+                      !filteredManualSystemList.some((row) => !row.isCleared)
+                    }
+                    className="text-xs h-7 px-2.5 text-emerald-700 border-emerald-300 hover:bg-emerald-50"
+                  >
+                    <CheckSquare className="h-3.5 w-3.5 mr-1" />
+                    <span>Clear All Visible</span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      void setClearance(
+                        filteredManualSystemList
+                          .filter((row) => row.isCleared)
+                          .map((row) => row.id),
+                        false,
+                      )
+                    }
+                    disabled={
+                      busy ||
+                      !filteredManualSystemList.some((row) => row.isCleared)
+                    }
+                    className="text-xs h-7 px-2 text-slate-500 hover:text-slate-800"
+                  >
+                    <Square className="h-3.5 w-3.5 mr-1" />
+                    <span>Unmark</span>
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Search Bar */}
+            <div className="p-2 border-b border-slate-100 bg-white">
+              <div className="relative">
+                <Search className="h-4 w-4 absolute left-3 top-2.5 text-slate-400" />
+                <Input
+                  placeholder="Search reference (DEP/CHQ), memo description, or amount..."
+                  value={systemSearch}
+                  onChange={(e) => setSystemSearch(e.target.value)}
+                  className="h-9 pl-9 text-xs border-slate-200 w-full"
+                />
+              </div>
+            </div>
+
+            {/* Full Width Transactions Table */}
+            <div className="overflow-x-auto w-full">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  <tr>
+                    <th className="px-4 py-3 w-16 text-center">Verify</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Date</th>
+                    <th className="px-4 py-3 whitespace-nowrap">
+                      Reference / Cheque
+                    </th>
+                    <th className="px-4 py-3">Description / Payee</th>
+                    <th className="px-4 py-3 text-center">Type</th>
+                    <th className="px-4 py-3 text-right">
+                      Inflow / Deposit (Dr)
+                    </th>
+                    <th className="px-4 py-3 text-right">
+                      Outflow / Payment (Cr)
+                    </th>
+                    <th className="px-4 py-3 text-center">
+                      Reconciliation Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredManualSystemList.map((tx) => {
+                    return (
+                      <tr
+                        key={tx.id}
+                        onClick={() => handleToggleSystemCleared(tx.id)}
+                        className={`transition-colors cursor-pointer ${
+                          tx.isCleared
+                            ? 'bg-emerald-50/50 hover:bg-emerald-50/80'
+                            : 'hover:bg-slate-50/80'
+                        }`}
+                      >
+                        <td
+                          className="px-4 py-3 text-center"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
-                            <input
-                              type="checkbox"
-                              checked={tx.isCleared}
-                              onChange={() => handleToggleSystemCleared(tx.id)}
-                              className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
-                            />
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-slate-600 font-mono text-xs">
-                            {formatDate(tx.date)}
-                          </td>
-                          <td className="px-4 py-3 font-mono font-bold text-slate-900 whitespace-nowrap">
-                            <div className="flex items-center gap-1.5">
-                              <span>{tx.reference}</span>
-                              {tx.reference.startsWith('ADJ-') && (
-                                <DoubleEntryHoverBadge
-                                  lines={
-                                    tx.type === 'PAYMENT'
-                                      ? [
-                                          {
-                                            accountCode: '6030',
-                                            accountName: 'Bank Fee Expense',
-                                            type: 'DEBIT',
-                                            amount: tx.amount,
-                                          },
-                                          {
-                                            accountCode: selectedBankAccount?.code || '1010',
-                                            accountName: selectedBankAccount?.name || 'Bank Account',
-                                            type: 'CREDIT',
-                                            amount: tx.amount,
-                                          },
-                                        ]
-                                      : [
-                                          {
-                                            accountCode: selectedBankAccount?.code || '1010',
-                                            accountName: selectedBankAccount?.name || 'Bank Account',
-                                            type: 'DEBIT',
-                                            amount: tx.amount,
-                                          },
-                                          {
-                                            accountCode: '4010',
-                                            accountName: 'Interest Income',
-                                            type: 'CREDIT',
-                                            amount: tx.amount,
-                                          },
-                                        ]
-                                  }
-                                  title="Bank Adjustment GL Posting"
-                                />
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-slate-800 font-medium">
-                            {tx.description}
-                          </td>
-                          <td className="px-4 py-3 text-center whitespace-nowrap">
-                            {tx.debit > 0 ? (
-                              <Badge variant="outline" className="bg-primary-light text-primary-text border-primary-border text-[10px] gap-1 font-semibold">
-                                <ArrowDownLeft className="h-3 w-3 text-primary" />
-                                <span>Deposit</span>
+                          <input
+                            type="checkbox"
+                            checked={tx.isCleared}
+                            onChange={() => handleToggleSystemCleared(tx.id)}
+                            disabled={busy}
+                            aria-label={`Clear ${tx.reference}`}
+                            className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                          />
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-slate-600 font-mono text-xs">
+                          {formatDate(tx.date)}
+                        </td>
+                        <td className="px-4 py-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span>{tx.reference}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-800 font-medium">
+                          {tx.description}
+                        </td>
+                        <td className="px-4 py-3 text-center whitespace-nowrap">
+                          {tx.debit > 0 ? (
+                            <Badge
+                              variant="outline"
+                              className="bg-primary-light text-primary-text border-primary-border text-[10px] gap-1 font-semibold"
+                            >
+                              <ArrowDownLeft className="h-3 w-3 text-primary" />
+                              <span>Deposit</span>
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant="outline"
+                              className="bg-slate-100 text-slate-700 border-slate-200 text-[10px] gap-1 font-semibold"
+                            >
+                              <ArrowUpRight className="h-3 w-3 text-slate-500" />
+                              <span>Payment</span>
+                            </Badge>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-bold text-primary text-sm whitespace-nowrap">
+                          {tx.debit > 0 ? formatCurrency(tx.debit) : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700 text-sm whitespace-nowrap">
+                          {tx.credit > 0 ? formatCurrency(tx.credit) : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5">
+                            {tx.isCleared ? (
+                              <Badge
+                                variant="outline"
+                                className="bg-emerald-50 text-emerald-800 border-emerald-300 text-[11px] font-semibold gap-1 px-2.5 py-0.5"
+                              >
+                                <Check className="h-3 w-3 text-emerald-600" />
+                                <span>CLEARED (On Statement)</span>
                               </Badge>
                             ) : (
-                              <Badge variant="outline" className="bg-slate-100 text-slate-700 border-slate-200 text-[10px] gap-1 font-semibold">
-                                <ArrowUpRight className="h-3 w-3 text-slate-500" />
-                                <span>Payment</span>
+                              <Badge
+                                variant="outline"
+                                className="bg-amber-50 text-amber-800 border-amber-300 text-[11px] font-semibold px-2.5 py-0.5"
+                              >
+                                <span>OUTSTANDING (In-Transit)</span>
                               </Badge>
                             )}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono font-bold text-primary text-sm whitespace-nowrap">
-                            {tx.debit > 0 ? formatCurrency(tx.debit) : '—'}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700 text-sm whitespace-nowrap">
-                            {tx.credit > 0 ? formatCurrency(tx.credit) : '—'}
-                          </td>
-                          <td className="px-4 py-3 text-center whitespace-nowrap">
-                            <div className="flex items-center justify-center gap-1.5">
-                              {tx.isCleared ? (
-                                <Badge variant="outline" className="bg-emerald-50 text-emerald-800 border-emerald-300 text-[11px] font-semibold gap-1 px-2.5 py-0.5">
-                                  <Check className="h-3 w-3 text-emerald-600" />
-                                  <span>CLEARED (On Statement)</span>
-                                </Badge>
-                              ) : (
-                                <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 text-[11px] font-semibold px-2.5 py-0.5">
-                                  <span>OUTSTANDING (In-Transit)</span>
-                                </Badge>
-                              )}
-                              {tx.id.startsWith('tx-adj-') && (
-                                <ConfirmButton
-                                  variant="ghost"
-                                  size="sm"
-                                  confirmTitle="Delete Bank Adjustment?"
-                                  confirmMessage="Are you sure you want to delete this bank adjustment transaction?"
-                                  confirmLabel="Delete Adjustment"
-                                  dialogVariant="destructive"
-                                  onConfirm={(e) => handleDeleteAdjustment(tx.id, e)}
-                                  title="Delete accidental adjustment"
-                                  className="h-7 w-7 p-0 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </ConfirmButton>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {filteredManualSystemList.length === 0 && (
-                      <tr>
-                        <td colSpan={8} className="px-4 py-10 text-center text-xs text-slate-400">
-                          No transactions found matching your criteria.
+                          </div>
                         </td>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Comprehensive Bank Reconciliation Statement Breakdown Footer */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-slate-50 border-t border-slate-200 text-xs">
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-semibold uppercase">
-                    Bank Statement Ending Target
-                  </span>
-                  <span className="text-sm font-bold font-mono text-slate-900">
-                    {formatCurrency(targetStatementBalance)}
-                  </span>
-                  <span className="text-[10px] text-slate-500 block mt-0.5">From bank document</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-semibold uppercase">
-                    + Deposits in Transit ({unclearedDepositCount})
-                  </span>
-                  <span className="text-sm font-bold font-mono text-primary">
-                    +{formatCurrency(unclearedDeposits)}
-                  </span>
-                  <span className="text-[10px] text-slate-500 block mt-0.5">Not yet credited by bank</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-semibold uppercase">
-                    - Outstanding Cheques ({unclearedPaymentCount})
-                  </span>
-                  <span className="text-sm font-bold font-mono text-emerald-700">
-                    -{formatCurrency(unclearedPayments)}
-                  </span>
-                  <span className="text-[10px] text-slate-500 block mt-0.5">Unpresented by suppliers</span>
-                </div>
-                <div className="border-l border-slate-200 pl-4">
-                  <span className="text-slate-400 block text-[10px] font-semibold uppercase">
-                    = Reconciled Book Balance
-                  </span>
-                  <span className="text-sm font-bold font-mono text-slate-900">
-                    {formatCurrency(reconciledBookBalance)}
-                  </span>
-                  <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5">
-                    Live ERP General Ledger Position
-                  </span>
-                </div>
-              </div>
-            </Card>
-          )}
-
-          {/* Split-Pane Grid: Left = System Records, Right = Bank Statement */}
-          <div className={workspaceViewMode === 'SPLIT' ? 'grid grid-cols-1 lg:grid-cols-2 gap-6' : 'hidden'}>
-            {/* LEFT PANE: System General Ledger Transactions */}
-            <div className="space-y-3">
-              <Card className="border-slate-200 shadow-2xs overflow-hidden">
-                {/* Pane Header */}
-                <div className="p-3.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-xs text-slate-900">
-                        System Records (GL {selectedBankAccount?.code})
-                      </span>
-                      <Badge variant="outline" className="text-[10px] bg-white text-slate-600">
-                        {systemTransactions.length} lines
-                      </Badge>
-                    </div>
-                    <p className="text-[11px] text-slate-500">
-                      General ledger book entries for customer receipts, supplier bills & journals
-                    </p>
-                  </div>
-
-                  {/* Filter Pills */}
-                  <div className="flex items-center gap-1 bg-white p-0.5 rounded-md border border-slate-200 text-[11px]">
-                    <button
-                      onClick={() => setSystemFilter('ALL')}
-                      className={`px-2 py-0.5 rounded font-medium ${
-                        systemFilter === 'ALL' ? 'bg-primary text-white' : 'text-slate-600'
-                      }`}
-                    >
-                      All
-                    </button>
-                    <button
-                      onClick={() => setSystemFilter('UNCLEARED')}
-                      className={`px-2 py-0.5 rounded font-medium ${
-                        systemFilter === 'UNCLEARED' ? 'bg-amber-600 text-white' : 'text-slate-600'
-                      }`}
-                    >
-                      Open ({systemTransactions.filter((t) => !t.isCleared).length})
-                    </button>
-                    <button
-                      onClick={() => setSystemFilter('CLEARED')}
-                      className={`px-2 py-0.5 rounded font-medium ${
-                        systemFilter === 'CLEARED' ? 'bg-emerald-600 text-white' : 'text-slate-600'
-                      }`}
-                    >
-                      Cleared ({systemTransactions.filter((t) => t.isCleared).length})
-                    </button>
-                  </div>
-                </div>
-
-                {/* Search Bar */}
-                <div className="p-2 border-b border-slate-100 bg-white">
-                  <div className="relative">
-                    <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-slate-400" />
-                    <Input
-                      placeholder="Search system reference, memo, or amount..."
-                      value={systemSearch}
-                      onChange={(e) => setSystemSearch(e.target.value)}
-                      className="h-8 pl-8 text-xs border-slate-200"
-                    />
-                  </div>
-                </div>
-
-                {/* Transactions Table */}
-                <div className="overflow-x-auto max-h-[520px] overflow-y-auto w-full">
-                  <table className="w-full min-w-[650px] text-left text-xs">
-                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-600 z-10">
-                      <tr>
-                        <th className="px-3 py-2 w-10 text-center">Cleared</th>
-                        <th className="px-3 py-2">Date</th>
-                        <th className="px-3 py-2">Reference</th>
-                        <th className="px-3 py-2">Description</th>
-                        <th className="px-3 py-2 text-right">Dr (Deposit)</th>
-                        <th className="px-3 py-2 text-right">Cr (Payment)</th>
-                        <th className="px-3 py-2 text-center">Match</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredSystemList.map((tx) => {
-                        const isHovered = activeHoverId === tx.id || activeHoverId === tx.matchedStatementLineId;
-                        return (
-                          <tr
-                            key={tx.id}
-                            onMouseEnter={() => setActiveHoverId(tx.id)}
-                            onMouseLeave={() => setActiveHoverId(null)}
-                            className={`transition-colors ${
-                              isHovered
-                                ? 'bg-primary-light/50 ring-1 ring-primary/30'
-                                : tx.isCleared
-                                ? 'bg-emerald-50/40 hover:bg-emerald-50/60'
-                                : 'hover:bg-slate-50/70'
-                            }`}
-                          >
-                            <td className="px-3 py-2 text-center">
-                              <input
-                                type="checkbox"
-                                checked={tx.isCleared}
-                                onChange={() => handleToggleSystemCleared(tx.id)}
-                                className="h-3.5 w-3.5 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
-                              />
-                            </td>
-                            <td className="px-3 py-2 whitespace-nowrap text-slate-600 font-mono text-[11px]">
-                              {formatDate(tx.date)}
-                            </td>
-                            <td className="px-3 py-2 font-mono font-semibold text-slate-800">
-                              <div className="flex items-center gap-1">
-                                <span>{tx.reference}</span>
-                                {tx.reference.startsWith('ADJ-') && (
-                                  <DoubleEntryHoverBadge
-                                    lines={
-                                      tx.type === 'PAYMENT'
-                                        ? [
-                                            {
-                                              accountCode: '6030',
-                                              accountName: 'Bank Fee Expense',
-                                              type: 'DEBIT',
-                                              amount: tx.amount,
-                                            },
-                                            {
-                                              accountCode: selectedBankAccount?.code || '1010',
-                                              accountName: selectedBankAccount?.name || 'Bank Account',
-                                              type: 'CREDIT',
-                                              amount: tx.amount,
-                                            },
-                                          ]
-                                        : [
-                                            {
-                                              accountCode: selectedBankAccount?.code || '1010',
-                                              accountName: selectedBankAccount?.name || 'Bank Account',
-                                              type: 'DEBIT',
-                                              amount: tx.amount,
-                                            },
-                                            {
-                                              accountCode: '4010',
-                                              accountName: 'Interest Income',
-                                              type: 'CREDIT',
-                                              amount: tx.amount,
-                                            },
-                                          ]
-                                    }
-                                    title="Bank Adjustment GL Posting"
-                                  />
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-3 py-2 text-slate-700 max-w-[180px] truncate" title={tx.description}>
-                              {tx.description}
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono font-bold tabular-nums text-primary whitespace-nowrap">
-                              {tx.debit > 0 ? formatCurrency(tx.debit) : '—'}
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono font-bold tabular-nums text-emerald-700 whitespace-nowrap">
-                              {tx.credit > 0 ? formatCurrency(tx.credit) : '—'}
-                            </td>
-                            <td className="px-3 py-2 text-center whitespace-nowrap">
-                              {tx.matchedStatementLineId ? (
-                                <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] px-1.5 py-0 font-medium">
-                                  {tx.matchConfidence === 'EXACT' ? 'Exact' : 'Matched'}
-                                </Badge>
-                              ) : tx.isCleared ? (
-                                <Badge variant="outline" className="bg-slate-100 text-slate-600 text-[10px] px-1 py-0">
-                                  Manual
-                                </Badge>
-                              ) : (
-                                <span className="text-slate-300 text-[10px]">—</span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {filteredSystemList.length === 0 && (
-                        <tr>
-                          <td colSpan={7} className="px-4 py-8 text-center text-xs text-slate-400">
-                            No system transactions matching filter.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
+                    );
+                  })}
+                  {filteredManualSystemList.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={8}
+                        className="px-4 py-10 text-center text-xs text-slate-400"
+                      >
+                        No transactions found matching your criteria.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
 
-            {/* RIGHT PANE: Bank Statement Lines */}
-            <div className="space-y-3">
-              <Card className="border-slate-200 shadow-2xs overflow-hidden">
-                {/* Pane Header */}
-                <div className="p-3.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-xs text-slate-900">
-                        Bank Statement Lines (Feed)
-                      </span>
-                      <Badge variant="outline" className="text-[10px] bg-white text-slate-600">
-                        {statementTransactions.length} lines
-                      </Badge>
-                    </div>
-                    <p className="text-[11px] text-slate-500">
-                      Electronic bank statement rows imported via CSV or SWIFT MT940
-                    </p>
-                  </div>
-
-                  {/* Filter Pills */}
-                  <div className="flex items-center gap-1 bg-white p-0.5 rounded-md border border-slate-200 text-[11px]">
-                    <button
-                      onClick={() => setStatementFilter('ALL')}
-                      className={`px-2 py-0.5 rounded font-medium ${
-                        statementFilter === 'ALL' ? 'bg-primary text-white' : 'text-slate-600'
-                      }`}
-                    >
-                      All
-                    </button>
-                    <button
-                      onClick={() => setStatementFilter('UNCLEARED')}
-                      className={`px-2 py-0.5 rounded font-medium ${
-                        statementFilter === 'UNCLEARED' ? 'bg-amber-600 text-white' : 'text-slate-600'
-                      }`}
-                    >
-                      Open ({statementTransactions.filter((t) => !t.isCleared).length})
-                    </button>
-                    <button
-                      onClick={() => setStatementFilter('CLEARED')}
-                      className={`px-2 py-0.5 rounded font-medium ${
-                        statementFilter === 'CLEARED' ? 'bg-emerald-600 text-white' : 'text-slate-600'
-                      }`}
-                    >
-                      Cleared ({statementTransactions.filter((t) => t.isCleared).length})
-                    </button>
-                  </div>
-                </div>
-
-                {/* Search Bar */}
-                <div className="p-2 border-b border-slate-100 bg-white">
-                  <div className="relative">
-                    <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-slate-400" />
-                    <Input
-                      placeholder="Search bank statement reference, memo, or amount..."
-                      value={statementSearch}
-                      onChange={(e) => setStatementSearch(e.target.value)}
-                      className="h-8 pl-8 text-xs border-slate-200"
-                    />
-                  </div>
-                </div>
-
-                {/* Statement Table */}
-                <div className="overflow-x-auto max-h-[520px] overflow-y-auto w-full">
-                  <table className="w-full min-w-[650px] text-left text-xs">
-                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-600 z-10">
-                      <tr>
-                        <th className="px-3 py-2 w-10 text-center">Cleared</th>
-                        <th className="px-3 py-2">Date</th>
-                        <th className="px-3 py-2">Reference</th>
-                        <th className="px-3 py-2">Description</th>
-                        <th className="px-3 py-2 text-right">Inflow (Cr)</th>
-                        <th className="px-3 py-2 text-right">Outflow (Dr)</th>
-                        <th className="px-3 py-2 text-center">Match</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredStatementList.map((stmt) => {
-                        const isHovered = activeHoverId === stmt.id || activeHoverId === stmt.matchedSystemTxId;
-                        return (
-                          <tr
-                            key={stmt.id}
-                            onMouseEnter={() => setActiveHoverId(stmt.id)}
-                            onMouseLeave={() => setActiveHoverId(null)}
-                            className={`transition-colors ${
-                              isHovered
-                                ? 'bg-primary-light/50 ring-1 ring-primary/30'
-                                : stmt.isCleared
-                                ? 'bg-emerald-50/40 hover:bg-emerald-50/60'
-                                : 'hover:bg-slate-50/70'
-                            }`}
-                          >
-                            <td className="px-3 py-2 text-center">
-                              <input
-                                type="checkbox"
-                                checked={stmt.isCleared}
-                                onChange={() => handleToggleStatementCleared(stmt.id)}
-                                className="h-3.5 w-3.5 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
-                              />
-                            </td>
-                            <td className="px-3 py-2 whitespace-nowrap text-slate-600 font-mono text-[11px]">
-                              {formatDate(stmt.date)}
-                            </td>
-                            <td className="px-3 py-2 font-mono font-semibold text-slate-800">
-                              {stmt.reference}
-                            </td>
-                            <td className="px-3 py-2 text-slate-700 max-w-[180px] truncate" title={stmt.description}>
-                              {stmt.description}
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono font-bold tabular-nums text-primary whitespace-nowrap">
-                              {stmt.credit > 0 ? formatCurrency(stmt.credit) : '—'}
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono font-bold tabular-nums text-emerald-700 whitespace-nowrap">
-                              {stmt.debit > 0 ? formatCurrency(stmt.debit) : '—'}
-                            </td>
-                            <td className="px-3 py-2 text-center whitespace-nowrap">
-                              {stmt.matchedSystemTxId ? (
-                                <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] px-1.5 py-0 font-medium">
-                                  {stmt.matchConfidence === 'EXACT' ? 'Exact' : 'Matched'}
-                                </Badge>
-                              ) : stmt.isCleared ? (
-                                <Badge variant="outline" className="bg-slate-100 text-slate-600 text-[10px] px-1 py-0">
-                                  Manual
-                                </Badge>
-                              ) : (
-                                <span className="text-slate-300 text-[10px]">—</span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {filteredStatementList.length === 0 && (
-                        <tr>
-                          <td colSpan={7} className="px-4 py-8 text-center text-xs text-slate-400">
-                            No bank statement lines matching filter.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
+            {/* Comprehensive Bank Reconciliation Statement Breakdown Footer */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-slate-50 border-t border-slate-200 text-xs">
+              <div>
+                <span className="text-slate-400 block text-[10px] font-semibold uppercase">
+                  Bank Statement Ending Target
+                </span>
+                <span className="text-sm font-bold font-mono text-slate-900">
+                  {formatCurrency(targetStatementBalance ?? 0)}
+                </span>
+                <span className="text-[10px] text-slate-500 block mt-0.5">
+                  From bank document
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] font-semibold uppercase">
+                  + Deposits in Transit ({unclearedDepositCount})
+                </span>
+                <span className="text-sm font-bold font-mono text-primary">
+                  +{formatCurrency(unclearedDeposits)}
+                </span>
+                <span className="text-[10px] text-slate-500 block mt-0.5">
+                  Not yet credited by bank
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] font-semibold uppercase">
+                  - Outstanding Cheques ({unclearedPaymentCount})
+                </span>
+                <span className="text-sm font-bold font-mono text-emerald-700">
+                  -{formatCurrency(unclearedPayments)}
+                </span>
+                <span className="text-[10px] text-slate-500 block mt-0.5">
+                  Unpresented by suppliers
+                </span>
+              </div>
+              <div className="border-l border-slate-200 pl-4">
+                <span className="text-slate-400 block text-[10px] font-semibold uppercase">
+                  = Reconciled Book Balance
+                </span>
+                <span className="text-sm font-bold font-mono text-slate-900">
+                  {formatCurrency(reconciledBookBalance)}
+                </span>
+                <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5">
+                  Live ERP General Ledger Position
+                </span>
+              </div>
             </div>
-          </div>
+          </Card>
         </div>
       )}
 
@@ -2105,7 +1241,9 @@ export function BankReconciliationPage() {
         <DialogHeader>
           <DialogTitle>Add Bank Reconciliation Adjustment</DialogTitle>
           <DialogDescription>
-            Record transactions that appear on your physical/online bank statement but have not yet been booked in the ERP. This immediately posts to the General Ledger and marks as Cleared.
+            Record transactions that appear on your physical/online bank
+            statement but have not yet been booked in the ERP. This immediately
+            posts to the General Ledger and marks as Cleared.
           </DialogDescription>
         </DialogHeader>
 
@@ -2131,7 +1269,10 @@ export function BankReconciliationPage() {
                 type="button"
                 onClick={() => {
                   setAdjustmentDirection('DEPOSIT');
-                  if (adjustmentType === 'FEE' || adjustmentType === 'DIRECT_PAYMENT') {
+                  if (
+                    adjustmentType === 'FEE' ||
+                    adjustmentType === 'DIRECT_PAYMENT'
+                  ) {
                     setAdjustmentType('DIRECT_DEPOSIT');
                   }
                 }}
@@ -2161,7 +1302,8 @@ export function BankReconciliationPage() {
                   </div>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1.5 leading-normal">
-                  Adds to Inflow (Dr). E.g. Customer direct wire, bank interest income.
+                  Adds to Inflow (Dr). E.g. Customer direct wire, bank interest
+                  income.
                 </p>
               </button>
 
@@ -2170,7 +1312,10 @@ export function BankReconciliationPage() {
                 type="button"
                 onClick={() => {
                   setAdjustmentDirection('PAYMENT');
-                  if (adjustmentType === 'DIRECT_DEPOSIT' || adjustmentType === 'INTEREST') {
+                  if (
+                    adjustmentType === 'DIRECT_DEPOSIT' ||
+                    adjustmentType === 'INTEREST'
+                  ) {
                     setAdjustmentType('FEE');
                   }
                 }}
@@ -2200,7 +1345,8 @@ export function BankReconciliationPage() {
                   </div>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1.5 leading-normal">
-                  Adds to Outflow (Cr). E.g. Bank charges, standing orders, direct debit.
+                  Adds to Outflow (Cr). E.g. Bank charges, standing orders,
+                  direct debit.
                 </p>
               </button>
             </div>
@@ -2225,10 +1371,18 @@ export function BankReconciliationPage() {
                 }}
                 className="h-9 text-xs"
               >
-                <option value="FEE">Bank Fee / Charge (Money Out - Expense)</option>
-                <option value="DIRECT_PAYMENT">Direct Debit / Standing Order / Tax (Money Out)</option>
-                <option value="DIRECT_DEPOSIT">Direct Customer Wire / Deposit (Money In)</option>
-                <option value="INTEREST">Interest Earned (Money In - Revenue)</option>
+                <option value="FEE">
+                  Bank Fee / Charge (Money Out - Expense)
+                </option>
+                <option value="DIRECT_PAYMENT">
+                  Direct Debit / Standing Order / Tax (Money Out)
+                </option>
+                <option value="DIRECT_DEPOSIT">
+                  Direct Customer Wire / Deposit (Money In)
+                </option>
+                <option value="INTEREST">
+                  Interest Earned (Money In - Revenue)
+                </option>
               </Select>
             </div>
 
@@ -2252,26 +1406,20 @@ export function BankReconciliationPage() {
                 : 'Offsetting Income / Customer Account'}
             </label>
             <Select
-              value={offsetAccountId}
+              value={offsetAccountId || 'choose-offset-account'}
+              placeholder="Select an offset account"
               onChange={(e) => setOffsetAccountId(e.target.value)}
               className="h-9 text-xs"
             >
-              <option value="">
-                Default (
-                {adjustmentType === 'FEE'
-                  ? '6030 Bank Service Charges & Overheads'
-                  : adjustmentType === 'DIRECT_PAYMENT'
-                  ? '6010 Operating Overheads'
-                  : adjustmentType === 'INTEREST'
-                  ? '4010 Interest Revenue'
-                  : '4010 Direct Sales / Customer Remittance'}
-                )
-              </option>
+              <option value="choose-offset-account" disabled>Select an offset account</option>
               {accounts
+                .filter((a) => a.id !== selectedAccountId)
                 .filter((a) =>
-                  adjustmentType === 'FEE' || adjustmentType === 'DIRECT_PAYMENT'
-                    ? a.accountClass === 'EXPENSE' || a.accountClass === 'LIABILITY'
-                    : a.accountClass === 'INCOME' || a.accountClass === 'ASSET'
+                  adjustmentType === 'FEE' ||
+                  adjustmentType === 'DIRECT_PAYMENT'
+                    ? a.accountClass === 'EXPENSE' ||
+                      a.accountClass === 'LIABILITY'
+                    : a.accountClass === 'INCOME' || a.accountClass === 'ASSET',
                 )
                 .map((a) => (
                   <option key={a.id} value={a.id}>
@@ -2309,14 +1457,19 @@ export function BankReconciliationPage() {
                 adjustmentType === 'FEE' || adjustmentType === 'DIRECT_PAYMENT'
                   ? [
                       {
-                        accountCode: accounts.find((a) => a.id === offsetAccountId)?.code || '6030',
-                        accountName: accounts.find((a) => a.id === offsetAccountId)?.name || 'Offsetting Expense Account',
+                        accountCode:
+                          accounts.find((a) => a.id === offsetAccountId)
+                            ?.code || '6030',
+                        accountName:
+                          accounts.find((a) => a.id === offsetAccountId)
+                            ?.name || 'Offsetting Expense Account',
                         type: 'DEBIT',
                         amount: adjustmentAmount || 0,
                       },
                       {
                         accountCode: selectedBankAccount?.code || '1010',
-                        accountName: selectedBankAccount?.name || 'Bank Account',
+                        accountName:
+                          selectedBankAccount?.name || 'Bank Account',
                         type: 'CREDIT',
                         amount: adjustmentAmount || 0,
                       },
@@ -2324,13 +1477,18 @@ export function BankReconciliationPage() {
                   : [
                       {
                         accountCode: selectedBankAccount?.code || '1010',
-                        accountName: selectedBankAccount?.name || 'Bank Account',
+                        accountName:
+                          selectedBankAccount?.name || 'Bank Account',
                         type: 'DEBIT',
                         amount: adjustmentAmount || 0,
                       },
                       {
-                        accountCode: accounts.find((a) => a.id === offsetAccountId)?.code || '4010',
-                        accountName: accounts.find((a) => a.id === offsetAccountId)?.name || 'Offsetting Income Account',
+                        accountCode:
+                          accounts.find((a) => a.id === offsetAccountId)
+                            ?.code || '4010',
+                        accountName:
+                          accounts.find((a) => a.id === offsetAccountId)
+                            ?.name || 'Offsetting Income Account',
                         type: 'CREDIT',
                         amount: adjustmentAmount || 0,
                       },
@@ -2341,156 +1499,20 @@ export function BankReconciliationPage() {
             <Button
               size="sm"
               onClick={handleSaveAdjustment}
-              disabled={adjustmentAmount <= 0 || submittingAdjustment}
+              disabled={
+                adjustmentAmount <= 0 ||
+                adjustmentDescription.trim().length < 3 ||
+                !offsetAccountId ||
+                busy ||
+                !workspace.data
+              }
               className="bg-primary hover:bg-primary-hover text-white font-semibold"
             >
-              {submittingAdjustment ? 'Posting...' : 'Save & Cleared to Reconciliation'}
+              {submittingAdjustment
+                ? 'Posting...'
+                : 'Save & Cleared to Reconciliation'}
             </Button>
           </div>
-        </DialogFooter>
-      </Dialog>
-
-      {/* Statement Upload Modal (CSV / MT940) */}
-      <Dialog
-        open={isUploadModalOpen}
-        onOpenChange={(open) => !open && setIsUploadModalOpen(false)}
-      >
-        <DialogHeader>
-          <DialogTitle>Upload Electronic Bank Statement</DialogTitle>
-          <DialogDescription>
-            Import electronic bank statements in standard CSV format or SWIFT MT940 format.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4 py-2 text-xs">
-          {/* Quick Presets Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-            <span className="font-semibold text-slate-700">Quick Test Templates:</span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleLoadSampleCSV}
-                className="text-[11px] h-7 gap-1"
-              >
-                <FileText className="h-3 w-3 text-emerald-600" />
-                <span>Load Sample CSV</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleLoadSampleMT940}
-                className="text-[11px] h-7 gap-1"
-              >
-                <FileText className="h-3 w-3 text-indigo-600" />
-                <span>Load Sample MT940</span>
-              </Button>
-            </div>
-          </div>
-
-          {/* File Picker with Drag & Drop */}
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={handleDrop}
-            className="p-3 border-2 border-dashed border-slate-200 rounded-lg hover:border-primary/50 transition-colors bg-slate-50/50"
-          >
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Choose or Drag & Drop Statement File (.csv, .940, .sta, .txt)
-            </label>
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileUpload}
-              accept=".csv,.940,.sta,.txt"
-              className="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary file:text-white hover:file:bg-primary-hover cursor-pointer border border-slate-200 rounded-md p-1 bg-white"
-            />
-            {uploadedFileName && (
-              <span className="text-[11px] text-slate-500 mt-1 block">
-                Selected: <span className="font-mono text-slate-700 font-semibold">{uploadedFileName}</span>
-              </span>
-            )}
-          </div>
-
-          {/* Direct Raw Text Paste */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Or Paste Statement Text (CSV / MT940 Raw Content)
-            </label>
-            <textarea
-              rows={5}
-              value={statementRawText}
-              onChange={(e) => handleParseInput(e.target.value)}
-              placeholder="Paste raw CSV lines or MT940 tags (:20:, :61:, etc.) here..."
-              className="w-full p-2.5 text-xs font-mono rounded-md border border-slate-200 focus:ring-1 focus:ring-primary focus:border-primary outline-hidden"
-            />
-          </div>
-
-          {/* Parse Result Summary */}
-          {parsedPreview && (
-            <div
-              className={`p-3 rounded-lg border text-xs ${
-                parsedPreview.success
-                  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-                  : 'bg-rose-50 border-rose-200 text-rose-800'
-              }`}
-            >
-              {parsedPreview.success ? (
-                <div className="space-y-1">
-                  <div className="font-semibold flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    <span>Successfully parsed {parsedPreview.transactions.length} transactions ({parsedPreview.metadata.format} format)</span>
-                  </div>
-                  {parsedPreview.metadata.openingBalance !== undefined && (
-                    <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-700">
-                      <span>Statement Opening Balance:</span>
-                      <span className="font-mono font-bold">{formatCurrency(parsedPreview.metadata.openingBalance)}</span>
-                      {Math.abs(parsedPreview.metadata.openingBalance - beginningBalance) > 0.01 ? (
-                        <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 text-[10px] ml-1">
-                          Differs from locked prior balance ({formatCurrency(beginningBalance)})
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="bg-emerald-50 text-emerald-800 border-emerald-300 text-[10px] ml-1">
-                          Matches locked prior balance
-                        </Badge>
-                      )}
-                    </div>
-                  )}
-                  {parsedPreview.metadata.closingBalance !== undefined && (
-                    <p className="text-[11px] text-emerald-800">
-                      Statement Ending Balance detected: <span className="font-mono font-bold">{formatCurrency(parsedPreview.metadata.closingBalance)}</span>
-                      {parsedPreview.metadata.closingDate && ` as of ${parsedPreview.metadata.closingDate}`}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  <div className="font-semibold flex items-center gap-1.5">
-                    <AlertTriangle className="h-4 w-4 text-rose-600" />
-                    <span>Parsing error in statement</span>
-                  </div>
-                  <p className="text-[11px] text-rose-700">{parsedPreview.errors.join('; ')}</p>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <DialogFooter>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsUploadModalOpen(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            onClick={handleApplyStatementToWorkspace}
-            disabled={!parsedPreview || !parsedPreview.success || parsedPreview.transactions.length === 0}
-            className="bg-primary hover:bg-primary-hover text-white font-semibold"
-          >
-            Import to Workspace
-          </Button>
         </DialogFooter>
       </Dialog>
 
@@ -2502,20 +1524,29 @@ export function BankReconciliationPage() {
         <DialogHeader>
           <DialogTitle>Reconciliation Audit History</DialogTitle>
           <DialogDescription>
-            Historical record of reconciled periods for {selectedBankAccount?.name} ({selectedBankAccount?.code}).
+            Historical record of reconciled periods for{' '}
+            {selectedBankAccount?.name} ({selectedBankAccount?.code}).
           </DialogDescription>
         </DialogHeader>
 
         <div className="py-2 space-y-3 text-xs max-h-[450px] overflow-y-auto">
           {reconciliationHistory.length === 0 ? (
-            <p className="text-slate-500 py-6 text-center">No prior reconciliations found for this account.</p>
+            <p
+              className="text-slate-500 py-6 text-center"
+              role={history.isError ? 'alert' : 'status'}
+            >
+              {history.isError
+                ? extractErrorMessage(history.error)
+                : history.isFetching
+                  ? 'Loading history…'
+                  : 'No reconciliations found for this account.'}
+            </p>
           ) : (
             <div className="overflow-x-auto rounded-md border border-slate-200 w-full">
               <table className="w-full min-w-[600px] text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-[10.5px] uppercase font-bold text-slate-600">
                   <tr>
                     <th className="px-3 py-2">Period Cut-off</th>
-                    <th className="px-3 py-2 text-right">Beginning Bal</th>
                     <th className="px-3 py-2 text-right">Ending Bal</th>
                     <th className="px-3 py-2 text-center">Cleared</th>
                     <th className="px-3 py-2">Reconciled By</th>
@@ -2528,20 +1559,23 @@ export function BankReconciliationPage() {
                       <td className="px-3 py-2 font-mono font-semibold text-slate-800">
                         {formatDate(h.statementEndingDate)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700">
-                        {formatCurrency(h.beginningBalance)}
-                      </td>
                       <td className="px-3 py-2 text-right font-mono font-bold tabular-nums text-slate-900">
-                        {formatCurrency(h.endingBalance)}
+                        {formatCurrency(Number(h.statementEndingBalance))}
                       </td>
                       <td className="px-3 py-2 text-center font-mono text-slate-600">
                         {h.clearedCount}
                       </td>
-                      <td className="px-3 py-2 text-slate-600 truncate max-w-[150px]" title={h.reconciledBy}>
+                      <td
+                        className="px-3 py-2 text-slate-600 truncate max-w-[150px]"
+                        title={h.reconciledBy ?? undefined}
+                      >
                         {h.reconciledBy}
                       </td>
                       <td className="px-3 py-2 text-center">
-                        <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
+                        <Badge
+                          variant="outline"
+                          className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]"
+                        >
                           {h.status}
                         </Badge>
                       </td>

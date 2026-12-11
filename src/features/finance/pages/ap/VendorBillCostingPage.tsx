@@ -7,6 +7,7 @@ import { batchInventoryService } from '../../../../services/BatchInventoryServic
 import { productService } from '../../../../services/ProductService';
 import {
   useGrn,
+  useGrnCosting,
   useGrns,
   useUpdateGrnCosting,
   useCompleteGrnCosting,
@@ -14,7 +15,8 @@ import {
   useCapitalizeGrn,
   useReverseCapitalizeGrn,
 } from '../../../../api/grns';
-import type { UpdateGrnCostingPayload } from '../../../../api/grns';
+import type { CapitalizeGrnResponse, GrnSupplierCostInput, UpdateGrnCostingPayload } from '../../../../api/grns';
+import type { GRN, GRNItem } from '../../../../types/inventory';
 import { useAvailableAdvances } from '../../../../api/supplier-payments';
 import { Button } from '../../../../components/ui/button';
 import { ConfirmButton } from '../../../../components/ui/confirm-button';
@@ -79,7 +81,7 @@ export function VendorBillCostingPage() {
     limit: 100,
   });
 
-  const availableGRNs = useMemo(() => {
+  const availableGRNs = useMemo<GRN[]>(() => {
     const isTest = typeof window !== 'undefined' && (navigator.userAgent.includes('jsdom') || process.env.NODE_ENV === 'test');
     const local = isTest ? apService.getAvailableGRNs() : [];
 
@@ -87,33 +89,7 @@ export function VendorBillCostingPage() {
       return local;
     }
 
-    const apiItems = apiGrnsResponse.data.map((g: any) => {
-      const rawProducts = (g.items && g.items.length > 0) ? g.items : (g.grnProducts || []);
-      return {
-        id: g.id,
-        grnNumber: g.grnNumber,
-        supplierId: g.supplierId,
-        supplierName: g.supplierName || g.supplier?.name || 'Supplier',
-        supplierInvoiceNumber: g.supplierInvoiceNumber || '',
-        purchaseOrderId: g.poId || g.purchaseOrderId || g.purchaseOrder?.id || undefined,
-        purchaseOrderNumber: g.poNumber || g.purchaseOrderNumber || g.purchaseOrder?.poNumber || undefined,
-        warehouseId: g.warehouseId || 'WH-MAIN',
-        status: g.status,
-        submittedAt: g.submittedAt || g.createdAt,
-        receivedDate: g.receivedDate || g.submittedAt || g.createdAt,
-        costing: g.costing,
-        notes: g.notes,
-        items: rawProducts.map((it: any) => ({
-          id: it.id,
-          productId: it.productId,
-          productNameSnapshot: it.productNameSnapshot || it.productName || it.product?.name || 'Product',
-          skuSnapshot: it.skuSnapshot || it.sku || it.product?.sku || 'SKU',
-          receivedQuantity: Number(it.receivedQuantity || 0),
-          damagedQuantity: Number(it.damagedQuantity || 0),
-          unitCostSnapshot: Number(it.unitCostSnapshot || it.unitCost || it.unitPrice || 0),
-        })),
-      };
-    });
+    const apiItems = apiGrnsResponse.data;
 
     if (apiItems.length > 0) {
       return apiItems;
@@ -205,14 +181,15 @@ export function VendorBillCostingPage() {
     selectedGRN?.supplierId || undefined
   );
 
-  // Existing posted bill check (ignore stale localStorage bill if backend GRN is not PRICED)
+  const isLiveGrn = Boolean(selectedGRN?.backendManaged);
+  const { data: savedCosting, isError: isSavedCostingError, refetch: refetchSavedCosting } = useGrnCosting(
+    isLiveGrn ? selectedGRN?.id : undefined,
+  );
+  const savedAllocations = savedCosting?.costing?.paymentAllocations;
   const existingBill = useMemo(() => {
-    if (!selectedGRN) return undefined;
-    if ((selectedGRN as any).backendManaged && selectedGRN.status !== 'PRICED') {
-      return undefined;
-    }
+    if (!selectedGRN || isLiveGrn) return undefined;
     return apService.getBillByGrnId(selectedGRN.id);
-  }, [selectedGRN, grnRefreshKey]);
+  }, [selectedGRN, grnRefreshKey, isLiveGrn]);
 
   const isAuditLocked = Boolean(
     selectedGRN?.status === 'PRICED' ||
@@ -252,7 +229,7 @@ export function VendorBillCostingPage() {
         id: `exp-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         category: 'Handling & Offloading',
         description: '',
-        amount: '',
+        amount: 0,
       },
     ]);
   };
@@ -275,6 +252,8 @@ export function VendorBillCostingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [isCostedPrintModalOpen, setIsCostedPrintModalOpen] = useState(false);
 
+  const isVatRecoverable = selectedGRN?.costing?.isVatRecoverable !== false;
+
   // Advance prepayments integration (live backend advances)
   const unappliedAdvances = useMemo(() => {
     if (!selectedGRN) return [];
@@ -292,7 +271,7 @@ export function VendorBillCostingPage() {
         advanceNumber: adv.paymentNumber,
         supplierId: selectedGRN.supplierId,
         supplierName: selectedGRN.supplierName,
-        purchaseOrderId: adv.purchaseOrderId || undefined,
+        purchaseOrderId: adv.purchaseOrder?.id || undefined,
         purchaseOrderNumber: adv.purchaseOrder?.poNumber || undefined,
         paymentDate: adv.paymentDate,
         bankAccountId: '',
@@ -311,9 +290,24 @@ export function VendorBillCostingPage() {
   const [applyAdvanceEnabled, setApplyAdvanceEnabled] = useState(false);
   const [selectedAdvanceId, setSelectedAdvanceId] = useState<string>('');
   const [advanceAmountToApply, setAdvanceAmountToApply] = useState<number>(0);
+  const [advanceEditedFor, setAdvanceEditedFor] = useState<string>();
 
-  // Sync advances
+  // Restore server allocations on reload. Keep an explicit user choice during query refetches.
   useEffect(() => {
+    if (selectedGRN?.id && advanceEditedFor === selectedGRN.id) return;
+    const saved = savedAllocations?.[0];
+    if (saved) {
+      setApplyAdvanceEnabled(true);
+      setSelectedAdvanceId(saved.paymentId);
+      setAdvanceAmountToApply(Number(saved.allocatedAmount));
+      return;
+    }
+    if (isLiveGrn) {
+      setApplyAdvanceEnabled(false);
+      setSelectedAdvanceId(unappliedAdvances[0]?.id ?? '');
+      setAdvanceAmountToApply(0);
+      return;
+    }
     if (unappliedAdvances.length > 0) {
       const matchingPoAdvance =
         selectedGRN?.purchaseOrderNumber || selectedGRN?.purchaseOrderId
@@ -339,7 +333,7 @@ export function VendorBillCostingPage() {
       setAdvanceAmountToApply(0);
       setApplyAdvanceEnabled(false);
     }
-  }, [unappliedAdvances, selectedGRN]);
+  }, [unappliedAdvances, selectedGRN, savedAllocations, isLiveGrn, advanceEditedFor]);
 
   // Initialize product rows & costing details from GRN / existing bill
   useEffect(() => {
@@ -390,17 +384,17 @@ export function VendorBillCostingPage() {
       });
       setProductRows(rows);
     } else if (selectedGRN) {
-      // 1. Try to read breakdown from selectedGRN.notes (backend persisted) or localStorage
       let breakdown: any = null;
+      let supplierCostInputs: GrnSupplierCostInput[] = [];
       if (selectedGRN.notes) {
         try {
           const parsed = JSON.parse(selectedGRN.notes);
-          if (parsed && parsed.expensesBreakdown) {
-            breakdown = parsed.expensesBreakdown;
-          }
+          if (parsed?.expensesBreakdown) breakdown = parsed.expensesBreakdown;
+          if (Array.isArray(parsed?.supplierCostInputs)) supplierCostInputs = parsed.supplierCostInputs;
+
         } catch {}
       }
-      if (!breakdown) {
+      if (!breakdown && !isLiveGrn) {
         try {
           const cached = localStorage.getItem(`dns_erp_costing_breakdown_${selectedGRN.id}`);
           if (cached) {
@@ -446,8 +440,10 @@ export function VendorBillCostingPage() {
           selectedGRN.supplierId || selectedGRN.supplierName,
           item.productId
         );
-        const actualCost = histPrice > 0 ? histPrice : (item.unitCostSnapshot || 0);
-        const backendPrice = (item as any).currentSellingPrice;
+        const savedInput = supplierCostInputs.find((input) => input.grnProductId === item.id);
+        const actualCost = isLiveGrn ? savedInput?.unitCost ?? Number(item.unitCostSnapshot || 0)
+          : histPrice > 0 ? histPrice : Number(item.unitCostSnapshot || 0);
+        const backendPrice = (item as GRNItem & { currentSellingPrice?: number }).currentSellingPrice;
         const currentPrice =
           backendPrice !== undefined && Number(backendPrice) > 0
             ? Number(backendPrice)
@@ -463,7 +459,7 @@ export function VendorBillCostingPage() {
           receivedQuantity: item.receivedQuantity || 1,
           damagedQuantity: item.damagedQuantity || 0,
           supplierUnitCost: actualCost,
-          lineDiscount: 0,
+          lineDiscount: isLiveGrn ? savedInput?.lineDiscount ?? 0 : 0,
           currentSellingPrice: currentPrice,
           newSellingPrice: currentPrice,
           minFloorPricePercentage: backendFloor !== undefined ? Number(backendFloor) : 0,
@@ -473,7 +469,7 @@ export function VendorBillCostingPage() {
       });
       setProductRows(rows);
     }
-  }, [selectedGRN, existingBill]);
+  }, [selectedGRN, existingBill, isLiveGrn]);
 
   // Global toggle handler: switches default pricing scope for all products
   const handleGlobalPricingScopeChange = (scope: 'BATCH_ONLY' | 'ALL_STOCK') => {
@@ -515,12 +511,18 @@ export function VendorBillCostingPage() {
 
       const unitCost = new Decimal(r.supplierUnitCost || 0);
       const discount = new Decimal(r.lineDiscount || 0);
-      const net = Decimal.max(0, qty.times(unitCost).minus(discount));
+      const discounted = Decimal.max(0, qty.times(unitCost).minus(discount));
+      const net = isLiveGrn && qty.gt(0)
+        ? discounted.div(qty).toDecimalPlaces(4).times(qty)
+        : discounted;
       sub = sub.plus(net);
       return net;
     });
 
-    const totalLandedExpenses = new Decimal(totalAdditionalLandedCosts || 0);
+    const rowVat = rowNets.map((net) => net.times(0.18).toDecimalPlaces(2));
+    const vatSum = rowVat.reduce((sum, amount) => sum.plus(amount), new Decimal(0));
+    const totalLandedExpenses = new Decimal(totalAdditionalLandedCosts || 0)
+      .plus(isVatRecoverable ? 0 : vatSum);
 
     // Apportion additional landed costs
     let runningAllocated = new Decimal(0);
@@ -548,7 +550,7 @@ export function VendorBillCostingPage() {
         : net.plus(allocatedShare).dividedBy(qty).toDecimalPlaces(2).toNumber();
 
       // VAT 18% on goods net
-      const vat = net.times(0.18).toDecimalPlaces(2).toNumber();
+      const vat = rowVat[idx].toNumber();
       const lineTotal = net.plus(vat).toNumber();
 
       // Live Gross Margin calculation
@@ -578,8 +580,7 @@ export function VendorBillCostingPage() {
     });
 
     const capitalized = sub.plus(totalLandedExpenses);
-    const vatSum = computed.reduce((sum, r) => sum.plus(r.vatAmount), new Decimal(0));
-    const grand = capitalized.plus(vatSum);
+    const grand = capitalized.plus(isVatRecoverable ? vatSum : 0);
 
     return {
       computedRows: computed,
@@ -590,7 +591,11 @@ export function VendorBillCostingPage() {
       totalReceivedUnits: totalUnits,
       totalDamagedUnits: damagedCount,
     };
-  }, [productRows, totalAdditionalLandedCosts, apportionMethod]);
+  }, [productRows, totalAdditionalLandedCosts, apportionMethod, isLiveGrn, isVatRecoverable]);
+
+  const selectedAdvance = unappliedAdvances.find((advance) => advance.id === selectedAdvanceId);
+  const maximumAdvance = Math.min(goodsSubtotal, selectedAdvance?.unappliedBalance ?? 0);
+  const multipleSavedAdvances = (savedAllocations?.length ?? 0) > 1;
 
   // Validation (Focus strictly on GRN Costing, Commercial Selling Prices, and Floor Percentage)
   const isFormValid = useMemo(() => {
@@ -603,13 +608,14 @@ export function VendorBillCostingPage() {
           : 0;
       return (
         r.supplierUnitCost > 0 &&
+        (!isLiveGrn || r.lineDiscount <= r.supplierUnitCost * r.receivedQuantity) &&
         r.newSellingPrice > 0 &&
         !Number.isNaN(floorPct) &&
         floorPct >= 0 &&
         floorPct <= r.profitMarkupPercent
       );
     });
-  }, [selectedGRN, computedRows]);
+  }, [selectedGRN, computedRows, isLiveGrn]);
 
   // Quick markup preset handler for Step 2
   const applyMarkupPreset = (rowIndex: number, markupPercentage: number) => {
@@ -645,7 +651,7 @@ export function VendorBillCostingPage() {
     };
 
     try {
-      localStorage.setItem(`dns_erp_costing_breakdown_${selectedGRN.id}`, JSON.stringify(breakdownData));
+      if (!isLiveGrn) localStorage.setItem(`dns_erp_costing_breakdown_${selectedGRN.id}`, JSON.stringify(breakdownData));
     } catch {}
 
     setCurrentStep(2);
@@ -657,6 +663,16 @@ export function VendorBillCostingPage() {
   const handlePostBillAndApplyPrices = async () => {
     if (!selectedGRN || computedRows.length === 0) {
       toast.error('No GRN selected.');
+      return;
+    }
+
+    if (isLiveGrn && (!savedCosting || isSavedCostingError)) {
+      toast.error('The current server costing is unavailable. Reload the GRN before posting.');
+      return;
+    }
+    if (isLiveGrn && advanceEditedFor === selectedGRN.id && applyAdvanceEnabled &&
+        (!selectedAdvanceId || advanceAmountToApply <= 0 || advanceAmountToApply > maximumAdvance)) {
+      toast.error('Enter an advance amount within the supplier balance and goods subtotal.');
       return;
     }
 
@@ -744,13 +760,21 @@ export function VendorBillCostingPage() {
           freightCharges: numFreight,
           otherLandingCosts: otherCosts,
           vatAmount: vatTotal,
-          isVatRecoverable: true,
+          isVatRecoverable,
           apportionMethod,
           expensesBreakdown: breakdownData,
-          appliedAdvances:
-            applyAdvanceEnabled && selectedAdvanceId && advanceAmountToApply > 0
+          ...(isBackendGrn && {
+            items: computedRows.map((row) => ({
+              grnProductId: row.grnProductId ?? row.id,
+              unitCost: new Decimal(row.supplierUnitCost).toDecimalPlaces(4).toNumber(),
+              lineDiscount: new Decimal(row.lineDiscount).toDecimalPlaces(4).toNumber(),
+            })),
+          }),
+          appliedAdvances: isBackendGrn && advanceEditedFor !== selectedGRN.id
+            ? undefined
+            : applyAdvanceEnabled && selectedAdvanceId && advanceAmountToApply > 0
               ? [{ paymentId: selectedAdvanceId, amount: advanceAmountToApply }]
-              : undefined,
+              : [],
         };
 
         await updateGrnCostingMutation.mutateAsync(costingPayload);
@@ -769,7 +793,7 @@ export function VendorBillCostingPage() {
           const grnItem =
             selectedGRN.items.find((it) => it.productId === r.productId) ||
             selectedGRN.items[idx];
-          const rawId = grnItem?.id || (r as any).grnProductId || r.id;
+          const rawId = r.grnProductId || grnItem?.id || r.id;
           const userFloor = r.minFloorPricePercentage !== undefined && r.minFloorPricePercentage !== ''
             ? Number(r.minFloorPricePercentage)
             : 0;
@@ -777,10 +801,11 @@ export function VendorBillCostingPage() {
             grnProductId: rawId,
             sellingPrice: r.newSellingPrice,
             minFloorPricePercentage: userFloor,
+            priceScope: r.priceScope,
           };
         });
 
-        if (pricingItems.every((it) => isUUID.test(it.grnProductId))) {
+        if (isBackendGrn || pricingItems.every((it) => isUUID.test(it.grnProductId))) {
           await assignGrnPricingMutation.mutateAsync({ items: pricingItems });
         }
       } catch (pricingApiErr) {
@@ -791,14 +816,51 @@ export function VendorBillCostingPage() {
       }
 
       // 3. Atomically capitalize GRN in backend
+      let postedGrn: CapitalizeGrnResponse | undefined;
       try {
-        await capitalizeGrnMutation.mutateAsync();
+        postedGrn = await capitalizeGrnMutation.mutateAsync();
         await Promise.all([refetchGrns(), refetchSelectedGrn()]);
       } catch (capErr) {
         if (isBackendGrn) {
           throw capErr;
         }
         console.warn('Backend GRN capitalize skipped/fallback:', capErr);
+      }
+
+      if (isBackendGrn) {
+        const costing = postedGrn?.costing;
+        const journalEntryId = postedGrn?.journal?.id ?? costing?.journalEntryId ?? undefined;
+        if (!costing?.postedToGL || !journalEntryId) {
+          throw new Error('The server did not confirm a posted journal. Reload the GRN before retrying.');
+        }
+        const invoiceDate = (selectedGRN.receivedDate ?? selectedGRN.submittedAt ?? new Date().toISOString()).slice(0, 10);
+        const subtotal = Number(costing.itemsSubtotal ?? 0);
+        const payables = new Decimal(subtotal).sub(Number(costing.appliedAdvanceAmount ?? 0)).toNumber();
+        apService.cacheCapitalizedGrnBill({
+          id: selectedGRN.id,
+          billNumber: selectedGRN.grnNumber,
+          vendorInvoiceNumber: selectedGRN.supplierInvoiceNumber || selectedGRN.grnNumber,
+          grnId: selectedGRN.id,
+          grnNumber: selectedGRN.grnNumber,
+          supplierId: selectedGRN.supplierId,
+          supplierName: selectedGRN.supplierName,
+          invoiceDate,
+          dueDate: invoiceDate,
+          lineItems,
+          additionalExpenses: additionalExpensesList,
+          freightCharges: Number(costing.freightCharges ?? 0),
+          otherLandingCosts: Number(costing.otherLandingCosts ?? 0),
+          totalLandedCost: Number(costing.totalLandedCost ?? 0),
+          subtotal,
+          vatTotal: Number(costing.vatAmount ?? 0),
+          totalAmount: subtotal,
+          balanceDue: payables,
+          status: 'POSTED',
+          journalEntryId,
+          createdAt: new Date().toISOString(),
+        });
+        toast.success(`GRN ${selectedGRN.grnNumber} was capitalized in the General Ledger.`);
+        return;
       }
 
       // 4. Post the Vendor Bill in AP (local service)
@@ -921,14 +983,15 @@ export function VendorBillCostingPage() {
           reversalReason: 'Finance reversal of vendor bill and capitalization',
         });
       } catch (backendRevErr: any) {
-        console.warn('Backend GRN capitalization reversal error/skipped:', backendRevErr);
-        if (process.env.NODE_ENV !== 'test') {
-          const errMsg = backendRevErr?.response?.data?.message || backendRevErr?.message;
-          if (errMsg && !errMsg.includes('has not been financially capitalized')) {
-            toast.error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
-            return;
-          }
-        }
+        if (isLiveGrn) throw backendRevErr;
+      }
+
+      if (isLiveGrn) {
+        apService.clearReversedGrnBill(selectedGRN.id);
+        await Promise.all([refetchGrns(), refetchSelectedGrn(), refetchSavedCosting()]);
+        setCurrentStep(1);
+        toast.success('Vendor bill capitalization reversed.');
+        return;
       }
 
       // 2. Void local AP bill if recorded
@@ -944,7 +1007,7 @@ export function VendorBillCostingPage() {
       } catch {}
 
       // 4. Refetch live GRN state from backend and return user to Step 1
-      await refetchGrns();
+      await Promise.all([refetchGrns(), refetchSelectedGrn(), refetchSavedCosting()]);
       setGrnRefreshKey((k) => k + 1);
       setCurrentStep(1);
       toast.success('Vendor Bill voided and capitalization reversed successfully! Inbound stock released and GRN returned to APPROVED status.');
@@ -957,15 +1020,10 @@ export function VendorBillCostingPage() {
 
   // Convert for printing
   const printablePriceItems: CostedPriceItemInfo[] = useMemo(() => {
-    return computedRows.map((r) => ({
-      productId: r.productId,
-      productName: r.productName,
-      sku: r.sku,
-      quantity: r.receivedQuantity,
-      landedUnitCost: r.trueLandedCost,
-      currentSellingPrice: r.currentSellingPrice,
-      proposedSellingPrice: r.newSellingPrice,
-      strategy: r.priceScope === 'ALL_STOCK' ? 'STANDARDIZE_UNIFORM' : 'PRESERVE_BATCH',
+    return computedRows.map<CostedPriceItemInfo>((row) => ({
+      productId: row.productId,
+      unitCost: row.trueLandedCost,
+      sellingPrice: row.newSellingPrice,
     }));
   }, [computedRows]);
 
@@ -1125,7 +1183,7 @@ export function VendorBillCostingPage() {
                         <td className="px-3.5 py-2.5 font-mono font-bold text-primary">{g.grnNumber}</td>
                         <td className="px-3.5 py-2.5 font-semibold text-slate-800">{g.supplierName}</td>
                         <td className="px-3.5 py-2.5 font-mono text-slate-600">{g.warehouseId}</td>
-                        <td className="px-3.5 py-2.5 text-slate-600">{formatDate(g.submittedAt)}</td>
+                        <td className="px-3.5 py-2.5 text-slate-600">{formatDate(g.submittedAt ?? g.receivedDate ?? '—')}</td>
                         <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-slate-700">
                           {formatCurrency(estValue)}
                         </td>
@@ -1291,7 +1349,7 @@ export function VendorBillCostingPage() {
 
           <div>
             <span className="text-[10px] uppercase font-bold text-muted-foreground block tracking-wider">Received Date</span>
-            <span className="text-foreground text-xs font-medium">{formatDate(selectedGRN.receivedDate || selectedGRN.submittedAt)}</span>
+            <span className="text-foreground text-xs font-medium">{formatDate(selectedGRN.receivedDate ?? selectedGRN.submittedAt ?? '—')}</span>
           </div>
         </div>
       </div>
@@ -1735,7 +1793,7 @@ export function VendorBillCostingPage() {
                 <span className="text-border hidden sm:inline">+</span>
 
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">Input VAT (18%)</span>
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">{isVatRecoverable ? 'Input VAT (18%)' : 'VAT included in landed cost'}</span>
                   <span className="font-mono font-semibold text-foreground text-xs">{formatCurrency(vatTotal)}</span>
                 </div>
 
@@ -2033,7 +2091,7 @@ export function VendorBillCostingPage() {
                 <span className="text-border hidden sm:inline">+</span>
 
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">Input VAT (18%)</span>
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">{isVatRecoverable ? 'Input VAT (18%)' : 'VAT included in landed cost'}</span>
                   <span className="font-mono font-semibold text-foreground">{formatCurrency(vatTotal)}</span>
                 </div>
 
@@ -2047,19 +2105,60 @@ export function VendorBillCostingPage() {
                 </div>
 
                 {/* Optional Supplier Advance Offset Toggle */}
-                {unappliedAdvances.length > 0 && !isAuditLocked && (
-                  <label className="flex items-center gap-1.5 ml-2 cursor-pointer bg-muted/40 border border-border rounded-lg px-2.5 py-1">
+                {(unappliedAdvances.length > 0 || savedAllocations?.length) && !isAuditLocked && !multipleSavedAdvances ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="flex items-center gap-1.5 ml-2 cursor-pointer bg-muted/40 border border-border rounded-lg px-2.5 py-1">
                     <input
                       type="checkbox"
                       checked={applyAdvanceEnabled}
-                      onChange={(e) => setApplyAdvanceEnabled(e.target.checked)}
+                      onChange={(e) => {
+                        setAdvanceEditedFor(selectedGRN.id);
+                        setApplyAdvanceEnabled(e.target.checked);
+                        if (isLiveGrn && e.target.checked && advanceAmountToApply <= 0) {
+                          setAdvanceAmountToApply(maximumAdvance);
+                        }
+                      }}
                       className="rounded text-primary focus:ring-primary h-3.5 w-3.5"
                     />
                     <span className="text-[11px] font-semibold text-foreground">
                       Offset Advance ({formatCurrency(advanceAmountToApply)})
                     </span>
-                  </label>
-                )}
+                    </label>
+                    {isLiveGrn && applyAdvanceEnabled && (
+                      <>
+                        <label className="grid gap-1 text-xs">Supplier advance
+                          <select
+                            className="rounded border border-border bg-background p-1"
+                            value={selectedAdvanceId}
+                            onChange={(event) => {
+                              const advance = unappliedAdvances.find((item) => item.id === event.target.value);
+                              setAdvanceEditedFor(selectedGRN.id);
+                              setSelectedAdvanceId(event.target.value);
+                              setAdvanceAmountToApply(Math.min(goodsSubtotal, advance?.unappliedBalance ?? 0));
+                            }}
+                          >
+                            <option value="">Select an advance</option>
+                            {savedAllocations?.[0] && !unappliedAdvances.some((item) => item.id === savedAllocations[0].paymentId) && (
+                              <option value={savedAllocations[0].paymentId}>{savedAllocations[0].payment?.paymentNumber ?? 'Saved advance'}</option>
+                            )}
+                            {unappliedAdvances.map((item) => <option key={item.id} value={item.id}>{item.advanceNumber}</option>)}
+                          </select>
+                        </label>
+                        <label className="grid gap-1 text-xs">Advance to apply (LKR)
+                          <Input
+                            type="number" min={0} step="0.0001"
+                            value={advanceAmountToApply}
+                            onChange={(event) => {
+                              setAdvanceEditedFor(selectedGRN.id);
+                              setAdvanceAmountToApply(Number(event.target.value));
+                            }}
+                          />
+                        </label>
+                      </>
+                    )}
+                  </div>
+                ) : null}
+                {multipleSavedAdvances && <p className="text-xs">Existing advance allocations are preserved.</p>}
               </div>
 
               {/* Action Buttons (Right) */}
@@ -2079,7 +2178,7 @@ export function VendorBillCostingPage() {
                   <>
                     {isAuthorizedForVoid && (() => {
                       const billDate = existingBill?.invoiceDate || selectedGRN.receivedDate;
-                      const isLocked = periodLockService.isDateLocked(billDate);
+                      const isLocked = !isLiveGrn && Boolean(billDate && periodLockService.isDateLocked(billDate));
                       return (
                         <ConfirmButton
                           type="button"
@@ -2132,8 +2231,9 @@ export function VendorBillCostingPage() {
       {isCostedPrintModalOpen && (
         <PrintableGRN
           grn={selectedGRN}
-          costedPriceItems={printablePriceItems}
-          onClose={() => setIsCostedPrintModalOpen(false)}
+          open={isCostedPrintModalOpen}
+          pricingData={printablePriceItems}
+          onOpenChange={setIsCostedPrintModalOpen}
         />
       )}
     </div>

@@ -6,7 +6,6 @@ import {
   FileSpreadsheet,
   BookOpen,
   Receipt,
-  Users,
   Search,
   ArrowRight,
   ShieldCheck,
@@ -95,17 +94,6 @@ const REPORT_CARDS: ReportCardItem[] = [
     badge: '18% Standard Rate',
     badgeColor: 'bg-amber-50 text-amber-700 border-amber-200',
     features: ['Taxable Sales Base', '18% Output VAT', 'Inland Revenue Dept Filing'],
-  },
-  {
-    id: 'commissions',
-    title: 'Commissions Sub-Ledger',
-    category: 'Sales Compensation',
-    description: 'Tracks earned sales representative commissions and accrued liabilities under General Ledger code 2030.',
-    path: '/finance/commissions',
-    icon: Users,
-    badge: 'GL Code 2030',
-    badgeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-    features: ['Per-Rep Breakdown', 'Invoiced Sales Base', 'Accrued vs Paid Balances'],
   },
 ];
 
