@@ -46,8 +46,9 @@ export function ExecutiveHeader({
               <span className="h-1.5 w-1.5 rounded-full bg-primary" />
               {roleBadge}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 border border-amber-200/80">
-              UI Preview · Mock Data
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 border border-emerald-200/80">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Live Data
             </span>
           </div>
           <h1 className="mt-2 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">

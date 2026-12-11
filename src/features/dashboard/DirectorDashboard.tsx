@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ResponsiveContainer,
@@ -20,10 +20,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ShieldCheck,
-  LayoutDashboard,
-  Wallet,
-  CreditCard,
-  Palette,
+  ArrowLeft,
   MapPin,
   Boxes,
   ArrowUpRight,
@@ -42,7 +39,11 @@ import { Button } from '../../components/ui/button';
 import { formatCurrency } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import type { DashboardRange } from '../../api/dashboards/dashboards.types';
-import { getMockDirectorDashboard } from './mock/dashboardMockData';
+import { useDirectorDashboard } from '../../api/dashboards/dashboards.hooks';
+import {
+  DashboardErrorState,
+  DashboardLoadingSkeleton,
+} from './components/executive/DashboardStateViews';
 import {
   ExecutiveHeader,
 } from './components/executive/ExecutiveHeader';
@@ -65,7 +66,15 @@ export function DirectorDashboard() {
   const [range, setRange] = useState<DashboardRange>('30d');
   const [selectedAreaId, setSelectedAreaId] = useState<string>('ALL');
   const [activeRevenueTab, setActiveRevenueTab] = useState<RevenueSeriesTab>('total');
-  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const {
+    data: dashboard,
+    isPending,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useDirectorDashboard(range, selectedAreaId);
 
   const tabParam = searchParams.get('tab');
   const activeTab =
@@ -78,93 +87,27 @@ export function DirectorDashboard() {
   const sectionParam = searchParams.get('section');
   const activeSection = sectionParam === 'appearance' ? 'appearance' : 'credit-terms';
 
-  const handleTabChange = (
-    tab: 'overview' | 'settings' | 'cash-in-hand',
-    section?: 'appearance' | 'credit-terms',
-  ) => {
-    if (tab === 'settings') {
-      setSearchParams({ tab: 'settings', section: section || activeSection });
-    } else if (tab === 'cash-in-hand') {
-      setSearchParams({ tab: 'cash-in-hand' });
-    } else {
-      setSearchParams({});
-    }
-  };
-
-  const dashboard = useMemo(
-    () => getMockDirectorDashboard(range, selectedAreaId),
-    [range, selectedAreaId],
-  );
-
   const handleRefresh = () => {
-    setIsRefreshing(true);
-    window.setTimeout(() => setIsRefreshing(false), 450);
+    void refetch();
   };
 
-  const renderTopTabs = () => (
-    <div className="flex items-center gap-1.5 bg-slate-100/90 p-1 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar border border-slate-200/70">
-      <button
-        type="button"
-        onClick={() => handleTabChange('overview')}
-        className={cn(
-          'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap',
-          activeTab === 'overview'
-            ? 'font-bold bg-white text-slate-900 shadow-xs'
-            : 'font-semibold text-slate-600 hover:text-slate-900',
-        )}
-      >
-        <LayoutDashboard className={cn('h-3.5 w-3.5', activeTab === 'overview' ? 'text-primary' : 'text-slate-500')} />
-        <span>Executive Overview</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => handleTabChange('cash-in-hand')}
-        className={cn(
-          'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap',
-          activeTab === 'cash-in-hand'
-            ? 'font-bold bg-white text-primary shadow-xs'
-            : 'font-semibold text-slate-600 hover:text-slate-900',
-        )}
-      >
-        <Wallet className={cn('h-3.5 w-3.5', activeTab === 'cash-in-hand' ? 'text-primary' : 'text-slate-500')} />
-        <span>Cash in Hand</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => handleTabChange('settings', 'credit-terms')}
-        className={cn(
-          'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap',
-          activeTab === 'settings' && activeSection === 'credit-terms'
-            ? 'font-bold bg-white text-primary shadow-xs'
-            : 'font-semibold text-slate-600 hover:text-slate-900',
-        )}
-      >
-        <CreditCard className="h-3.5 w-3.5" />
-        <span>Settings &gt; Credit Terms</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => handleTabChange('settings', 'appearance')}
-        className={cn(
-          'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap',
-          activeTab === 'settings' && activeSection === 'appearance'
-            ? 'font-bold bg-white text-primary shadow-xs'
-            : 'font-semibold text-slate-600 hover:text-slate-900',
-        )}
-      >
-        <Palette className="h-3.5 w-3.5" />
-        <span>Settings &gt; Appearance</span>
-      </button>
-    </div>
+  const renderBackToDashboard = () => (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() => setSearchParams({})}
+      className="h-8 rounded-xl text-xs font-semibold gap-1.5"
+    >
+      <ArrowLeft className="h-3.5 w-3.5" />
+      <span>Back to Dashboard</span>
+    </Button>
   );
 
   if (activeTab === 'cash-in-hand') {
     return (
-      <div className="space-y-5">
-        {renderTopTabs()}
+      <div className="space-y-4">
+        {renderBackToDashboard()}
         <PaymentListPage />
       </div>
     );
@@ -172,14 +115,28 @@ export function DirectorDashboard() {
 
   if (activeTab === 'settings') {
     return (
-      <div className="space-y-5">
-        {renderTopTabs()}
+      <div className="space-y-4">
+        {renderBackToDashboard()}
         {activeSection === 'appearance' ? (
           <AppearanceSettings />
         ) : (
           <CustomerCreditTermsSettings />
         )}
       </div>
+    );
+  }
+
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton />;
+  }
+
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Director Dashboard"
+      />
     );
   }
 
@@ -194,12 +151,14 @@ export function DirectorDashboard() {
     recentAuditTrail,
   } = dashboard;
 
-  const totalInventoryActive =
+  const totalInventoryActive = Math.max(
+    1,
     inventoryHealth.available +
-    inventoryHealth.reserved +
-    inventoryHealth.dispatch +
-    inventoryHealth.delivered +
-    inventoryHealth.damaged;
+      inventoryHealth.reserved +
+      inventoryHealth.dispatch +
+      inventoryHealth.delivered +
+      inventoryHealth.damaged,
+  );
 
   const b2bPct =
     kpis.totalNetRevenue.value > 0
@@ -212,8 +171,6 @@ export function DirectorDashboard() {
 
   return (
     <div className="space-y-6">
-      {renderTopTabs()}
-
       {/* Executive Command Header */}
       <ExecutiveHeader
         roleBadge="Director · Strategic Command"
@@ -222,7 +179,7 @@ export function DirectorDashboard() {
         range={range}
         onRangeChange={setRange}
         onRefresh={handleRefresh}
-        isRefreshing={isRefreshing}
+        isRefreshing={isFetching}
         rightSlot={
           <div className="relative">
             <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
