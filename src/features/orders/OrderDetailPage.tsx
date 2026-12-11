@@ -640,7 +640,7 @@ export function OrderDetailPage() {
               </Button>
             )}
 
-          {/* View Tax Invoices link (Single or Multi-invoicing) */}
+          {/* View invoices linked to the sales order */}
           {orderInvoices.length > 0 && (
             <Button
               size="sm"
@@ -655,7 +655,7 @@ export function OrderDetailPage() {
               className="border-primary-border text-primary-text hover:bg-primary-light text-xs gap-1.5 font-semibold"
             >
               <FileText className="h-3.5 w-3.5" />
-              {orderInvoices.length === 1 ? 'View Tax Invoice' : `View Invoices (${orderInvoices.length})`}
+              {orderInvoices.length === 1 ? 'View Invoice' : `View Invoices (${orderInvoices.length})`}
             </Button>
           )}
         </div>

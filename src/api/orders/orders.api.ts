@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiGetPaginated, apiPatch, apiPost } from '../client';
+import type { InvoiceDocumentData } from '../invoices/invoices.types';
 import type {
   CreateOrderItemPayload,
   CreateOrderPayload,
@@ -55,6 +56,12 @@ export const ordersApi = {
         suppressErrorToast: true,
       }),
     ),
+
+  getProFormaData: (id: string, signal?: AbortSignal) =>
+    apiGet<InvoiceDocumentData>(`/orders/${encodeURIComponent(id)}/proforma`, {
+      signal,
+      suppressErrorToast: true,
+    }),
 
   getActivity: (id: string, signal?: AbortSignal): Promise<OrderRecordApi[]> =>
     apiGet<OrderRecordApi[]>(`/orders/${encodeURIComponent(id)}/activity`, {
