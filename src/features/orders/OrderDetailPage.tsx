@@ -1064,14 +1064,6 @@ export function OrderDetailPage() {
                 <span>Applied Discount:</span>
                 <span className="font-mono font-medium tabular-nums">- {formatCurrency(order.discountAmount)}</span>
               </div>
-              <div className="flex justify-between text-slate-600">
-                <span>
-                  {order.taxEnabled !== false && order.taxAmount > 0
-                    ? `VAT (${order.taxRatePercentage ?? 18}%):`
-                    : 'Tax:'}
-                </span>
-                <span className="font-mono font-medium tabular-nums">{formatCurrency(order.taxAmount)}</span>
-              </div>
               <div className="flex justify-between border-t border-slate-300 pt-2 font-bold text-sm text-slate-900">
                 <span>Grand Total:</span>
                 <span className="font-mono font-bold text-primary tabular-nums">{formatCurrency(order.totalAmount)}</span>
