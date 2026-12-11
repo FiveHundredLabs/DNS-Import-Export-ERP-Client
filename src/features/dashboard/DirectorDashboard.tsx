@@ -253,7 +253,7 @@ export function DirectorDashboard() {
           title="Commercial Revenue & Channel Velocity"
           subtitle="VAT-free net invoiced B2B sales combined with net Showroom POS sales"
           headerRight={
-            <div className="inline-flex items-center rounded-xl border border-slate-200/80 bg-slate-50 p-1 gap-0.5">
+            <div className="inline-flex max-w-full flex-wrap items-center rounded-xl border border-slate-200/80 bg-slate-50 p-1 gap-0.5">
               {(
                 [
                   { id: 'total', label: 'Combined' },
@@ -299,9 +299,9 @@ export function DirectorDashboard() {
             </div>
           }
         >
-          <div className="h-[285px] w-full">
+          <div className="h-[320px] w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={revenueTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <ComposedChart data={revenueTrend} margin={{ top: 12, right: 8, left: 4, bottom: 4 }}>
                 <defs>
                   <linearGradient id="dirB2bGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor={palette.primaryGradStart} stopOpacity={0.95} />
@@ -318,6 +318,7 @@ export function DirectorDashboard() {
                   axisLine={false}
                   tickLine={false}
                   tick={{ fill: '#64748B', fontSize: 11 }}
+                  minTickGap={activeRevenueTab === 'pos' ? 18 : 12}
                   dy={6}
                 />
                 <YAxis
@@ -325,15 +326,26 @@ export function DirectorDashboard() {
                   axisLine={false}
                   tickLine={false}
                   tick={{ fill: '#94A3B8', fontSize: 11 }}
-                  tickFormatter={(v) => `${(v / 1_000_000).toFixed(1)}M`}
-                  width={48}
+                  tickFormatter={formatCompactLkr}
+                  width={68}
+                  label={{ value: 'Revenue (LKR)', angle: -90, position: 'insideLeft', fill: '#64748B', fontSize: 10 }}
                 />
-                <YAxis yAxisId="ord" orientation="right" hide />
+                <YAxis
+                  yAxisId="ord"
+                  orientation="right"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: '#D97706', fontSize: 11 }}
+                  allowDecimals={false}
+                  domain={[0, 'dataMax']}
+                  width={42}
+                  label={{ value: 'Orders', angle: 90, position: 'insideRight', fill: '#B45309', fontSize: 10 }}
+                />
                 <Tooltip
                   content={
                     <ExecutiveTooltip
                       valueFormatter={(val, name) =>
-                        name === 'Orders' ? `${val} orders` : formatCurrency(val)
+                        name === 'Order Volume' ? `${val} orders` : formatCurrency(val)
                       }
                     />
                   }
@@ -362,13 +374,13 @@ export function DirectorDashboard() {
                 )}
                 <Line
                   yAxisId="ord"
-                  type="monotone"
-                  dataKey="orders"
-                  name="Orders"
+                  type="linear"
+                  dataKey={activeRevenueTab === 'pos' ? 'posOrders' : activeRevenueTab === 'b2b' ? 'b2bOrders' : 'orders'}
+                  name="Order Volume"
                   stroke={palette.amber}
                   strokeWidth={2}
                   strokeDasharray="4 4"
-                  dot={{ r: 2.5, fill: palette.amber }}
+                  dot={{ r: 3, fill: palette.amber, stroke: '#fff', strokeWidth: 1 }}
                   activeDot={{ r: 5, fill: palette.amber, stroke: '#fff', strokeWidth: 2 }}
                 />
               </ComposedChart>
