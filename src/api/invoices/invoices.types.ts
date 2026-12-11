@@ -134,7 +134,7 @@ export interface PaginatedInvoicesResponse {
 }
 
 export interface InvoicePdfData {
-  company: { name: string; taxNumber: string; address: string; phone: string; email: string };
+  company: { name: string; address: string; phone: string; email: string; website: string; logoUrl: string };
   invoice: {
     id: string;
     invoiceNumber: string;
@@ -143,16 +143,18 @@ export interface InvoicePdfData {
     dueDate: string;
     creditDays: number;
     customerName: string;
-    customerTaxNumber?: string | null;
     billingAddress?: string | null;
+    orderNumber: string;
+    poNumber?: string | null;
+    terms: string;
+    representative: string;
+    shipDate?: string | null;
+    shippingAddress?: string | null;
+    deliveryNoteNumber?: string | null;
     notes?: string | null;
     financials: {
       subTotal: DecimalValue;
       discountTotal: DecimalValue;
-      taxableAmount: DecimalValue;
-      vatEnabled: boolean;
-      vatRate: DecimalValue;
-      taxAmount: DecimalValue;
       totalAmount: DecimalValue;
     };
     items: Array<{
@@ -165,7 +167,6 @@ export interface InvoicePdfData {
       discountPercentage: DecimalValue;
       discountAmount: DecimalValue;
       lineTotal: DecimalValue;
-      serialNumbers: string[];
     }>;
   };
 }

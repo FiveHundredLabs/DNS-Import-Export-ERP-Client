@@ -11,6 +11,7 @@ import { Textarea } from '../../components/ui/textarea';
 import { useAuth } from '../../hooks/useAuth';
 import { useInvoice, useInvoiceApprovalAction, useInvoicePdfData, useIssueInvoice, useUpdateInvoiceDraft } from '../../api/invoices/invoices.hooks';
 import type { InvoicePdfData, InvoiceStatus } from '../../api/invoices/invoices.types';
+import { InvoicePrintDocument } from './InvoicePrintDocument';
 import { InvoiceStatusBadge } from './InvoiceStatusBadge';
 import { extractErrorMessage } from '../../api/client';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -155,15 +156,7 @@ export function InvoiceDetailPage() {
           {history.length > 0 && <Card><CardHeader><CardTitle>Invoice Activity</CardTitle></CardHeader><CardContent><ol className="space-y-4">{history.map((record) => <li key={record.id} className="relative border-l border-slate-200 pb-1 pl-4 last:border-transparent"><span className="absolute -left-[5px] top-1 h-2 w-2 rounded-full bg-primary" /><p className="text-sm font-medium text-slate-800">{record.actionType.replace(/_/g, ' ')}</p><p className="text-xs text-slate-500">{record.actor?.fullName || record.actorName || record.actorRole || 'System'} Â· {formatDate(record.createdAt)}</p>{record.remark && <p className="mt-1 text-xs text-slate-600">{record.remark}</p>}</li>)}</ol></CardContent></Card>}
         </aside>
       </div>
-
-      {printData && <section id="invoice-print" className="print-document mx-auto max-w-4xl bg-white p-10 text-slate-900">
-        <div className="border-b-2 border-slate-900 pb-5"><h1 className="text-2xl font-bold">{printData.company.name}</h1><p className="mt-1 text-sm">{printData.company.address}</p><p className="text-sm">{printData.company.phone} · {printData.company.email}</p></div>
-        <div className="mt-6 flex justify-between gap-6"><div><h2 className="text-xl font-bold">INVOICE</h2><p className="mt-2 font-mono">{printData.invoice.invoiceNumber}</p><p className="text-sm">Date: {formatDate(printData.invoice.invoiceDate)}</p><p className="text-sm">Due: {formatDate(printData.invoice.dueDate)}</p></div><div className="max-w-sm text-right"><p className="font-semibold">Bill To</p><p>{printData.invoice.customerName}</p><p className="whitespace-pre-line text-sm">{printData.invoice.billingAddress}</p>{printData.invoice.customerTaxNumber && <p className="text-sm">Tax: {printData.invoice.customerTaxNumber}</p>}</div></div>
-        <table className="mt-8 w-full border-collapse text-sm"><thead><tr className="border-y border-slate-400"><th className="py-2 text-left">Description</th><th className="py-2 text-right">Qty</th><th className="py-2 text-right">Unit Price</th><th className="py-2 text-right">Discount</th><th className="py-2 text-right">Amount</th></tr></thead><tbody>{printData.invoice.items.map((item) => <tr key={item.id} className="border-b border-slate-200"><td className="py-3">{item.productName}<div className="text-xs text-slate-500">{item.productCode}{item.serialNumbers.length ? ` Â· ${item.serialNumbers.join(', ')}` : ''}</div></td><td className="py-3 text-right">{item.qty}</td><td className="py-3 text-right">{formatCurrency(Number(item.unitPrice))}</td><td className="py-3 text-right">{Number(item.discountPercentage).toFixed(2)}%</td><td className="py-3 text-right">{formatCurrency(Number(item.lineTotal))}</td></tr>)}</tbody></table>
-        <div className="ml-auto mt-6 max-w-xs space-y-2 text-sm"><div className="flex justify-between"><span>Subtotal</span><span>{formatCurrency(Number(printData.invoice.financials.subTotal))}</span></div><div className="flex justify-between"><span>Discount</span><span>{formatCurrency(Number(printData.invoice.financials.discountTotal))}</span></div><div className="flex justify-between border-t border-slate-400 pt-2 text-base font-bold"><span>Total</span><span>{formatCurrency(Number(printData.invoice.financials.totalAmount))}</span></div></div>
-        {printData.invoice.notes && <p className="mt-8 whitespace-pre-wrap text-sm">Notes: {printData.invoice.notes}</p>}
-      </section>}
-      <style>{'@media screen { .print-document { display: none; } } @media print { body { background: #fff !important; } .screen-only, main > :not(#invoice-print) { display: none !important; } #invoice-print { display: block !important; max-width: none !important; padding: 0 !important; } }'}</style>
+      {printData && <InvoicePrintDocument data={printData} />}
     </main>
   );
 }
