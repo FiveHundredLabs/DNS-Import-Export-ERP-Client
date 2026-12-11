@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
+import { useProfitLossReport } from '../../../../api/finance';
 import { ProfitLossReport } from '../../api/types';
 import { ReportDateFilterBar, DateFilterState } from './ReportDateFilterBar';
 import { ReportHeaderNav } from './ReportHeaderNav';
@@ -22,6 +23,7 @@ import { Card } from '../../../../components/ui/card';
 import { Badge } from '../../../../components/ui/badge';
 import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
+import { TableLoadingSkeleton, CardGridSkeleton } from '../../../../components/common/LoadingSkeleton';
 
 function computePriorPeriod(startDate: string, endDate: string) {
   const start = new Date(startDate);
@@ -50,19 +52,90 @@ function calculateVariance(current: number, prior: number) {
 
 export function ProfitLossPage() {
   const { getProfitLoss } = useFinanceLedger();
-  const [report, setReport] = useState<ProfitLossReport | null>(null);
-  const [priorReport, setPriorReport] = useState<ProfitLossReport | null>(null);
+  const [localReport, setLocalReport] = useState<ProfitLossReport | null>(null);
+  const [localPriorReport, setLocalPriorReport] = useState<ProfitLossReport | null>(null);
   const [comparePrior, setComparePrior] = useState<boolean>(false);
+  const [isLocalLoading, setIsLocalLoading] = useState<boolean>(false);
 
-  const [dateFilter, setDateFilter] = useState<DateFilterState>({
-    preset: 'THIS_MONTH',
-    startDate: '2026-09-01',
-    endDate: '2026-09-30',
+  const [dateFilter, setDateFilter] = useState<DateFilterState>(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+    return {
+      preset: 'THIS_MONTH',
+      startDate: `${y}-${m}-01`,
+      endDate: `${y}-${m}-${String(lastDay).padStart(2, '0')}`,
+    };
   });
 
   const [priorDateFilter, setPriorDateFilter] = useState<{ startDate: string; endDate: string }>(
-    () => computePriorPeriod('2026-09-01', '2026-09-30')
+    () => computePriorPeriod(dateFilter.startDate, dateFilter.endDate)
   );
+
+  // TanStack Query Hooks for Profit & Loss API
+  const { data: apiProfitLoss, isLoading: isApiLoading } = useProfitLossReport({
+    startDate: dateFilter.startDate,
+    endDate: dateFilter.endDate,
+  });
+
+  const { data: apiPriorProfitLoss } = useProfitLossReport(
+    comparePrior
+      ? {
+          startDate: priorDateFilter.startDate,
+          endDate: priorDateFilter.endDate,
+        }
+      : undefined
+  );
+
+  const loading = (isApiLoading && !localReport) || isLocalLoading;
+
+  const mapApiProfitLoss = (api: NonNullable<typeof apiProfitLoss>): ProfitLossReport => ({
+    dateRange: {
+      start: api.startDate?.slice(0, 10) || dateFilter.startDate,
+      end: api.endDate?.slice(0, 10) || dateFilter.endDate,
+    },
+    revenueItems: (api.revenue?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    })),
+    totalRevenue: parseFloat(api.revenue?.total ?? '0') || 0,
+    cogsItems: (api.costOfGoodsSold?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    })),
+    totalCogs: parseFloat(api.costOfGoodsSold?.total ?? '0') || 0,
+    grossProfit: parseFloat(api.grossProfit ?? '0') || 0,
+    expenseItems: (api.operatingExpenses?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    })),
+    totalOperatingExpenses: parseFloat(api.operatingExpenses?.total ?? '0') || 0,
+    netOperatingProfit: parseFloat(api.netProfit ?? '0') || 0,
+  });
+
+  const activeReport: ProfitLossReport | null = useMemo(() => {
+    if (apiProfitLoss) {
+      return mapApiProfitLoss(apiProfitLoss);
+    }
+    return localReport;
+  }, [apiProfitLoss, localReport]);
+
+  const activePriorReport: ProfitLossReport | null = useMemo(() => {
+    if (apiPriorProfitLoss && comparePrior) {
+      return mapApiProfitLoss(apiPriorProfitLoss);
+    }
+    return localPriorReport;
+  }, [apiPriorProfitLoss, comparePrior, localPriorReport]);
+
+  const report = activeReport;
+  const priorReport = activePriorReport;
 
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     revenue: true,
@@ -75,20 +148,27 @@ export function ProfitLossPage() {
   };
 
   const loadReport = useCallback(async () => {
-    const data = await getProfitLoss({
-      startDate: dateFilter.startDate,
-      endDate: dateFilter.endDate,
-    });
-    setReport(data);
-
-    if (comparePrior) {
-      const priorData = await getProfitLoss({
-        startDate: priorDateFilter.startDate,
-        endDate: priorDateFilter.endDate,
+    setIsLocalLoading(true);
+    try {
+      const data = await getProfitLoss({
+        startDate: dateFilter.startDate,
+        endDate: dateFilter.endDate,
       });
-      setPriorReport(priorData);
-    } else {
-      setPriorReport(null);
+      setLocalReport(data);
+
+      if (comparePrior) {
+        const priorData = await getProfitLoss({
+          startDate: priorDateFilter.startDate,
+          endDate: priorDateFilter.endDate,
+        });
+        setLocalPriorReport(priorData);
+      } else {
+        setLocalPriorReport(null);
+      }
+    } catch {
+      // Handled
+    } finally {
+      setIsLocalLoading(false);
     }
   }, [getProfitLoss, dateFilter.startDate, dateFilter.endDate, comparePrior, priorDateFilter.startDate, priorDateFilter.endDate]);
 
@@ -278,7 +358,14 @@ export function ProfitLossPage() {
         </div>
       </div>
 
-      {/* Summary KPI Cards */}
+      {loading ? (
+        <div className="space-y-6">
+          <CardGridSkeleton count={3} />
+          <TableLoadingSkeleton rows={10} cols={4} />
+        </div>
+      ) : (
+        <>
+          {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card className="p-4 border-slate-200">
           <div className="flex items-center justify-between">
@@ -650,6 +737,8 @@ export function ProfitLossPage() {
           </div>
         </div>
       </Card>
+        </>
+      )}
 
       {/* Corporate Sign-Off Block */}
       <CorporateSignatureBlock date={dateFilter.endDate} />

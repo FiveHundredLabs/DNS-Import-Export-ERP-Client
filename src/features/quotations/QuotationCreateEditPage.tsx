@@ -1,13 +1,17 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
 import { useQuotations } from '../../hooks/useQuotations';
+import { quotationsApi } from '../../api/quotations/quotations.api';
 import { useTax } from '../../hooks/useTax';
 import { customerService } from '../../services/CustomerService';
 import { productService } from '../../services/ProductService';
-import { batchInventoryService } from '../../services/BatchInventoryService';
+import { productsApi } from '../../api/products/products.api';
+import { useCreditTermsConfig } from '../../api/credit-terms/credit-terms.hooks';
 import { Customer } from '../../types/customer';
 import { Product } from '../../types/product';
+import { StockBatch } from '../../types/inventory';
 import { CustomerSelector } from '../../components/selectors/CustomerSelector';
 import { CustomerSummaryCard } from '../../components/selectors/CustomerSummaryCard';
 import { ProductSelector } from '../../components/selectors/ProductSelector';
@@ -65,17 +69,28 @@ export function QuotationCreateEditPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
-  const { currentUser } = useAuth();
+  const { currentUser, refreshCurrentUser } = useAuth();
+
+  useEffect(() => {
+    if (currentUser?.role === 'AREA_MANAGER') {
+      void refreshCurrentUser();
+    }
+  }, [currentUser?.id, currentUser?.role, refreshCurrentUser]);
   const { createQuotation, updateQuotation } = useQuotations();
   const { taxEnabled, taxRate, taxName } = useTax();
+  const { data: creditConfig } = useCreditTermsConfig();
 
   const isEdit = Boolean(id);
+  const { goBack, goBackToParent, getParentReturnState } = useNavigationContext(
+    isEdit && id ? `/quotations/${id}` : '/quotations',
+  );
 
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [isCustomerSelectorOpen, setIsCustomerSelectorOpen] = useState(false);
   const [items, setItems] = useState<LocalItem[]>([]);
-  const [isProductSelectorOpen, setIsProductSelectorOpen] = useState(false);
+  const [liveBatchesByProduct, setLiveBatchesByProduct] = useState<Record<string, StockBatch[]>>({});
   const [savedTaxConfig, setSavedTaxConfig] = useState<{ taxEnabled: boolean; taxRate: number } | null>(null);
+  const [creditDays, setCreditDays] = useState<number>(30);
   const [validUntil, setValidUntil] = useState(
     new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]
   );
@@ -87,15 +102,43 @@ export function QuotationCreateEditPage() {
   const [pageLoading, setPageLoading] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const loadActiveBatchesForProduct = async (product: Product): Promise<StockBatch[]> => {
+    try {
+      const res = await productsApi.getBatchPricing(product.id);
+      const activeOnly: StockBatch[] = (res.batches ?? [])
+        .filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0)
+        .map((b) => ({
+          id: b.id,
+          batchNumber: b.batchNumber,
+          productId: product.id,
+          productName: product.name,
+          sku: product.sku,
+          grnId: b.grnId,
+          grnNumber: b.grnNumber,
+          warehouseId: 'WH-MAIN',
+          receivedDate: b.receivedDate,
+          initialQuantity: b.initialQuantity,
+          availableQuantity: b.availableQuantity,
+          unitCost: b.unitCost,
+          sellingPrice: b.sellingPrice,
+          minFloorPricePercentage: b.minFloorPricePercentage,
+          status: 'ACTIVE',
+        }));
+      setLiveBatchesByProduct((prev) => ({ ...prev, [product.id]: activeOnly }));
+      return activeOnly;
+    } catch {
+      setLiveBatchesByProduct((prev) => ({ ...prev, [product.id]: [] }));
+      return [];
+    }
+  };
+
   // Load customer or existing quotation if editing
   useEffect(() => {
     async function loadInitialData() {
       try {
         setPageLoading(true);
         if (isEdit && id) {
-          const existing = await import('../../services/QuotationService').then((m) =>
-            m.quotationService.getQuotationById(id)
-          );
+          const existing = await quotationsApi.getById(id);
           if (!existing) {
             setFormError('Quotation not found.');
             return;
@@ -116,6 +159,13 @@ export function QuotationCreateEditPage() {
           if (cust) setSelectedCustomer(cust);
 
           setValidUntil(existing.validUntil);
+          setCreditDays(
+            existing.creditDays ??
+              cust?.commercialTerms?.creditDays ??
+              cust?.creditPeriod ??
+              creditConfig?.defaultCreditDays ??
+              30,
+          );
           setNotes(existing.notes || '');
           setTerms(existing.termsAndConditions || terms);
 
@@ -123,6 +173,7 @@ export function QuotationCreateEditPage() {
           for (const it of existing.items) {
             const prod = await productService.getProduct(it.productId);
             if (prod) {
+              await loadActiveBatchesForProduct(prod);
               localItems.push({
                 id: it.id,
                 product: prod,
@@ -143,7 +194,13 @@ export function QuotationCreateEditPage() {
                 setFormError('Selected customer is outside your assigned area.');
               } else {
                 setSelectedCustomer(cust);
-                if (cust.commercialTerms.paymentTermNotes) {
+                setCreditDays(
+                  cust.commercialTerms?.creditDays ??
+                    cust.creditPeriod ??
+                    creditConfig?.defaultCreditDays ??
+                    30,
+                );
+                if (cust.commercialTerms?.paymentTermNotes) {
                   setTerms(cust.commercialTerms.paymentTermNotes);
                 }
               }
@@ -165,26 +222,35 @@ export function QuotationCreateEditPage() {
       setFormError(`Cannot select ${customer.name}: this customer is assigned to another representative.`);
       return;
     }
-    if (currentUser.role === 'AREA_MANAGER' && currentUser.areaId && customer.areaId !== currentUser.areaId) {
+    if (
+      currentUser.role === 'AREA_MANAGER' &&
+      (!currentUser.areaId || customer.areaId !== currentUser.areaId)
+    ) {
       setFormError(`Cannot select ${customer.name}: this customer belongs to another area.`);
       return;
     }
     setFormError(null);
     setSelectedCustomer(customer);
+    setCreditDays(
+      customer.commercialTerms?.creditDays ??
+        customer.creditPeriod ??
+        creditConfig?.defaultCreditDays ??
+        30,
+    );
     setIsCustomerSelectorOpen(false);
-    if (customer.commercialTerms.paymentTermNotes) {
+    if (customer.commercialTerms?.paymentTermNotes) {
       setTerms(customer.commercialTerms.paymentTermNotes);
     }
   };
 
-  const handleAddProduct = (product: Product) => {
+  const handleAddProduct = async (product: Product) => {
     const existingIndex = items.findIndex((it) => it.product.id === product.id);
     if (existingIndex >= 0) {
       const updated = [...items];
       updated[existingIndex].quantity += 1;
       setItems(updated);
     } else {
-      const activeBatches = batchInventoryService.getActiveBatches(product.id);
+      const activeBatches = await loadActiveBatchesForProduct(product);
       const defaultBatch = activeBatches[0];
 
       setItems([
@@ -199,7 +265,6 @@ export function QuotationCreateEditPage() {
         },
       ]);
     }
-    setIsProductSelectorOpen(false);
   };
 
   const handleSelectBatch = (index: number, batchId: string) => {
@@ -212,7 +277,8 @@ export function QuotationCreateEditPage() {
         selectedBatchNumber: undefined,
       };
     } else {
-      const batch = batchInventoryService.getBatchById(batchId);
+      const productBatches = liveBatchesByProduct[item.product.id] ?? [];
+      const batch = productBatches.find((b) => b.id === batchId);
       if (batch) {
         updated[index] = {
           ...item,
@@ -266,8 +332,10 @@ export function QuotationCreateEditPage() {
         requiresSpecialApproval: loyaltyEval.requiresApproval,
       };
 
-      const productBatches = batchInventoryService.getActiveBatches(it.product.id);
-      const selectedBatch = it.selectedBatchId ? batchInventoryService.getBatchById(it.selectedBatchId) : null;
+      const productBatches = liveBatchesByProduct[it.product.id] ?? [];
+      const selectedBatch = it.selectedBatchId
+        ? productBatches.find((b) => b.id === it.selectedBatchId) ?? null
+        : null;
       const availableStock = selectedBatch
         ? selectedBatch.availableQuantity
         : Math.max(0, (it.product.stockOnHand ?? 0) - (it.product.damagedStock ?? 0));
@@ -288,23 +356,33 @@ export function QuotationCreateEditPage() {
         availableStock,
       };
     });
-  }, [items, selectedCustomer, currentUser, effectiveTaxEnabled, effectiveTaxRate]);
+  }, [items, selectedCustomer, currentUser, effectiveTaxEnabled, effectiveTaxRate, liveBatchesByProduct]);
+
+  const customerConfiguredCreditDays =
+    selectedCustomer?.commercialTerms?.creditDays ??
+    selectedCustomer?.creditPeriod ??
+    creditConfig?.defaultCreditDays ??
+    30;
+  const creditDaysExceeded = Boolean(selectedCustomer) && creditDays > customerConfiguredCreditDays;
 
   const totals = useMemo(() => {
     const grossSubtotal = calculatedItems.reduce((acc, it) => acc + it.subtotal, 0);
     const totalDiscount = calculatedItems.reduce((acc, it) => acc + it.discountAmount, 0);
     const totalTax = calculatedItems.reduce((acc, it) => acc + it.taxAmount, 0);
     const grandTotal = calculatedItems.reduce((acc, it) => acc + it.total, 0);
-    const anyRequiresApproval = calculatedItems.some((it) => it.evalResult.requiresSpecialApproval);
+    const discountRequiresApproval = calculatedItems.some((it) => it.evalResult.requiresSpecialApproval);
+    const anyRequiresApproval = discountRequiresApproval || creditDaysExceeded;
 
     return {
       grossSubtotal,
       totalDiscount,
       totalTax,
       grandTotal,
+      discountRequiresApproval,
+      creditDaysExceeded,
       anyRequiresApproval,
     };
-  }, [calculatedItems]);
+  }, [calculatedItems, creditDaysExceeded]);
 
   const handleSubmit = async (saveAsDraft: boolean) => {
     if (!selectedCustomer) {
@@ -331,17 +409,19 @@ export function QuotationCreateEditPage() {
           customerId: selectedCustomer.id,
           items: itemsPayload,
           validUntil,
+          creditDays,
           notes,
           termsAndConditions: terms,
           saveAsDraft,
         });
-        navigate(`/quotations/${id}`);
+        navigate(`/quotations/${id}`, { state: getParentReturnState() });
       } else {
         const created = await createQuotation({
           customerId: selectedCustomer.id,
           salesRepId: currentUser.id,
           items: itemsPayload,
           validUntil,
+          creditDays,
           notes,
           termsAndConditions: terms,
           saveAsDraft,
@@ -368,7 +448,7 @@ export function QuotationCreateEditPage() {
           { label: 'Quotations', href: '/quotations' },
           { label: isEdit ? 'Edit Draft' : 'New Quotation' },
         ]}
-        onBack={() => navigate('/quotations')}
+        onBack={() => (isEdit && id ? goBackToParent(`/quotations/${id}`) : goBack())}
         badge={
           <StatusBadge
             status={isEdit ? 'DRAFT' : 'NEW'}
@@ -437,6 +517,25 @@ export function QuotationCreateEditPage() {
               />
             </FormField>
 
+            <FormField label={`Credit Days (Customer Limit: ${customerConfiguredCreditDays}d)`}>
+              <Input
+                type="number"
+                min={0}
+                max={365}
+                value={creditDays}
+                onChange={(e) => setCreditDays(Math.max(0, Math.min(365, parseInt(e.target.value, 10) || 0)))}
+                className={cn(
+                  'h-8 text-xs font-mono',
+                  creditDaysExceeded ? 'border-amber-400 bg-amber-50/40 text-amber-900' : '',
+                )}
+              />
+              {creditDaysExceeded && (
+                <p className="text-[10px] text-amber-700 mt-1 font-medium">
+                  Exceeds customer configured {customerConfiguredCreditDays} credit days — Sales Manager approval required.
+                </p>
+              )}
+            </FormField>
+
             <div className="sm:col-span-2">
               <FormField label="Payment & Delivery Terms">
                 <textarea
@@ -457,15 +556,14 @@ export function QuotationCreateEditPage() {
         title={`Product Line Items (${items.length})`}
         icon={Package}
         noPadding
+        overflowVisible
         actions={
-          <Button
-            size="sm"
-            onClick={() => setIsProductSelectorOpen(true)}
-            className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs h-8 gap-1.5 font-medium cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Product
-          </Button>
+          <div className="w-full sm:w-80">
+            <ProductSelector
+              onSelect={handleAddProduct}
+              placeholder="Search & add product by name, SKU, or barcode..."
+            />
+          </div>
         }
       >
         {items.length === 0 ? (
@@ -473,7 +571,7 @@ export function QuotationCreateEditPage() {
             <Package className="h-8 w-8 text-slate-300 mx-auto mb-2" />
             <p className="font-medium text-slate-600">No product line items added yet.</p>
             <p className="text-[11px] text-slate-400 mt-1">
-              Click "Add Product" to select items from the central catalog.
+              Search by product name, SKU, or barcode above to add items from the central catalog.
             </p>
           </div>
         ) : (
@@ -718,13 +816,6 @@ export function QuotationCreateEditPage() {
                 <span className="font-mono tabular-nums font-medium">- {formatCurrency(totals.totalDiscount)}</span>
               </div>
 
-              <div className="flex justify-between text-slate-600">
-                <span>{effectiveTaxEnabled ? `${effectiveTaxRate}% ${taxName || 'VAT'}:` : 'Tax:'}</span>
-                <span className="font-mono tabular-nums font-medium">
-                  {effectiveTaxEnabled ? formatCurrency(totals.totalTax) : formatCurrency(0)}
-                </span>
-              </div>
-
               <div className="border-t border-slate-200 pt-2 flex justify-between font-semibold text-sm text-slate-900">
                 <span>Grand Total:</span>
                 <span className="text-primary font-mono font-semibold tabular-nums">{formatCurrency(totals.grandTotal)}</span>
@@ -736,9 +827,13 @@ export function QuotationCreateEditPage() {
               <div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-900 flex items-start gap-2">
                 <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold block">Special Approval Required</span>
+                  <span className="font-semibold block">Sales Manager Approval Required</span>
                   <span className="text-[11px] text-amber-800">
-                    Discounts exceed authorized rep limits. Submitting will route to Sales Manager for authorization.
+                    {totals.creditDaysExceeded && totals.discountRequiresApproval
+                      ? 'Credit days exceed customer limit and product discounts exceed loyalty allowance. Issuing will route to Sales Manager for approval.'
+                      : totals.creditDaysExceeded
+                      ? `Requested credit days (${creditDays}d) exceed customer configured ${customerConfiguredCreditDays}d limit. Issuing will route to Sales Manager for approval.`
+                      : 'Product discounts exceed customer loyalty allowance. Issuing will route to Sales Manager for approval.'}
                   </span>
                 </div>
               </div>
@@ -746,23 +841,13 @@ export function QuotationCreateEditPage() {
               <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-xs text-emerald-900 flex items-center gap-2">
                 <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
                 <span className="text-[11px] text-emerald-800 font-medium">
-                  All discounts within authorized limits. Quotation can be issued immediately.
+                  Within customer credit days and loyalty discount limits. Quotation will be issued directly without approval.
                 </span>
               </div>
             )}
           </CardContent>
         </Card>
       </div>
-
-      {/* Product Selector Catalog Modal */}
-      <Dialog open={isProductSelectorOpen} onOpenChange={setIsProductSelectorOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Add Product Item</DialogTitle>
-          </DialogHeader>
-          <ProductSelector onSelect={handleAddProduct} />
-        </DialogContent>
-      </Dialog>
 
       {/* Sticky Document Action Bar */}
       <DocumentActionBar
@@ -800,13 +885,13 @@ export function QuotationCreateEditPage() {
             <ConfirmButton
               type="button"
               size="sm"
-              confirmTitle={totals.anyRequiresApproval ? 'Submit Quotation for Approval' : 'Generate Quotation'}
+              confirmTitle={totals.anyRequiresApproval ? 'Submit Quotation for Sales Manager Approval' : 'Issue Quotation'}
               confirmMessage={
                 totals.anyRequiresApproval
-                  ? `Quotation contains discounts exceeding sales rep limits. Submit for manager approval?`
-                  : `Generate and issue official quotation totaling ${formatCurrency(totals.grandTotal)}?`
+                  ? `Quotation exceeds configured credit days or customer loyalty discount limits. Submit to Sales Manager for approval?`
+                  : `Issue official quotation totaling ${formatCurrency(totals.grandTotal)} directly without approval?`
               }
-              confirmText={totals.anyRequiresApproval ? 'Submit for Approval' : 'Generate Quotation'}
+              confirmText={totals.anyRequiresApproval ? 'Submit for Approval' : 'Issue Quotation'}
               onConfirm={() => handleSubmit(false)}
               disabled={isSubmitting || !selectedCustomer || items.length === 0}
               className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 font-semibold cursor-pointer shadow-xs"

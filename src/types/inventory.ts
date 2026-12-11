@@ -84,14 +84,19 @@ export interface GRNQualityInspection {
 }
 
 export interface UnitBarcodeRecord {
+  id?: string;
+  unitId?: string;
+  unitSeq?: number;
   unitIndex: number;
   unitBarcode: string;
+  barcode?: string;
   serialNumber?: string;
   status: 'PENDING_LABEL' | 'LABELED';
   labeledAt?: string;
 }
 
 export interface GRNItem {
+  id?: string;
   productId: string;
   productNameSnapshot: string;
   skuSnapshot: string;
@@ -142,9 +147,12 @@ export interface GRN {
   receivingLocationBay?: string;
   status: GRNStatus;
   items: GRNItem[];
+  backendManaged?: boolean;
   totalValue: number;
   receivedById: string;
   receivedByName?: string;
+  createdAt?: string;
+  updatedAt?: string;
   verifiedById?: string;
   verifiedByName?: string;
   approvedById?: string;
@@ -155,6 +163,19 @@ export interface GRN {
   inspection?: GRNQualityInspection;
   attachments?: GRNAttachment[];
   barcodesGenerated?: boolean;
+  costing?: {
+    id?: string;
+    totalLandedCost?: string | number | null;
+    apportionMethod?: 'BY_VALUE' | 'BY_QUANTITY';
+    freightCharges?: string | number | null;
+    otherLandingCosts?: string | number | null;
+    vatAmount?: string | number | null;
+    isVatRecoverable?: boolean | null;
+    appliedAdvanceAmount?: string | number | null;
+    itemsSubtotal?: string | number | null;
+    postedToGL?: boolean;
+    journalEntryId?: string | null;
+  } | null;
   barcodesConfirmed?: boolean;
   barcodesConfirmedAt?: string;
   barcodesConfirmedBy?: string;
@@ -218,6 +239,7 @@ export interface StockBatch {
   allocatedQuantity?: number;
   unitCost: number; // True landed cost per unit
   sellingPrice: number; // Current batch selling price
+  minFloorPricePercentage?: number;
   status: StockBatchStatus;
 }
 

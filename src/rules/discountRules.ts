@@ -96,22 +96,41 @@ export function getAllowedDiscountLevels(
   product?: Partial<Product> | null,
   customer?: Partial<Customer> | null
 ): number[] {
+  if (!product) return [];
+
+  const loyalty = normalizeCustomerLoyaltyLevel(customer);
+
+  const l1Raw = product.discountLevel1 ?? product.pricing?.discountLevel1;
+  const l2Raw = product.discountLevel2 ?? product.pricing?.discountLevel2;
+  const l3Raw = product.discountLevel3 ?? product.pricing?.discountLevel3;
+  const hasSlotFields = l1Raw !== undefined || l2Raw !== undefined || l3Raw !== undefined;
+
+  if (hasSlotFields) {
+    const l1 = Number(l1Raw ?? 0);
+    const l2 = Number(l2Raw ?? 0);
+    const l3 = Number(l3Raw ?? 0);
+    const permitted: number[] = [];
+    if (l1 > 0) permitted.push(Number(l1.toFixed(2)));
+    if ((loyalty === 'PREMIUM' || loyalty === 'PLATINUM') && l2 > 0) {
+      permitted.push(Number(l2.toFixed(2)));
+    }
+    if (loyalty === 'PLATINUM' && l3 > 0) {
+      permitted.push(Number(l3.toFixed(2)));
+    }
+    return Array.from(new Set(permitted)).sort((a, b) => a - b);
+  }
+
   const levels = getProductDiscountLevels(product);
   if (levels.length === 0) {
     return [];
   }
 
-  const loyalty = normalizeCustomerLoyaltyLevel(customer);
-
   switch (loyalty) {
     case 'NEW':
-      // Lowest available discount level only
       return levels.slice(0, 1);
     case 'PREMIUM':
-      // Lowest + second available discount level
       return levels.slice(0, 2);
     case 'PLATINUM':
-      // All available discount levels
       return levels.slice(0, 3);
     default:
       return levels.slice(0, 1);

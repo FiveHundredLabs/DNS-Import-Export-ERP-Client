@@ -1,0 +1,171 @@
+import type { InvoiceCollectionStatus } from '../customers/customers.types';
+
+export type InvoiceStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'ISSUED' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
+export type DecimalValue = string | number;
+
+export interface InvoiceQuery {
+  page?: number;
+  limit?: number;
+  status?: InvoiceStatus;
+  collectionStatus?: InvoiceCollectionStatus;
+  orderId?: string;
+  customerId?: string;
+  salesRepId?: string;
+  search?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface InvoiceItemApi {
+  id: string;
+  productId: string;
+  productName: string;
+  productCode: string;
+  uom?: string | null;
+  qty: number;
+  unitPrice: DecimalValue;
+  discountPercentage: DecimalValue;
+  discountAmount: DecimalValue;
+  lineSubTotal: DecimalValue;
+  lineTotal: DecimalValue;
+  units?: Array<{ unit: { id: string; barcode: string; serialNumber?: string | null; status: string } }>;
+}
+
+export interface InvoiceRecordApi {
+  id: string;
+  actionType: string;
+  actorId?: string | null;
+  actorName?: string | null;
+  actorRole?: string | null;
+  remark?: string | null;
+  oldValue?: unknown;
+  newValue?: unknown;
+  createdAt: string;
+  actor?: { id: string; fullName?: string | null; displayName?: string | null } | null;
+}
+
+export interface InvoiceApi {
+  id: string;
+  invoiceNumber: string;
+  orderId: string;
+  customerId: string;
+  customerName: string;
+  customerTaxNumber?: string | null;
+  billingAddress?: string | null;
+  salesRepId: string;
+  vatEnabled: boolean;
+  vatRate: DecimalValue;
+  status: InvoiceStatus;
+  invoiceDate: string;
+  creditDays: number;
+  dueDate: string;
+  subTotal: DecimalValue;
+  discountTotal: DecimalValue;
+  taxableAmount: DecimalValue;
+  taxAmount: DecimalValue;
+  totalAmount: DecimalValue;
+  paidAmount?: DecimalValue;
+  balanceAmount?: DecimalValue;
+  pendingPaymentAmount?: DecimalValue;
+  uncollectedAmount?: DecimalValue;
+  collectionStatus?: InvoiceCollectionStatus | null;
+  notes?: string | null;
+  postedToGL?: boolean;
+  journalEntryId?: string | null;
+  journal?: {
+    id: string;
+    entryNumber: string;
+    status: string;
+    transactionDate: string;
+  } | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  customer?: {
+    id: string;
+    displayName?: string | null;
+    companyName: string;
+    customerCode: string;
+    tinNumber?: string | null;
+    vatNumber?: string | null;
+    registrationAddress?: string | null;
+  };
+  order?: { id: string; orderNumber: string; status: string };
+  salesRep?: { id: string; fullName?: string | null; email?: string | null } | null;
+  creator?: { id: string; fullName?: string | null; email?: string | null } | null;
+  deliveryNotes?: Array<{
+    deliveryNote: { id: string; deliveryNoteNumber: string; status: string; deliveredAt?: string | null };
+  }>;
+  items: InvoiceItemApi[];
+  records?: InvoiceRecordApi[];
+  approvalRequired?: boolean;
+  approvalReasons?: string[];
+}
+
+export interface CreateInvoiceRequest {
+  orderId: string;
+  deliveryNoteIds: string[];
+  vatEnabled?: boolean;
+  vatRate?: number;
+  creditDays?: number;
+  salesRepId?: string;
+  notes?: string;
+}
+
+export interface EligibleInvoiceDeliveryNote {
+  id: string;
+  deliveryNoteNumber: string;
+  status: string;
+  dispatchedAt?: string | null;
+  deliveredAt?: string | null;
+  eligibleUnitCount: number;
+}
+
+export interface UpdateDraftInvoiceRequest {
+  vatEnabled?: boolean;
+  vatRate?: number;
+  creditDays?: number;
+  notes?: string;
+}
+
+export interface PaginatedInvoicesResponse {
+  data: InvoiceApi[];
+  meta: { total: number; page: number; limit: number; totalPages: number };
+}
+
+export interface InvoicePdfData {
+  company: { name: string; taxNumber: string; address: string; phone: string; email: string };
+  invoice: {
+    id: string;
+    invoiceNumber: string;
+    status: InvoiceStatus;
+    invoiceDate: string;
+    dueDate: string;
+    creditDays: number;
+    customerName: string;
+    customerTaxNumber?: string | null;
+    billingAddress?: string | null;
+    notes?: string | null;
+    financials: {
+      subTotal: DecimalValue;
+      discountTotal: DecimalValue;
+      taxableAmount: DecimalValue;
+      vatEnabled: boolean;
+      vatRate: DecimalValue;
+      taxAmount: DecimalValue;
+      totalAmount: DecimalValue;
+    };
+    items: Array<{
+      id: string;
+      productName: string;
+      productCode: string;
+      uom?: string | null;
+      qty: number;
+      unitPrice: DecimalValue;
+      discountPercentage: DecimalValue;
+      discountAmount: DecimalValue;
+      lineTotal: DecimalValue;
+      serialNumbers: string[];
+    }>;
+  };
+}

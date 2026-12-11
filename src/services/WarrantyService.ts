@@ -3,6 +3,7 @@ import { MockWarrantyRepository } from '../repositories/mock/MockWarrantyReposit
 import { ICustomerRepository } from '../repositories/ICustomerRepository';
 import { MockCustomerRepository } from '../repositories/mock/MockCustomerRepository';
 import { IProductRepository } from '../repositories/IProductRepository';
+import { ApiProductRepository } from '../repositories/ApiProductRepository';
 import { MockProductRepository } from '../repositories/mock/MockProductRepository';
 import { IInventoryRepository } from '../repositories/IInventoryRepository';
 import { MockInventoryRepository } from '../repositories/mock/MockInventoryRepository';
@@ -38,10 +39,6 @@ import {
   classifyUnitWarrantyStatus,
   calculateRemainingWarranty,
 } from '../rules/warrantyRules';
-import { MOCK_PRODUCTS } from '../mock/mockProducts';
-import { MOCK_INVOICES } from '../mock/mockInvoices';
-import { MOCK_GRNS } from '../mock/mockInventory';
-import { MOCK_CUSTOMERS } from '../mock/mockCustomers';
 
 export interface CreateClaimDTO {
   warrantyRecordId: string;
@@ -64,7 +61,7 @@ export class WarrantyService {
   ) {
     this.repo = repo || new MockWarrantyRepository();
     this.customerRepo = customerRepo || new MockCustomerRepository();
-    this.productRepo = productRepo || new MockProductRepository();
+    this.productRepo = productRepo || new ApiProductRepository();
     this.inventoryRepo = inventoryRepo || new MockInventoryRepository();
   }
 
@@ -204,7 +201,8 @@ export class WarrantyService {
     const effectiveFilters = { ...filters };
 
     if (user?.role === 'SALES_REP') {
-      const allowedCusts = MOCK_CUSTOMERS.filter((c) => c.assignedRepId === user.id);
+      const allCusts = (await this.customerRepo.getAll({ pageSize: 100 })).data;
+      const allowedCusts = allCusts.filter((c) => c.assignedRepId === user.id);
       const allowedCustIds = new Set(allowedCusts.map((c) => c.id));
 
       if (effectiveFilters.customerId && !allowedCustIds.has(effectiveFilters.customerId)) {
@@ -221,7 +219,8 @@ export class WarrantyService {
         totalPages: 1,
       };
     } else if (user?.role === 'AREA_MANAGER') {
-      const allowedCusts = MOCK_CUSTOMERS.filter((c) => c.areaId === user.areaId);
+      const allCusts = (await this.customerRepo.getAll({ pageSize: 100 })).data;
+      const allowedCusts = allCusts.filter((c) => c.areaId === user.areaId);
       const allowedCustIds = new Set(allowedCusts.map((c) => c.id));
 
       if (effectiveFilters.customerId && !allowedCustIds.has(effectiveFilters.customerId)) {
@@ -290,47 +289,25 @@ export class WarrantyService {
     const existingRecord = await this.getWarrantyByUnitBarcode(query);
 
     // 2. Identify Product
-    let product = MOCK_PRODUCTS.find(
-      (p) =>
-        (p.barcode && p.barcode.toLowerCase() === query) ||
-        p.sku.toLowerCase() === query ||
-        (existingRecord && p.id === existingRecord.productId)
-    );
-
-    if (!product) {
-      if (existingRecord) {
-        product = MOCK_PRODUCTS.find((p) => p.name === existingRecord.productName) || MOCK_PRODUCTS[0];
-      } else {
-        product =
-          MOCK_PRODUCTS.find((p) => p.barcode?.includes(query) || p.sku.toLowerCase().includes(query)) ||
-          MOCK_PRODUCTS[0];
-      }
+    let product: any = null;
+    if (this.productRepo) {
+      product =
+        (await this.productRepo.getByBarcode(query)) ||
+        (existingRecord?.productId ? await this.productRepo.getById(existingRecord.productId) : null);
     }
 
-    // 3. Identify Distributor Invoice & Sales Rep
-    let invoice = MOCK_INVOICES.find(
-      (inv) =>
-        (existingRecord &&
-          (inv.id === existingRecord.invoiceId || inv.invoiceNumber === existingRecord.invoiceNumber)) ||
-        inv.items.some((it) => it.productId === product?.id)
-    );
-    if (!invoice) {
-      invoice = MOCK_INVOICES[0];
+    if (!product && !existingRecord) {
+      return null;
     }
 
-    // 4. Identify GRN & Supplier
-    let grn = MOCK_GRNS.find((g) => g.items.some((it) => it.productId === product?.id));
-    if (!grn) {
-      grn = MOCK_GRNS[0];
-    }
-
-    // 5. Customer / Distributor
-    const customer =
-      MOCK_CUSTOMERS.find((c) => c.id === (existingRecord?.customerId || invoice?.customerId)) ||
-      MOCK_CUSTOMERS[0];
-
-    // 6. Warranty Expiry & Status Computation
+    const productName = existingRecord?.productName || product?.name || 'Unknown Product';
+    const sku = existingRecord?.sku || product?.sku || query;
+    const categoryName = product?.categoryName || 'General';
+    const productCost = product?.pricing?.costPrice || 0;
+    const sellingPrice = product?.pricing?.currentSellingPrice || 0;
     const defaultWarrantyPeriodMonths = product?.warrantyPeriodMonths || 12;
+
+    const customer = existingRecord?.customerId ? await this.customerRepo.getById(existingRecord.customerId) : null;
 
     if (existingRecord) {
       const remainingInfo = calculateRemainingWarranty(existingRecord.warrantyExpiryDate);
@@ -340,26 +317,26 @@ export class WarrantyService {
       return {
         barcode: existingRecord.barcode || barcodeQuery,
         serialNumber: existingRecord.serialNumber || `SN-${barcodeQuery.slice(-5)}`,
-        productId: product.id,
-        productName: product.name,
-        sku: product.sku,
-        categoryName: product.categoryName || 'Electrical Goods',
-        productCost: product.pricing?.costPrice || 2200,
-        sellingPrice: product.pricing?.currentSellingPrice || 3250,
+        productId: existingRecord.productId || product?.id || '',
+        productName,
+        sku,
+        categoryName,
+        productCost,
+        sellingPrice,
         defaultWarrantyPeriodMonths: existingRecord.warrantyPeriodMonths || defaultWarrantyPeriodMonths,
-        supplierId: grn?.supplierId || 'sup-001',
-        supplierName: grn?.supplierName || 'Schneider Electric Lanka (Pvt) Ltd',
-        grnId: grn?.id || 'GRN-2025-001',
-        grnNumber: grn?.grnNumber || 'GRN-2025-001',
-        grnDate: '2025-01-02',
-        distributorInvoiceId: invoice.id,
-        distributorInvoiceNumber: invoice.invoiceNumber,
-        distributorInvoiceDate: invoice.issueDate,
-        salesRepId: invoice.salesRepId || 'usr-106',
-        salesRepName: invoice.salesRepName || 'Kasun Wickramasinghe',
-        distributorId: customer.id,
-        distributorName: customer.name,
-        distributorCode: customer.code,
+        supplierId: '',
+        supplierName: '',
+        grnId: '',
+        grnNumber: '',
+        grnDate: '',
+        distributorInvoiceId: existingRecord.invoiceId || '',
+        distributorInvoiceNumber: existingRecord.invoiceNumber || '',
+        distributorInvoiceDate: existingRecord.saleDate || '',
+        salesRepId: '',
+        salesRepName: '',
+        distributorId: customer?.id || existingRecord.customerId || '',
+        distributorName: customer?.name || '',
+        distributorCode: customer?.code || '',
         isRegistered: true,
         warrantyRecordId: existingRecord.id,
         endCustomerSellingDate: existingRecord.dealerSoldDate || existingRecord.warrantyStartDate,
@@ -368,11 +345,9 @@ export class WarrantyService {
         warrantyExpiryDate: existingRecord.warrantyExpiryDate,
         warrantyStatus: remainingInfo.status,
         remainingPeriodText: remainingInfo.displayText,
-        receiptPhotoUrl:
-          existingRecord.receiptPhotoUrl ||
-          'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80',
-        endCustomerName: existingRecord.endCustomerName || 'Perera Constructions',
-        endCustomerPhone: existingRecord.endCustomerPhone || '+94 77 123 4567',
+        receiptPhotoUrl: existingRecord.receiptPhotoUrl || undefined,
+        endCustomerName: existingRecord.endCustomerName || '',
+        endCustomerPhone: existingRecord.endCustomerPhone || '',
         canRegister: user && (user.role === 'AREA_MANAGER' || user.role === 'SALES_REP') ? false : true,
         canClaim: user && (user.role === 'AREA_MANAGER' || user.role === 'SALES_REP') ? false : canClaim,
         isExpired,
@@ -385,27 +360,27 @@ export class WarrantyService {
     // Unregistered product dossier
     return {
       barcode: barcodeQuery,
-      serialNumber: `SN-${product.sku.slice(0, 3)}-${barcodeQuery.slice(-5)}`,
-      productId: product.id,
-      productName: product.name,
-      sku: product.sku,
-      categoryName: product.categoryName || 'Electrical Goods',
-      productCost: product.pricing?.costPrice || 2200,
-      sellingPrice: product.pricing?.currentSellingPrice || 3250,
+      serialNumber: `SN-${sku.slice(0, 3)}-${barcodeQuery.slice(-5)}`,
+      productId: product?.id || '',
+      productName,
+      sku,
+      categoryName,
+      productCost,
+      sellingPrice,
       defaultWarrantyPeriodMonths,
-      supplierId: grn?.supplierId || 'sup-001',
-      supplierName: grn?.supplierName || 'Schneider Electric Lanka (Pvt) Ltd',
-      grnId: grn?.id || 'GRN-2025-001',
-      grnNumber: grn?.grnNumber || 'GRN-2025-001',
-      grnDate: '2025-01-02',
-      distributorInvoiceId: invoice.id,
-      distributorInvoiceNumber: invoice.invoiceNumber,
-      distributorInvoiceDate: invoice.issueDate,
-      salesRepId: invoice.salesRepId || 'usr-106',
-      salesRepName: invoice.salesRepName || 'Kasun Wickramasinghe',
-      distributorId: customer.id,
-      distributorName: customer.name,
-      distributorCode: customer.code,
+      supplierId: '',
+      supplierName: '',
+      grnId: '',
+      grnNumber: '',
+      grnDate: '',
+      distributorInvoiceId: '',
+      distributorInvoiceNumber: '',
+      distributorInvoiceDate: '',
+      salesRepId: '',
+      salesRepName: '',
+      distributorId: customer?.id || '',
+      distributorName: customer?.name || '',
+      distributorCode: customer?.code || '',
       isRegistered: false,
       warrantyStatus: 'NOT_REGISTERED',
       remainingPeriodText: 'Not Registered',
@@ -504,20 +479,19 @@ export class WarrantyService {
    * Provides items list for Sales Rep follow-up visits.
    */
   async getCustomerWarrantyTally(customerId: string, user?: User): Promise<CustomerWarrantyTally> {
+    const targetCustomer = await this.customerRepo.getById(customerId);
     if (user?.role === 'SALES_REP') {
-      const targetCustomer = MOCK_CUSTOMERS.find((c) => c.id === customerId);
       if (targetCustomer && targetCustomer.assignedRepId !== user.id) {
         throw new Error('Permission Denied: Customer is not assigned to this Sales Representative.');
       }
     } else if (user?.role === 'AREA_MANAGER') {
-      const targetCustomer = MOCK_CUSTOMERS.find((c) => c.id === customerId);
       if (targetCustomer && targetCustomer.areaId !== user.areaId) {
         throw new Error('Permission Denied: Customer is outside your assigned area.');
       }
     }
-    const customer = MOCK_CUSTOMERS.find((c) => c.id === customerId) || MOCK_CUSTOMERS[0];
+    const allCustomers = (await this.customerRepo.getAll({ pageSize: 100 })).data;
+    const customer = targetCustomer || allCustomers[0];
     const records = await this.repo.getRecordsByCustomerId(customerId);
-    const customerInvoices = MOCK_INVOICES.filter((inv) => inv.customerId === customerId);
 
     const items: CustomerWarrantyTallyItem[] = [];
 
@@ -544,34 +518,6 @@ export class WarrantyService {
         remainingPeriodText: remainingInfo.displayText,
       });
     });
-
-    // Ensure realistic demonstration numbers if mock records are fewer
-    const targetExpected = Math.max(items.length, customer.warrantyNotesExpected || 25);
-    if (items.length < targetExpected) {
-      const needed = targetExpected - items.length;
-      for (let i = 1; i <= needed; i++) {
-        const inv = customerInvoices[0] || MOCK_INVOICES[0];
-        const prod = MOCK_PRODUCTS[i % MOCK_PRODUCTS.length];
-        const dummyBarcode = `890102030${800 + i}`;
-        items.push({
-          id: `unreg-${customerId}-${i}`,
-          productId: prod.id,
-          productName: prod.name,
-          sku: prod.sku,
-          barcode: dummyBarcode,
-          serialNumber: `SN-${prod.sku.slice(0, 3)}-${1000 + i}`,
-          quantity: 1,
-          unit: 'PCS',
-          invoiceNumber: inv.invoiceNumber,
-          invoiceDate: inv.issueDate,
-          sellingDate: undefined,
-          isRegistered: false,
-          hasNoteReceipt: false,
-          warrantyStatus: 'NOT_REGISTERED',
-          remainingPeriodText: 'Pending Registration',
-        });
-      }
-    }
 
     const totalSupplied = items.length;
     const registeredCount = items.filter((i) => i.isRegistered).length;

@@ -1,6 +1,7 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useCustomers } from '../../hooks/useCustomers';
+import { useDebounce } from '../../hooks/useDebounce';
 import { CustomerTable } from './CustomerTable';
 import { CustomerCreateModal } from './CustomerCreateModal';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -26,6 +27,7 @@ export function CustomerListPage() {
   const location = useLocation();
   const { hasPermission, role, currentUser } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebounce(searchTerm, 350);
   const [selectedType, setSelectedType] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('edit');
@@ -36,11 +38,11 @@ export function CustomerListPage() {
     return {
       page: 1,
       pageSize: 50,
-      assignedRepId: role === 'SALES_REP' ? currentUser.id : undefined,
+      salesRepId: role === 'SALES_REP' ? currentUser.id : undefined,
       areaId: role === 'AREA_MANAGER' ? currentUser.areaId : undefined,
       approvalStage: 'APPROVED' as CustomerApprovalStage,
     };
-  }, [role, currentUser]);
+  }, [role, currentUser.id, currentUser.areaId]);
 
   const {
     customers,
@@ -58,28 +60,39 @@ export function CustomerListPage() {
     return customers.filter((c) => c.approvalStage === 'APPROVED');
   }, [customers]);
 
+  // Only update filters when debouncedSearch or selectedType actually changes (avoids duplicate fetch on mount)
+  useEffect(() => {
+    const nextSearch = debouncedSearch.trim() || undefined;
+    const nextType = (selectedType || undefined) as any;
+    setFilters((prev) => {
+      const nextSalesRepId = role === 'SALES_REP' ? currentUser.id : undefined;
+      const nextAreaId = role === 'AREA_MANAGER' ? currentUser.areaId : undefined;
+      if (
+        prev.search === nextSearch &&
+        prev.customerType === nextType &&
+        prev.salesRepId === nextSalesRepId &&
+        prev.areaId === nextAreaId
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        search: nextSearch,
+        customerType: nextType,
+        page: 1,
+        salesRepId: nextSalesRepId,
+        areaId: nextAreaId,
+        approvalStage: 'APPROVED',
+      };
+    });
+  }, [debouncedSearch, selectedType, role, currentUser.id, currentUser.areaId, setFilters]);
+
   const handleSearch = (q: string) => {
     setSearchTerm(q);
-    setFilters((prev) => ({
-      ...prev,
-      search: q,
-      page: 1,
-      assignedRepId: role === 'SALES_REP' ? currentUser.id : prev.assignedRepId,
-      areaId: role === 'AREA_MANAGER' ? currentUser.areaId : prev.areaId,
-      approvalStage: 'APPROVED',
-    }));
   };
 
   const handleTypeChange = (type: string) => {
     setSelectedType(type);
-    setFilters((prev) => ({
-      ...prev,
-      type: type || undefined,
-      page: 1,
-      assignedRepId: role === 'SALES_REP' ? currentUser.id : prev.assignedRepId,
-      areaId: role === 'AREA_MANAGER' ? currentUser.areaId : prev.areaId,
-      approvalStage: 'APPROVED',
-    }));
   };
 
   const canCreate = hasPermission('customers:create');

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { buildEntryNavigationState } from '../../utils/navigationContext';
 import { useAuth } from '../../hooks/useAuth';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -9,123 +9,66 @@ import { AmountDisplay } from '../../components/common/AmountDisplay';
 import { StatCard } from '../../components/common/StatCard';
 import {
   Users,
-  Target,
   DollarSign,
   AlertCircle,
   FileCheck2,
   PlusCircle,
   MapPin,
-  Clock,
-  ArrowRight,
   ShieldAlert,
   CreditCard,
-  Phone,
-  CheckCircle2,
   TrendingUp,
   ShoppingBag,
-  Package,
-  Layers,
-  Sparkles,
   ChevronRight,
-  Boxes,
   FileSpreadsheet,
+  Banknote,
+  Award,
 } from 'lucide-react';
+import { useAreaManagerDashboard } from '../../api/dashboards/dashboards.hooks';
+import {
+  DashboardErrorState,
+  DashboardLoadingSkeleton,
+} from './components/executive/DashboardStateViews';
 
 export function AreaManagerDashboard() {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  // Determine greeting based on current time
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
-  // Area Manager Metrics (Western Province Territory)
-  const todaySales = 185000;
-  const todayTarget = 250000;
-  const todayPercent = Math.round((todaySales / todayTarget) * 100);
+  const { data: dashboard, isPending, isError, error, refetch } = useAreaManagerDashboard();
 
-  const mtdSales = 18500000;
-  const mtdTarget = 22000000;
-  const mtdPercent = (mtdSales / mtdTarget) * 100;
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton />;
+  }
 
-  // Active Sales Reps in Managed Area
-  const salesReps = [
-    {
-      id: 'rep-01',
-      name: 'Kasun Perera',
-      territory: 'Kelaniya & Peliyagoda',
-      todaySales: 68500,
-      target: 75000,
-      achievement: 91,
-      activeVisits: 6,
-      phone: '+94771234567',
-    },
-    {
-      id: 'rep-02',
-      name: 'Nuwan Jayasinghe',
-      territory: 'Maharagama & High Level',
-      todaySales: 54000,
-      target: 65000,
-      achievement: 83,
-      activeVisits: 4,
-      phone: '+94772345678',
-    },
-    {
-      id: 'rep-03',
-      name: 'Ruwan Silva',
-      territory: 'Malabe & Kaduwela',
-      todaySales: 38500,
-      target: 55000,
-      achievement: 70,
-      activeVisits: 5,
-      phone: '+94773456789',
-    },
-    {
-      id: 'rep-04',
-      name: 'Sahan Wickramasinghe',
-      territory: 'Kottawa & Homagama',
-      todaySales: 24000,
-      target: 55000,
-      achievement: 44,
-      activeVisits: 3,
-      phone: '+94774567890',
-    },
-  ];
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Area Manager Dashboard"
+      />
+    );
+  }
 
-  // Recent Field Orders
-  const recentOrders = [
-    {
-      id: 'ord-01',
-      orderNumber: 'SO-2025-001',
-      customerName: 'Muthurajawela Engineering',
-      itemsCount: 4,
-      amount: 145000,
-      status: 'APPROVED',
-      time: '11:30 AM',
-    },
-    {
-      id: 'ord-02',
-      orderNumber: 'SO-2025-002',
-      customerName: 'Lanka Industrial Tools',
-      itemsCount: 2,
-      amount: 82500,
-      status: 'SPECIAL_APPROVAL',
-      time: '10:15 AM',
-    },
-    {
-      id: 'ord-03',
-      orderNumber: 'SO-2025-003',
-      customerName: 'Apex Machinery & Hardware',
-      itemsCount: 6,
-      amount: 210000,
-      status: 'PENDING_APPROVAL',
-      time: '09:40 AM',
-    },
-  ];
+  const { areaProfile, salesPerformance, kpis, warrantyAlert, teamLeaderboard, recentAreaOrders } =
+    dashboard;
+
+  const todayPercent =
+    salesPerformance.todayTarget && salesPerformance.todayTarget > 0
+      ? Math.round((salesPerformance.todaySales / salesPerformance.todayTarget) * 100)
+      : null;
+
+  const mtdPercent =
+    salesPerformance.mtdTarget && salesPerformance.mtdTarget > 0
+      ? (salesPerformance.mtdSales / salesPerformance.mtdTarget) * 100
+      : null;
 
   return (
-    <div className="w-full space-y-4 pb-4">
-      {/* 1. Mobile Header & Territory Banner */}
+    <div className="w-full space-y-4 pb-24 md:pb-4">
+      {/* 1. Territory Header Banner */}
       <div className="rounded-2xl bg-white text-slate-900 p-4 sm:p-6 shadow-xs border border-slate-200">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3.5">
@@ -133,18 +76,18 @@ export function AreaManagerDashboard() {
               <img src="/logo.png" alt="DNS Logo" className="h-full w-full object-contain" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide uppercase bg-primary-light text-primary-text border border-primary-border">
                   <MapPin className="h-3 w-3 text-primary" />
-                  {currentUser.areaName || 'Kelaniya Area'}
+                  {areaProfile.areaName}
                 </span>
                 <span className="text-[11px] text-slate-500 font-medium">Area Manager Hub</span>
               </div>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 mt-1">
-                {greeting}, {currentUser.name.split(' ')[0]}
+                {greeting}, {currentUser?.name?.split(' ')[0] || 'Manager'}
               </h1>
               <p className="text-xs text-slate-500 mt-0.5">
-                4 Active Route Sectors • 6 Field Officers Deployed
+                {areaProfile.activeRepsCount} Field Officers Deployed • {areaProfile.activeDealersCount} Active Territory Dealers
               </p>
             </div>
           </div>
@@ -171,107 +114,125 @@ export function AreaManagerDashboard() {
         </div>
       </div>
 
-      {/* 2. Today's Area Sales Hero Performance Card (Sales Rep Style) */}
-      <div className="rounded-2xl sm:rounded-3xl border border-emerald-200/90 bg-gradient-to-br from-emerald-500/[0.08] via-emerald-50/40 to-white p-4 sm:p-5 shadow-xs hover:shadow-sm transition-all relative overflow-hidden group min-w-0">
+      {/* 2. Today's Area Sales Hero Performance Card */}
+      <div className="rounded-2xl sm:rounded-3xl border border-emerald-200/90 bg-gradient-to-br from-emerald-500/[0.08] via-emerald-50/40 to-white p-4 sm:p-5 shadow-xs relative overflow-hidden min-w-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="h-9 w-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
               <DollarSign className="h-4 w-4" />
             </div>
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-950">
-                Today's Area Sales
+                Today&apos;s Area Sales
               </span>
-              <div className="text-[10px] text-slate-400 font-medium sm:hidden">Kelaniya Area Target</div>
+              <div className="text-[10px] text-slate-500 font-medium sm:hidden">{areaProfile.areaName}</div>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100/90 px-2.5 py-0.5 rounded-full border border-emerald-200/80 shrink-0">
-            <TrendingUp className="h-3 w-3" />
-            {todayPercent}% achieved
-          </span>
+          {todayPercent !== null ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100/90 px-2.5 py-0.5 rounded-full border border-emerald-200/80 shrink-0 tabular-nums">
+              <TrendingUp className="h-3 w-3" />
+              {todayPercent}% achieved
+            </span>
+          ) : (
+            <span className="text-[11px] font-medium text-slate-500 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">
+              No Daily Target
+            </span>
+          )}
         </div>
 
         <div className="mt-3 min-w-0">
-          <AmountDisplay amount={todaySales} className="text-slate-900 font-extrabold" />
+          <AmountDisplay amount={salesPerformance.todaySales} className="text-slate-900 font-extrabold" />
         </div>
 
-        {/* Progress Bar */}
-        <div className="mt-2.5 space-y-1">
-          <div className="h-1.5 w-full bg-emerald-100/90 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-500 ease-out"
-              style={{ width: `${Math.min(todayPercent, 100)}%` }}
-            />
+        {todayPercent !== null && salesPerformance.todayTarget !== null && (
+          <div className="mt-2.5 space-y-1">
+            <div className="h-1.5 w-full bg-emerald-100/90 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(todayPercent, 100)}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-xs text-slate-500 pt-0.5">
+              <span className="text-[11px] text-slate-500">
+                Daily Target: {formatCurrency(salesPerformance.todayTarget)}
+              </span>
+              <span className="font-semibold text-emerald-700 text-[10.5px] tabular-nums">
+                {todayPercent}% Pace
+              </span>
+            </div>
           </div>
-          <div className="flex items-center justify-between text-xs text-slate-500 pt-0.5">
-            <span className="text-[11px] text-slate-500">Daily Target: {formatCurrency(todayTarget)}</span>
-            <span className="font-semibold text-emerald-700 text-[10.5px]">{todayPercent}% Pace</span>
-          </div>
-        </div>
+        )}
 
-        {/* MTD Performance Secondary Bar */}
         <div className="mt-3 pt-2.5 border-t border-emerald-100/80 flex items-center justify-between text-xs gap-2 flex-wrap">
           <span className="text-slate-500 flex items-center gap-1.5 shrink-0">
             <TrendingUp className="h-3.5 w-3.5 text-emerald-600" /> Month-to-Date:
           </span>
-          <div className="font-semibold text-slate-800 tabular-nums min-w-0">
-            {formatCurrency(mtdSales)}{' '}
-            <span className="text-slate-400 font-normal">/ {formatCurrency(mtdTarget)}</span>{' '}
-            <span className="text-emerald-600 font-bold ml-1">({formatPercentage(mtdPercent)})</span>
+          <div className="font-semibold text-slate-800 tabular-nums min-w-0 font-mono">
+            {formatCurrency(salesPerformance.mtdSales)}{' '}
+            {salesPerformance.mtdTarget !== null && (
+              <>
+                <span className="text-slate-400 font-normal">
+                  / {formatCurrency(salesPerformance.mtdTarget)}
+                </span>{' '}
+                {mtdPercent !== null && (
+                  <span className="text-emerald-600 font-bold ml-1">
+                    ({formatPercentage(mtdPercent)})
+                  </span>
+                )}
+              </>
+            )}
           </div>
         </div>
       </div>
 
-      {/* 3. Secondary KPI Cards (Exact Sales Rep Dashboard Styling) */}
+      {/* 3. Secondary KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
-        {/* Outstanding Receivables */}
         <StatCard
-          title="Outstanding"
-          value={formatCurrency(8420000)}
+          title="Area Outstanding"
+          value={formatCurrency(kpis.areaOutstandingAr)}
           variant="warning"
           icon={DollarSign}
           onClick={() => navigate('/customers')}
           className="cursor-pointer"
         />
 
-        {/* Pending Collections */}
         <StatCard
-          title="Pending Pmt"
-          value="5 Receipts"
+          title="Order Approvals"
+          value={`${kpis.pendingOrderApprovals} Pending`}
           variant="blue"
           icon={FileCheck2}
-          onClick={() => navigate('/payments')}
+          onClick={() => navigate('/approvals/orders')}
           className="cursor-pointer"
         />
 
-        {/* Active Sales Reps */}
         <StatCard
           title="Field Officers"
-          value="6 Active"
+          value={`${kpis.activeFieldOfficers} Active`}
           variant="indigo"
           icon={Users}
+          onClick={() => navigate('/my-performance')}
+          className="cursor-pointer"
         />
 
-        {/* Overdue Accounts */}
         <StatCard
-          title="Overdue"
-          value="2 Dealers"
+          title="Overdue Dealers"
+          value={`${kpis.overdueDealersCount} Dealers`}
           variant="danger"
           icon={AlertCircle}
-          onClick={() => navigate('/customers')}
+          onClick={() => navigate('/payments/collect?filter=OVERDUE')}
           className="cursor-pointer"
         />
       </div>
 
-      {/* 4. Horizontal Quick Actions Bar */}
+      {/* 4. Horizontal Quick Operations Bar — Strictly Authorized AREA_MANAGER Routes Only */}
       <div className="space-y-1.5">
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
           Quick Operations
         </span>
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
           <Link
             to="/customers"
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shadow-xs transition-colors shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shadow-xs shrink-0"
           >
             <Users className="h-4 w-4 text-primary" />
             <span>Customer Directory</span>
@@ -279,110 +240,122 @@ export function AreaManagerDashboard() {
 
           <Link
             to="/orders"
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shadow-xs transition-colors shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shadow-xs shrink-0"
           >
             <ShoppingBag className="h-4 w-4 text-emerald-600" />
             <span>Sales Orders</span>
           </Link>
 
           <Link
-            to="/payments/collect"
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shadow-xs transition-colors shrink-0"
+            to="/approvals/orders"
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shadow-xs shrink-0"
           >
-            <DollarSign className="h-4 w-4 text-amber-600" />
-            <span>Collect Payment</span>
+            <FileCheck2 className="h-4 w-4 text-amber-600" />
+            <span>Order Approvals</span>
           </Link>
 
           <Link
-            to="/inventory/stock"
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shadow-xs transition-colors shrink-0"
+            to="/reports/sales/collections"
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shadow-xs shrink-0"
           >
-            <Boxes className="h-4 w-4 text-purple-600" />
-            <span>Showroom Stock</span>
+            <Banknote className="h-4 w-4 text-teal-600" />
+            <span>Collection Tracking</span>
+          </Link>
+
+          <Link
+            to="/my-performance"
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shadow-xs shrink-0"
+          >
+            <Award className="h-4 w-4 text-primary" />
+            <span>My Performance</span>
           </Link>
 
           <Link
             to="/quotations"
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shadow-xs transition-colors shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shadow-xs shrink-0"
           >
-            <FileSpreadsheet className="h-4 w-4 text-cyan-600" />
+            <FileSpreadsheet className="h-4 w-4 text-purple-600" />
             <span>Quotations</span>
           </Link>
         </div>
       </div>
 
-      {/* 5. Important Action Alerts */}
-      <div className="space-y-2">
-        <div className="rounded-2xl border border-amber-300 bg-amber-50/70 p-3.5 sm:p-4">
+      {/* 5. Conditional Warranty Follow-Up Banner (Authorized via warranty:overview:read) */}
+      {warrantyAlert && warrantyAlert.unregisteredUnitsCount > 0 && (
+        <div
+          onClick={() => navigate('/warranty')}
+          className="rounded-2xl border border-amber-300 bg-amber-50/70 p-3.5 sm:p-4 cursor-pointer hover:bg-amber-50 transition-colors"
+        >
           <div className="flex items-start gap-3">
             <div className="p-2 rounded-xl bg-amber-100 text-amber-800 shrink-0">
               <ShieldAlert className="h-5 w-5" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h2 className="text-xs font-bold text-amber-900 uppercase tracking-wide">
-                  Warranty Follow-Up Required
+                  Warranty Registration Follow-Up
                 </h2>
-                <Badge variant="warning" className="text-[10.5px]">22 Pending Notes</Badge>
+                <Badge variant="warning" className="text-[10.5px]">
+                  {warrantyAlert.unregisteredUnitsCount} Unregistered Units
+                </Badge>
               </div>
               <p className="mt-1 text-xs text-amber-800 leading-relaxed">
-                Muthurajawela Engineering: 85 units sold, only 62 warranty slips returned. Instruct Sales Rep Kasun to collect remaining slips during today's visit.
+                Top pending account: <span className="font-semibold">{warrantyAlert.topDealerName}</span> ({warrantyAlert.topDealerPendingCount} sold units awaiting warranty registration).
               </p>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* 6. Today's Field Team & Leaderboard */}
+      {/* 6. Field Team Performance Leaderboard */}
       <Card className="rounded-2xl border-slate-200/90 overflow-hidden shadow-xs">
         <CardHeader className="py-3 px-4 border-b border-slate-100 flex flex-row items-center justify-between">
-          <div>
-            <CardTitle className="text-sm font-bold text-slate-900">
-              Field Team Performance
-            </CardTitle>
-            
-          </div>
-          <Link to="/reports" className="text-xs font-semibold text-primary hover:underline">
-            View Reports →
+          <CardTitle className="text-sm font-bold text-slate-900">
+            Field Team Performance ({areaProfile.areaName})
+          </CardTitle>
+          <Link to="/my-performance" className="text-xs font-semibold text-primary hover:underline">
+            Team Performance →
           </Link>
         </CardHeader>
         <CardContent className="p-0 divide-y divide-slate-100">
-          {salesReps.map((rep, idx) => (
-            <div key={rep.id} className="p-3.5 sm:p-4 hover:bg-slate-50/70 transition-colors">
+          {teamLeaderboard.map((rep, idx) => (
+            <div key={rep.repId} className="p-3.5 sm:p-4 hover:bg-slate-50/70 transition-colors">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 font-bold text-xs text-slate-700">
                     #{idx + 1}
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
-                      {rep.name}
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+                      <span className="truncate">{rep.repName}</span>
                       <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                        {rep.activeVisits} visits
+                        {rep.ordersCount} orders
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
-                      <MapPin className="h-3 w-3 text-slate-400" />
-                      {rep.territory}
+                    <div className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
+                      Collected: {formatCurrency(rep.approvedCollections)}
                     </div>
                   </div>
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="text-xs font-bold text-slate-900 tabular-nums">
-                    {formatCurrency(rep.todaySales)}
+                  <div className="text-xs font-bold text-slate-900 font-mono tabular-nums">
+                    {formatCurrency(rep.periodSales)}
                   </div>
-                  <div className="text-[10.5px] font-medium text-emerald-600 tabular-nums mt-0.5">
-                    {rep.achievement}% of target
+                  <div
+                    className={`text-[10.5px] font-semibold tabular-nums mt-0.5 ${
+                      rep.achievementPct >= 100 ? 'text-emerald-600' : 'text-amber-600'
+                    }`}
+                  >
+                    {rep.achievementPct.toFixed(1)}% of target
                   </div>
                 </div>
               </div>
 
-              {/* Progress mini bar */}
               <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2.5">
                 <div
-                  className="bg-primary h-full rounded-full"
-                  style={{ width: `${Math.min(rep.achievement, 100)}%` }}
+                  className={rep.achievementPct >= 100 ? 'bg-emerald-500 h-full rounded-full' : 'bg-primary h-full rounded-full'}
+                  style={{ width: `${Math.min(rep.achievementPct, 100)}%` }}
                 />
               </div>
             </div>
@@ -390,54 +363,52 @@ export function AreaManagerDashboard() {
         </CardContent>
       </Card>
 
-      {/* 7. Recent Field Orders (Mobile Cards) */}
+      {/* 7. Recent Area Sales Orders */}
       <Card className="rounded-2xl border-slate-200/90 overflow-hidden shadow-xs">
         <CardHeader className="py-3 px-4 border-b border-slate-100 flex flex-row items-center justify-between">
           <CardTitle className="text-sm font-bold text-slate-900">
-            Recent Sales Orders
+            Recent Area Sales Orders
           </CardTitle>
           <Link to="/orders" className="text-xs font-semibold text-primary hover:underline">
             All Orders →
           </Link>
         </CardHeader>
         <CardContent className="p-0 divide-y divide-slate-100">
-          {recentOrders.map((order) => (
+          {recentAreaOrders.map((order) => (
             <div
               key={order.id}
-              onClick={() => navigate(`/orders/${order.id}`)}
+              onClick={() => navigate('/orders', { state: buildEntryNavigationState(location, 'Dashboard') })}
               className="p-3.5 hover:bg-slate-50/70 transition-colors cursor-pointer flex items-center justify-between gap-3"
             >
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-mono text-xs font-bold text-primary">
                     {order.orderNumber}
                   </span>
                   <span className="text-[10px] text-slate-400 font-medium">
-                    {order.time}
+                    {order.createdAtLabel}
                   </span>
                   <Badge
                     variant={
-                      order.status === 'APPROVED'
+                      order.status === 'APPROVED' || order.status === 'DISPATCHED'
                         ? 'success'
-                        : order.status === 'SPECIAL_APPROVAL'
-                        ? 'warning'
-                        : 'secondary'
+                        : 'warning'
                     }
                     className="text-[10px] py-0"
                   >
-                    {order.status.replace('_', ' ')}
+                    {order.status.replace(/_/g, ' ')}
                   </Badge>
                 </div>
                 <div className="text-xs font-semibold text-slate-800 truncate mt-1">
                   {order.customerName}
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
-                  {order.itemsCount} Items
+                  By {order.createdByName} · {order.itemsCount} Items
                 </div>
               </div>
 
               <div className="text-right shrink-0">
-                <div className="text-xs font-bold text-slate-900 tabular-nums">
+                <div className="text-xs font-bold text-slate-900 font-mono tabular-nums">
                   {formatCurrency(order.amount)}
                 </div>
                 <ChevronRight className="h-4 w-4 text-slate-300 ml-auto mt-1" />

@@ -53,6 +53,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { PurchaseOrderApprovalQueue } from '../PurchaseOrderApprovalQueue';
 
 interface UnifiedPaymentRow {
   id: string;

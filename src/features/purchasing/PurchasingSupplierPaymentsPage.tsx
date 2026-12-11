@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { apService, SupplierPaymentRecord, VendorBill } from '../finance/services/apService';
 import { SupplierAdvance } from '../finance/api/types';
-import { useFinanceLedger } from '../finance/hooks/useFinanceLedger';
+import { useSuppliers } from '../../api/suppliers/suppliers.hooks';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
@@ -54,7 +54,8 @@ interface UnifiedPaymentRow {
 
 export function PurchasingSupplierPaymentsPage() {
   const { currentUser } = useAuth();
-  const { suppliers, loading: ledgerLoading } = useFinanceLedger();
+  const { data: suppliersData, isLoading: ledgerLoading } = useSuppliers({ limit: 100 });
+  const suppliers = suppliersData?.data ?? [];
 
   const [loading, setLoading] = useState(true);
   const [payments, setPayments] = useState<SupplierPaymentRecord[]>([]);
@@ -223,7 +224,7 @@ export function PurchasingSupplierPaymentsPage() {
         <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
         <div className="space-y-0.5 leading-relaxed">
           <p className="font-semibold text-blue-950">
-            Procurement Payment Transparency Mode ({currentUser.role.replace('_', ' ')})
+            Procurement Payment Transparency Mode ({currentUser?.role ? currentUser.role.replace('_', ' ') : 'Procurement'})
           </p>
           <p className="text-blue-800 text-[11px]">
             You have verified view-only visibility into supplier settlements and advance deposits. All disbursements are posted and governed by Finance AP.

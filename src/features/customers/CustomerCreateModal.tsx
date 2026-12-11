@@ -15,7 +15,7 @@ import { Customer, CustomerType, CustomerLoyaltyLevel } from '../../types/custom
 import { useAreas } from '../../hooks/useAreas';
 import { useUsers } from '../../hooks/useUsers';
 import { useAuth } from '../../hooks/useAuth';
-import { creditTermsConfigService } from '../../services/CreditTermsConfigService';
+import { useCreditTermsConfig } from '../../api/credit-terms/credit-terms.hooks';
 import { formatCurrency } from '../../utils/formatters';
 import {
   AlertCircle,
@@ -67,7 +67,18 @@ export function CustomerCreateModal({
   const isAreaManager = role === 'AREA_MANAGER';
   const isSalesRep = role === 'SALES_REP';
 
-  const defaultTerms = useMemo(() => creditTermsConfigService.getCreditTermsConfig(), []);
+  const { data: backendCreditConfig } = useCreditTermsConfig();
+  const defaultTerms = useMemo(
+    () => ({
+      defaultCreditDays: backendCreditConfig?.defaultCreditDays ?? 30,
+      defaultCreditLimit: backendCreditConfig?.defaultCreditLimit ?? 500000,
+      requireDirectorApprovalAboveDays: 60,
+      requireDirectorApprovalAboveLimit: 1000000,
+      defaultDiscountPercentage: 5,
+      maxDiscountPercentage: 10,
+    }),
+    [backendCreditConfig?.defaultCreditDays, backendCreditConfig?.defaultCreditLimit],
+  );
 
   // Form State
   const [code, setCode] = useState('');
@@ -90,6 +101,11 @@ export function CustomerCreateModal({
   // Territory
   const [areaId, setAreaId] = useState('');
   const [assignedRepId, setAssignedRepId] = useState('');
+
+  // Only active areas can be newly selected; preserve currently assigned area if editing
+  const selectableAreas = useMemo(() => {
+    return areas.filter((a) => (a.status || 'ACTIVE') === 'ACTIVE' || a.id === areaId);
+  }, [areas, areaId]);
 
   // Commercial Terms State (Allowed Credit Days & Credit Balance/Limit)
   const [creditDays, setCreditDays] = useState<number>(defaultTerms.defaultCreditDays);
@@ -165,9 +181,8 @@ export function CustomerCreateModal({
           setAssignedRepId('');
         }
 
-        const currentDefaults = creditTermsConfigService.getCreditTermsConfig();
-        setCreditDays(currentDefaults.defaultCreditDays);
-        setCreditLimit(currentDefaults.defaultCreditLimit);
+        setCreditDays(defaultTerms.defaultCreditDays);
+        setCreditLimit(defaultTerms.defaultCreditLimit);
       }
       setError(null);
       setFieldErrors({});
@@ -660,9 +675,9 @@ export function CustomerCreateModal({
                   className="bg-white"
                 >
                   <option value="">Select Area</option>
-                  {areas.map((a) => (
+                  {selectableAreas.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name}
+                      {a.name} {a.status === 'INACTIVE' ? '(Inactive)' : ''}
                     </option>
                   ))}
                 </Select>

@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useBalanceSheetReport, useProfitLossReport } from '../../../api/finance';
+import { extractErrorMessage } from '../../../api/client';
 import { useFinanceLedger } from '../hooks/useFinanceLedger';
 import { formatCurrency, formatDate } from '../../../utils/formatters';
 import { AmountDisplay } from '../../../components/common/AmountDisplay';
@@ -10,7 +11,6 @@ import {
   Scale,
   BookOpen,
   Receipt,
-  Users,
   Building2,
   FileSpreadsheet,
   ArrowRight,
@@ -27,37 +27,26 @@ import {
 import { Card } from '../../../components/ui/card';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
+import { DashboardSkeleton } from '../../../components/common/LoadingSkeleton';
 
 export function FinanceDashboardPage() {
-  const { accounts, journals, getProfitLoss, getBalanceSheet } = useFinanceLedger();
-  const [netProfit, setNetProfit] = useState<number>(0);
-  const [totalAssets, setTotalAssets] = useState<number>(0);
-  const [totalLiabilities, setTotalLiabilities] = useState<number>(0);
-  const [totalEquity, setTotalEquity] = useState<number>(0);
-
-  useEffect(() => {
-    async function loadKpis() {
-      try {
-        const [pnl, bs] = await Promise.all([getProfitLoss(), getBalanceSheet()]);
-        setNetProfit(pnl.netOperatingProfit);
-        setTotalAssets(bs.totalAssets);
-        setTotalLiabilities(bs.totalLiabilities);
-        setTotalEquity(bs.totalEquity);
-      } catch {
-        // Handled
-      }
-    }
-    loadKpis();
-  }, [getProfitLoss, getBalanceSheet]);
+  const { accounts, journals, loading, error } = useFinanceLedger();
+  const profitLoss = useProfitLossReport();
+  const balanceSheet = useBalanceSheetReport();
+  const reportsError = profitLoss.error ?? balanceSheet.error;
+  const netProfit = Number(profitLoss.data?.netProfit ?? 0);
+  const totalAssets = Number(balanceSheet.data?.summary.totalAssets ?? 0);
+  const totalLiabilities = Number(balanceSheet.data?.summary.totalLiabilities ?? 0);
+  const totalEquity = Number(balanceSheet.data?.summary.totalEquity ?? 0);
 
   const bankAccount = accounts.find((a) => a.code === '1010');
   const arAccount = accounts.find((a) => a.code === '1020');
-  const apAccount = accounts.find((a) => a.code === '2010');
+  const apAccount = accounts.find((a) => a.code === '2110');
 
   const dailyOperationalWorkflows = [
     {
       title: 'Review Pending Receipts',
-      description: 'Verify customer payments, POS collections, and remittance float.',
+      description: 'Review submitted customer payment handovers.',
       path: '/finance/ar/approvals',
       icon: CheckCircle2,
       badge: 'AR Daily',
@@ -67,7 +56,7 @@ export function FinanceDashboardPage() {
     {
       title: 'Cost Pending GRNs',
       description: 'Convert verified Goods Received Notes into supplier liability bills.',
-      path: '/finance/ap/bills/new',
+      path: '/finance/ap/bills',
       icon: Boxes,
       badge: 'AP Daily',
       actionText: 'Cost GRNs',
@@ -93,7 +82,7 @@ export function FinanceDashboardPage() {
     },
     {
       title: 'Cash Book & Vouchers',
-      description: 'Manage Petty Cash (1040) & Operating Float (1010) disbursements with manager approvals.',
+      description: 'View and post payment and receipt vouchers.',
       path: '/finance/cash-book',
       icon: Coins,
       badge: 'Petty Cash',
@@ -128,7 +117,7 @@ export function FinanceDashboardPage() {
     },
     {
       title: 'Receipt Approval Queue (AR)',
-      description: 'Approve sales rep & POS cash/cheque collections into bank float.',
+      description: 'Review sales rep cash, cheque, and transfer handovers.',
       path: '/finance/ar/approvals',
       icon: Clock,
       color: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -175,14 +164,33 @@ export function FinanceDashboardPage() {
       icon: Receipt,
       color: 'bg-amber-50 text-amber-700 border-amber-200',
     },
-    {
-      title: 'Commissions Sub-Ledger',
-      description: 'Sales representative accrued commissions under GL Code 2030.',
-      path: '/finance/commissions',
-      icon: Users,
-      color: 'bg-violet-50 text-violet-700 border-violet-200',
-    },
-  ];
+    ];
+
+  if (loading || profitLoss.isPending || balanceSheet.isPending) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Finance & Accounting Command Hub</h1>
+            <p className="text-sm text-slate-500 mt-1">
+              Real-time double-entry general ledger, sub-ledger reconciliation, automated cash verification, and financial reporting.
+            </p>
+          </div>
+        </div>
+        <DashboardSkeleton />
+      </div>
+    );
+  }
+
+  if (error || reportsError) {
+    return (
+      <div role="alert" className="space-y-3 rounded-lg border bg-card p-4">
+        <h1 className="font-semibold">Finance balances could not be loaded</h1>
+        <p className="text-sm text-muted-foreground">{error || extractErrorMessage(reportsError)}</p>
+        <Button variant="outline" onClick={() => window.location.reload()}>Retry</Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -236,7 +244,7 @@ export function FinanceDashboardPage() {
 
         <Card className="p-4 border-slate-200 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">Accounts Payable (2010)</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">Accounts Payable (2110)</span>
             <Receipt className="h-4 w-4 text-amber-600 shrink-0" />
           </div>
           <div className="mt-2 min-w-0">

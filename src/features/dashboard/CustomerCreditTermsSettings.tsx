@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { creditTermsConfigService } from '../../services/CreditTermsConfigService';
+import { useCreditTermsConfig, useUpdateCreditTermsConfig } from '../../api/credit-terms/credit-terms.hooks';
 import { CustomerCreditTermsConfig } from '../../types/creditTerms';
 import { determineCustomerApprovalRoute } from '../../rules/approvalRules';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
@@ -49,6 +50,9 @@ export function CustomerCreditTermsSettings() {
   const { role, currentUser } = useAuth();
   const isAuthorized = role === 'DIRECTOR' || role === 'MANAGER';
 
+  const { data: backendConfig } = useCreditTermsConfig({ enabled: isAuthorized });
+  const updateConfigMutation = useUpdateCreditTermsConfig();
+
   const [config, setConfig] = useState<CustomerCreditTermsConfig>(() =>
     creditTermsConfigService.getCreditTermsConfig()
   );
@@ -62,16 +66,28 @@ export function CustomerCreditTermsSettings() {
   const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
 
-  // Sync draft state with service
+  // Sync draft state with backend query or service
   useEffect(() => {
-    const current = creditTermsConfigService.getCreditTermsConfig();
-    setConfig(current);
-    setDraftDays(current.defaultCreditDays);
-    setDraftLimit(current.defaultCreditLimit);
-    setDraftGraceDays(current.gracePeriodDays);
-    setDraftDiscount(current.defaultDiscountPercentage);
-    setDraftMaxDiscount(current.maxDiscountPercentage);
-  }, []);
+    if (backendConfig) {
+      setConfig((prev) => ({
+        ...prev,
+        defaultCreditDays: backendConfig.defaultCreditDays ?? prev.defaultCreditDays,
+        defaultCreditLimit: backendConfig.defaultCreditLimit ?? prev.defaultCreditLimit,
+        updatedAt: backendConfig.updatedAt || prev.updatedAt,
+        updatedBy: backendConfig.updatedBy?.fullName || prev.updatedBy,
+      }));
+      setDraftDays(backendConfig.defaultCreditDays);
+      setDraftLimit(backendConfig.defaultCreditLimit);
+    } else {
+      const current = creditTermsConfigService.getCreditTermsConfig();
+      setConfig(current);
+      setDraftDays(current.defaultCreditDays);
+      setDraftLimit(current.defaultCreditLimit);
+      setDraftGraceDays(current.gracePeriodDays);
+      setDraftDiscount(current.defaultDiscountPercentage);
+      setDraftMaxDiscount(current.maxDiscountPercentage);
+    }
+  }, [backendConfig]);
 
   // Access Control Guard
   if (!isAuthorized) {
@@ -91,10 +107,15 @@ export function CustomerCreditTermsSettings() {
     );
   }
 
-  // Live approval evaluation based on draft values
-  const approvalEvaluation = determineCustomerApprovalRoute(draftDays, draftLimit);
+  // Live approval evaluation based on draft values against current backend/configured defaults
+  const approvalEvaluation = determineCustomerApprovalRoute(
+    draftDays,
+    draftLimit,
+    config.defaultCreditDays,
+    config.defaultCreditLimit,
+  );
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (draftDays <= 0 || draftDays > 365) {
       toast.error('Default Credit Days must be between 1 and 365 days.');
       return;
@@ -114,6 +135,11 @@ export function CustomerCreditTermsSettings() {
 
     setIsSaving(true);
     try {
+      await updateConfigMutation.mutateAsync({
+        defaultCreditDays: draftDays,
+        defaultCreditLimit: draftLimit,
+      });
+
       const updated = creditTermsConfigService.updateCreditTermsConfig(
         {
           defaultCreditDays: draftDays,
@@ -137,15 +163,26 @@ export function CustomerCreditTermsSettings() {
     }
   };
 
-  const handleReset = () => {
-    const res = creditTermsConfigService.resetToDefaults(currentUser);
-    setConfig(res);
-    setDraftDays(res.defaultCreditDays);
-    setDraftLimit(res.defaultCreditLimit);
-    setDraftGraceDays(res.gracePeriodDays);
-    setDraftDiscount(res.defaultDiscountPercentage);
-    setDraftMaxDiscount(res.maxDiscountPercentage);
-    toast.info('Restored default corporate credit terms (30 Days, LKR 500,000 Limit).');
+  const handleReset = async () => {
+    setIsSaving(true);
+    try {
+      await updateConfigMutation.mutateAsync({
+        defaultCreditDays: 30,
+        defaultCreditLimit: 500000,
+      });
+      const res = creditTermsConfigService.resetToDefaults(currentUser);
+      setConfig(res);
+      setDraftDays(res.defaultCreditDays);
+      setDraftLimit(res.defaultCreditLimit);
+      setDraftGraceDays(res.gracePeriodDays);
+      setDraftDiscount(res.defaultDiscountPercentage);
+      setDraftMaxDiscount(res.maxDiscountPercentage);
+      toast.info('Restored default corporate credit terms (30 Days, LKR 500,000 Limit).');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to reset credit terms configuration on server.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (

@@ -1,13 +1,15 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   SalesOrder,
   OrderActivityEvent,
   OrderActivityType,
 } from '../../types/order';
 import { useAuth } from '../../hooks/useAuth';
-import { orderActivityService } from '../../services/OrderActivityService';
-import { orderService } from '../../services/OrderService';
+import { ordersApi } from '../../api/orders/orders.api';
+import { orderQueryKeys } from '../../api/orders/orders.hooks';
+import type { OrderRecordApi } from '../../api/orders/orders.types';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/formatters';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -36,6 +38,7 @@ import {
   RefreshCw,
   CheckCheck,
   Receipt,
+  Lock,
   XCircle,
   Clock,
   Search,
@@ -70,6 +73,7 @@ export function OrderActivityTimeline({
 }: OrderActivityTimelineProps) {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const isSalesRep = currentUser.role === 'SALES_REP';
 
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'APPROVALS' | 'DISPATCH' | 'RETURNS' | 'INVOICES'>('ALL');
@@ -98,10 +102,67 @@ export function OrderActivityTimeline({
   const [replacementDN, setReplacementDN] = useState(`DN-2025-${Math.floor(1000 + Math.random() * 9000)}-R`);
   const [deliveryRecipient, setDeliveryRecipient] = useState(order.customerNameSnapshot.split(' ')[0] + ' Store Manager');
 
+  const { data: backendRecords = [] } = useQuery({
+    queryKey: orderQueryKeys.activity(order.id),
+    queryFn: ({ signal }) => ordersApi.getActivity(order.id, signal),
+    enabled: Boolean(order.id),
+    staleTime: 30_000,
+  });
+
   // Compute full chronological timeline (newest / latest at top, oldest at bottom)
-  const fullTimeline = useMemo(() => {
-    return orderActivityService.getOrderActivityTimeline(order, 'desc');
-  }, [order]);
+  const fullTimeline = useMemo<OrderActivityEvent[]>(() => {
+    const mapActionType = (actionType: string): OrderActivityType => {
+      switch (actionType) {
+        case 'ORDER_CREATED':
+          return 'ORDER_CREATED';
+        case 'ORDER_SUBMITTED':
+          return 'SUBMITTED_FOR_APPROVAL';
+        case 'AREA_MANAGER_VERIFIED':
+          return 'APPROVAL_ASSIGNED';
+        case 'ORDER_ESCALATED':
+          return 'APPROVAL_ESCALATED';
+        case 'ORDER_APPROVED':
+          return 'ORDER_APPROVED';
+        case 'ORDER_REJECTED':
+          return 'ORDER_REJECTED';
+        case 'ORDER_CANCELLED':
+          return 'ORDER_REJECTED';
+        case 'ORDER_CLOSED':
+          return 'DELIVERED';
+        case 'ORDER_DISPATCHED':
+        case 'DELIVERY_NOTE_CREATED':
+          return 'DISPATCH_INITIATED';
+        case 'INVOICE_ISSUED':
+          return 'INVOICE_ISSUED';
+        default:
+          return 'PRODUCT_MODIFIED';
+      }
+    };
+
+    const records: OrderRecordApi[] =
+      backendRecords.length > 0 ? backendRecords : [];
+    const mapped = records.map((rec): OrderActivityEvent => ({
+      id: rec.id,
+      orderId: rec.orderId,
+      type: mapActionType(rec.actionType),
+      title: rec.actionType.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      description: rec.remark || rec.actionType.replace(/_/g, ' '),
+      actorId: rec.actorId || '',
+      actorName: rec.actorName || 'System User',
+      actorRole: rec.actorRole || 'USER',
+      timestamp: rec.createdAt,
+    }));
+
+    if (mapped.length === 0 && order.activityLog && order.activityLog.length > 0) {
+      return [...order.activityLog].sort(
+        (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+      );
+    }
+
+    return mapped.sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+    );
+  }, [backendRecords, order.activityLog]);
 
   // Toggle card expansion
   const toggleExpand = (eventId: string) => {
@@ -172,7 +233,7 @@ export function OrderActivityTimeline({
   const isPendingApproval = order.status === 'PENDING_APPROVAL' || order.status === 'SPECIAL_APPROVAL';
   const approvalOwnerName =
     order.currentApprovalOwnerName ||
-    (order.currentApproverRole === 'AREA_MANAGER'
+    ((order.currentApproverRole as string) === 'AREA_MANAGER'
       ? 'Nimal Bandara (Area Manager)'
       : order.currentApproverRole === 'SALES_MANAGER'
       ? 'Kamal Perera (Sales Manager)'
@@ -184,58 +245,20 @@ export function OrderActivityTimeline({
 
   // Handlers for workflow actions
   const handleProductModifySubmit = async () => {
-    try {
-      setIsSubmitting(true);
-      const firstItem = order.items[0];
-      if (!firstItem) return;
-
-      const updatedItems = order.items.map((it, idx) => {
-        if (idx === 0) {
-          return {
-            productId: it.productId,
-            orderedQuantity: Math.max(1, it.orderedQuantity + modQtyChange),
-            requestedDiscountPercentage: it.discountPercentage,
-          };
-        }
-        return {
-          productId: it.productId,
-          orderedQuantity: it.orderedQuantity,
-          requestedDiscountPercentage: it.discountPercentage,
-        };
-      });
-
-      const updated = await orderActivityService.recordProductModification(
-        order.id,
-        {
-          items: updatedItems,
-          customerContactNotes: modCustomerNote,
-        },
-        currentUser
-      );
-
-      toast.success('Product modification recorded with before/after diff in timeline');
-      setActionModal(null);
-      if (onOrderUpdated) onOrderUpdated(updated);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to modify products');
-    } finally {
-      setIsSubmitting(false);
-    }
+    setActionModal(null);
+    navigate(`/orders/${order.id}/edit`);
   };
 
   const handleApproveSubmit = async () => {
     try {
       setIsSubmitting(true);
-      const updated = await orderActivityService.approveOrderAndReserveStock(
-        order.id,
-        currentUser,
-        approvalNote
-      );
+      const updated = await ordersApi.approve(order.id, { remark: approvalNote });
+      await queryClient.invalidateQueries({ queryKey: orderQueryKeys.all });
       toast.success('Order approved! Stock automatically reserved in inventory.');
       setActionModal(null);
       if (onOrderUpdated) onOrderUpdated(updated);
-    } catch (err: any) {
-      toast.error(err.message || 'Approval failed');
+    } catch {
+      // Error toast is already shown by the shared API interceptor (backend message).
     } finally {
       setIsSubmitting(false);
     }
@@ -245,141 +268,42 @@ export function OrderActivityTimeline({
   const handleSendForApproval = async () => {
     try {
       setIsSubmitting(true);
-      const updated = await orderService.submitOrder(
-        order.id,
-        currentUser,
-        'Submitted for manager approval from activity tracker.'
-      );
+      const updated = await ordersApi.submit(order.id, {
+        remark: 'Submitted for manager approval from activity tracker.',
+      });
+      await queryClient.invalidateQueries({ queryKey: orderQueryKeys.all });
       toast.success(`Order ${order.orderNumber} sent for approval!`);
       if (onOrderUpdated) onOrderUpdated(updated);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to submit order for approval');
+    } catch {
+      // Error toast is already shown by the shared API interceptor (backend message).
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleDispatchSubmit = async () => {
-    if (isSalesRep) {
-      toast.error('Permission Denied: Sales Representatives cannot dispatch orders.');
-      return;
-    }
-    try {
-      setIsSubmitting(true);
-      const updated = await orderActivityService.recordDeliveryNoteAndDispatch(
-        order.id,
-        {
-          deliveryNoteNumber: dispatchDeliveryNote,
-          vehicleNumber: dispatchVehicle,
-          driverName: dispatchDriver,
-          driverPhone: dispatchDriverPhone,
-          notes: 'Packed and verified by Stock Keeper. Out for delivery.',
-        },
-        currentUser
-      );
-      toast.success(`Delivery Note ${dispatchDeliveryNote} generated & order dispatched!`);
-      setActionModal(null);
-      if (onOrderUpdated) onOrderUpdated(updated);
-    } catch (err: any) {
-      toast.error(err.message || 'Dispatch failed');
-    } finally {
-      setIsSubmitting(false);
-    }
+    setActionModal(null);
+    navigate('/inventory/delivery-notes/new');
   };
 
   const handleReturnSubmit = async () => {
-    try {
-      setIsSubmitting(true);
-      const firstItem = order.items[0];
-      const updated = await orderActivityService.recordProductReturn(
-        order.id,
-        {
-          productId: firstItem.productId,
-          productName: firstItem.productNameSnapshot,
-          sku: firstItem.skuSnapshot,
-          returnedQuantity: returnQty,
-          reason: returnReason,
-        },
-        currentUser
-      );
-      toast.success('Customer product return / refusal recorded in timeline');
-      setActionModal(null);
-      if (onOrderUpdated) onOrderUpdated(updated);
-    } catch (err: any) {
-      toast.error(err.message || 'Return recording failed');
-    } finally {
-      setIsSubmitting(false);
-    }
+    setActionModal(null);
+    navigate('/inventory/delivery-notes');
   };
 
   const handleReplacementSubmit = async () => {
-    try {
-      setIsSubmitting(true);
-      const firstItem = order.items[0];
-      const updated = await orderActivityService.recordReplacementDispatch(
-        order.id,
-        {
-          replacementDeliveryNoteNumber: replacementDN,
-          productId: firstItem.productId,
-          productName: firstItem.productNameSnapshot,
-          sku: firstItem.skuSnapshot,
-          quantity: returnQty || 1,
-          notes: 'Factory-fresh replacement item dispatched to replace damaged box.',
-        },
-        currentUser
-      );
-      toast.success(`Replacement dispatched under ${replacementDN}`);
-      setActionModal(null);
-      if (onOrderUpdated) onOrderUpdated(updated);
-    } catch (err: any) {
-      toast.error(err.message || 'Replacement failed');
-    } finally {
-      setIsSubmitting(false);
-    }
+    setActionModal(null);
+    navigate('/inventory/delivery-notes/new');
   };
 
   const handleDeliverySubmit = async () => {
-    try {
-      setIsSubmitting(true);
-      const updated = await orderActivityService.recordDeliveryCompleted(
-        order.id,
-        {
-          recipientName: deliveryRecipient,
-          notes: 'Customer signed delivery note without further reservation.',
-        },
-        currentUser
-      );
-      toast.success('Order marked as delivered!');
-      setActionModal(null);
-      if (onOrderUpdated) onOrderUpdated(updated);
-    } catch (err: any) {
-      toast.error(err.message || 'Delivery completion failed');
-    } finally {
-      setIsSubmitting(false);
-    }
+    setActionModal(null);
+    navigate('/inventory/delivery-notes');
   };
 
   const handleInvoiceSubmit = async () => {
-    try {
-      setIsSubmitting(true);
-      const invNum = `INV-${order.orderNumber.replace('SO-', '')}`;
-      const updated = await orderActivityService.recordInvoiceIssuance(
-        order.id,
-        {
-          invoiceId: 'inv-' + order.id,
-          invoiceNumber: invNum,
-          totalAmount: order.totalAmount,
-        },
-        currentUser
-      );
-      toast.success(`Invoice ${invNum} issued successfully!`);
-      setActionModal(null);
-      if (onOrderUpdated) onOrderUpdated(updated);
-    } catch (err: any) {
-      toast.error(err.message || 'Invoice issuance failed');
-    } finally {
-      setIsSubmitting(false);
-    }
+    setActionModal(null);
+    navigate('/invoices/new');
   };
 
   // Helper icon and color mapper
@@ -663,16 +587,18 @@ export function OrderActivityTimeline({
                         {isSubmitting ? 'Sending...' : 'Send for Approval'}
                       </Button>
                     )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setActionModal('MODIFY_PRODUCTS')}
-                      className="h-8 text-[11px] gap-1 border-amber-300 text-amber-800 hover:bg-amber-50"
-                      title="Simulate Area Manager product/quantity modification"
-                    >
-                      <Sliders className="h-3 w-3 text-amber-600" />
-                      Modify Qty
-                    </Button>
+                    {['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser?.role || '') && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setActionModal('MODIFY_PRODUCTS')}
+                        className="h-8 text-[11px] gap-1 border-amber-300 text-amber-800 hover:bg-amber-50"
+                        title="Modify order products/quantities"
+                      >
+                        <Sliders className="h-3 w-3 text-amber-600" />
+                        Modify Qty
+                      </Button>
+                    )}
                     {isPendingApproval && (
                       <Button
                         size="sm"
@@ -1155,20 +1081,47 @@ export function OrderActivityTimeline({
                         </Button>
                       </div>
 
-                      <div className="flex items-center justify-between p-2 rounded-md bg-white border border-violet-200/60 text-xs">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-2 rounded-md bg-white border border-violet-200/60 text-xs">
                         <div>
                           <div className="text-slate-500 text-[10.5px]">Invoice Amount</div>
                           <div className="font-mono font-bold text-slate-900">
                             {formatCurrency(evt.invoiceDetails.totalAmount)}
                           </div>
                         </div>
-                        <div className="text-right">
+                        <div>
+                          <div className="text-slate-500 text-[10.5px]">Issued Date</div>
+                          <div className="font-semibold text-slate-800">
+                            {formatDateTime(evt.invoiceDetails.issuedAt)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500 text-[10.5px]">Units Issued</div>
+                          <div className="font-mono font-bold text-slate-900">
+                            {evt.invoiceDetails.unitCount.toLocaleString()}
+                          </div>
+                        </div>
+                        <div className="sm:text-right">
                           <div className="text-slate-500 text-[10.5px]">Issued By</div>
                           <div className="font-semibold text-slate-800">
                             {evt.invoiceDetails.issuedByName}
                           </div>
                         </div>
                       </div>
+                      {evt.invoiceDetails.items && evt.invoiceDetails.items.length > 0 && (
+                        <div className="space-y-1 rounded-md border border-violet-200/60 bg-white p-2 text-xs">
+                          {evt.invoiceDetails.items.map((item) => (
+                            <div key={item.productId} className="flex items-center justify-between gap-3">
+                              <span className="min-w-0 truncate text-slate-700">
+                                {item.productName}
+                                {item.sku && <span className="ml-1.5 font-mono text-[10px] text-slate-400">{item.sku}</span>}
+                              </span>
+                              <span className="shrink-0 font-mono font-semibold text-violet-800">
+                                {item.quantity.toLocaleString()} units
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
 

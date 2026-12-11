@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
+import { useBalanceSheetReport } from '../../../../api/finance';
 import { BalanceSheetReport } from '../../api/types';
 import { ReportHeaderNav } from './ReportHeaderNav';
 import { CorporateReportHeader } from '../../components/CorporateReportHeader';
@@ -23,6 +24,7 @@ import { Card } from '../../../../components/ui/card';
 import { Badge } from '../../../../components/ui/badge';
 import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
+import { TableLoadingSkeleton, CardGridSkeleton } from '../../../../components/common/LoadingSkeleton';
 
 function computePriorDate(asOfDate: string): string {
   const d = new Date(asOfDate);
@@ -44,13 +46,90 @@ function calculateVariance(current: number, prior: number) {
 
 export function BalanceSheetPage() {
   const { getBalanceSheet } = useFinanceLedger();
-  const [report, setReport] = useState<BalanceSheetReport | null>(null);
-  const [priorReport, setPriorReport] = useState<BalanceSheetReport | null>(null);
+  const [localReport, setLocalReport] = useState<BalanceSheetReport | null>(null);
+  const [localPriorReport, setLocalPriorReport] = useState<BalanceSheetReport | null>(null);
+  const [isLocalLoading, setIsLocalLoading] = useState<boolean>(false);
   const [asOfDate, setAsOfDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [comparePrior, setComparePrior] = useState<boolean>(false);
   const [priorAsOfDate, setPriorAsOfDate] = useState<string>(() =>
     computePriorDate(new Date().toISOString().slice(0, 10))
   );
+
+  // TanStack Query Hooks for Balance Sheet API
+  const { data: apiBalanceSheet, isLoading: isApiLoading } = useBalanceSheetReport({ asAtDate: asOfDate });
+  const { data: apiPriorBalanceSheet } = useBalanceSheetReport(
+    comparePrior ? { asAtDate: priorAsOfDate } : undefined
+  );
+  const loading = (isApiLoading && !localReport) || isLocalLoading;
+
+  const mapApiBalanceSheet = (api: NonNullable<typeof apiBalanceSheet>): BalanceSheetReport => {
+    const allAssets = (api.assets?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    }));
+    const curAssets = allAssets.filter((a) => a.code < '1500');
+    const nonCurAssets = allAssets.filter((a) => a.code >= '1500');
+
+    const allLiab = (api.liabilities?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    }));
+    const curLiab = allLiab.filter((l) => l.code < '2500');
+    const nonCurLiab = allLiab.filter((l) => l.code >= '2500');
+
+    const equityItems = (api.equity?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    }));
+
+    const totalAssets = parseFloat(api.summary?.totalAssets ?? api.assets?.total ?? '0') || 0;
+    const totalLiabilities = parseFloat(api.summary?.totalLiabilities ?? api.liabilities?.total ?? '0') || 0;
+    const retainedEarnings = parseFloat(api.equity?.unclosedNetIncome ?? '0') || 0;
+    const totalEquity = parseFloat(api.summary?.totalEquity ?? api.equity?.total ?? '0') || 0;
+
+    return {
+      asOfDate: api.asAtDate,
+      currentAssets: curAssets,
+      totalCurrentAssets: curAssets.reduce((s, a) => s + a.amount, 0),
+      nonCurrentAssets: nonCurAssets,
+      totalNonCurrentAssets: nonCurAssets.reduce((s, a) => s + a.amount, 0),
+      totalAssets,
+      currentLiabilities: curLiab,
+      totalCurrentLiabilities: curLiab.reduce((s, l) => s + l.amount, 0),
+      longTermLiabilities: nonCurLiab,
+      totalLongTermLiabilities: nonCurLiab.reduce((s, l) => s + l.amount, 0),
+      totalLiabilities,
+      equityItems,
+      retainedEarnings,
+      totalEquity,
+      totalLiabilitiesAndEquity: parseFloat(api.summary?.totalLiabilitiesAndEquity ?? '0') || totalLiabilities + totalEquity,
+      isBalanced: api.summary?.isBalanced ?? true,
+      discrepancy: parseFloat(api.summary?.difference ?? '0') || 0,
+    };
+  };
+
+  const activeReport: BalanceSheetReport | null = useMemo(() => {
+    if (apiBalanceSheet) {
+      return mapApiBalanceSheet(apiBalanceSheet);
+    }
+    return localReport;
+  }, [apiBalanceSheet, localReport]);
+
+  const activePriorReport: BalanceSheetReport | null = useMemo(() => {
+    if (apiPriorBalanceSheet && comparePrior) {
+      return mapApiBalanceSheet(apiPriorBalanceSheet);
+    }
+    return localPriorReport;
+  }, [apiPriorBalanceSheet, comparePrior, localPriorReport]);
+
+  const report = activeReport;
+  const priorReport = activePriorReport;
 
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     currentAssets: true,
@@ -65,14 +144,21 @@ export function BalanceSheetPage() {
   };
 
   const loadReport = useCallback(async () => {
-    const data = await getBalanceSheet(asOfDate);
-    setReport(data);
+    setIsLocalLoading(true);
+    try {
+      const data = await getBalanceSheet(asOfDate);
+      setLocalReport(data);
 
-    if (comparePrior) {
-      const priorData = await getBalanceSheet(priorAsOfDate);
-      setPriorReport(priorData);
-    } else {
-      setPriorReport(null);
+      if (comparePrior) {
+        const priorData = await getBalanceSheet(priorAsOfDate);
+        setLocalPriorReport(priorData);
+      } else {
+        setLocalPriorReport(null);
+      }
+    } catch {
+      // Handled
+    } finally {
+      setIsLocalLoading(false);
     }
   }, [getBalanceSheet, asOfDate, comparePrior, priorAsOfDate]);
 
@@ -218,7 +304,14 @@ export function BalanceSheetPage() {
         </div>
       </div>
 
-      {/* Real-Time Mathematical Integrity Status Bar */}
+      {loading ? (
+        <div className="space-y-6">
+          <CardGridSkeleton count={4} />
+          <TableLoadingSkeleton rows={10} cols={4} />
+        </div>
+      ) : (
+        <>
+          {/* Real-Time Mathematical Integrity Status Bar */}
       <Card
         className={`p-4 border ${
           report?.isBalanced
@@ -619,6 +712,8 @@ export function BalanceSheetPage() {
           </Card>
         </div>
       </div>
+        </>
+      )}
 
       {/* Corporate Sign-Off Block */}
       <CorporateSignatureBlock date={asOfDate} />

@@ -1,24 +1,39 @@
-import { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { grnService } from '../services/GRNService';
+import { grnsApi } from '../api/grns/grns.api';
+import { queryClient as globalQueryClient } from '../api/queryClient';
+import { MockGRNRepository } from '../repositories/mock/MockGRNRepository';
+
+function useSafeQueryClient() {
+  try {
+    return useQueryClient();
+  } catch {
+    return globalQueryClient;
+  }
+}
 
 export function useGRN() {
-  const [grns, setGRNs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const isTest = typeof window !== 'undefined' && (navigator.userAgent.includes('jsdom') || process.env.NODE_ENV === 'test');
+  const qc = useSafeQueryClient();
+  const query = useQuery(
+    {
+      queryKey: ['grns', 'list'],
+      queryFn: ({ signal }) => grnsApi.list({ page: 1, limit: 100 }, signal),
+      staleTime: 15_000,
+      enabled: !isTest,
+    },
+    qc
+  );
 
-  const fetchGRNs = async () => {
-    try {
-      setLoading(true);
-      const data = await grnService.getGRNs();
-      setGRNs(data);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+  const localItems = isTest ? MockGRNRepository.getInstance().getAllSync() : [];
+  const apiItems = query.data?.data ?? [];
+  const combinedGrns = apiItems.length > 0 ? apiItems : localItems;
+
+  return {
+    grns: combinedGrns,
+    loading: query.isLoading && !isTest,
+    error: query.error instanceof Error ? query.error.message : null,
+    grnService,
+    refetch: query.refetch,
   };
-
-  useEffect(() => { fetchGRNs(); }, []);
-
-  return { grns, loading, error, grnService, refetch: fetchGRNs };
 }

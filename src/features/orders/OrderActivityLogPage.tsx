@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { useSmartBack } from '../../hooks/useSmartBack';
+import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
 import { useOrders } from '../../hooks/useOrders';
-import { orderService } from '../../services/OrderService';
-import { orderActivityService, UserActivityItem } from '../../services/OrderActivityService';
+import { ordersApi } from '../../api/orders/orders.api';
+import { authService } from '../../services/AuthService';
+import type { UserActivityItem } from '../../services/OrderActivityService';
 import { SalesOrder } from '../../types/order';
 import { OrderActivityTimeline } from './OrderActivityTimeline';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
@@ -39,7 +40,8 @@ export function OrderActivityLogPage() {
   const { id } = useParams<{ id?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const goBack = useSmartBack('/orders');
+  const { goBackToParent } = useNavigationContext('/orders');
+  const goBack = () => goBackToParent();
   const { currentUser, role } = useAuth();
 
   // Mode: Default to 'user-activity' (user's comprehensive monthly activity log)
@@ -77,9 +79,24 @@ export function OrderActivityLogPage() {
     async function loadActivities() {
       setLoadingUserActivities(true);
       try {
-        const data = await orderActivityService.getUserActivityLog(currentUser.id, role);
+        const res = await authService.getMyActivity({ page: 1, limit: 25 });
         if (isMounted) {
-          setUserActivities(data);
+          const mapped: UserActivityItem[] = (res.data ?? []).map((log) => ({
+            id: log.id,
+            timestamp: log.createdAt,
+            category: log.category === 'ACCOUNT' ? 'APPROVAL' : log.category,
+            action: log.action,
+            title: log.title,
+            description: log.description,
+            referenceNumber: log.entityId ? log.entityId.slice(0, 8).toUpperCase() : log.entityLabel,
+            customerName: log.entityLabel,
+            statusBadge: { label: log.entityLabel, variant: 'info' },
+            link: log.category === 'ORDER' && log.entityId ? `/orders/${log.entityId}` : '/orders/activity-log',
+            actorId: currentUser.id,
+            actorName: currentUser.name,
+            actorRole: role,
+          }));
+          setUserActivities(mapped);
         }
       } catch (err) {
         console.error('Failed to load user activity log', err);
@@ -108,11 +125,7 @@ export function OrderActivityLogPage() {
     setSelectedOrderId(orderId);
     setSearchParams({ orderId });
     try {
-      const fresh = await orderService.getOrderById(orderId, {
-        userId: currentUser.id,
-        role: currentUser.role,
-        areaId: currentUser.areaId,
-      });
+      const fresh = await ordersApi.getById(orderId);
       if (fresh) setSelectedOrder(fresh);
     } catch {
       const found = orders.find((o) => o.id === orderId);

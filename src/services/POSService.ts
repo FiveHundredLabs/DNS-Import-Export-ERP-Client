@@ -31,8 +31,7 @@ import {
 } from '../rules/posRules';
 import { MockPOSRepository } from '../repositories/mock/MockPOSRepository';
 import { MockInventoryRepository } from '../repositories/mock/MockInventoryRepository';
-import { MockProductRepository } from '../repositories/mock/MockProductRepository';
-import { MOCK_PRODUCTS } from '../mock/mockProducts';
+import { ApiProductRepository } from '../repositories/ApiProductRepository';
 
 export interface CheckoutItemInput {
   productId: string;
@@ -926,17 +925,6 @@ export class POSService {
         } else if (!name || unitPrice === undefined) {
           throw new Error(`Product "${item.productId}" not found in Product Master.`);
         }
-      } else {
-        const prod = MOCK_PRODUCTS.find((p) => p.id === item.productId);
-        if (prod) {
-          name = name || prod.name;
-          sku = sku || prod.sku;
-          barcode = barcode || prod.barcode;
-          unitPrice = unitPrice ?? prod.pricing.currentSellingPrice;
-          maxDiscount = prod.pricing.maxDiscountPercentage;
-          showroomDiscount = prod.pricing.showroomDiscountPercentage ?? 5;
-          taxRate = taxRate || (prod.pricing.taxRatePercentage || 0);
-        }
       }
 
       if (!name || unitPrice === undefined) {
@@ -1344,16 +1332,12 @@ export class POSService {
 // Global singleton instances for UI consumption
 export const mockPOSRepository = new MockPOSRepository();
 export const mockInventoryRepositoryForPOS = new MockInventoryRepository();
-export const mockProductRepositoryForPOS = new MockProductRepository();
+export const productRepositoryForPOS = new ApiProductRepository();
+export const mockProductRepositoryForPOS = productRepositoryForPOS as any;
 
 export const posService = new POSService(
   mockPOSRepository,
   mockInventoryRepositoryForPOS,
-  mockProductRepositoryForPOS,
+  productRepositoryForPOS,
   printerService
 );
-
-// Seed initial showroom stock for mock products in the singleton instance
-for (const p of MOCK_PRODUCTS) {
-  posService.seedShowroomStock(p.id, Math.min(50, p.stockOnHand || 50));
-}

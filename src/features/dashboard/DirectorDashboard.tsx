@@ -1,40 +1,11 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { useAuth } from '../../hooks/useAuth';
-import { AppearanceSettings } from './AppearanceSettings';
-import { GlobalTaxSettings } from './GlobalTaxSettings';
-import { CustomerCreditTermsSettings } from './CustomerCreditTermsSettings';
-import { StatCard } from '../../components/common/StatCard';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
-import { Badge } from '../../components/ui/badge';
-import {
-  DollarSign,
-  TrendingUp,
-  ShoppingBag,
-  CheckCircle2,
-  AlertTriangle,
-  Info,
-  ChevronDown,
-  Store,
-  CreditCard,
-  Users,
-  Building,
-  ArrowUpRight,
-  MapPin,
-  Sparkles,
-  LayoutDashboard,
-  Settings,
-  Palette,
-  Percent,
-  Target,
-  AlertCircle,
-  Wallet,
-} from 'lucide-react';
-import { formatCurrency } from '../../utils/formatters';
-import { DirectorInteractiveBarChart } from './components/DirectorInteractiveBarChart';
-import { PaymentListPage } from '../payments/PaymentListPage';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ResponsiveContainer,
+  ComposedChart,
+  Bar,
+  Line,
+  CartesianGrid,
   XAxis,
   YAxis,
   Tooltip,
@@ -44,190 +15,110 @@ import {
   AreaChart,
   Area,
 } from 'recharts';
+import {
+  DollarSign,
+  CheckCircle2,
+  AlertCircle,
+  ShieldCheck,
+  ArrowLeft,
+  MapPin,
+  Boxes,
+  ArrowUpRight,
+  FileText,
+  TrendingUp,
+  ChevronDown,
+  Clock,
+  ShoppingBag,
+} from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
+import { AppearanceSettings } from './AppearanceSettings';
+import { CustomerCreditTermsSettings } from './CustomerCreditTermsSettings';
+import { PaymentListPage } from '../payments/PaymentListPage';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { formatCurrency } from '../../utils/formatters';
+import { cn } from '../../utils/cn';
+import type { DashboardRange } from '../../api/dashboards/dashboards.types';
+import { useDirectorDashboard } from '../../api/dashboards/dashboards.hooks';
+import {
+  DashboardErrorState,
+  DashboardLoadingSkeleton,
+} from './components/executive/DashboardStateViews';
+import {
+  ExecutiveHeader,
+} from './components/executive/ExecutiveHeader';
+import { ExecutiveKpiCard } from './components/executive/ExecutiveKpiCard';
+import { ExecutiveChartCard } from './components/executive/ExecutiveChartCard';
+import { ExecutiveTooltip } from './components/executive/ExecutiveTooltip';
+import {
+  formatCompactLkr,
+  useExecutiveChartPalette,
+} from './components/executive/dashboardChartPalette';
 
-// Daily settlement payment mix for Donut chart
-const SETTLEMENT_MIX = [
-  { name: 'Cheque (PDC)', value: 42, color: '#10B981', amount: 'LKR 734.8k' },
-  { name: 'Bank Transfer', value: 31, color: 'var(--primary-color)', amount: 'LKR 542.4k' },
-  { name: 'Showroom Cash', value: 18, color: '#F59E0B', amount: 'LKR 315.0k' },
-  { name: 'Credit Card', value: 9, color: 'var(--primary-hover)', amount: 'LKR 157.4k' },
-];
-
-// Average Order Value 7-Month progression
-const AOV_TREND_DATA = [
-  { month: 'Mar', aov: 142 },
-  { month: 'Apr', aov: 168 },
-  { month: 'May', aov: 154 },
-  { month: 'Jun', aov: 185 },
-  { month: 'Jul', aov: 162 },
-  { month: 'Aug', aov: 198 },
-  { month: 'Sep', aov: 224 },
-];
+type RevenueSeriesTab = 'total' | 'b2b' | 'pos';
 
 export function DirectorDashboard() {
-  const [selectedRegion, setSelectedRegion] = useState('All Cities');
+  const { currentUser } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { role } = useAuth();
-  const isDirector = role === 'DIRECTOR';
-  const isManager = role === 'MANAGER';
-  const canAccessSettings = isDirector || isManager;
+  const palette = useExecutiveChartPalette();
 
-  const isDirectorOrManager = isDirector || isManager;
+  const [range, setRange] = useState<DashboardRange>('30d');
+  const [selectedAreaId, setSelectedAreaId] = useState<string>('ALL');
+  const [activeRevenueTab, setActiveRevenueTab] = useState<RevenueSeriesTab>('total');
+
+  const {
+    data: dashboard,
+    isPending,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useDirectorDashboard(range, selectedAreaId);
+
   const tabParam = searchParams.get('tab');
   const activeTab =
-    tabParam === 'settings' && canAccessSettings
+    tabParam === 'settings'
       ? 'settings'
-      : tabParam === 'cash-in-hand' && isDirectorOrManager
+      : tabParam === 'cash-in-hand'
       ? 'cash-in-hand'
       : 'overview';
-  const sectionParam = searchParams.get('section');
-  const activeSection =
-    !isDirector
-      ? 'credit-terms'
-      : sectionParam === 'appearance' || sectionParam === 'credit-terms'
-      ? sectionParam
-      : 'tax';
 
-  const handleTabChange = (
-    tab: 'overview' | 'settings' | 'cash-in-hand',
-    section?: 'tax' | 'appearance' | 'credit-terms'
-  ) => {
-    if (tab === 'settings' && canAccessSettings) {
-      const targetSection = !isDirector ? 'credit-terms' : section || activeSection;
-      setSearchParams({ tab: 'settings', section: targetSection });
-    } else if (tab === 'cash-in-hand' && isDirectorOrManager) {
-      setSearchParams({ tab: 'cash-in-hand' });
-    } else {
-      setSearchParams({});
-    }
+  const sectionParam = searchParams.get('section');
+  const activeSection = sectionParam === 'appearance' ? 'appearance' : 'credit-terms';
+
+  const handleRefresh = () => {
+    void refetch();
   };
 
-  if (activeTab === 'cash-in-hand' && isDirectorOrManager) {
+  const renderBackToDashboard = () => (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() => setSearchParams({})}
+      className="h-8 rounded-xl text-xs font-semibold gap-1.5"
+    >
+      <ArrowLeft className="h-3.5 w-3.5" />
+      <span>Back to Dashboard</span>
+    </Button>
+  );
+
+  if (activeTab === 'cash-in-hand') {
     return (
-      <div className="space-y-6">
-        {/* Top Header & Tab Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl w-fit max-w-full overflow-x-auto flex-wrap no-scrollbar">
-            <button
-              onClick={() => handleTabChange('overview')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
-            >
-              <LayoutDashboard className="h-3.5 w-3.5 text-slate-500" />
-              <span>Overview</span>
-            </button>
-
-            <button
-              onClick={() => handleTabChange('cash-in-hand')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-primary shadow-xs transition-all cursor-pointer"
-            >
-              <Wallet className="h-3.5 w-3.5 text-primary" />
-              <span>Cash in Hand</span>
-            </button>
-
-            <button
-              onClick={() => handleTabChange('settings', 'credit-terms')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
-            >
-              <CreditCard className="h-3.5 w-3.5 text-slate-500" />
-              <span>Settings &gt; Default Credit Terms</span>
-            </button>
-
-            {isDirector && (
-              <button
-                onClick={() => handleTabChange('settings', 'tax')}
-                className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
-              >
-                <Percent className="h-3.5 w-3.5 text-slate-500" />
-                <span>Settings &gt; Global Tax</span>
-              </button>
-            )}
-
-            {isDirector && (
-              <button
-                onClick={() => handleTabChange('settings', 'appearance')}
-                className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
-              >
-                <Palette className="h-3.5 w-3.5 text-slate-500" />
-                <span>Settings &gt; Appearance</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Existing Cash in Hand UI from Manager Dashboard */}
+      <div className="space-y-4">
+        {renderBackToDashboard()}
         <PaymentListPage />
       </div>
     );
   }
 
-  if (activeTab === 'settings' && canAccessSettings) {
+  if (activeTab === 'settings') {
     return (
-      <div className="space-y-6">
-        {/* Top Header & Tab Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl w-fit max-w-full overflow-x-auto flex-wrap no-scrollbar">
-            <button
-              onClick={() => handleTabChange('overview')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
-            >
-              <LayoutDashboard className="h-3.5 w-3.5 text-slate-500" />
-              <span>Overview</span>
-            </button>
-
-            <button
-              onClick={() => handleTabChange('cash-in-hand')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
-            >
-              <Wallet className="h-3.5 w-3.5 text-slate-500" />
-              <span>Cash in Hand</span>
-            </button>
-
-            <button
-              onClick={() => handleTabChange('settings', 'credit-terms')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer ${
-                activeSection === 'credit-terms'
-                  ? 'font-bold bg-white text-primary shadow-xs'
-                  : 'font-semibold text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <CreditCard className={`h-3.5 w-3.5 ${activeSection === 'credit-terms' ? 'text-primary' : 'text-slate-500'}`} />
-              <span>Settings &gt; Default Credit Terms</span>
-            </button>
-
-            {isDirector && (
-              <button
-                onClick={() => handleTabChange('settings', 'tax')}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer ${
-                  activeSection === 'tax'
-                    ? 'font-bold bg-white text-primary shadow-xs'
-                    : 'font-semibold text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Percent className={`h-3.5 w-3.5 ${activeSection === 'tax' ? 'text-primary' : 'text-slate-500'}`} />
-                <span>Settings &gt; Global Tax</span>
-              </button>
-            )}
-
-            {isDirector && (
-              <button
-                onClick={() => handleTabChange('settings', 'appearance')}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer ${
-                  activeSection === 'appearance'
-                    ? 'font-bold bg-white text-primary shadow-xs'
-                    : 'font-semibold text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Palette className={`h-3.5 w-3.5 ${activeSection === 'appearance' ? 'text-primary' : 'text-slate-500'}`} />
-                <span>Settings &gt; Appearance</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {activeSection === 'appearance' && isDirector ? (
+      <div className="space-y-4">
+        {renderBackToDashboard()}
+        {activeSection === 'appearance' ? (
           <AppearanceSettings />
-        ) : activeSection === 'tax' && isDirector ? (
-          <GlobalTaxSettings />
         ) : (
           <CustomerCreditTermsSettings />
         )}
@@ -235,373 +126,675 @@ export function DirectorDashboard() {
     );
   }
 
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton />;
+  }
+
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Director Dashboard"
+      />
+    );
+  }
+
+  const {
+    kpis,
+    revenueTrend,
+    territoryBreakdown,
+    paymentMix,
+    inventoryHealth,
+    orderToCashFunnel,
+    executiveApprovalQueue,
+    recentAuditTrail,
+  } = dashboard;
+
+  const totalInventoryActive = Math.max(
+    1,
+    inventoryHealth.available +
+      inventoryHealth.reserved +
+      inventoryHealth.dispatch +
+      inventoryHealth.delivered +
+      inventoryHealth.damaged,
+  );
+
+  const b2bPct =
+    kpis.totalNetRevenue.value > 0
+      ? ((kpis.totalNetRevenue.b2bValue / kpis.totalNetRevenue.value) * 100).toFixed(1)
+      : '0.0';
+  const posPct =
+    kpis.totalNetRevenue.value > 0
+      ? ((kpis.totalNetRevenue.posValue / kpis.totalNetRevenue.value) * 100).toFixed(1)
+      : '0.0';
+
   return (
     <div className="space-y-6">
-      {/* Top Header & Tab Controls for Director / Manager */}
-      {canAccessSettings && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl w-fit max-w-full overflow-x-auto flex-wrap no-scrollbar">
-            <button
-              onClick={() => handleTabChange('overview')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-xs transition-all cursor-pointer"
+      {/* Executive Command Header */}
+      <ExecutiveHeader
+        roleBadge="Director · Strategic Command"
+        title={`Welcome back, ${currentUser?.name?.split(' ')[0] || 'Director'}`}
+        subtitle="Company-wide commercial revenue, territory performance, inventory allocation, and governance oversight."
+        range={range}
+        onRangeChange={setRange}
+        onRefresh={handleRefresh}
+        isRefreshing={isFetching}
+        rightSlot={
+          <div className="relative">
+            <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+            <select
+              aria-label="Filter by sales territory"
+              value={selectedAreaId}
+              onChange={(e) => setSelectedAreaId(e.target.value)}
+              className="h-9 appearance-none rounded-xl border border-slate-200/90 bg-white pl-8 pr-8 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-primary/25 cursor-pointer"
             >
-              <LayoutDashboard className="h-3.5 w-3.5 text-primary" />
-              <span>Overview</span>
-            </button>
-
-            <button
-              onClick={() => handleTabChange('cash-in-hand')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
-            >
-              <Wallet className="h-3.5 w-3.5 text-slate-500" />
-              <span>Cash in Hand</span>
-            </button>
-
-            <button
-              onClick={() => handleTabChange('settings', 'credit-terms')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
-            >
-              <CreditCard className="h-3.5 w-3.5 text-slate-500" />
-              <span>Settings &gt; Default Credit Terms</span>
-            </button>
-
-            {isDirector && (
-              <button
-                onClick={() => handleTabChange('settings', 'tax')}
-                className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
-              >
-                <Percent className="h-3.5 w-3.5 text-slate-500" />
-                <span>Settings &gt; Global Tax</span>
-              </button>
-            )}
-
-            {isDirector && (
-              <button
-                onClick={() => handleTabChange('settings', 'appearance')}
-                className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
-              >
-                <Palette className="h-3.5 w-3.5 text-slate-500" />
-                <span>Settings &gt; Appearance</span>
-              </button>
-            )}
+              <option value="ALL">All Territories</option>
+              {dashboard.areas.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
           </div>
-        </div>
-      )}
+        }
+      />
 
-      {/* Top 4 KPI Cards (Directly matching reference screenshot style) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Sales"
-          value={formatCurrency(48500000)}
-          trend={{ value: '20.7%', isPositive: true }}
-          variant="success"
+      {/* Row 1: 4 Executive KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <ExecutiveKpiCard
+          label="Total Net Revenue (B2B + POS)"
+          value={formatCompactLkr(kpis.totalNetRevenue.value)}
           icon={DollarSign}
+          accent="primary"
+          delta={kpis.totalNetRevenue.delta}
+          sublabel={`B2B ${formatCompactLkr(kpis.totalNetRevenue.b2bValue)} (${b2bPct}%) · POS ${formatCompactLkr(kpis.totalNetRevenue.posValue)} (${posPct}%)`}
+          onClick={() => navigate('/reports/sales')}
         />
-        <StatCard
-          title="New Orders"
-          value="209"
-          trend={{ value: '12%', isPositive: true }}
-          variant="blue"
-          icon={ShoppingBag}
+
+        <ExecutiveKpiCard
+          label="Verified Collections"
+          value={formatCompactLkr(kpis.verifiedCollections.value)}
+          icon={CheckCircle2}
+          accent="emerald"
+          delta={kpis.verifiedCollections.delta}
+          progressPct={kpis.verifiedCollections.collectionRatePct}
+          progressCaption="Cash Realization vs Invoiced"
+          sublabel="Bank-cleared cheques & approved cash/transfers"
+          onClick={() => navigate('/reports/sales/collections')}
         />
-        <StatCard
-          title="Conversion Rate"
-          value="9.5%"
-          trend={{ value: '2.12%', isPositive: true }}
-          variant="indigo"
-          icon={Target}
-        />
-        <StatCard
-          title="Cancelled Orders"
-          value="2.5%"
-          trend={{ value: '3.8%', isPositive: false }}
-          variant="danger"
+
+        <ExecutiveKpiCard
+          label="Open Accounts Receivable"
+          value={formatCompactLkr(kpis.openReceivables.value)}
           icon={AlertCircle}
+          accent="rose"
+          pillText={`${kpis.openReceivables.overdueCount} Overdue`}
+          sublabel={`Overdue exposure: ${formatCurrency(kpis.openReceivables.overdueAmount)}`}
+          onClick={() => navigate('/invoices')}
+        />
+
+        <ExecutiveKpiCard
+          label="Pending Executive Approvals"
+          value={`${kpis.pendingExecutiveApprovals.count} Items`}
+          icon={ShieldCheck}
+          accent="amber"
+          pillText="Action Required"
+          sublabel={kpis.pendingExecutiveApprovals.breakdown}
+          onClick={() => navigate('/approvals/my-approvals')}
         />
       </div>
 
-      {/* Director & Manager Cash in Hand & Field Float Operational Section */}
-      {isDirectorOrManager && (
-        <Card className="bg-gradient-to-r from-emerald-50/70 via-white to-slate-50 border border-emerald-200/80 rounded-2xl shadow-sm p-4 sm:p-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700 shrink-0 mt-0.5 sm:mt-0">
-                <Wallet className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-sm font-bold text-slate-900">Cash in Hand & Collections Governance</h3>
-                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-semibold">
-                    Live Float Oversight
-                  </Badge>
-                </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Real-time sales representative wallet balances, 24h collection compliance, and finance handovers.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleTabChange('cash-in-hand')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer whitespace-nowrap self-start sm:self-auto"
-            >
-              <span>Open Cash in Hand Desk</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </Card>
-      )}
-
-      {/* Middle Section: Sales Trends by Products (8 cols) + Regional Performance (4 cols) */}
+      {/* Row 2: Commercial Revenue Trend (8 cols) + Territory Revenue Share (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Interactive Bar Chart (8 cols) — Shadcn Component in Light Mode */}
-        <DirectorInteractiveBarChart />
-        
-
-        {/* Right: Regional Performance / Growth (4 cols) (Reference screenshot "User Growth") */}
-        <Card className="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-base font-bold text-slate-800 tracking-tight">Regional Growth</h2>
-                <Info className="h-3.5 w-3.5 text-slate-300 hover:text-slate-400 cursor-pointer" />
-              </div>
-              <div className="relative">
-                <select
-                  value={selectedRegion}
-                  onChange={(e) => setSelectedRegion(e.target.value)}
-                  className="appearance-none inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 pl-2.5 pr-6 py-1 rounded-full cursor-pointer transition-colors border-0 focus:ring-1 focus:ring-primary focus:outline-hidden"
+        <ExecutiveChartCard
+          className="lg:col-span-8"
+          title="Commercial Revenue & Channel Velocity"
+          subtitle="VAT-free net invoiced B2B sales combined with net Showroom POS sales"
+          headerRight={
+            <div className="inline-flex items-center rounded-xl border border-slate-200/80 bg-slate-50 p-1 gap-0.5">
+              {(
+                [
+                  { id: 'total', label: 'Combined' },
+                  { id: 'b2b', label: 'B2B Field' },
+                  { id: 'pos', label: 'Showroom POS' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveRevenueTab(tab.id)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer',
+                    activeRevenueTab === tab.id
+                      ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200/70'
+                      : 'text-slate-500 hover:text-slate-800',
+                  )}
                 >
-                  <option value="All Cities">Cities (All)</option>
-                  <option value="Kelaniya">Kelaniya</option>
-                  <option value="Maharagama">Maharagama</option>
-                  <option value="Malabe">Malabe</option>
-                  <option value="Kottawa">Kottawa</option>
-                </select>
-                <ChevronDown className="h-3 w-3 text-slate-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
+                  {tab.label}
+                </button>
+              ))}
             </div>
-            <p className="text-xs text-slate-400 mb-5">Of the month based on territories</p>
+          }
+          footer={
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-4 text-[11.5px] font-medium">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: palette.primary }} />
+                  B2B Field Sales
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: palette.teal }} />
+                  Showroom POS
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-0.5 w-4 border-t-2 border-dashed border-amber-500" />
+                  Order Volume
+                </span>
+              </div>
+              <span className="font-mono font-semibold text-slate-700 tabular-nums">
+                Total: {formatCurrency(kpis.totalNetRevenue.value)}
+              </span>
+            </div>
+          }
+        >
+          <div className="h-[285px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={revenueTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="dirB2bGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={palette.primaryGradStart} stopOpacity={0.95} />
+                    <stop offset="100%" stopColor={palette.primaryGradEnd} stopOpacity={0.82} />
+                  </linearGradient>
+                  <linearGradient id="dirPosGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={palette.tealGradStart} stopOpacity={0.95} />
+                    <stop offset="100%" stopColor={palette.tealGradEnd} stopOpacity={0.82} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} stroke={palette.gridLine} strokeDasharray="4 4" />
+                <XAxis
+                  dataKey="label"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: '#64748B', fontSize: 11 }}
+                  dy={6}
+                />
+                <YAxis
+                  yAxisId="rev"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: '#94A3B8', fontSize: 11 }}
+                  tickFormatter={(v) => `${(v / 1_000_000).toFixed(1)}M`}
+                  width={48}
+                />
+                <YAxis yAxisId="ord" orientation="right" hide />
+                <Tooltip
+                  content={
+                    <ExecutiveTooltip
+                      valueFormatter={(val, name) =>
+                        name === 'Orders' ? `${val} orders` : formatCurrency(val)
+                      }
+                    />
+                  }
+                />
+                {(activeRevenueTab === 'total' || activeRevenueTab === 'b2b') && (
+                  <Bar
+                    yAxisId="rev"
+                    dataKey="b2b"
+                    name="B2B Field Sales"
+                    stackId={activeRevenueTab === 'total' ? 'rev' : undefined}
+                    fill="url(#dirB2bGrad)"
+                    radius={activeRevenueTab === 'b2b' ? [6, 6, 0, 0] : [0, 0, 0, 0]}
+                    maxBarSize={28}
+                  />
+                )}
+                {(activeRevenueTab === 'total' || activeRevenueTab === 'pos') && (
+                  <Bar
+                    yAxisId="rev"
+                    dataKey="pos"
+                    name="Showroom POS"
+                    stackId={activeRevenueTab === 'total' ? 'rev' : undefined}
+                    fill="url(#dirPosGrad)"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={28}
+                  />
+                )}
+                <Line
+                  yAxisId="ord"
+                  type="monotone"
+                  dataKey="orders"
+                  name="Orders"
+                  stroke={palette.amber}
+                  strokeWidth={2}
+                  strokeDasharray="4 4"
+                  dot={{ r: 2.5, fill: palette.amber }}
+                  activeDot={{ r: 5, fill: palette.amber, stroke: '#fff', strokeWidth: 2 }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </ExecutiveChartCard>
 
-            {/* Regional Territory Breakdown with Progress Bars */}
-            <div className="space-y-3.5">
-              {[
-                { name: 'Kelaniya', share: 36, color: 'bg-rose-500', barBg: '#F43F5E', target: 'LKR 17.5M' },
-                { name: 'Maharagama', share: 28, color: 'bg-amber-500', barBg: '#F59E0B', target: 'LKR 13.6M' },
-                { name: 'Malabe', share: 21, color: 'bg-emerald-500', barBg: '#10B981', target: 'LKR 10.2M' },
-                { name: 'Kottawa', share: 15, color: 'bg-slate-900', barBg: '#0F172A', target: 'LKR 7.2M' },
-              ]
-                .filter((city) => selectedRegion === 'All Cities' || city.name === selectedRegion)
-                .map((prov) => (
-                <div key={prov.name} className="space-y-1.5">
+        {/* Territory Performance Breakdown */}
+        <ExecutiveChartCard
+          className="lg:col-span-4"
+          title="Territory Revenue Share"
+          subtitle="Attributed via originating Sales Order ownership"
+          footer={
+            <div className="flex items-center justify-between">
+              <span>{territoryBreakdown.length} Active Territories</span>
+              <button
+                type="button"
+                onClick={() => navigate('/areas')}
+                className="font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                Manage Areas <ArrowUpRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            {territoryBreakdown.map((area, idx) => {
+              const barColors = ['bg-primary', 'bg-teal-600', 'bg-amber-500', 'bg-violet-600'];
+              const attainment = area.target > 0 ? (area.revenue / area.target) * 100 : 0;
+              const isSelected = selectedAreaId === area.areaId;
+              return (
+                <button
+                  key={area.areaId}
+                  type="button"
+                  onClick={() =>
+                    setSelectedAreaId((prev) => (prev === area.areaId ? 'ALL' : area.areaId))
+                  }
+                  className={cn(
+                    'w-full text-left rounded-xl p-2.5 -mx-2.5 transition-colors cursor-pointer',
+                    isSelected ? 'bg-primary-light/60 ring-1 ring-primary-border' : 'hover:bg-slate-50',
+                  )}
+                >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-700">{prov.name}</span>
-                    <span className="font-bold text-slate-900">{prov.share}%</span>
+                    <div className="min-w-0">
+                      <span className="font-bold text-slate-800">{area.areaName}</span>
+                      <span className="ml-1.5 text-[11px] text-slate-400">· {area.managerName}</span>
+                    </div>
+                    <span className="font-mono font-bold text-slate-900 tabular-nums shrink-0">
+                      {area.sharePct}%
+                    </span>
                   </div>
-                  <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className={`h-2 rounded-full ${prov.color} transition-all duration-500`}
-                      style={{ width: `${prov.share}%` }}
+                      className={cn('h-full rounded-full transition-all duration-500', barColors[idx % barColors.length])}
+                      style={{ width: `${area.sharePct}%` }}
                     />
                   </div>
-                  <div className="flex justify-between text-[10px] text-slate-400 font-medium">
-                    <span>Revenue Target achieved</span>
-                    <span>{prov.target}</span>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                    <span className="font-mono font-semibold text-slate-700 tabular-nums">
+                      {formatCompactLkr(area.revenue)}
+                    </span>
+                    <span className="tabular-nums">
+                      {area.activeDealers} dealers ·{' '}
+                      <span className={attainment >= 100 ? 'text-emerald-600 font-semibold' : 'text-amber-600 font-semibold'}>
+                        {attainment.toFixed(0)}% target
+                      </span>
+                    </span>
                   </div>
-                </div>
-              ))}
-            </div>
+                </button>
+              );
+            })}
           </div>
-
-          <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="text-slate-400 font-medium">Regional coverage</span>
-            <span className="font-bold text-emerald-600 inline-flex items-center gap-1">
-              <CheckCircle2 className="h-3.5 w-3.5" /> 98.4% On Schedule
-            </span>
-          </div>
-        </Card>
+        </ExecutiveChartCard>
       </div>
 
-      {/* Bottom Section (3 Cards: Orders by channels, Daily Sales donut, Average Order Value) */}
+      {/* Row 3: Strategic Insights Trio */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {/* Card 1: Orders by channels (Reference screenshot) */}
-        <Card className="bg-white border border-slate-200/80 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-semibold text-slate-900 tracking-normal">Orders by channels</h3>
-                <Info className="h-3.5 w-3.5 text-slate-300 hover:text-slate-400 cursor-pointer" />
-              </div>
+        {/* Card A: Payment & Settlement Mix */}
+        <ExecutiveChartCard
+          title="Payment & Settlement Mix"
+          subtitle="Verified collections by payment channel"
+          footer={
+            <div className="flex items-center justify-between">
+              <span>Cheques counted upon bank clearance</span>
+              <span className="font-semibold text-emerald-700">100% Verified</span>
             </div>
-
-            <div className="flex items-baseline gap-2 mb-4">
-              <span className="text-xs text-slate-400">Total</span>
-              <span className="text-2xl font-semibold tabular-nums text-slate-900">2,641</span>
-              <span className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60 tabular-nums">
-                ↗ 21%
+          }
+        >
+          <div className="relative h-[185px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={paymentMix.items}
+                  dataKey="amount"
+                  nameKey="method"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={56}
+                  outerRadius={78}
+                  paddingAngle={3}
+                >
+                  {paymentMix.items.map((item) => (
+                    <Cell key={item.method} fill={item.color} stroke="none" />
+                  ))}
+                </Pie>
+                <Tooltip content={<ExecutiveTooltip />} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Collected
+              </span>
+              <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {formatCompactLkr(paymentMix.total)}
               </span>
             </div>
+          </div>
 
-            {/* Channels Table / List */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 border-b border-slate-100 pb-1.5">
-                <span>Source</span>
-                <div className="flex items-center gap-6">
-                  <span>Percent %</span>
-                  <span className="w-10 text-right">Total</span>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {paymentMix.items.map((item) => (
+              <div
+                key={item.method}
+                className="flex items-center justify-between rounded-lg bg-slate-50/80 px-2.5 py-1.5 text-[11px]"
+              >
+                <span className="flex items-center gap-1.5 text-slate-600 truncate">
+                  <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                  <span className="truncate">{item.method}</span>
+                </span>
+                <span className="font-mono font-bold text-slate-800 tabular-nums">{item.sharePct}%</span>
+              </div>
+            ))}
+          </div>
+        </ExecutiveChartCard>
+
+        {/* Card B: Inventory Health & Capital Allocation */}
+        <ExecutiveChartCard
+          title="Inventory Health & Capital"
+          subtitle={`Main Warehouse · ${inventoryHealth.totalSkuCount} active SKUs`}
+          headerRight={
+            <button
+              type="button"
+              onClick={() => navigate('/inventory')}
+              className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+            >
+              Hub →
+            </button>
+          }
+          footer={
+            <div className="flex items-center justify-between">
+              <span className="text-amber-700 font-semibold">
+                {inventoryHealth.lowStockCount} Low-Stock SKUs
+              </span>
+              <span className="text-rose-700 font-semibold">
+                {inventoryHealth.damaged} Damaged ({formatCompactLkr(inventoryHealth.damagedStockValue || 0)})
+              </span>
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            <div className="flex items-baseline justify-between">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Total Stock Valuation
+                </div>
+                <div className="mt-0.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                  {formatCompactLkr(inventoryHealth.totalStockValue || 0)}
                 </div>
               </div>
-
-              {[
-                { name: 'Showroom Direct', pct: '35.2%', total: '930', icon: Store, color: 'text-emerald-600 bg-emerald-50' },
-                { name: 'Field Sales Reps', pct: '64.8%', total: '1,711', icon: Users, color: 'text-primary bg-primary-light' },
-
-
-              ].map((ch) => {
-                const IconComponent = ch.icon;
-                return (
-                  <div key={ch.name} className="flex items-center justify-between text-xs py-1">
-                    <div className="flex items-center gap-2.5">
-                      <div className={`p-1.5 rounded-lg ${ch.color}`}>
-                        <IconComponent className="h-3.5 w-3.5" />
-                      </div>
-                      <span className="font-medium text-slate-800">{ch.name}</span>
-                    </div>
-                    <div className="flex items-center gap-6 font-mono tabular-nums">
-                      <span className="text-slate-500 font-normal">{ch.pct}</span>
-                      <span className="w-10 text-right font-medium text-slate-900">{ch.total}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </Card>
-
-        {/* Card 2: Daily Sales Mix (Donut Chart matching reference screenshot) */}
-        <Card className="bg-white border border-slate-200/80 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-semibold text-slate-900 tracking-normal">Daily Sales</h3>
-                <Info className="h-3.5 w-3.5 text-slate-300 hover:text-slate-400 cursor-pointer" />
+              <div className="h-9 w-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center border border-teal-200/70">
+                <Boxes className="h-4 w-4" />
               </div>
             </div>
 
-            {/* Donut Legend */}
-            <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium text-slate-600 mb-2">
-              {SETTLEMENT_MIX.map((item) => (
-                <span key={item.name} className="flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
-                  {item.name}
-                </span>
+            {/* 7-Stage Proportional Bar */}
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 flex">
+              <div
+                className="bg-emerald-500 h-full"
+                style={{ width: `${(inventoryHealth.available / totalInventoryActive) * 100}%` }}
+                title={`Available: ${inventoryHealth.available}`}
+              />
+              <div
+                className="bg-primary h-full"
+                style={{ width: `${(inventoryHealth.reserved / totalInventoryActive) * 100}%` }}
+                title={`Reserved: ${inventoryHealth.reserved}`}
+              />
+              <div
+                className="bg-amber-500 h-full"
+                style={{ width: `${(inventoryHealth.dispatch / totalInventoryActive) * 100}%` }}
+                title={`Dispatch: ${inventoryHealth.dispatch}`}
+              />
+              <div
+                className="bg-teal-500 h-full"
+                style={{ width: `${(inventoryHealth.delivered / totalInventoryActive) * 100}%` }}
+                title={`Delivered: ${inventoryHealth.delivered}`}
+              />
+              <div
+                className="bg-rose-500 h-full"
+                style={{ width: `${(inventoryHealth.damaged / totalInventoryActive) * 100}%` }}
+                title={`Damaged: ${inventoryHealth.damaged}`}
+              />
+            </div>
+
+            {/* 7 Official Stages Compact Grid */}
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              {[
+                { label: 'Available', val: inventoryHealth.available, dot: 'bg-emerald-500' },
+                { label: 'Reserved', val: inventoryHealth.reserved, dot: 'bg-primary' },
+                { label: 'Dispatch', val: inventoryHealth.dispatch, dot: 'bg-amber-500' },
+                { label: 'Delivered', val: inventoryHealth.delivered, dot: 'bg-teal-500' },
+                { label: 'Sold (Lifetime)', val: inventoryHealth.sold, dot: 'bg-slate-400' },
+                { label: 'Damaged / Scrap', val: `${inventoryHealth.damaged} / ${inventoryHealth.scrapOff}`, dot: 'bg-rose-500' },
+              ].map((st) => (
+                <div
+                  key={st.label}
+                  className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-1.5"
+                >
+                  <span className="flex items-center gap-1.5 text-[11px] text-slate-600">
+                    <span className={cn('h-2 w-2 rounded-full', st.dot)} />
+                    {st.label}
+                  </span>
+                  <span className="font-mono font-bold text-slate-900 tabular-nums">
+                    {typeof st.val === 'number' ? st.val.toLocaleString() : st.val}
+                  </span>
+                </div>
               ))}
             </div>
-
-            {/* Donut PieChart with Center Total */}
-            <div className="relative h-[180px] w-full flex items-center justify-center">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={SETTLEMENT_MIX}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={55}
-                    outerRadius={75}
-                    paddingAngle={3}
-                    dataKey="value"
-                  >
-                    {SETTLEMENT_MIX.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} stroke="none" />
-                    ))}
-                  </Pie>
-                </PieChart>
-              </ResponsiveContainer>
-
-              {/* Center Text (Total £1,749.69 in reference screenshot) */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-xs text-slate-400 font-medium uppercase tracking-wider">Total</span>
-                <span className="text-sm font-semibold text-slate-900 tracking-tight tabular-nums">LKR 1,749,690</span>
-              </div>
-            </div>
           </div>
+        </ExecutiveChartCard>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-            <span>Verified by Finance Desk</span>
-            <span className="font-semibold text-slate-700">100% Reconciled</span>
-          </div>
-        </Card>
-
-        {/* Card 3: Average Order Value (Area chart matching reference screenshot) */}
-        <Card className="bg-white border border-slate-200/80 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-semibold text-slate-900 tracking-normal">Average Order Value</h3>
-                <Info className="h-3.5 w-3.5 text-slate-300 hover:text-slate-400 cursor-pointer" />
-              </div>
-            </div>
-
-            <div className="flex items-baseline gap-2 mb-4">
-              <span className="text-2xl font-semibold tabular-nums text-slate-900">LKR 224k</span>
-              <span className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60 tabular-nums">
-                ↗ 12%
+        {/* Card C: Order-to-Cash Funnel & AOV */}
+        <ExecutiveChartCard
+          title="Order-to-Cash & AOV Trend"
+          subtitle="Conversion efficiency & average order value"
+          footer={
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1 text-slate-600">
+                <ShoppingBag className="h-3.5 w-3.5 text-slate-400" />
+                Open POs ({orderToCashFunnel.openPoCount})
+              </span>
+              <span className="font-mono font-bold text-slate-800 tabular-nums">
+                {formatCompactLkr(orderToCashFunnel.openPoCommitment)}
               </span>
             </div>
+          }
+        >
+          <div className="space-y-4">
+            <div className="flex items-baseline justify-between">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Average Order Value
+                </div>
+                <div className="mt-0.5 flex items-baseline gap-2">
+                  <span className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                    {formatCompactLkr(orderToCashFunnel.averageOrderValue)}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200/80">
+                    <TrendingUp className="h-3 w-3" />
+                    {orderToCashFunnel.aovDelta.value}
+                  </span>
+                </div>
+              </div>
+              <Badge variant="outline" className="bg-primary-light text-primary border-primary-border font-mono text-[11px]">
+                {orderToCashFunnel.conversionRatePct}% Conv.
+              </Badge>
+            </div>
 
-            {/* Smooth Area Chart */}
-            <div className="h-[150px] w-full">
+            <div className="h-[115px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={AOV_TREND_DATA} margin={{ top: 5, right: 0, left: -25, bottom: 0 }}>
+                <AreaChart data={orderToCashFunnel.aovTrend} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
                   <defs>
-                    <linearGradient id="aovGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="var(--primary-color)" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="var(--primary-color)" stopOpacity={0.0} />
+                    <linearGradient id="dirAovGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={palette.primary} stopOpacity={0.28} />
+                      <stop offset="95%" stopColor={palette.primary} stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
-                  <XAxis
-                    dataKey="month"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: '#94A3B8', fontSize: 11 }}
-                    dy={5}
-                  />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: '#94A3B8', fontSize: 11 }}
-                    tickFormatter={(v) => `${v}k`}
-                  />
+                  <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#94A3B8', fontSize: 10 }} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#94A3B8', fontSize: 10 }} tickFormatter={(v) => `${v}k`} />
                   <Tooltip
-                    formatter={(val: any) => [`LKR ${val}k`, 'Average Value']}
-                    contentStyle={{
-                      backgroundColor: '#ffffff',
-                      borderColor: '#e2e8f0',
-                      borderRadius: '0.75rem',
-                      color: '#0f172a',
-                      fontSize: '12px',
-                      fontWeight: 500,
-                      boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-                    }}
+                    content={
+                      <ExecutiveTooltip valueFormatter={(v) => `LKR ${v}k`} />
+                    }
                   />
                   <Area
                     type="monotone"
-                    dataKey="aov"
-                    stroke="var(--primary-color)"
+                    dataKey="value"
+                    name="AOV"
+                    stroke={palette.primary}
                     strokeWidth={2.5}
-                    fillOpacity={1}
-                    fill="url(#aovGradient)"
+                    fill="url(#dirAovGrad)"
                   />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-          </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-            <span>Fiscal trend analysis</span>
-            <span className="font-semibold text-primary">Highest in Q3</span>
+            <div className="grid grid-cols-4 gap-1.5 text-center">
+              {[
+                { label: 'Quotes', val: orderToCashFunnel.quotationsCount },
+                { label: 'Orders', val: orderToCashFunnel.ordersCount },
+                { label: 'Delivered', val: orderToCashFunnel.deliveredCount },
+                { label: 'Invoiced', val: orderToCashFunnel.invoicedCount },
+              ].map((step) => (
+                <div key={step.label} className="rounded-lg bg-slate-50 border border-slate-100 py-1.5 px-1">
+                  <div className="font-mono text-xs font-bold text-slate-900 tabular-nums">{step.val}</div>
+                  <div className="text-[10px] text-slate-500">{step.label}</div>
+                </div>
+              ))}
+            </div>
           </div>
-        </Card>
+        </ExecutiveChartCard>
+      </div>
+
+      {/* Row 4: Executive Approval Queue (7 cols) + Director Audit Trail (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <ExecutiveChartCard
+          className="lg:col-span-7"
+          contentClassName="p-0"
+          title="Executive Approval Queue"
+          subtitle="High-authority decisions awaiting Director sign-off"
+          headerRight={
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => navigate('/approvals/my-approvals')}
+              className="h-8 text-xs font-semibold rounded-xl"
+            >
+              Open Approval Desk
+            </Button>
+          }
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50/90 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
+                <tr>
+                  <th className="px-5 py-3">Document</th>
+                  <th className="px-4 py-3">Counterparty & Context</th>
+                  <th className="px-4 py-3 text-right">Amount</th>
+                  <th className="px-4 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {executiveApprovalQueue.map((item) => (
+                  <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="px-5 py-3.5">
+                      <div className="font-mono font-bold text-slate-900">{item.documentNumber}</div>
+                      <div className="mt-0.5 flex items-center gap-1.5">
+                        <Badge variant="outline" className="text-[10px] py-0 bg-slate-50 text-slate-600 border-slate-200">
+                          {item.module.replace('_', ' ')}
+                        </Badge>
+                        <span className="text-[10px] text-slate-400 inline-flex items-center gap-0.5">
+                          <Clock className="h-2.5 w-2.5" /> {item.waitingSince}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <div className="font-semibold text-slate-800">{item.counterparty}</div>
+                      <div className="text-[11px] text-slate-500">{item.statusLabel}</div>
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                      {item.amount != null ? formatCurrency(item.amount) : '—'}
+                    </td>
+                    <td className="px-4 py-3.5 text-right">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => navigate(item.route)}
+                        className="h-7 px-2.5 text-xs font-semibold text-primary hover:bg-primary-light rounded-lg"
+                      >
+                        Review →
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </ExecutiveChartCard>
+
+        {/* Director-Only Audit Log Trail */}
+        <ExecutiveChartCard
+          className="lg:col-span-5"
+          contentClassName="p-0"
+          title="Governance & Audit Trail"
+          subtitle="Live system mutations (Director-only access)"
+          headerRight={
+            <button
+              type="button"
+              onClick={() => navigate('/approvals/audit-logs')}
+              className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              Full Log <ArrowUpRight className="h-3.5 w-3.5" />
+            </button>
+          }
+        >
+          <div className="divide-y divide-slate-100">
+            {recentAuditTrail.map((log) => (
+              <div key={log.id} className="px-5 py-3.5 flex items-start justify-between gap-3 hover:bg-slate-50/70 transition-colors">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div
+                    className={cn(
+                      'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border',
+                      log.severity === 'CRITICAL'
+                        ? 'bg-rose-50 text-rose-600 border-rose-200'
+                        : log.severity === 'WARNING'
+                        ? 'bg-amber-50 text-amber-600 border-amber-200'
+                        : 'bg-slate-50 text-slate-600 border-slate-200',
+                    )}
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-800 truncate">
+                      {log.action.replace(/_/g, ' ')}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {log.actorName} ({log.actorRole.replace('_', ' ')}) ·{' '}
+                      <span className="font-mono text-slate-700">{log.entityRef}</span>
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[10.5px] text-slate-400 whitespace-nowrap shrink-0">
+                  {log.timestamp}
+                </span>
+              </div>
+            ))}
+          </div>
+        </ExecutiveChartCard>
       </div>
     </div>
   );

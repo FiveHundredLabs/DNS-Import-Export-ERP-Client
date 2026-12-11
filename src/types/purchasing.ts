@@ -1,8 +1,10 @@
 import { BaseEntity } from './common';
 import { UserRole } from './auth';
+import type { GRNStatus } from './inventory';
 
 export type PurchaseOrderStatus =
   | 'DRAFT'
+  | 'PENDING_VERIFICATION'
   | 'PENDING_APPROVAL'
   | 'APPROVED'
   | 'REJECTED'
@@ -20,6 +22,8 @@ export interface PurchaseOrderItem {
   unitPrice: number;
   discountPercent: number;
   discountAmount: number;
+  discountType?: 'PERCENTAGE' | 'FIXED_AMOUNT' | null;
+  discountValue?: number;
   taxRate: number; // e.g. 18 for 18% VAT
   taxAmount: number;
   total: number;
@@ -43,6 +47,7 @@ export interface PurchaseOrder extends BaseEntity {
   currency: string;
   status: PurchaseOrderStatus;
   items: PurchaseOrderItem[];
+  itemCount?: number;
   subtotal: number;
   totalDiscount: number;
   taxTotal: number;
@@ -66,6 +71,7 @@ export interface PurchaseOrder extends BaseEntity {
   approvedAt?: string;
   rejectionReason?: string;
   sentAt?: string;
+  grn?: { id: string; grnNumber: string; status: GRNStatus };
 }
 
 export interface CreatePurchaseOrderDTO {

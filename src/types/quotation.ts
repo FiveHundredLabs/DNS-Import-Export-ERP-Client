@@ -56,6 +56,7 @@ export interface Quotation extends BaseEntity {
   taxRatePercentage?: number;
   status: QuotationStatus;
   validUntil: string;
+  creditDays?: number;
   notes?: string;
   termsAndConditions?: string;
   requiresApproval: boolean;
@@ -107,17 +108,24 @@ export interface CreateQuotationInput {
   items: CreateQuotationItemInput[];
   validDays?: number;
   validUntil?: string;
+  creditDays?: number;
   notes?: string;
   termsAndConditions?: string;
+  taxEnabled?: boolean;
+  taxRatePercentage?: number;
   saveAsDraft?: boolean;
 }
 
 export interface UpdateQuotationInput {
   customerId?: string;
   items?: CreateQuotationItemInput[];
+  validDays?: number;
   validUntil?: string;
+  creditDays?: number;
   notes?: string;
   termsAndConditions?: string;
+  taxEnabled?: boolean;
+  taxRatePercentage?: number;
   saveAsDraft?: boolean;
 }
 

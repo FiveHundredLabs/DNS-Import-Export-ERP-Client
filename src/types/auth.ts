@@ -8,7 +8,9 @@ export type UserRole =
   | 'STOCK_KEEPER'
   | 'STOCK_MANAGER'
   | 'CASHIER'
+  | 'SHOWROOM_CASHIER'
   | 'SHOWROOM_MANAGER'
+  | 'FINANCE_OFFICER'
   | 'PURCHASING_OFFICER'
   | 'PURCHASING_MANAGER';
 
@@ -28,6 +30,12 @@ export interface User {
   birthDate?: string;
   nationalId?: string;
   address?: string;
+  fullName?: string;
+  displayName?: string;
+  roleId?: string;
+  status?: string;
+  joinedDate?: string;
+  updatedAt?: string;
 }
 
 export type Permission =
@@ -62,9 +70,10 @@ export type Permission =
   | 'inventory:grn_approve'
   | 'inventory:pick_issue'
   | 'inventory:damaged_recover'
-  | 'inventory:stock_adjustment'
   | 'invoices:view'
   | 'invoices:create'
+  | 'invoices:update'
+  | 'invoices:issue'
   | 'payments:view'
   | 'payments:create'
   | 'payments:approve'

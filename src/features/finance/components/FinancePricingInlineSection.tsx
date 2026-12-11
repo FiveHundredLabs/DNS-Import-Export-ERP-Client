@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Button } from '../../../components/ui/button';
+import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Input } from '../../../components/ui/input';
 import { Badge } from '../../../components/ui/badge';
 import { Card } from '../../../components/ui/card';
@@ -7,7 +8,6 @@ import { formatCurrency } from '../../../utils/formatters';
 import { batchInventoryService } from '../../../services/BatchInventoryService';
 import { priceHistoryService } from '../../../services/PriceHistoryService';
 import { productService } from '../../../services/ProductService';
-import { MOCK_PRODUCTS } from '../../../mock/mockProducts';
 import { VendorBillLineItem } from '../services/apService';
 import { GRN } from '../../../types/inventory';
 import {
@@ -53,25 +53,42 @@ export function FinancePricingInlineSection({
   useEffect(() => {
     if (!items || items.length === 0) return;
 
-    const initial: Record<string, ProductPricingDecision> = {};
-    items.forEach((item) => {
-      const prodMaster = MOCK_PRODUCTS.find((p) => p.id === item.productId || p.sku === item.sku);
-      const landed = item.landedUnitCost || item.unitCost || 0;
-      const currentPrice = prodMaster?.pricing?.currentSellingPrice || Math.round(landed * 1.35);
+    let cancelled = false;
+    async function init() {
+      const initial: Record<string, ProductPricingDecision> = {};
+      for (const item of items) {
+        let currentPrice = (item as any).currentSellingPrice || (item as any).sellingPrice;
+        if (!currentPrice && item.productId) {
+          try {
+            const prod = await productService.getProduct(item.productId);
+            currentPrice = prod?.pricing?.currentSellingPrice;
+          } catch {
+            // fallback
+          }
+        }
+        const landed = item.landedUnitCost || item.unitCost || 0;
+        currentPrice = currentPrice || Math.round(landed * 1.35);
 
-      initial[item.productId] = {
-        productId: item.productId,
-        productName: item.productName,
-        sku: item.sku,
-        quantity: item.receivedQuantity,
-        landedUnitCost: landed,
-        currentSellingPrice: currentPrice,
-        proposedSellingPrice: currentPrice,
-        strategy: 'PRESERVE_BATCH',
-      };
-    });
+        initial[item.productId] = {
+          productId: item.productId,
+          productName: item.productName,
+          sku: item.sku,
+          quantity: item.receivedQuantity,
+          landedUnitCost: landed,
+          currentSellingPrice: currentPrice,
+          proposedSellingPrice: currentPrice,
+          strategy: 'PRESERVE_BATCH',
+        };
+      }
+      if (!cancelled) {
+        setDecisions(initial);
+      }
+    }
 
-    setDecisions(initial);
+    init();
+    return () => {
+      cancelled = true;
+    };
   }, [items]);
 
   const updateDecision = (productId: string, updates: Partial<ProductPricingDecision>) => {
@@ -428,16 +445,20 @@ export function FinancePricingInlineSection({
         >
           Skip / Keep Defaults
         </Button>
-        <Button
+        <ConfirmButton
           type="button"
           size="sm"
-          onClick={handleApplyPricing}
+          confirmTitle="Apply Selling Price Strategy?"
+          confirmMessage="Are you sure you want to apply these selling price adjustments? This will update active retail pricing across inventory."
+          confirmLabel="Confirm & Apply"
+          dialogVariant="default"
+          onConfirm={handleApplyPricing}
           disabled={isApplying || decisionList.length === 0}
-          className="bg-primary hover:bg-primary-hover text-white font-semibold text-xs gap-1.5 shadow-xs"
+          className="bg-primary hover:bg-primary-hover text-white font-semibold text-xs gap-1.5 shadow-xs cursor-pointer"
         >
           <CheckCircle2 className="h-4 w-4" />
           <span>Confirm & Apply Selling Price Strategy</span>
-        </Button>
+        </ConfirmButton>
       </div>
     </Card>
   );

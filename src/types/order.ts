@@ -3,6 +3,7 @@ import { UserRole } from './auth';
 
 export type OrderStatus =
   | 'DRAFT'
+  | 'PREPARED'
   | 'SUBMITTED'
   | 'PENDING_APPROVAL'
   | 'SPECIAL_APPROVAL'
@@ -14,6 +15,7 @@ export type OrderStatus =
   | 'PARTIALLY_INVOICED'
   | 'INVOICED'
   | 'DISPATCHED'
+  | 'PARTIALLY_DELIVERED'
   | 'DELIVERED'
   | 'CLOSED'
   | 'CANCELLED';
@@ -192,6 +194,13 @@ export interface InvoiceIssuanceDetail {
   totalAmount: number;
   issuedAt: string;
   issuedByName: string;
+  unitCount: number;
+  items?: Array<{
+    productId: string;
+    productName: string;
+    sku: string;
+    quantity: number;
+  }>;
 }
 
 export interface OrderActivityEvent {
@@ -227,6 +236,8 @@ export interface OrderActivityEvent {
 
 export interface SalesOrder extends BaseEntity {
   orderNumber: string;
+  approvalStage?: string | null;
+  loyaltyDiscountLimitSnapshot?: number;
 
   // Quotation linkage (if converted from quotation)
   quotationId?: string;

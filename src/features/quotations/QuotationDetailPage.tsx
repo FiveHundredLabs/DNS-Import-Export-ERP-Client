@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useSmartBack } from '../../hooks/useSmartBack';
+import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
 import { useQuotations } from '../../hooks/useQuotations';
-import { quotationService } from '../../services/QuotationService';
+import { quotationsApi } from '../../api/quotations/quotations.api';
 import { whatsAppService } from '../../services/WhatsAppService';
 import { printerService } from '../../services/PrinterService';
 import { pdfService } from '../../services/PdfService';
@@ -37,7 +37,7 @@ import {
 export function QuotationDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const goBack = useSmartBack('/quotations');
+  const { goBack, getChildState } = useNavigationContext('/quotations');
   const { currentUser } = useAuth();
   const {
     approveQuotation,
@@ -87,7 +87,7 @@ export function QuotationDetailPage() {
     try {
       setLoading(true);
       setError(null);
-      const data = await quotationService.getQuotationById(id);
+      const data = await quotationsApi.getById(id);
       if (!data) {
         setError('Quotation document not found.');
       } else {
@@ -221,7 +221,7 @@ export function QuotationDetailPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => navigate(`/quotations/${quotation.id}/edit`)}
+              onClick={() => navigate(`/quotations/${quotation.id}/edit`, { state: getChildState() })}
               className="text-xs gap-1.5"
             >
               <Edit className="h-3.5 w-3.5" />
@@ -235,7 +235,7 @@ export function QuotationDetailPage() {
               size="sm"
               confirmVariant="success"
               confirmTitle="Issue Quotation"
-              confirmMessage={`Issue official Quotation ${quotation.quotationNumber} to ${quotation.customerName}?`}
+              confirmMessage={`Issue official Quotation ${quotation.quotationNumber} to ${quotation.customerNameSnapshot}?`}
               confirmText="Issue Quotation"
               onConfirm={handleIssueQuotation}
               className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5"
@@ -251,7 +251,7 @@ export function QuotationDetailPage() {
               size="sm"
               dialogVariant="warning"
               confirmTitle="Submit Quotation for Approval"
-              confirmMessage={`Submit Quotation ${quotation.quotationNumber} with discount of ${quotation.requestedDiscountPercent}% for manager approval?`}
+              confirmMessage={`Submit Quotation ${quotation.quotationNumber} (${quotation.approvalReason || 'exceeding configured credit days or loyalty discount limits'}) to Sales Manager for approval?`}
               confirmText="Submit for Approval"
               onConfirm={handleSubmitForApproval}
               className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1.5"
@@ -335,7 +335,7 @@ export function QuotationDetailPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => navigate(`/orders/${quotation.convertedToOrderId}`)}
+                onClick={() => navigate(`/orders/${quotation.convertedToOrderId}`, { state: getChildState() })}
                 className="mt-2 text-xs border-blue-300 text-blue-800 hover:bg-blue-100"
               >
                 View Sales Order
@@ -396,6 +396,12 @@ export function QuotationDetailPage() {
                 <span>Valid Until: </span>
                 <strong className="font-semibold">{quotation.validUntil}</strong>
               </div>
+              {quotation.creditDays !== undefined && (
+                <div className="text-xs text-slate-600">
+                  <span>Credit Terms: </span>
+                  <strong className="font-semibold text-slate-800">{quotation.creditDays} Days</strong>
+                </div>
+              )}
             </div>
           </div>
 

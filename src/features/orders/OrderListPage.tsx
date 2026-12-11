@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { PageHeader } from '../../components';
+import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { StatCard } from '../../components/common/StatCard';
 import {
   Select,
@@ -42,15 +43,15 @@ import {
 const STATUS_FILTERS: Array<{ label: string; value: OrderStatus | 'ALL' }> = [
   { label: 'All Orders', value: 'ALL' },
   { label: 'Draft', value: 'DRAFT' },
+  { label: 'Prepared', value: 'PREPARED' },
   { label: 'Pending Approval', value: 'PENDING_APPROVAL' },
-  { label: 'Special Approval', value: 'SPECIAL_APPROVAL' },
   { label: 'Approved', value: 'APPROVED' },
-  { label: 'Picking', value: 'PICKING' },
-  { label: 'Issued', value: 'ISSUED' },
-  { label: 'Invoiced', value: 'INVOICED' },
   { label: 'Dispatched', value: 'DISPATCHED' },
+  { label: 'Partially Rejected', value: 'PARTIALLY_DELIVERED' },
   { label: 'Delivered', value: 'DELIVERED' },
+  { label: 'Rejected', value: 'REJECTED' },
   { label: 'Cancelled', value: 'CANCELLED' },
+  { label: 'Closed', value: 'CLOSED' },
 ];
 
 export function OrderListPage() {
@@ -81,8 +82,10 @@ export function OrderListPage() {
       try {
         const res = await customerService.listCustomers(
           currentUser.role === 'SALES_REP'
-            ? { assignedRepId: currentUser.id, pageSize: 100 }
-            : { pageSize: 100 }
+            ? { assignedRepId: currentUser.id, status: 'ACTIVE', page: 1, pageSize: 100 }
+            : currentUser.role === 'AREA_MANAGER' && currentUser.areaId
+            ? { areaId: currentUser.areaId, status: 'ACTIVE', page: 1, pageSize: 100 }
+            : { status: 'ACTIVE', page: 1, pageSize: 100 }
         );
         setCustomers(res.data);
       } catch (err) {
@@ -115,11 +118,11 @@ export function OrderListPage() {
 
   // Metrics summary
   const pendingApprovalsCount = orders.filter(
-    (o) => o.status === 'PENDING_APPROVAL' || o.status === 'SPECIAL_APPROVAL'
+    (o) => o.status === 'PENDING_APPROVAL'
   ).length;
   const specialOrdersCount = orders.filter((o) => o.isSpecialApproval).length;
   const inFulfillmentCount = orders.filter((o) =>
-    ['APPROVED', 'PICKING', 'PARTIALLY_ISSUED', 'ISSUED', 'INVOICED', 'DISPATCHED'].includes(o.status)
+    ['APPROVED', 'DISPATCHED'].includes(o.status)
   ).length;
   const totalValue = orders.reduce((sum, o) => sum + (o.status !== 'CANCELLED' ? o.totalAmount : 0), 0);
 
@@ -340,9 +343,7 @@ export function OrderListPage() {
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
-            <div className="p-8 text-center text-xs text-slate-500">
-              Loading enterprise sales orders...
-            </div>
+            <TableLoadingSkeleton cols={7} rows={5} />
           ) : error ? (
             <div className="p-8 text-center text-xs text-rose-500">{error}</div>
           ) : orders.length === 0 ? (
@@ -422,7 +423,9 @@ export function OrderListPage() {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              navigate(`/orders/${order.id}/activity-log`);
+                              navigate(`/orders/${order.id}/activity-log`, {
+                                state: { from: location.pathname + location.search },
+                              });
                             }}
                             className="flex items-center text-teal-700 font-semibold gap-1 hover:underline p-1"
                           >

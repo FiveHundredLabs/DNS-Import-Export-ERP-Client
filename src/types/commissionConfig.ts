@@ -5,14 +5,14 @@ export type CommissionRole =
   | 'AREA_MANAGER'
   | 'SALES_MANAGER'
   | 'SHOWROOM_MANAGER'
-  | 'CASHIER';
+  | 'SHOWROOM_CASHIER';
 
 export const COMMISSION_ROLES: CommissionRole[] = [
   'SALES_REP',
   'AREA_MANAGER',
   'SALES_MANAGER',
   'SHOWROOM_MANAGER',
-  'CASHIER',
+  'SHOWROOM_CASHIER',
 ];
 
 export const COMMISSION_ROLE_LABELS: Record<CommissionRole, string> = {
@@ -20,7 +20,7 @@ export const COMMISSION_ROLE_LABELS: Record<CommissionRole, string> = {
   AREA_MANAGER: 'Area Manager',
   SALES_MANAGER: 'Sales Manager',
   SHOWROOM_MANAGER: 'Showroom Manager',
-  CASHIER: 'Cashier',
+  SHOWROOM_CASHIER: 'Showroom Cashier',
 };
 
 export const COMMISSION_ROLE_DESCRIPTIONS: Record<CommissionRole, string> = {
@@ -28,7 +28,7 @@ export const COMMISSION_ROLE_DESCRIPTIONS: Record<CommissionRole, string> = {
   AREA_MANAGER: 'Territory managers overseeing regional dealer routes and sales performance.',
   SALES_MANAGER: 'Executive managing sales pipelines, wholesale quotas, and enterprise deals.',
   SHOWROOM_MANAGER: 'Retail showroom outlet manager overseeing store POS volume and customer walk-ins.',
-  CASHIER: 'Front-desk point-of-sale cashier collecting physical cash, cards, and settling bills.',
+  SHOWROOM_CASHIER: 'Front-desk point-of-sale cashier recording showroom POS sales.',
 };
 
 export type CommissionScenarioType =

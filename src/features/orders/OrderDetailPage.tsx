@@ -1,8 +1,19 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useSmartBack } from '../../hooks/useSmartBack';
+import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
-import { orderService } from '../../services/OrderService';
+import {
+  useOrderQuery,
+  useSubmitOrder,
+  useVerifyOrder,
+  useApproveOrder,
+  useRejectOrder,
+  useEscalateOrder,
+  useCancelOrder,
+  useCloseOrder,
+} from '../../api/orders/orders.hooks';
+import { toast } from 'sonner';
+import { extractErrorMessage } from '../../api/client';
 import { invoiceService } from '../../services/InvoiceService';
 import { customerService } from '../../services/CustomerService';
 import { SalesOrder, OrderStatus } from '../../types/order';
@@ -58,17 +69,37 @@ import {
 
 export function OrderDetailPage() {
   const navigate = useNavigate();
-  const goBack = useSmartBack('/orders');
+  const { goBack, getChildState } = useNavigationContext('/orders');
   const { id } = useParams<{ id: string }>();
   const { currentUser } = useAuth();
   const isSalesRep = currentUser.role === 'SALES_REP';
 
-  const [order, setOrder] = useState<SalesOrder | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [orderInvoice, setOrderInvoice] = useState<Invoice | null>(null);
+  const {
+    data: order = null,
+    isLoading,
+    isFetching,
+    isFetchedAfterMount,
+    error: queryError,
+    refetch: refetchOrder,
+  } = useOrderQuery(id);
+  const loading = isLoading || (isFetching && !isFetchedAfterMount);
+  const error = queryError instanceof Error ? queryError.message : queryError ? 'Failed to load order.' : null;
+  const isForbidden = Boolean(
+    queryError &&
+      typeof queryError === 'object' &&
+      'response' in queryError &&
+      (queryError as { response?: { status?: number } }).response?.status === 403,
+  );
+
+  const submitOrderMutation = useSubmitOrder();
+  const verifyOrderMutation = useVerifyOrder();
+  const approveOrderMutation = useApproveOrder();
+  const rejectOrderMutation = useRejectOrder();
+  const escalateOrderMutation = useEscalateOrder();
+  const cancelOrderMutation = useCancelOrder();
+  const closeOrderMutation = useCloseOrder();
+
   const [orderInvoices, setOrderInvoices] = useState<Invoice[]>([]);
-  const [invoicingProgress, setInvoicingProgress] = useState<any>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
 
   // Print Preview Dialog state
@@ -88,92 +119,47 @@ export function OrderDetailPage() {
     'APPROVE' | 'REJECT' | 'ESCALATE_SALES_MANAGER' | 'ESCALATE_MANAGER' | 'ESCALATE_DIRECTOR' | 'CANCEL' | null
   >(null);
   const [actionComment, setActionComment] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
 
-  const fetchOrder = async () => {
-    if (!id) return;
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await orderService.getOrderById(id, {
-        userId: currentUser.id,
-        role: currentUser.role,
-        areaId: currentUser.areaId,
-      });
-      if (!data) {
-        setError('Sales Order not found.');
-      } else {
-        setOrder(data);
-        // Load full customer details for loyalty tier & terms
-        try {
-          const cust = await customerService.getCustomer(data.customerId);
-          if (cust) setCustomer(cust);
-        } catch {
-          // ignore
-        }
-        // Check invoicing progress & linked invoices (BR-04) with auto-draft invoice fallback
-        try {
-          let progress = await invoiceService.getOrderInvoicingProgress(data.id);
-          let existing = progress.existingInvoices;
-
-          // If no linked invoices found via progress, check fallback by search or auto-create draft if approved
-          if (existing.length === 0) {
-            let matching: Invoice | undefined;
-            const fallback = await invoiceService.getInvoices({ search: data.orderNumber });
-            matching = fallback.data.find((i) => i.orderId === data.id);
-
-            if (!matching && ['APPROVED', 'PICKING', 'PARTIALLY_ISSUED', 'ISSUED'].includes(data.status)) {
-              try {
-                matching = await invoiceService.createInvoiceFromOrder(data.id, currentUser, { asDraft: true });
-              } catch (e) {
-                console.warn('Auto draft invoice fallback on order load:', e);
-              }
-            }
-
-            if (matching) {
-              try {
-                progress = await invoiceService.getOrderInvoicingProgress(data.id);
-              } catch {
-                // ignore
-              }
-            }
-          }
-
-          setInvoicingProgress(progress);
-          setOrderInvoices(progress.existingInvoices);
-          if (progress.existingInvoices.length > 0) {
-            setOrderInvoice(progress.existingInvoices[0]);
-          }
-        } catch {
-          // ignore
-        }
-      }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load order.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchOrder();
-  }, [id, currentUser]);
-
-  const handleGoToDraftInvoice = async () => {
-    if (!order) return;
-    try {
-      setLoading(true);
-      if (orderInvoice) {
-        navigate(`/invoices/${orderInvoice.id}`);
-        return;
-      }
-      const invoice = await invoiceService.createInvoiceFromOrder(order.id, currentUser, { asDraft: true });
-      navigate(`/invoices/${invoice.id}`);
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Unable to open draft invoice.');
-    } finally {
-      setLoading(false);
+    if (!order) {
+      setCustomer(null);
+      setOrderInvoices([]);
+      return;
     }
+    let cancelled = false;
+    setCustomer(null);
+    setOrderInvoices([]);
+
+    async function loadRelatedData(data: SalesOrder) {
+      try {
+        const cust = await customerService.getCustomer(data.customerId);
+        if (!cancelled && cust) setCustomer(cust);
+      } catch {
+        // ignore
+      }
+      try {
+        const progress = await invoiceService.getOrderInvoicingProgress(data.id);
+        if (!cancelled) {
+          setOrderInvoices(progress.existingInvoices);
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    loadRelatedData(order);
+    return () => {
+      cancelled = true;
+    };
+  }, [order]);
+
+  const handleOpenProFormaPreview = () => {
+    if (!order) return;
+    navigate(`/orders/${encodeURIComponent(order.id)}/proforma-invoice`, {
+      state: getChildState(),
+    });
   };
 
   const handlePrint = () => {
@@ -183,21 +169,23 @@ export function OrderDetailPage() {
   const handleConfirmClose = async () => {
     if (!order) return;
     if (!closureReasonNotes.trim() || closureReasonNotes.trim().length < 5) {
-      alert('A documented reason note of at least 5 characters is required for order closure.');
+      toast.error('A documented reason note of at least 5 characters is required for order closure.');
       return;
     }
     try {
       setIsSubmittingClosure(true);
-      await orderService.closeOrder(order.id, currentUser, {
-        closureType,
-        reasonCode: closureReasonCode,
-        reasonNotes: closureReasonNotes.trim(),
+      await closeOrderMutation.mutateAsync({
+        id: order.id,
+        payload: { remark: `${closureType} (${closureReasonCode}): ${closureReasonNotes.trim()}` },
       });
+      toast.success(`Sales Order ${order.orderNumber} closed.`);
       setIsCloseOrderOpen(false);
       setClosureReasonNotes('');
-      await fetchOrder();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Order closure failed.');
+      await refetchOrder();
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Failed to close Sales Order.'), {
+        id: 'order-action-error',
+      });
     } finally {
       setIsSubmittingClosure(false);
     }
@@ -206,73 +194,102 @@ export function OrderDetailPage() {
   const handleSubmitForApproval = async () => {
     if (!order) return;
     try {
-      setLoading(true);
-      await orderService.submitOrder(order.id, currentUser);
-      await fetchOrder();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Submission failed.');
-    } finally {
-      setLoading(false);
+      await submitOrderMutation.mutateAsync({ id: order.id, payload: {} });
+      toast.success(`Sales Order ${order.orderNumber} submitted for approval.`);
+      await refetchOrder();
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Failed to submit Sales Order for approval.'), {
+        id: 'order-action-error',
+      });
     }
   };
 
   const handleActionConfirm = async () => {
     if (!order || !actionType) return;
     try {
+      setActionError(null);
       setIsActionSubmitting(true);
       if (actionType === 'APPROVE') {
-        await orderService.approveOrder(
-          order.id,
-          currentUser,
-          actionComment || 'Approved as requested.'
-        );
-        try {
-          const autoDraft = await invoiceService.createInvoiceFromOrder(order.id, currentUser, { asDraft: true });
-          if (autoDraft) setOrderInvoice(autoDraft);
-        } catch (invErr) {
-          console.warn('Auto-generation of draft invoice on approveOrder:', invErr);
-        }
+        await approveOrderMutation.mutateAsync({
+          id: order.id,
+          payload: { remark: actionComment || 'Approved as requested.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} approved.`);
       } else if (actionType === 'REJECT') {
-        await orderService.rejectOrder(order.id, currentUser, actionComment);
+        await rejectOrderMutation.mutateAsync({
+          id: order.id,
+          payload: { remark: actionComment || 'Rejected.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} rejected.`);
       } else if (actionType === 'ESCALATE_SALES_MANAGER') {
-        await orderService.escalateOrder(
-          order.id,
-          currentUser,
-          'SALES_MANAGER',
-          actionComment || 'Reviewed by Area Manager and forwarded to Sales Manager.'
-        );
+        await verifyOrderMutation.mutateAsync({
+          id: order.id,
+          payload: { remark: actionComment || 'Reviewed by Area Manager and forwarded to Sales Manager.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} forwarded to Sales Manager.`);
       } else if (actionType === 'ESCALATE_MANAGER') {
-        await orderService.escalateOrder(order.id, currentUser, 'MANAGER', actionComment);
+        await escalateOrderMutation.mutateAsync({
+          id: order.id,
+          targetRole: 'MANAGER',
+          payload: { remark: actionComment || 'Escalated to Manager.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} escalated to Manager.`);
       } else if (actionType === 'ESCALATE_DIRECTOR') {
-        await orderService.escalateOrder(order.id, currentUser, 'DIRECTOR', actionComment);
+        await escalateOrderMutation.mutateAsync({
+          id: order.id,
+          targetRole: 'DIRECTOR',
+          payload: { remark: actionComment || 'Escalated to Director.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} escalated to Director.`);
       } else if (actionType === 'CANCEL') {
-        await orderService.cancelOrder(order.id, currentUser, actionComment);
+        await cancelOrderMutation.mutateAsync({
+          id: order.id,
+          payload: { remark: actionComment || 'Cancelled by user.' },
+        });
+        toast.success(`Sales Order ${order.orderNumber} cancelled.`);
       }
       setActionType(null);
       setActionComment('');
-      await fetchOrder();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Action failed.');
+      setActionError(null);
+      await refetchOrder();
+    } catch (err) {
+      const backendMessage = extractErrorMessage(
+        err,
+        'Unable to complete Sales Order action. Please try again.',
+      );
+      const isInsufficientStock =
+        backendMessage.toLowerCase().includes('insufficient stock') ||
+        backendMessage.toLowerCase().includes('available stock is insufficient');
+
+      if (actionType === 'APPROVE' && isInsufficientStock) {
+        const guidance =
+          'Click "Edit Order First", adjust the order quantity based on available stock, and then try approving again.';
+        const fullMessage = `${backendMessage}\n\n${guidance}`;
+        setActionError(fullMessage);
+        toast.error(
+          <div className="space-y-1.5 text-xs">
+            <div className="font-bold">Order Cannot Be Approved — Insufficient Stock</div>
+            <div className="whitespace-pre-line">{backendMessage}</div>
+            <div className="font-semibold pt-0.5">{guidance}</div>
+          </div>,
+          { id: 'order-action-error', duration: 12000 },
+        );
+      } else {
+        setActionError(backendMessage);
+        toast.error(backendMessage, { id: 'order-action-error', duration: 8000 });
+      }
     } finally {
       setIsActionSubmitting(false);
     }
   };
 
-  const handleFulfillmentAdvance = async (nextStatus: OrderStatus) => {
+  const handleFulfillmentAdvance = async (_nextStatus: OrderStatus) => {
     if (!order) return;
     if (isSalesRep) {
-      alert('Permission Denied: Sales Representatives cannot advance warehouse fulfillment or dispatch orders.');
+      toast.error('Permission Denied: Sales Representatives cannot advance warehouse fulfillment or dispatch orders.');
       return;
     }
-    try {
-      setLoading(true);
-      await orderService.updateFulfillmentStatus(order.id, nextStatus, currentUser);
-      await fetchOrder();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Fulfillment status update failed.');
-    } finally {
-      setLoading(false);
-    }
+    toast.info('Warehouse picking and dispatch are processed via Delivery Notes and Invoicing.');
   };
 
   if (loading) {
@@ -283,8 +300,14 @@ export function OrderDetailPage() {
     return (
       <div className="p-12 text-center space-y-3">
         <AlertTriangle className="h-10 w-10 text-rose-500 mx-auto" />
-        <h3 className="font-bold text-slate-800 text-sm">Order Not Found</h3>
-        <p className="text-xs text-slate-500">{error || 'The requested order could not be loaded.'}</p>
+        <h3 className="font-bold text-slate-800 text-sm">
+          {isForbidden ? 'Access Denied' : 'Order Not Found'}
+        </h3>
+        <p className="text-xs text-slate-500">
+          {isForbidden
+            ? error || 'You do not have permission to view this Sales Order.'
+            : error || 'The requested order could not be loaded.'}
+        </p>
         <Button onClick={goBack} variant="outline" size="sm" className="mt-2">
           Back to Orders List
         </Button>
@@ -295,19 +318,32 @@ export function OrderDetailPage() {
   const isPendingOrSpecial =
     order.status === 'PENDING_APPROVAL' || order.status === 'SPECIAL_APPROVAL';
 
+  const isAwaitingAreaManagerVerification =
+    isPendingOrSpecial &&
+    (order.approvalStage === 'AREA_MANAGER_REVIEW' ||
+      order.currentApprovalOwnerRole === 'AREA_MANAGER');
+
   const userCanApprove =
     isPendingOrSpecial &&
+    !isAwaitingAreaManagerVerification &&
     canApproveOrder(
       currentUser.role,
-      order.currentApproverRole || order.targetApproverRole,
-      order.isSpecialApproval
+      order.currentApprovalOwnerRole || order.currentApproverRole || order.targetApproverRole,
+      order.isSpecialApproval,
+      ((order as { createdBy?: string }).createdBy || order.salesRepId) === currentUser.id
     );
 
-  const userCanEscalate = isPendingOrSpecial && canEscalateOrder(currentUser.role);
+  const canModifyOrCancelOrder = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(
+    currentUser.role,
+  );
+  const userCanEscalate =
+    isPendingOrSpecial &&
+    order.approvalStage === 'SALES_MANAGER_APPROVAL' &&
+    canEscalateOrder(currentUser.role);
   const allowedEscalations = userCanEscalate ? getAllowedEscalationTargets(currentUser.role) : [];
   const userCanCancel =
-    canCancelOrder(order.status) &&
-    (currentUser.role !== 'SALES_REP' || order.salesRepId === currentUser.id);
+    canModifyOrCancelOrder &&
+    canCancelOrder(order.status);
 
   return (
     <div className="space-y-6 w-full pb-12">
@@ -336,19 +372,19 @@ export function OrderDetailPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => navigate(`/orders/${order.id}/activity-log`)}
+            onClick={() => navigate(`/orders/${order.id}/activity-log`, { state: getChildState() })}
             className="text-xs gap-1.5 border-teal-300 text-teal-800 hover:bg-teal-50"
           >
             <Clock className="h-3.5 w-3.5 text-teal-600" />
             Full Activity Log
           </Button>
 
-          {/* Edit (if DRAFT or pending approval) */}
-          {(order.status === 'DRAFT' || isPendingOrSpecial) && (
+          {/* Edit (if DRAFT or pending approval, restricted to Sales Manager / Manager / Director) */}
+          {canModifyOrCancelOrder && (order.status === 'DRAFT' || isPendingOrSpecial) && (
             <Button
               variant="outline"
               size="sm"
-              onClick={() => navigate(`/orders/${order.id}/edit`)}
+              onClick={() => navigate(`/orders/${order.id}/edit`, { state: getChildState() })}
               className="text-xs gap-1.5"
             >
               <Edit className="h-3.5 w-3.5" />
@@ -372,6 +408,31 @@ export function OrderDetailPage() {
             </ConfirmButton>
           )}
 
+          {/* Area Manager Verification (Stage 1 — Verify only, never Approve) */}
+          {isAwaitingAreaManagerVerification && currentUser.role === 'AREA_MANAGER' && (
+            <Button
+              size="sm"
+              onClick={() => setActionType('ESCALATE_SALES_MANAGER')}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shadow-xs"
+            >
+              <CheckCircle className="h-3.5 w-3.5" />
+              Verify Order
+            </Button>
+          )}
+
+          {/* Sales Manager Approve disabled until Area Manager verification completes */}
+          {isAwaitingAreaManagerVerification && currentUser.role === 'SALES_MANAGER' && (
+            <Button
+              size="sm"
+              disabled
+              title="Approve Order is disabled until Area Manager verification is completed."
+              className="bg-slate-200 text-slate-500 text-xs gap-1.5 cursor-not-allowed"
+            >
+              <CheckCircle className="h-3.5 w-3.5" />
+              Approve Order (Awaiting Verification)
+            </Button>
+          )}
+
           {/* Approve / Reject Actions */}
           {userCanApprove && (
             <Button
@@ -384,7 +445,9 @@ export function OrderDetailPage() {
             </Button>
           )}
 
-          {isPendingOrSpecial && ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role) && (
+          {isPendingOrSpecial &&
+            (['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role) ||
+              (isAwaitingAreaManagerVerification && currentUser.role === 'AREA_MANAGER')) && (
             <Button
               variant="outline"
               size="sm"
@@ -397,17 +460,6 @@ export function OrderDetailPage() {
           )}
 
           {/* Escalation Options */}
-          {allowedEscalations.includes('SALES_MANAGER') && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setActionType('ESCALATE_SALES_MANAGER')}
-              className="text-primary-text border-primary-border hover:bg-primary-light text-xs gap-1.5"
-            >
-              <ArrowUpRight className="h-3.5 w-3.5 text-primary" />
-              Review & Forward to Sales Manager
-            </Button>
-          )}
 
           {allowedEscalations.includes('MANAGER') && (
             <Button
@@ -450,27 +502,14 @@ export function OrderDetailPage() {
           {!isSalesRep && (
             <>
               {order.status === 'APPROVED' && (
-                <>
-                  <ConfirmButton
-                    size="sm"
-                    confirmTitle="Start Order Picking"
-                    confirmMessage={`Advance Order ${order.orderNumber} to Picking status? Warehouse picking slip will be generated.`}
-                    confirmText="Start Picking"
-                    onConfirm={() => handleFulfillmentAdvance('PICKING')}
-                    className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs gap-1.5"
-                  >
-                    <Boxes className="h-3.5 w-3.5" />
-                    Start Picking
-                  </ConfirmButton>
-                  <Button
-                    size="sm"
-                    onClick={handleGoToDraftInvoice}
-                    className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
-                  >
-                    <FileText className="h-3.5 w-3.5" />
-                    Go to Draft Invoice
-                  </Button>
-                </>
+                <Button
+                  size="sm"
+                  onClick={handleOpenProFormaPreview}
+                  className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Pro Forma Preview
+                </Button>
               )}
 
               {order.status === 'PICKING' && (
@@ -488,11 +527,11 @@ export function OrderDetailPage() {
                   </ConfirmButton>
                   <Button
                     size="sm"
-                    onClick={handleGoToDraftInvoice}
+                    onClick={handleOpenProFormaPreview}
                     className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
                   >
                     <FileText className="h-3.5 w-3.5" />
-                    Go to Draft Invoice
+                    Pro Forma Preview
                   </Button>
                 </>
               )}
@@ -512,11 +551,11 @@ export function OrderDetailPage() {
                   </ConfirmButton>
                   <Button
                     size="sm"
-                    onClick={handleGoToDraftInvoice}
+                    onClick={handleOpenProFormaPreview}
                     className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
                   >
                     <FileText className="h-3.5 w-3.5" />
-                    Go to Draft Invoice
+                    Pro Forma Preview
                   </Button>
                 </>
               )}
@@ -524,11 +563,11 @@ export function OrderDetailPage() {
               {order.status === 'ISSUED' && (
                 <Button
                   size="sm"
-                  onClick={handleGoToDraftInvoice}
+                  onClick={handleOpenProFormaPreview}
                   className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm font-semibold"
                 >
                   <FileText className="h-3.5 w-3.5" />
-                  Go to Draft Invoice
+                  Pro Forma Preview
                 </Button>
               )}
 
@@ -536,11 +575,11 @@ export function OrderDetailPage() {
                 <>
                   <Button
                     size="sm"
-                    onClick={handleGoToDraftInvoice}
+                    onClick={handleOpenProFormaPreview}
                     className="bg-purple-600 hover:bg-purple-700 text-white text-xs gap-1.5 shadow-sm"
                   >
                     <FileText className="h-3.5 w-3.5" />
-                    Invoice Remaining Lines
+                    Pro Forma Preview
                   </Button>
                   <ConfirmButton
                     size="sm"
@@ -589,8 +628,7 @@ export function OrderDetailPage() {
 
           {/* Explicit Order Closure (BR-05) */}
           {['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role) &&
-            order.status !== 'CLOSED' &&
-            order.status !== 'CANCELLED' && (
+            ['APPROVED', 'DISPATCHED', 'PARTIALLY_DELIVERED', 'DELIVERED', 'COMPLETED'].includes(order.status) && (
               <Button
                 size="sm"
                 variant="outline"
@@ -609,7 +647,7 @@ export function OrderDetailPage() {
               variant="outline"
               onClick={() => {
                 if (orderInvoices.length === 1) {
-                  navigate(`/invoices/${orderInvoices[0].id}`);
+                  navigate(`/invoices/${orderInvoices[0].id}`, { state: getChildState() });
                 } else {
                   navigate(`/invoices?search=${encodeURIComponent(order.orderNumber)}`);
                 }
@@ -624,32 +662,49 @@ export function OrderDetailPage() {
       </div>
 
       {/* Contextual Status Alerts */}
-      {order.status === 'SPECIAL_APPROVAL' && (
-        <div className="rounded-lg bg-amber-500 text-white p-4 shadow-sm flex items-start gap-3">
-          <ShieldAlert className="h-6 w-6 text-white shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <h4 className="font-semibold text-sm tracking-wide">
-              Special Approval Required
-            </h4>
-            <p className="text-xs text-amber-50">
-              This order requires authorization from the <strong>{order.currentApproverRole || order.targetApproverRole}</strong> due to commercial limit breaches:
+      {(order.isSpecialApproval || order.status === 'SPECIAL_APPROVAL') && (
+        <div className="rounded-lg bg-amber-50 border-2 border-amber-400 p-4 shadow-sm flex items-start gap-3">
+          <ShieldAlert className="h-6 w-6 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1.5 flex-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h4 className="font-bold text-sm text-amber-950 tracking-wide">
+                Special Approval Required
+              </h4>
+              <Badge variant="outline" className="bg-amber-100 text-amber-900 border-amber-300 text-xs font-semibold">
+                Stage: {(order.currentApprovalOwnerRole || order.currentApproverRole || order.targetApproverRole || 'PENDING').replace(/_/g, ' ')}
+              </Badge>
+            </div>
+            <p className="text-xs text-amber-900">
+              This order triggered one or more Special Approval conditions and requires authorization:
             </p>
-            <ul className="list-disc pl-5 text-xs text-amber-100 space-y-0.5 pt-1">
-              {order.specialApprovalReasons.map((r, i) => (
-                <li key={i}>{r}</li>
-              ))}
-            </ul>
+            {order.specialApprovalReasons.length > 0 ? (
+              <ul className="list-disc pl-5 text-xs text-amber-950 space-y-1 pt-0.5 font-medium">
+                {order.specialApprovalReasons.map((r, i) => (
+                  <li key={i}>{r}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-amber-800 italic">
+                Commercial or credit limit terms exceeded.
+              </p>
+            )}
           </div>
         </div>
       )}
 
-      {order.status === 'PENDING_APPROVAL' && (
+      {order.status === 'PENDING_APPROVAL' && !order.isSpecialApproval && (
         <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900 flex items-start gap-3">
           <Clock className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h4 className="font-semibold text-amber-900">Pending Sales Manager Approval</h4>
+            <h4 className="font-semibold text-amber-900">
+              {order.currentApprovalOwnerRole === 'AREA_MANAGER'
+                ? 'Pending Area Manager Verification'
+                : 'Pending Sales Manager Approval'}
+            </h4>
             <p className="text-amber-800">
-              Standard commercial terms order pending authorization by the Sales Manager.
+              {order.currentApprovalOwnerRole === 'AREA_MANAGER'
+                ? 'Order is awaiting mandatory Area Manager verification before forwarding to the Sales Manager.'
+                : 'Standard commercial terms order pending authorization by the Sales Manager.'}
             </p>
           </div>
         </div>
@@ -764,7 +819,9 @@ export function OrderDetailPage() {
               <div className="text-[11px] text-slate-500 mt-1">
                 Standard Permitted Discount:{' '}
                 <strong className="text-slate-800">
-                  {customer?.commercialTerms?.defaultDiscountPercentage ?? 5}%
+                  {order.loyaltyDiscountLimitSnapshot !== undefined
+                    ? `${order.loyaltyDiscountLimitSnapshot}%`
+                    : 'Product-configured'}
                 </strong>
               </div>
               {order.customerAddressSnapshot && (
@@ -913,7 +970,7 @@ export function OrderDetailPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {order.items.map((it) => {
-                  const permittedDisc = customer?.commercialTerms?.defaultDiscountPercentage ?? 5;
+                  const permittedDisc = order.loyaltyDiscountLimitSnapshot ?? 5;
                   const isExcess = it.discountPercentage > permittedDisc;
                   const netUnit = it.unitPriceSnapshot * (1 - it.discountPercentage / 100);
                   const estCost = it.unitPriceSnapshot * 0.70;
@@ -941,11 +998,11 @@ export function OrderDetailPage() {
                       </td>
                       <td className="py-3 px-3 text-center tabular-nums bg-purple-50/30">
                         <span className="font-semibold text-purple-900">
-                          {it.invoicedQuantity ?? (order.status === 'INVOICED' ? it.orderedQuantity : 0)}
+                          {it.invoicedQuantity ?? it.issuedQuantity}
                         </span>
                         <span className="text-slate-400 mx-1">/</span>
                         <span className="text-slate-600 font-mono">
-                          {it.remainingQuantity ?? (order.status === 'INVOICED' ? 0 : it.orderedQuantity)}
+                          {it.remainingQuantity ?? Math.max(0, it.orderedQuantity - it.issuedQuantity)}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-center text-slate-700 tabular-nums">
@@ -1007,14 +1064,6 @@ export function OrderDetailPage() {
                 <span>Applied Discount:</span>
                 <span className="font-mono font-medium tabular-nums">- {formatCurrency(order.discountAmount)}</span>
               </div>
-              <div className="flex justify-between text-slate-600">
-                <span>
-                  {order.taxEnabled !== false && order.taxAmount > 0
-                    ? `VAT (${order.taxRatePercentage ?? 18}%):`
-                    : 'Tax:'}
-                </span>
-                <span className="font-mono font-medium tabular-nums">{formatCurrency(order.taxAmount)}</span>
-              </div>
               <div className="flex justify-between border-t border-slate-300 pt-2 font-bold text-sm text-slate-900">
                 <span>Grand Total:</span>
                 <span className="font-mono font-bold text-primary tabular-nums">{formatCurrency(order.totalAmount)}</span>
@@ -1046,14 +1095,22 @@ export function OrderDetailPage() {
           <OrderActivityTimeline
             order={order}
             compactHeader={true}
-            onOrderUpdated={(updated) => setOrder(updated)}
+            onOrderUpdated={() => {
+              refetchOrder();
+            }}
           />
         </div>
       </Card>
 
       {/* Action Dialog Modal */}
       {actionType && (
-        <Dialog open={!!actionType} onOpenChange={() => setActionType(null)}>
+        <Dialog
+          open={!!actionType}
+          onOpenChange={() => {
+            setActionType(null);
+            setActionError(null);
+          }}
+        >
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-slate-900">
@@ -1065,7 +1122,7 @@ export function OrderDetailPage() {
                 {actionType === 'CANCEL' && <Ban className="h-5 w-5 text-slate-600" />}
                 {actionType === 'APPROVE' && 'Approve Sales Order'}
                 {actionType === 'REJECT' && 'Reject Sales Order'}
-                {actionType === 'ESCALATE_SALES_MANAGER' && 'Forward Order to Sales Manager'}
+                {actionType === 'ESCALATE_SALES_MANAGER' && 'Verify Sales Order'}
                 {actionType === 'ESCALATE_MANAGER' && 'Escalate Order to Manager'}
                 {actionType === 'ESCALATE_DIRECTOR' && 'Escalate Order to Director'}
                 {actionType === 'CANCEL' && 'Cancel Sales Order'}
@@ -1073,15 +1130,25 @@ export function OrderDetailPage() {
               <DialogDescription>
                 {actionType === 'APPROVE' && `Confirm commercial approval for ${order.orderNumber}.`}
                 {actionType === 'REJECT' && `Enter rejection reason for order ${order.orderNumber}.`}
-                {actionType === 'ESCALATE_SALES_MANAGER' && `Forward ${order.orderNumber} to Sales Manager with Area Manager recommendation.`}
+                {actionType === 'ESCALATE_SALES_MANAGER' && `Verify ${order.orderNumber} and forward to Sales Manager for approval.`}
                 {actionType === 'ESCALATE_MANAGER' && `Escalate ${order.orderNumber} to Manager for commercial review.`}
                 {actionType === 'ESCALATE_DIRECTOR' && `Escalate ${order.orderNumber} to Director for executive decision.`}
                 {actionType === 'CANCEL' && `Confirm cancellation of order ${order.orderNumber}.`}
               </DialogDescription>
             </DialogHeader>
 
-            <div className="py-2">
-              <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
+            <div className="py-2 space-y-3">
+              {actionError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 space-y-1">
+                  <div className="font-bold flex items-center gap-1.5 text-rose-900">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+                    <span>Approval Failed</span>
+                  </div>
+                  <div className="whitespace-pre-line leading-relaxed">{actionError}</div>
+                </div>
+              )}
+              <div>
+                <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
                 {actionType === 'APPROVE' ? 'Approval Notes (Optional)' : 'Explanatory Reason (Required)'}
               </label>
               <textarea
@@ -1101,17 +1168,18 @@ export function OrderDetailPage() {
                 rows={3}
                 className="w-full rounded-md border border-slate-200 p-2 text-sm focus:ring-1 focus:ring-primary"
               />
+              </div>
             </div>
 
             <DialogFooter className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
-              {actionType === 'APPROVE' && (
+              {actionType === 'APPROVE' && canModifyOrCancelOrder && (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => {
                     setActionType(null);
-                    navigate(`/orders/${order.id}/edit?action=approve`);
+                    navigate(`/orders/${order.id}/edit?action=approve`, { state: getChildState() });
                   }}
                   className="text-xs gap-1.5 text-primary border-primary/30 hover:bg-primary/5 mr-auto"
                 >
@@ -1123,7 +1191,10 @@ export function OrderDetailPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setActionType(null)}
+                  onClick={() => {
+                    setActionType(null);
+                    setActionError(null);
+                  }}
                   disabled={isActionSubmitting}
                 >
                   Cancel

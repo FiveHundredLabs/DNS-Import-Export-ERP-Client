@@ -11,7 +11,7 @@ describe('Vendor Bill Processing: 2-Step Guided Workflow Without Barcode Clutter
     apService.reset();
   });
 
-  it('1. Renders persistent context header with GRN metadata and vendor invoice inputs', () => {
+  it('1. Renders persistent context header with GRN metadata', () => {
     render(
       <MemoryRouter>
         <VendorBillCostingPage />
@@ -24,8 +24,8 @@ describe('Vendor Bill Processing: 2-Step Guided Workflow Without Barcode Clutter
     expect(screen.getByText(/WH-MAIN/i)).toBeDefined();
 
     // 2-Step guided workflow switcher
-    expect(screen.getByText(/Step 1: Invoice & Landed Costing/i)).toBeDefined();
-    expect(screen.getByText(/Step 2: Selling Price & Margin Setup/i)).toBeDefined();
+    expect(screen.getByText(/1\. Landed Costing/i)).toBeDefined();
+    expect(screen.getByText(/2\. Pricing & Margin/i)).toBeDefined();
 
     // Essential product details are visible with clean names
     expect(screen.getAllByText('Schneider Acti9 32A Double Pole MCB').length).toBeGreaterThan(0);
@@ -56,7 +56,7 @@ describe('Vendor Bill Processing: 2-Step Guided Workflow Without Barcode Clutter
     );
 
     // Direct access to Step 2
-    const step2Tab = screen.getByRole('button', { name: /Step 2: Selling Price & Margin Setup/i });
+    const step2Tab = screen.getByRole('button', { name: /2\. Pricing & Margin/i });
     expect(step2Tab).toBeDefined();
     fireEvent.click(step2Tab);
 

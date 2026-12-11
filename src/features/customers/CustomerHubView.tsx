@@ -8,16 +8,13 @@ import { SalesOrder } from '../../types/order';
 import { orderService } from '../../services/OrderService';
 import { OrderStatusBadge } from '../orders/OrderStatusBadge';
 import { Invoice } from '../../types/invoice';
-import { invoiceService } from '../../services/InvoiceService';
+import { invoicesApi } from '../../api/invoices/invoices.api';
 import { Payment } from '../../types/payment';
-import { paymentService } from '../../services/PaymentService';
+import { invoicePaymentsApi, mapInvoicePaymentToUiPayment } from '../../api/invoice-payments';
 import { InvoiceStatusBadge } from '../invoices/InvoiceStatusBadge';
 import { PaymentStatusBadge } from '../payments/PaymentStatusBadge';
-import { WarrantyRecord, WarrantyClaim } from '../../types/warranty';
-import { warrantyService } from '../../services/WarrantyService';
-import { WarrantyStatusBadge, ClaimStatusBadge } from '../warranty/WarrantyStatusBadge';
-import { RecordWarrantyNoteModal } from '../warranty/RecordWarrantyNoteModal';
-import { calculatePendingWarrantyNotes } from '../../rules/warrantyRules';
+import { warrantyApi } from '../../api/warranty/warranty.api';
+import type { WarrantyClaimRecord, WarrantyNoteRecord } from '../../api/warranty/warranty.types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -47,16 +44,25 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { whatsAppService } from '../../services/WhatsAppService';
-import { customerService } from '../../services/CustomerService';
+import {
+  useApproveCustomer,
+  useRejectCustomer,
+  useUpdateCustomer,
+} from '../../api/customers/customers.hooks';
+import { UpdateCustomerPayload } from '../../api/customers/customers.types';
 import { CustomerCreateModal } from './CustomerCreateModal';
 import { useAuth } from '../../hooks/useAuth';
 import { toast } from 'sonner';
 
 export function CustomerHubView({ customer: initialCustomer }: { customer: Customer }) {
   const navigate = useNavigate();
-  const { role, hasPermission, currentUser } = useAuth();
+  const { role, hasPermission } = useAuth();
   const canApprove = role === 'SALES_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
   const canEdit = hasPermission('customers:edit');
+
+  const updateCustomerMutation = useUpdateCustomer();
+  const approveCustomerMutation = useApproveCustomer();
+  const rejectCustomerMutation = useRejectCustomer();
 
   const [customer, setCustomer] = useState<Customer>(initialCustomer);
   const [isEditDrawerOpen, setIsEditDrawerOpen] = useState(false);
@@ -72,41 +78,99 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
       return;
     }
     try {
-      const updated = await customerService.updateCustomer(id, updates, currentUser);
-      setCustomer(updated);
+      const payload: UpdateCustomerPayload = {};
+      if (updates.displayName || updates.name) payload.displayName = updates.displayName || updates.name;
+      if (updates.companyName !== undefined) payload.companyName = updates.companyName;
+      if (updates.contactPerson !== undefined) payload.contactPerson = updates.contactPerson;
+      if (updates.email !== undefined && updates.email.trim()) payload.email = updates.email.trim();
+      if (updates.primaryContactNumber || updates.phone) {
+        payload.primaryContactNumber = updates.primaryContactNumber || updates.phone;
+      }
+      if (updates.whatsappNumber !== undefined && updates.whatsappNumber.trim()) {
+        payload.whatsappNumber = updates.whatsappNumber.trim();
+      }
+      if (updates.secondaryContactNumber || updates.secondaryPhone) {
+        payload.secondaryContactNumber = updates.secondaryContactNumber || updates.secondaryPhone;
+      }
+      if (updates.registrationAddress || updates.address) {
+        payload.registrationAddress = updates.registrationAddress || updates.address;
+      }
+      if (updates.areaId) payload.areaId = updates.areaId;
+      if (updates.assignedRepId || updates.salesRepId) {
+        payload.salesRepId = (updates.assignedRepId || updates.salesRepId) ?? undefined;
+      }
+      if (updates.areaManagerId) payload.areaManagerId = updates.areaManagerId;
+      if (updates.loyaltyLevel) payload.loyaltyLevel = updates.loyaltyLevel;
+      if (updates.customerType || updates.type) {
+        payload.customerType = (updates.customerType || updates.type) as any;
+      }
+      if (updates.tinNumber || updates.taxNumber) {
+        payload.tinNumber = updates.tinNumber || updates.taxNumber;
+      }
+      if (updates.vatNumber !== undefined) payload.vatNumber = updates.vatNumber ?? undefined;
+      if (updates.commercialTerms?.creditDays !== undefined) {
+        payload.creditPeriod = updates.commercialTerms.creditDays;
+      } else if (updates.creditPeriod !== undefined && updates.creditPeriod !== null) {
+        payload.creditPeriod = updates.creditPeriod;
+      }
+      if (updates.commercialTerms?.creditLimit !== undefined) {
+        payload.creditLimit = updates.commercialTerms.creditLimit;
+      } else if (updates.creditLimit !== undefined && updates.creditLimit !== null) {
+        payload.creditLimit = Number(updates.creditLimit);
+      }
+      if (updates.commercialTerms?.paymentTermNotes !== undefined) {
+        payload.paymentTermNotes = updates.commercialTerms.paymentTermNotes;
+      }
+
+      const updated = await updateCustomerMutation.mutateAsync({ id, payload });
+      setCustomer((prev) => ({
+        ...prev,
+        ...updated,
+        code: updated.customerCode || prev.code,
+        name: updated.displayName || prev.name,
+        phone: updated.primaryContactNumber || prev.phone,
+        address: updated.registrationAddress || prev.address,
+        areaName: updated.area?.areaName || prev.areaName,
+        assignedRepName: updated.salesRep?.fullName || prev.assignedRepName,
+      }));
       setIsEditDrawerOpen(false);
-      toast.success('Customer details updated successfully.');
     } catch (err: any) {
-      toast.error(err.message || 'Failed to update customer');
+      toast.error(err?.message || 'Failed to update customer');
       console.error('Failed to update customer:', err);
     }
   };
 
-  const handleApproveCustomer = async (id: string, updates: Partial<Customer>) => {
+  const handleApproveCustomer = async (id: string, _updates: Partial<Customer>) => {
     try {
-      const updated = await customerService.updateCustomer(id, {
-        ...updates,
-        approvalStage: 'APPROVED',
-        status: 'ACTIVE',
-      });
-      await customerService.finalizeApproval(id, true);
-      setCustomer(updated);
+      const approved = await approveCustomerMutation.mutateAsync({ id });
+      setCustomer((prev) => ({
+        ...prev,
+        ...approved,
+        approvalStage: approved.approvalStage as any,
+        status: approved.status as any,
+      }));
       setIsEditDrawerOpen(false);
-    } catch (err) {
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to approve customer');
       console.error('Failed to approve customer:', err);
     }
   };
 
   const handleRejectCustomer = async (id: string, reason?: string) => {
     try {
-      const updated = await customerService.updateCustomer(id, {
-        approvalStage: 'REJECTED',
-        status: 'INACTIVE',
+      const rejected = await rejectCustomerMutation.mutateAsync({
+        id,
+        payload: reason ? { reason } : undefined,
       });
-      await customerService.finalizeApproval(id, false);
-      setCustomer(updated);
+      setCustomer((prev) => ({
+        ...prev,
+        ...rejected,
+        approvalStage: rejected.approvalStage as any,
+        status: rejected.status as any,
+      }));
       setIsEditDrawerOpen(false);
-    } catch (err) {
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to reject customer');
       console.error('Failed to reject customer:', err);
     }
   };
@@ -118,12 +182,12 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
   const [invoicesLoading, setInvoicesLoading] = useState(true);
   const [customerPayments, setCustomerPayments] = useState<Payment[]>([]);
   const [paymentsLoading, setPaymentsLoading] = useState(true);
-  const [customerWarranties, setCustomerWarranties] = useState<WarrantyRecord[]>([]);
+  const [customerWarranties, setCustomerWarranties] = useState<WarrantyNoteRecord[]>([]);
   const [warrantiesLoading, setWarrantiesLoading] = useState(true);
-  const [customerClaims, setCustomerClaims] = useState<WarrantyClaim[]>([]);
+  const [customerClaims, setCustomerClaims] = useState<WarrantyClaimRecord[]>([]);
   const [claimsLoading, setClaimsLoading] = useState(true);
-  const [isWarrantyNoteModalOpen, setIsWarrantyNoteModalOpen] = useState(false);
-  const [preselectedWarrantyRecord, setPreselectedWarrantyRecord] = useState<WarrantyRecord | null>(null);
+  const [pendingWarrantyCount, setPendingWarrantyCount] = useState(0);
+  const [expectedWarrantyCount, setExpectedWarrantyCount] = useState(0);
   const [invoiceFilter, setInvoiceFilter] = useState<'ALL' | 'OVERDUE' | 'NEAR_DUE' | 'PENDING' | 'PAID'>('ALL');
   const isCreditOverdue = customer.financials.overdue > 0;
 
@@ -161,8 +225,31 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
     async function loadInvoices() {
       try {
         setInvoicesLoading(true);
-        const res = await invoiceService.getInvoices({ customerId: customer.id, pageSize: 50 });
-        setCustomerInvoices(res.data);
+        const res = await invoicesApi.list({ customerId: customer.id, limit: 50 });
+        const mapped: Invoice[] = (res.data || []).map((inv) => ({
+          id: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          orderId: inv.orderId,
+          orderNumber: inv.order?.orderNumber || '',
+          customerId: inv.customerId,
+          customerName: inv.customerName,
+          customerCode: inv.customer?.customerCode || '',
+          salesRepId: inv.salesRepId || '',
+          salesRepName: inv.salesRep?.fullName || '',
+          items: [],
+          subtotal: Number(inv.subTotal ?? 0),
+          discountTotal: Number(inv.discountTotal ?? 0),
+          taxTotal: Number(inv.taxAmount ?? 0),
+          totalAmount: Number(inv.totalAmount ?? 0),
+          paidAmount: Number(inv.paidAmount ?? 0),
+          balanceAmount: Number(inv.uncollectedAmount ?? inv.balanceAmount ?? 0),
+          issueDate: inv.invoiceDate,
+          dueDate: inv.dueDate,
+          status: (inv.collectionStatus || inv.status) as Invoice['status'],
+          createdAt: inv.createdAt,
+          updatedAt: inv.updatedAt,
+        }));
+        setCustomerInvoices(mapped);
       } catch (err) {
         console.error('Failed to load customer invoices', err);
       } finally {
@@ -176,8 +263,12 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
     async function loadPayments() {
       try {
         setPaymentsLoading(true);
-        const res = await paymentService.getPayments({ customerId: customer.id, pageSize: 50 });
-        setCustomerPayments(res.data);
+        const res = await invoicePaymentsApi.list({ limit: 50 });
+        const raw = res.data ?? res.items ?? [];
+        const forCustomer = raw
+          .filter((p) => p.invoice?.customerId === customer.id)
+          .map(mapInvoicePaymentToUiPayment);
+        setCustomerPayments(forCustomer);
       } catch (err) {
         console.error('Failed to load customer payments', err);
       } finally {
@@ -192,12 +283,17 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
       try {
         setWarrantiesLoading(true);
         setClaimsLoading(true);
-        const [warrs, clms] = await Promise.all([
-          warrantyService.getWarrantiesByCustomerId(customer.id),
-          warrantyService.getClaimsByCustomerId(customer.id),
+        const [notesRes, claimsRes, overviewRes] = await Promise.all([
+          warrantyApi.listNotes({ customerId: customer.id, limit: 50 }),
+          warrantyApi.listClaims({ customerId: customer.id, limit: 50 }).catch(() => ({ data: [] })),
+          warrantyApi.getOverview({ customerId: customer.id, onlyPending: false, limit: 50 }).catch(() => null),
         ]);
-        setCustomerWarranties(warrs);
-        setCustomerClaims(clms);
+        setCustomerWarranties(notesRes.data ?? []);
+        setCustomerClaims(claimsRes.data ?? []);
+        if (overviewRes?.summary) {
+          setExpectedWarrantyCount(overviewRes.summary.totalUnitsSold);
+          setPendingWarrantyCount(overviewRes.summary.totalPending);
+        }
       } catch (err) {
         console.error('Failed to load customer warranty details', err);
       } finally {
@@ -239,29 +335,7 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
     return true;
   });
 
-  const mockActivities = [
-    {
-      id: 'act-01',
-      type: 'SHOP_VISIT',
-      date: '2025-02-18',
-      author: customer.assignedRepName,
-      summary: 'Bi-weekly routine dealer stock inspection and re-order discussion.',
-    },
-    {
-      id: 'act-02',
-      type: 'PAYMENT_COLLECTION',
-      date: '2025-02-12',
-      author: customer.assignedRepName,
-      summary: 'Collected security cheque for invoice INV-098 and issued thermal receipt.',
-    },
-    {
-      id: 'act-03',
-      type: 'WARRANTY_AUDIT',
-      date: '2025-02-05',
-      author: customer.assignedRepName,
-      summary: 'Reconciled 14 pending warranty registrations from December sales batch.',
-    },
-  ];
+  const mockActivities: Array<{ id: string; type: string; date: string; author: string; summary: string }> = [];
 
   return (
     <div className="space-y-6">
@@ -370,25 +444,25 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
             </Button>
           )}
 
-          <Button
-            size="sm"
-            variant="default"
-            disabled={customer.financials.totalOutstanding <= 0}
-            onClick={() => {
-              navigate(
-                `/payments/new?customerId=${customer.id}&amount=${customer.financials.totalOutstanding}`
-              );
-            }}
-            className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-xs"
-            title={
-              customer.financials.totalOutstanding <= 0
-                ? 'No outstanding balance to settle'
-                : `Settle full balance of ${formatCurrency(customer.financials.totalOutstanding)}`
-            }
-          >
-            <CreditCard className="h-3.5 w-3.5" />
-            Settle Full Balance ({formatCurrency(customer.financials.totalOutstanding)})
-          </Button>
+          {role !== 'DIRECTOR' && (
+            <Button
+              size="sm"
+              variant="default"
+              disabled={customer.financials.totalOutstanding <= 0}
+              onClick={() => {
+                navigate(`/payments/collect/${customer.id}`);
+              }}
+              className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-xs"
+              title={
+                customer.financials.totalOutstanding <= 0
+                  ? 'No outstanding balance to settle'
+                  : `Collect against outstanding balance of ${formatCurrency(customer.financials.totalOutstanding)}`
+              }
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              Collect Balance ({formatCurrency(customer.financials.totalOutstanding)})
+            </Button>
+          )}
 
           <Button
             size="sm"
@@ -399,17 +473,16 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
             <Send className="h-3.5 w-3.5" /> WhatsApp Statement
           </Button>
 
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setPreselectedWarrantyRecord(null);
-              setIsWarrantyNoteModalOpen(true);
-            }}
-            className="gap-1.5 text-xs text-indigo-700 border-indigo-300 hover:bg-indigo-50"
-          >
-            <ShieldCheck className="h-3.5 w-3.5 text-indigo-600" /> Warranty Apply / Register Card
-          </Button>
+          {(role === 'MANAGER' || role === 'SALES_MANAGER') && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => navigate('/warranty')}
+              className="gap-1.5 text-xs text-indigo-700 border-indigo-300 hover:bg-indigo-50"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-indigo-600" /> Warranty Desk
+            </Button>
+          )}
         </div>
       </div>
 
@@ -473,7 +546,7 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
           <TabsTrigger value="orders">Orders ({customerOrders.length})</TabsTrigger>
           <TabsTrigger value="quotations">Quotations ({customerQuotations.length})</TabsTrigger>
           <TabsTrigger value="payments">Payments ({customerPayments.length})</TabsTrigger>
-          <TabsTrigger value="warranty">Warranty ({customer.warrantyNotesExpected})</TabsTrigger>
+          <TabsTrigger value="warranty">Warranty ({customerWarranties.length})</TabsTrigger>
           <TabsTrigger value="activity">Field Activity</TabsTrigger>
         </TabsList>
 
@@ -624,13 +697,13 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                           <span className="text-[11px] text-slate-400">
                             Issued: {formatDate(inv.issueDate)}
                           </span>
-                          {inv.balanceAmount > 0 && (
+                          {inv.balanceAmount > 0 && role !== 'DIRECTOR' && (
                             <Button
                               variant="outline"
                               size="sm"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                navigate(`/payments/new?customerId=${customer.id}&invoiceId=${inv.id}`);
+                                navigate(`/payments/collect/${customer.id}?invoiceId=${inv.id}`);
                               }}
                               className="text-xs h-8 px-3 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-300 font-semibold rounded-xl"
                             >
@@ -684,13 +757,13 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                               <InvoiceStatusBadge status={inv.status} />
                             </TableCell>
                             <TableCell className="text-right">
-                              {inv.balanceAmount > 0 && (
+                              {inv.balanceAmount > 0 && role !== 'DIRECTOR' && (
                                 <Button
                                   variant="outline"
                                   size="sm"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    navigate(`/payments/new?customerId=${customer.id}&invoiceId=${inv.id}`);
+                                    navigate(`/payments/collect/${customer.id}?invoiceId=${inv.id}`);
                                   }}
                                   className="text-xs h-7 px-2 text-emerald-600 hover:text-emerald-800 border-emerald-300 font-medium"
                                   title="Pay Invoice"
@@ -938,14 +1011,16 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                   Official collection receipts issued for {customer.name}
                 </p>
               </div>
-              <Button
-                size="sm"
-                onClick={() => navigate(`/payments/new?customerId=${customer.id}`)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 gap-1.5 font-medium"
-              >
-                <PlusCircle className="h-3.5 w-3.5" />
-                Record Payment
-              </Button>
+              {role !== 'DIRECTOR' && (
+                <Button
+                  size="sm"
+                  onClick={() => navigate(`/payments/collect/${customer.id}`)}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 gap-1.5 font-medium"
+                >
+                  <PlusCircle className="h-3.5 w-3.5" />
+                  Record Payment
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               {paymentsLoading ? (
@@ -954,14 +1029,16 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                 <div className="py-8 text-center border rounded-lg border-dashed border-slate-200">
                   <CreditCard className="h-8 w-8 text-slate-300 mx-auto mb-2" />
                   <p className="text-xs text-slate-600 font-medium">No payments recorded for this customer yet.</p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => navigate(`/payments/new?customerId=${customer.id}`)}
-                    className="mt-3 text-xs font-medium"
-                  >
-                    Record First Payment
-                  </Button>
+                  {role !== 'DIRECTOR' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => navigate(`/payments/collect/${customer.id}`)}
+                      className="mt-3 text-xs font-medium"
+                    >
+                      Record First Payment
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <>
@@ -1064,30 +1141,26 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
                   <span className="text-slate-500 block text-xs font-medium">
-                    Products Sold by Shop
+                    Warranty-Enabled Units Sold
                   </span>
                   <span className="text-xl font-semibold text-slate-900 tabular-nums">
-                    {customer.warrantyNotesExpected} Units
+                    {expectedWarrantyCount} Units
                   </span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
                   <span className="text-slate-500 block text-xs font-medium">
-                    Warranty Notes Received
+                    Warranty Notes Registered
                   </span>
                   <span className="text-xl font-semibold text-emerald-700 tabular-nums">
-                    {customer.warrantyNotesReceived} Notes
+                    {customerWarranties.length} Notes
                   </span>
                 </div>
                 <div className="p-3 bg-amber-50/50 rounded-lg border border-amber-200">
                   <span className="text-amber-800 block text-xs font-medium">
-                    Missing Pending Notes
+                    Pending Registrations
                   </span>
                   <span className="text-xl font-semibold text-amber-900 tabular-nums">
-                    {calculatePendingWarrantyNotes(
-                      customer.warrantyNotesExpected,
-                      customer.warrantyNotesReceived
-                    )}{' '}
-                    Pending Notes
+                    {pendingWarrantyCount} Pending
                   </span>
                 </div>
               </div>
@@ -1100,81 +1173,65 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
               <CardTitle className="text-base font-semibold text-slate-900">
                 Registered Warranties ({customerWarranties.length})
               </CardTitle>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setPreselectedWarrantyRecord(null);
-                  setIsWarrantyNoteModalOpen(true);
-                }}
-                className="h-8 text-xs gap-1.5 text-emerald-700 border-emerald-300 hover:bg-emerald-50"
-              >
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                Warranty Apply / Register Card
-              </Button>
+              {(role === 'MANAGER' || role === 'SALES_MANAGER') && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => navigate('/warranty')}
+                  className="h-8 text-xs gap-1.5 text-emerald-700 border-emerald-300 hover:bg-emerald-50"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  Register Warranty Note
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               {warrantiesLoading ? (
                 <div className="py-6 text-center text-xs text-slate-400">Loading warranties...</div>
               ) : customerWarranties.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-500">
-                  No registered warranty records found for this customer.
+                  No registered warranty notes found for this customer.
                 </div>
               ) : (
                 <div className="rounded-lg border border-slate-200 overflow-hidden">
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Product / SKU</TableHead>
-                        <TableHead>Serial Number</TableHead>
+                        <TableHead>Note #</TableHead>
+                        <TableHead>Product / Barcode</TableHead>
                         <TableHead>Invoice #</TableHead>
-                        <TableHead>Sale Type</TableHead>
+                        <TableHead>End Customer</TableHead>
                         <TableHead>Expiry Date</TableHead>
                         <TableHead className="text-center">Status</TableHead>
-                        <TableHead className="text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {customerWarranties.map((w) => (
                         <TableRow key={w.id}>
-                          <TableCell className="font-semibold text-slate-900 text-[13px]">
-                            {w.productName}
-                            <span className="block text-xs text-slate-400 font-normal">
-                              {w.sku}
-                            </span>
+                          <TableCell className="font-mono font-semibold text-slate-900 text-[13px]">
+                            {w.warrantyNoteNumber}
                           </TableCell>
-                          <TableCell className="font-mono text-[13px] text-slate-600 tabular-nums">
-                            {w.serialNumber || 'N/A'}
+                          <TableCell className="text-[13px]">
+                            <span className="font-semibold text-slate-900">
+                              {w.product?.name || '-'}
+                            </span>
+                            <span className="block text-xs text-slate-500 font-mono">
+                              {w.unit?.barcode || '-'}
+                            </span>
                           </TableCell>
                           <TableCell className="font-mono text-[13px] text-primary tabular-nums">
                             {w.invoiceNumber}
                           </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={w.saleType === 'SHOWROOM' ? 'info' : 'secondary'}
-                            >
-                              {w.saleType}
-                            </Badge>
+                          <TableCell className="text-[13px] text-slate-700">
+                            {w.endCustomerName}
                           </TableCell>
                           <TableCell className="text-[13px] text-slate-700">
                             {formatDate(w.warrantyExpiryDate)}
                           </TableCell>
                           <TableCell className="text-center">
-                            <WarrantyStatusBadge status={w.status} />
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 text-xs text-primary hover:text-primary hover:bg-primary/10 gap-1"
-                              onClick={() => {
-                                setPreselectedWarrantyRecord(w);
-                                setIsWarrantyNoteModalOpen(true);
-                              }}
-                            >
-                              <ShieldCheck className="h-3.5 w-3.5" />
-                              Apply Card
-                            </Button>
+                            <Badge variant={w.isExpired ? 'destructive' : 'success'}>
+                              {w.isExpired ? 'Expired' : `${w.remainingDays ?? 0}d left`}
+                            </Badge>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -1197,29 +1254,29 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                 <div className="py-6 text-center text-xs text-slate-400">Loading claims...</div>
               ) : customerClaims.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-500">
-                  No warranty claims filed by this customer.
+                  No warranty claims filed for this customer.
                 </div>
               ) : (
                 <div className="rounded-lg border border-slate-200 overflow-hidden">
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Claim #</TableHead>
+                        <TableHead>Claim Code</TableHead>
                         <TableHead>Product</TableHead>
                         <TableHead>Complaint Date</TableHead>
                         <TableHead>Reason</TableHead>
                         <TableHead className="text-center">Status</TableHead>
-                        <TableHead>Resolution</TableHead>
+                        <TableHead>Replacement</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {customerClaims.map((c) => (
                         <TableRow key={c.id}>
                           <TableCell className="font-mono text-[13px] font-semibold text-slate-900 tabular-nums">
-                            {c.claimNumber}
+                            {c.referenceCode}
                           </TableCell>
                           <TableCell className="text-[13px] text-slate-800">
-                            {c.productName}
+                            {c.product?.name || '-'}
                           </TableCell>
                           <TableCell className="text-[13px] text-slate-600">
                             {formatDate(c.complaintDate)}
@@ -1228,14 +1285,12 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                             {c.complaintReason}
                           </TableCell>
                           <TableCell className="text-center">
-                            <ClaimStatusBadge status={c.status} />
+                            <Badge variant={c.status === 'REPLACED' ? 'success' : c.status === 'APPROVED' ? 'warning' : 'outline'}>
+                              {c.status}
+                            </Badge>
                           </TableCell>
-                          <TableCell className="text-[13px] text-slate-600">
-                            {c.resolutionType ? (
-                              <span className="font-semibold text-slate-800">{c.resolutionType}</span>
-                            ) : (
-                              'Pending'
-                            )}
+                          <TableCell className="text-[13px] text-slate-600 font-mono">
+                            {c.replacementBarcode || 'Pending POS'}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -1255,38 +1310,35 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
-                {mockActivities.map((act) => (
-                  <div
-                    key={act.id}
-                    className="p-3 bg-white rounded-lg border border-slate-200 text-xs flex items-start gap-3"
-                  >
-                    <div className="p-2 rounded-md bg-primary-light text-primary mt-0.5">
-                      <Clock className="h-4 w-4" />
-                    </div>
-                    <div className="flex-1 space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-900">{act.type.replace('_', ' ')}</span>
-                        <span className="text-xs text-slate-400">{formatDate(act.date)}</span>
-                      </div>
-                      <p className="text-slate-600">{act.summary}</p>
-                      <div className="text-xs text-slate-500 font-medium">Recorded by {act.author}</div>
-                    </div>
+                {mockActivities.length === 0 ? (
+                  <div className="py-8 text-center text-slate-500 text-xs">
+                    No field activities recorded for this customer yet.
                   </div>
-                ))}
+                ) : (
+                  mockActivities.map((act) => (
+                    <div
+                      key={act.id}
+                      className="p-3 bg-white rounded-lg border border-slate-200 text-xs flex items-start gap-3"
+                    >
+                      <div className="p-2 rounded-md bg-primary-light text-primary mt-0.5">
+                        <Clock className="h-4 w-4" />
+                      </div>
+                      <div className="flex-1 space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-slate-900">{act.type.replace('_', ' ')}</span>
+                          <span className="text-xs text-slate-400">{formatDate(act.date)}</span>
+                        </div>
+                        <p className="text-slate-600">{act.summary}</p>
+                        <div className="text-xs text-slate-500 font-medium">Recorded by {act.author}</div>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </CardContent>
           </Card>
         </TabsContent>
       </Tabs>
-
-      <RecordWarrantyNoteModal
-        open={isWarrantyNoteModalOpen}
-        onOpenChange={setIsWarrantyNoteModalOpen}
-        preselectedRecord={preselectedWarrantyRecord}
-        onSuccess={() => {
-          warrantyService.getWarrantiesByCustomerId(customer.id).then(setCustomerWarranties);
-        }}
-      />
 
       <CustomerCreateModal
         open={isEditDrawerOpen}

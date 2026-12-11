@@ -1,5 +1,21 @@
 import { UserRole, Permission } from '../types/auth';
 
+/**
+ * Centralized role groups for restricted API capabilities.
+ * Keeps frontend query gating aligned with backend @Roles(...) guards in one place.
+ */
+export const ROLE_ACCESS = {
+  creditTermsConfig: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
+  approvalEngine: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
+  productPriceAdmin: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
+  financeLedger: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER', 'FINANCE_OFFICER'] as readonly UserRole[],
+  auditLogs: ['DIRECTOR'] as readonly UserRole[],
+} as const;
+
+export function hasAnyRole(role: UserRole | null | undefined, allowedRoles: readonly UserRole[]): boolean {
+  return Boolean(role && allowedRoles.includes(role));
+}
+
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   DIRECTOR: [
     'view:director_dashboard',
@@ -25,7 +41,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'inventory:grn_approve',
     'inventory:pick_issue',
     'inventory:damaged_recover',
-    'inventory:stock_adjustment',
     'invoices:view',
     'invoices:create',
     'payments:view',
@@ -40,8 +55,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'finance:voucher_create',
     'finance:voucher_approve',
     'warranty:view',
-    'warranty:claims',
-    'warranty:record_notes',
     'commissions:view',
     'commissions:manage',
     'reports:all',
@@ -59,7 +72,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'purchasing:returns_create',
     'purchasing:payments_view',
     'purchasing:returns_approve',
-    'purchasing:payments_view',
   ],
   MANAGER: [
     'view:manager_dashboard',
@@ -84,7 +96,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'inventory:grn_approve',
     'inventory:pick_issue',
     'inventory:damaged_recover',
-    'inventory:stock_adjustment',
     'invoices:view',
     'payments:view',
     'pos:operate',
@@ -96,8 +107,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'finance:voucher_create',
     'finance:voucher_approve',
     'warranty:view',
-    'warranty:claims',
-    'warranty:record_notes',
     'commissions:view',
     'commissions:manage',
     'reports:all',
@@ -129,12 +138,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'orders:approve_standard',
     'orders:escalate',
     'orders:close',
+    'inventory:view',
     'invoices:view',
     'invoices:create',
+    'invoices:update',
+    'invoices:issue',
     'payments:view',
     'warranty:view',
-    'warranty:claims',
-    'warranty:record_notes',
     'commissions:view',
     'commissions:manage',
     'reports:all',
@@ -142,6 +152,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   ],
   FINANCE_MANAGER: [
     'view:finance_dashboard',
+    'purchasing:suppliers_view',
+    'purchasing:suppliers_manage',
     'customers:view',
     'invoices:view',
     'payments:view',
@@ -156,7 +168,19 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'commissions:view',
     'commissions:manage',
     'reports:all',
-    'audit:view',
+  ],
+  FINANCE_OFFICER: [
+    'view:finance_dashboard',
+    'customers:view',
+    'invoices:view',
+    'payments:view',
+    'payments:create',
+    'finance:expenses',
+    'finance:petty_cash',
+    'finance:reports',
+    'finance:cashbook_view',
+    'finance:voucher_create',
+    'reports:all',
   ],
   AREA_MANAGER: [
     'view:area_manager_dashboard',
@@ -167,10 +191,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'quotations:view',
     'quotations:create',
     'orders:view',
-    'invoices:view',
+    'orders:create',
     'payments:view',
     'warranty:view',
-    'commissions:view',
     'reports:area_only',
   ],
   SALES_REP: [
@@ -180,7 +203,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'quotations:create',
     'orders:view',
     'orders:create',
-    'invoices:view',
     'payments:view',
     'payments:create',
     'warranty:view',
@@ -191,7 +213,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'inventory:view',
     'inventory:grn_create',
     'inventory:pick_issue',
-    'inventory:damaged_recover',
   ],
   STOCK_MANAGER: [
     'view:stock_keeper_dashboard',
@@ -202,11 +223,16 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'inventory:grn_approve',
     'inventory:pick_issue',
     'inventory:damaged_recover',
-    'inventory:stock_adjustment',
   ],
   CASHIER: [
     'view:cashier_dashboard',
     'products:view',
+    'pos:operate',
+  ],
+  SHOWROOM_CASHIER: [
+    'view:cashier_dashboard',
+    'products:view',
+    'pos:operate',
   ],
   SHOWROOM_MANAGER: [
     'view:showroom_manager_dashboard',
@@ -226,7 +252,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'purchasing:reports',
     'purchasing:returns_view',
     'purchasing:returns_create',
-    'purchasing:payments_view',
   ],
   PURCHASING_MANAGER: [
     'view:purchasing_dashboard',
@@ -243,7 +268,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'purchasing:returns_create',
     'purchasing:payments_view',
     'purchasing:returns_approve',
-    'purchasing:payments_view',
   ],
 };
 
@@ -253,9 +277,14 @@ export function hasPermission(role: UserRole, permission: Permission): boolean {
 }
 
 export function canAccessRoute(role: UserRole, path: string): boolean {
-  // /my-performance is strictly exclusive to Sales Rep and Area Manager
+  // /my-performance is strictly for Sales Rep, Area Manager, Sales Manager, and Showroom Manager (not Cashier)
   if (path.startsWith('/my-performance')) {
-    return role === 'SALES_REP' || role === 'AREA_MANAGER';
+    return (
+      role === 'SALES_REP' ||
+      role === 'AREA_MANAGER' ||
+      role === 'SALES_MANAGER' ||
+      role === 'SHOWROOM_MANAGER'
+    );
   }
 
   if (role === 'DIRECTOR') return true;
@@ -271,10 +300,19 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   if (path.startsWith('/products')) {
     return hasPermission(role, 'products:view');
   }
+  if (path.startsWith('/customers/onboarding')) {
+    if (role === 'SALES_REP') {
+      return false;
+    }
+    return hasPermission(role, 'customers:view');
+  }
   if (path.startsWith('/customers')) {
     return hasPermission(role, 'customers:view');
   }
-  if (path.startsWith('/approvals')) {
+  if (path.startsWith('/approvals/audit-logs') || path.startsWith('/audit')) {
+    return hasAnyRole(role, ROLE_ACCESS.auditLogs);
+  }
+  if (path.startsWith('/approvals/my-approvals') || path.startsWith('/my-approvals')) {
     return (
       role === 'DIRECTOR' ||
       role === 'MANAGER' ||
@@ -284,6 +322,17 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
       role === 'PURCHASING_MANAGER'
     );
   }
+  if (path.startsWith('/approvals/orders')) {
+    return (
+      role === 'DIRECTOR' ||
+      role === 'MANAGER' ||
+      role === 'SALES_MANAGER' ||
+      role === 'AREA_MANAGER'
+    );
+  }
+  if (path.startsWith('/approvals')) {
+    return hasAnyRole(role, ROLE_ACCESS.approvalEngine);
+  }
   if (path.startsWith('/quotations')) {
     return hasPermission(role, 'quotations:view');
   }
@@ -291,8 +340,8 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
     return hasPermission(role, 'orders:view');
   }
   if (path.startsWith('/inventory')) {
-    if (path.startsWith('/inventory/stock-adjustments')) {
-      return hasPermission(role, 'inventory:stock_adjustment') || role === 'MANAGER';
+    if (path.startsWith('/inventory/damaged')) {
+      return role === 'STOCK_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
     }
     return hasPermission(role, 'inventory:view');
   }
@@ -309,6 +358,9 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
       hasPermission(role, 'payments:approve')
     );
   }
+  if (path === '/finance/collections' || path.startsWith('/finance/collections/')) {
+    return role === 'FINANCE_OFFICER' || role === 'FINANCE_MANAGER';
+  }
   if (path.startsWith('/finance')) {
     return (
       hasPermission(role, 'finance:expenses') ||
@@ -322,11 +374,13 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   if (path.startsWith('/warranty')) {
     return hasPermission(role, 'warranty:view');
   }
-  if (path.startsWith('/my-performance')) {
-    return role === 'SALES_REP' || role === 'AREA_MANAGER';
-  }
   if (path.startsWith('/commissions')) {
-    return hasPermission(role, 'commissions:view');
+    return (
+      role === 'DIRECTOR' ||
+      role === 'MANAGER' ||
+      role === 'SALES_MANAGER' ||
+      role === 'FINANCE_MANAGER'
+    );
   }
   if (path === '/reports/sales/pos-day-end') {
     return ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'SHOWROOM_MANAGER'].includes(role);
@@ -375,10 +429,10 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
     // Other roles with reports:all permission
     return hasPermission(role, 'reports:all');
   }
-  if (path.startsWith('/audit')) {
-    return hasPermission(role, 'audit:view');
+  if (path.startsWith('/teams') || path.startsWith('/users')) {
+    return role === 'DIRECTOR' || role === 'MANAGER';
   }
-  if (path.startsWith('/areas') || path.startsWith('/teams')) {
+  if (path.startsWith('/areas')) {
     return (
       role === 'DIRECTOR' ||
       role === 'MANAGER' ||
@@ -396,6 +450,9 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
       }
       if (path.startsWith('/purchasing/suppliers')) {
         return hasPermission(role, 'purchasing:suppliers_view');
+      }
+      if (path.startsWith('/purchasing/approvals') || /^\/purchasing\/orders\/[^/]+\/approval(\/|$)/.test(path)) {
+        return false;
       }
       if (path.startsWith('/purchasing/orders')) {
         return hasPermission(role, 'purchasing:po_view');
