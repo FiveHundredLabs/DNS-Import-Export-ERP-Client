@@ -20,10 +20,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ShieldCheck,
-  LayoutDashboard,
-  Wallet,
-  CreditCard,
-  Palette,
+  ArrowLeft,
   MapPin,
   Boxes,
   ArrowUpRight,
@@ -78,19 +75,6 @@ export function DirectorDashboard() {
   const sectionParam = searchParams.get('section');
   const activeSection = sectionParam === 'appearance' ? 'appearance' : 'credit-terms';
 
-  const handleTabChange = (
-    tab: 'overview' | 'settings' | 'cash-in-hand',
-    section?: 'appearance' | 'credit-terms',
-  ) => {
-    if (tab === 'settings') {
-      setSearchParams({ tab: 'settings', section: section || activeSection });
-    } else if (tab === 'cash-in-hand') {
-      setSearchParams({ tab: 'cash-in-hand' });
-    } else {
-      setSearchParams({});
-    }
-  };
-
   const dashboard = useMemo(
     () => getMockDirectorDashboard(range, selectedAreaId),
     [range, selectedAreaId],
@@ -101,70 +85,23 @@ export function DirectorDashboard() {
     window.setTimeout(() => setIsRefreshing(false), 450);
   };
 
-  const renderTopTabs = () => (
-    <div className="flex items-center gap-1.5 bg-slate-100/90 p-1 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar border border-slate-200/70">
-      <button
-        type="button"
-        onClick={() => handleTabChange('overview')}
-        className={cn(
-          'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap',
-          activeTab === 'overview'
-            ? 'font-bold bg-white text-slate-900 shadow-xs'
-            : 'font-semibold text-slate-600 hover:text-slate-900',
-        )}
-      >
-        <LayoutDashboard className={cn('h-3.5 w-3.5', activeTab === 'overview' ? 'text-primary' : 'text-slate-500')} />
-        <span>Executive Overview</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => handleTabChange('cash-in-hand')}
-        className={cn(
-          'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap',
-          activeTab === 'cash-in-hand'
-            ? 'font-bold bg-white text-primary shadow-xs'
-            : 'font-semibold text-slate-600 hover:text-slate-900',
-        )}
-      >
-        <Wallet className={cn('h-3.5 w-3.5', activeTab === 'cash-in-hand' ? 'text-primary' : 'text-slate-500')} />
-        <span>Cash in Hand</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => handleTabChange('settings', 'credit-terms')}
-        className={cn(
-          'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap',
-          activeTab === 'settings' && activeSection === 'credit-terms'
-            ? 'font-bold bg-white text-primary shadow-xs'
-            : 'font-semibold text-slate-600 hover:text-slate-900',
-        )}
-      >
-        <CreditCard className="h-3.5 w-3.5" />
-        <span>Settings &gt; Credit Terms</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => handleTabChange('settings', 'appearance')}
-        className={cn(
-          'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap',
-          activeTab === 'settings' && activeSection === 'appearance'
-            ? 'font-bold bg-white text-primary shadow-xs'
-            : 'font-semibold text-slate-600 hover:text-slate-900',
-        )}
-      >
-        <Palette className="h-3.5 w-3.5" />
-        <span>Settings &gt; Appearance</span>
-      </button>
-    </div>
+  const renderBackToDashboard = () => (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() => setSearchParams({})}
+      className="h-8 rounded-xl text-xs font-semibold gap-1.5"
+    >
+      <ArrowLeft className="h-3.5 w-3.5" />
+      <span>Back to Dashboard</span>
+    </Button>
   );
 
   if (activeTab === 'cash-in-hand') {
     return (
-      <div className="space-y-5">
-        {renderTopTabs()}
+      <div className="space-y-4">
+        {renderBackToDashboard()}
         <PaymentListPage />
       </div>
     );
@@ -172,8 +109,8 @@ export function DirectorDashboard() {
 
   if (activeTab === 'settings') {
     return (
-      <div className="space-y-5">
-        {renderTopTabs()}
+      <div className="space-y-4">
+        {renderBackToDashboard()}
         {activeSection === 'appearance' ? (
           <AppearanceSettings />
         ) : (
@@ -212,8 +149,6 @@ export function DirectorDashboard() {
 
   return (
     <div className="space-y-6">
-      {renderTopTabs()}
-
       {/* Executive Command Header */}
       <ExecutiveHeader
         roleBadge="Director · Strategic Command"

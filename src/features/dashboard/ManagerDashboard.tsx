@@ -17,8 +17,7 @@ import {
   ShieldCheck,
   Wallet,
   Truck,
-  LayoutDashboard,
-  CreditCard,
+  ArrowLeft,
   Store,
   Boxes,
   ShoppingCart,
@@ -61,16 +60,6 @@ export function ManagerDashboard() {
       ? 'cash-in-hand'
       : 'overview';
 
-  const handleTabChange = (tab: 'overview' | 'settings' | 'cash-in-hand') => {
-    if (tab === 'settings') {
-      setSearchParams({ tab: 'settings', section: 'credit-terms' });
-    } else if (tab === 'cash-in-hand') {
-      setSearchParams({ tab: 'cash-in-hand' });
-    } else {
-      setSearchParams({});
-    }
-  };
-
   const dashboard = useMemo(() => getMockManagerDashboard(range), [range]);
 
   const handleRefresh = () => {
@@ -78,56 +67,23 @@ export function ManagerDashboard() {
     window.setTimeout(() => setIsRefreshing(false), 450);
   };
 
-  const renderTopTabs = () => (
-    <div className="flex items-center gap-1.5 bg-slate-100/90 p-1 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar border border-slate-200/70">
-      <button
-        type="button"
-        onClick={() => handleTabChange('overview')}
-        className={cn(
-          'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap',
-          activeTab === 'overview'
-            ? 'font-bold bg-white text-slate-900 shadow-xs'
-            : 'font-semibold text-slate-600 hover:text-slate-900',
-        )}
-      >
-        <LayoutDashboard className={cn('h-3.5 w-3.5', activeTab === 'overview' ? 'text-primary' : 'text-slate-500')} />
-        <span>Operations Overview</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => handleTabChange('cash-in-hand')}
-        className={cn(
-          'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap',
-          activeTab === 'cash-in-hand'
-            ? 'font-bold bg-white text-primary shadow-xs'
-            : 'font-semibold text-slate-600 hover:text-slate-900',
-        )}
-      >
-        <Wallet className={cn('h-3.5 w-3.5', activeTab === 'cash-in-hand' ? 'text-primary' : 'text-slate-500')} />
-        <span>Cash in Hand</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => handleTabChange('settings')}
-        className={cn(
-          'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap',
-          activeTab === 'settings'
-            ? 'font-bold bg-white text-primary shadow-xs'
-            : 'font-semibold text-slate-600 hover:text-slate-900',
-        )}
-      >
-        <CreditCard className="h-3.5 w-3.5" />
-        <span>Settings &gt; Credit Terms</span>
-      </button>
-    </div>
+  const renderBackToDashboard = () => (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() => setSearchParams({})}
+      className="h-8 rounded-xl text-xs font-semibold gap-1.5"
+    >
+      <ArrowLeft className="h-3.5 w-3.5" />
+      <span>Back to Dashboard</span>
+    </Button>
   );
 
   if (activeTab === 'cash-in-hand') {
     return (
-      <div className="space-y-5">
-        {renderTopTabs()}
+      <div className="space-y-4">
+        {renderBackToDashboard()}
         <PaymentListPage />
       </div>
     );
@@ -135,8 +91,8 @@ export function ManagerDashboard() {
 
   if (activeTab === 'settings') {
     return (
-      <div className="space-y-5">
-        {renderTopTabs()}
+      <div className="space-y-4">
+        {renderBackToDashboard()}
         <CustomerCreditTermsSettings />
       </div>
     );
@@ -157,8 +113,6 @@ export function ManagerDashboard() {
 
   return (
     <div className="space-y-6">
-      {renderTopTabs()}
-
       {/* Operational Command Header */}
       <ExecutiveHeader
         roleBadge="Manager · Operations Command"
@@ -213,7 +167,7 @@ export function ManagerDashboard() {
               : 'Compliant'
           }
           sublabel={`${kpis.cashInHand.unhandedCount} unhanded field cash receipts`}
-          onClick={() => handleTabChange('cash-in-hand')}
+          onClick={() => navigate('/payments')}
         />
 
         <ExecutiveKpiCard
@@ -530,7 +484,7 @@ export function ManagerDashboard() {
           headerRight={
             <button
               type="button"
-              onClick={() => handleTabChange('cash-in-hand')}
+              onClick={() => navigate('/payments')}
               className="text-xs font-semibold text-primary hover:underline cursor-pointer"
             >
               Open Desk →
