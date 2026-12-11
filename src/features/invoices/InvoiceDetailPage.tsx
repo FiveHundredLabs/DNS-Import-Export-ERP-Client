@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, Check, Clock3, FileText, Printer, Save, ShieldAlert, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -11,7 +12,7 @@ import { Textarea } from '../../components/ui/textarea';
 import { useAuth } from '../../hooks/useAuth';
 import { useInvoice, useInvoiceApprovalAction, useInvoicePdfData, useIssueInvoice, useUpdateInvoiceDraft } from '../../api/invoices/invoices.hooks';
 import type { InvoicePdfData, InvoiceStatus } from '../../api/invoices/invoices.types';
-import { InvoicePrintDocument } from './InvoicePrintDocument';
+import { InvoicePrintDocument, printInvoiceDocument } from './InvoicePrintDocument';
 import { InvoiceStatusBadge } from './InvoiceStatusBadge';
 import { extractErrorMessage } from '../../api/client';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -107,8 +108,8 @@ export function InvoiceDetailPage() {
     if (!invoice) return;
     try {
       const data = await loadPdfData.mutateAsync(invoice.id);
-      setPrintData(data);
-      requestAnimationFrame(() => window.print());
+      flushSync(() => setPrintData(data));
+      await printInvoiceDocument();
     } catch (error) {
       toast.error(extractErrorMessage(error, 'Printable invoice data could not be loaded.'));
     }
@@ -156,7 +157,7 @@ export function InvoiceDetailPage() {
           {history.length > 0 && <Card><CardHeader><CardTitle>Invoice Activity</CardTitle></CardHeader><CardContent><ol className="space-y-4">{history.map((record) => <li key={record.id} className="relative border-l border-slate-200 pb-1 pl-4 last:border-transparent"><span className="absolute -left-[5px] top-1 h-2 w-2 rounded-full bg-primary" /><p className="text-sm font-medium text-slate-800">{record.actionType.replace(/_/g, ' ')}</p><p className="text-xs text-slate-500">{record.actor?.fullName || record.actorName || record.actorRole || 'System'} Â· {formatDate(record.createdAt)}</p>{record.remark && <p className="mt-1 text-xs text-slate-600">{record.remark}</p>}</li>)}</ol></CardContent></Card>}
         </aside>
       </div>
-      {printData && <InvoicePrintDocument data={printData} />}
+      {printData?.invoice.id === invoice.id && <InvoicePrintDocument data={printData} />}
     </main>
   );
 }
