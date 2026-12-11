@@ -85,7 +85,7 @@ function getSessionStatusBadge(status: PosSessionStatus) {
 export function ShowroomManagerHub() {
   const { role } = useAuth();
   const isShowroomManager = role === 'SHOWROOM_MANAGER' || role === 'MANAGER';
-  const canApproveVariance = role === 'SALES_MANAGER' || role === 'MANAGER';
+  const canApproveVariance = role === 'SALES_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
 
   const [activeTab, setActiveTab] = useState<ManagerTab>(
     isShowroomManager ? 'TERMINALS' : canApproveVariance ? 'RECONCILIATION' : 'REPORTS',
@@ -1135,30 +1135,40 @@ export function ShowroomManagerHub() {
                 </div>
               )}
 
-              {/* Sales Manager Variance Decision Form */}
+              {/* Variance Decision Form (Manager / Director / Sales Manager) */}
               {reconciliationDetail.status === 'PENDING_VARIANCE_APPROVAL' && canApproveVariance && (
-                <div className="space-y-3 border-t border-slate-200 pt-4">
-                  <label className="text-xs font-medium text-slate-700">
-                    Sales Manager Variance Decision Notes
-                  </label>
+                <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-800">
+                      Variance Decision Notes
+                    </label>
+                    <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px]">
+                      Authorized Decision
+                    </Badge>
+                  </div>
                   <Input
                     value={varianceDecisionNotes}
                     onChange={(e) => setVarianceDecisionNotes(e.target.value)}
                     placeholder="Enter approval notes or recount instructions"
+                    className="bg-white"
                   />
-                  <div className="flex justify-end gap-2">
+                  <div className="flex flex-wrap justify-end gap-2 pt-1">
                     <Button
                       variant="outline"
                       onClick={() => handleDecideVariance('REJECT_RECOUNT')}
                       disabled={decideVariance.isPending}
+                      className="border-rose-300 text-rose-700 hover:bg-rose-50 font-semibold gap-1.5"
                     >
-                      Request Recount
+                      <XCircle className="h-4 w-4" />
+                      <span>Request Recount</span>
                     </Button>
                     <Button
                       onClick={() => handleDecideVariance('APPROVE')}
                       disabled={decideVariance.isPending}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm gap-1.5 px-5"
                     >
-                      Approve Variance & Close Shift
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>Approve Variance &amp; Close Shift</span>
                     </Button>
                   </div>
                 </div>
