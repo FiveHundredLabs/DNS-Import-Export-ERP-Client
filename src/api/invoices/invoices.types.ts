@@ -140,6 +140,7 @@ export interface InvoiceDocumentData {
     invoiceDate: string;
     customerName: string;
     customerPhone?: string | null;
+    customerCode?: string | null;
     billingAddress?: string | null;
     orderNumber: string;
     poNumber?: string | null;
@@ -147,6 +148,7 @@ export interface InvoiceDocumentData {
     representative: string;
     shipDate?: string | null;
     shippingAddress?: string | null;
+    deliveryNoteNumber?: string | null;
     notes?: string | null;
     financials: {
       subTotal: DecimalValue;

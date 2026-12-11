@@ -81,6 +81,11 @@ export const invoicesApi = {
   issue: (id: string) =>
     apiPost<InvoiceApi>(`/invoices/${encodeURIComponent(id)}/issue`, undefined, { suppressErrorToast: true }),
 
-  getPdfData: (id: string, signal?: AbortSignal) =>
-    apiGet<InvoicePdfData>(`/invoices/${encodeURIComponent(id)}/pdf`, { signal, suppressErrorToast: true }),
+  getPdfData: async (id: string, signal?: AbortSignal) => {
+    const data = await apiGet<InvoicePdfData>(`/invoices/${encodeURIComponent(id)}/pdf`, { signal, suppressErrorToast: true });
+    if (!data.company?.logoUrl || !data.invoice?.orderNumber || typeof data.invoice.terms !== 'string') {
+      throw new Error('The invoice service returned incomplete document details. Please contact your administrator to update the API before printing.');
+    }
+    return data;
+  },
 };

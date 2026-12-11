@@ -12,8 +12,8 @@ interface InvoicePrintDocumentProps {
 const money = (amount: string | number) => formatCurrency(Number(amount));
 
 export async function printInvoiceDocument() {
-  const logo = document.querySelector<HTMLImageElement>('.invoice-print-output .invoice-brand img');
-  if (logo) await logo.decode().catch(() => {});
+  const logos = document.querySelectorAll<HTMLImageElement>('.invoice-print-output .invoice-brand img');
+  await Promise.all(Array.from(logos, (logo) => logo.decode()));
   window.print();
 }
 
@@ -32,7 +32,7 @@ export function InvoicePrintDocument({ data, variant = 'invoice', preview = fals
       <article className="invoice-print-page" key={index}>
         <header className="invoice-print-header">
           <div className="invoice-brand">
-            <img src={company.logoUrl} alt="" />
+            <img src={company.logoUrl || `${import.meta.env.BASE_URL}logo.png`} alt="DNS Import & Export company logo" />
             <div>
               <h2>{company.name}</h2>
               <p>{company.address}</p>
@@ -43,7 +43,8 @@ export function InvoicePrintDocument({ data, variant = 'invoice', preview = fals
             <h1>{title}</h1>
             <strong>{invoice.invoiceNumber}</strong>
             <small>{isProForma ? 'Order date' : 'Invoice date'} · {formatDate(invoice.invoiceDate)}</small>
-            {invoice.orderNumber !== invoice.invoiceNumber && <small>Order · {invoice.orderNumber}</small>}
+            {invoice.orderNumber && invoice.orderNumber !== invoice.invoiceNumber && <small>Order · {invoice.orderNumber}</small>}
+            {invoice.deliveryNoteNumber && <small>Delivery · {invoice.deliveryNoteNumber}</small>}
           </div>
         </header>
 
@@ -53,6 +54,7 @@ export function InvoicePrintDocument({ data, variant = 'invoice', preview = fals
               <div className="invoice-info-card">
                 <h2>Bill To</h2>
                 <strong>{invoice.customerName}</strong>
+                {invoice.customerCode && <p>{invoice.customerCode}</p>}
                 {invoice.billingAddress && <p>{invoice.billingAddress}</p>}
                 {invoice.customerPhone && <p>{invoice.customerPhone}</p>}
               </div>
