@@ -1,3 +1,4 @@
+import { extractErrorMessage } from '../../api/client';
 import React, { useState } from 'react';
 import {
   COMMISSION_ROLES,
@@ -52,21 +53,21 @@ interface CommissionReportTabProps {
   periods: CommissionPeriodRecord[];
   selectedPeriodId: string;
   onSelectPeriod: (periodId: string) => void;
-  canApprove: boolean;
+  canApprove?: boolean;
 }
 
 export function CommissionReportTab({
   periods,
   selectedPeriodId,
   onSelectPeriod,
-  canApprove,
+  canApprove = false,
 }: CommissionReportTabProps) {
   const [roleFilter, setRoleFilter] = useState<'ALL' | CommissionRoleCode>('ALL');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [breakdownItem, setBreakdownItem] = useState<CommissionReportRow | null>(null);
 
-  const { data: report, isLoading } = useCommissionReport(
+  const { data: report, isLoading, error, refetch } = useCommissionReport(
     {
       periodId: selectedPeriodId || undefined,
       roleCode: roleFilter === 'ALL' ? undefined : roleFilter,
@@ -81,6 +82,10 @@ export function CommissionReportTab({
   const approvePeriod = useApproveCommissionPeriod();
 
   const activePeriod = report?.period ?? periods.find((p) => p.id === selectedPeriodId) ?? null;
+
+  const currentDate = new Date().toISOString().slice(0, 10);
+  const canSubmit = Boolean(activePeriod && activePeriod.endDate.slice(0, 10) <= currentDate);
+  const isSaving = submitPeriod.isPending || approvePeriod.isPending;
 
   const reportItems = report?.items ?? [];
   const reportSummary = report?.summary;
@@ -128,6 +133,12 @@ export function CommissionReportTab({
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div role="alert" className="flex items-center gap-3">
+          <p>{extractErrorMessage(error) || 'Could not load the commission report.'}</p>
+          <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
+        </div>
+      )}
       {/* Period Selector, Approval Controls & Export */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
         <div className="flex flex-wrap items-center gap-3">
@@ -136,6 +147,7 @@ export function CommissionReportTab({
             Period:
           </span>
           <select
+            aria-label="Commission period"
             value={selectedPeriodId}
             onChange={(e) => {
               onSelectPeriod(e.target.value);
@@ -168,6 +180,9 @@ export function CommissionReportTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canApprove && activePeriod?.status === 'OPEN' && !canSubmit && (
+            <p className="text-xs text-slate-600">Available for submission on {activePeriod.endDate.slice(0, 10)}.</p>
+          )}
           {canApprove && activePeriod?.status === 'OPEN' && (
             <ConfirmButton
               type="button"
@@ -175,9 +190,9 @@ export function CommissionReportTab({
               variant="outline"
               confirmTitle="Submit Commission Period for Approval?"
               confirmMessage="This will freeze a snapshot of all eligible employees' calculated commissions for review. You can only submit after the period end date."
-              confirmLabel="Submit for Approval"
-              onConfirm={() => submitPeriod.mutateAsync(activePeriod.id)}
-              disabled={submitPeriod.isPending}
+              confirmText="Submit for Approval"
+              onConfirm={async () => { await submitPeriod.mutateAsync(activePeriod.id); }}
+              disabled={!canSubmit || isSaving || !report || Boolean(error)}
               className="text-xs h-8 gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50"
             >
               <Send className="h-3.5 w-3.5" />
@@ -191,9 +206,9 @@ export function CommissionReportTab({
               size="sm"
               confirmTitle="Approve Period Commissions?"
               confirmMessage="Approving permanently finalizes and locks all commission calculations for this period. No further edits or workflow actions can occur afterward."
-              confirmLabel="Approve & Finalize"
-              onConfirm={() => approvePeriod.mutateAsync(activePeriod.id)}
-              disabled={approvePeriod.isPending}
+              confirmText="Approve & Finalize"
+              onConfirm={async () => { await approvePeriod.mutateAsync(activePeriod.id); }}
+              disabled={isSaving || !report || Boolean(error)}
               className="text-xs h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />

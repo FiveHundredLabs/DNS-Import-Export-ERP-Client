@@ -12,6 +12,10 @@ export const ROLE_ACCESS = {
   auditLogs: ['DIRECTOR'] as readonly UserRole[],
 } as const;
 
+export function canReviewFinanceCommissions(role: UserRole | null | undefined): boolean {
+  return role === 'DIRECTOR' || role === 'MANAGER' || role === 'FINANCE_MANAGER';
+}
+
 export function hasAnyRole(role: UserRole | null | undefined, allowedRoles: readonly UserRole[]): boolean {
   return Boolean(role && allowedRoles.includes(role));
 }
@@ -360,6 +364,9 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   }
   if (path === '/finance/collections' || path.startsWith('/finance/collections/')) {
     return role === 'FINANCE_OFFICER' || role === 'FINANCE_MANAGER';
+  }
+  if (path === '/finance/commissions' || path.startsWith('/finance/commissions/')) {
+    return canReviewFinanceCommissions(role);
   }
   if (path.startsWith('/finance')) {
     return (

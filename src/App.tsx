@@ -179,7 +179,7 @@ const PaymentApprovalPage = React.lazy(() =>
   import('./features/finance/pages/PaymentApprovalPage').then(m => ({ default: m.PaymentApprovalPage || m.default }))
 );
 const FinanceCommissionsPage = React.lazy(() =>
-  import('./features/finance/pages/FinanceCommissionsPage').then(m => ({ default: m.FinanceCommissionsPage || m.default }))
+  import('./features/finance/pages/FinanceCommissionsPage').then(m => ({ default: m.FinanceCommissionsPage }))
 );
 const FinanceDeskPage = React.lazy(() =>
   import('./features/finance/pages/FinanceDeskPage').then(m => ({ default: m.FinanceDeskPage || m.default }))
