@@ -194,7 +194,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'orders:create',
     'payments:view',
     'warranty:view',
-    'commissions:view',
     'reports:area_only',
   ],
   SALES_REP: [
@@ -278,9 +277,14 @@ export function hasPermission(role: UserRole, permission: Permission): boolean {
 }
 
 export function canAccessRoute(role: UserRole, path: string): boolean {
-  // /my-performance is strictly exclusive to Sales Rep and Area Manager
+  // /my-performance is strictly for Sales Rep, Area Manager, Sales Manager, and Showroom Manager (not Cashier)
   if (path.startsWith('/my-performance')) {
-    return role === 'SALES_REP' || role === 'AREA_MANAGER';
+    return (
+      role === 'SALES_REP' ||
+      role === 'AREA_MANAGER' ||
+      role === 'SALES_MANAGER' ||
+      role === 'SHOWROOM_MANAGER'
+    );
   }
 
   if (role === 'DIRECTOR') return true;
@@ -370,11 +374,13 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   if (path.startsWith('/warranty')) {
     return hasPermission(role, 'warranty:view');
   }
-  if (path.startsWith('/my-performance')) {
-    return role === 'SALES_REP' || role === 'AREA_MANAGER';
-  }
   if (path.startsWith('/commissions')) {
-    return hasPermission(role, 'commissions:view');
+    return (
+      role === 'DIRECTOR' ||
+      role === 'MANAGER' ||
+      role === 'SALES_MANAGER' ||
+      role === 'FINANCE_MANAGER'
+    );
   }
   if (path === '/reports/sales/pos-day-end') {
     return ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'SHOWROOM_MANAGER'].includes(role);

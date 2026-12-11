@@ -816,13 +816,6 @@ export function QuotationCreateEditPage() {
                 <span className="font-mono tabular-nums font-medium">- {formatCurrency(totals.totalDiscount)}</span>
               </div>
 
-              <div className="flex justify-between text-slate-600">
-                <span>{effectiveTaxEnabled ? `${effectiveTaxRate}% ${taxName || 'VAT'}:` : 'Tax:'}</span>
-                <span className="font-mono tabular-nums font-medium">
-                  {effectiveTaxEnabled ? formatCurrency(totals.totalTax) : formatCurrency(0)}
-                </span>
-              </div>
-
               <div className="border-t border-slate-200 pt-2 flex justify-between font-semibold text-sm text-slate-900">
                 <span>Grand Total:</span>
                 <span className="text-primary font-mono font-semibold tabular-nums">{formatCurrency(totals.grandTotal)}</span>
