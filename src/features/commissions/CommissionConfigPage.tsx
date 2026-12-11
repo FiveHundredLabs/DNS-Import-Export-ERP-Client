@@ -1,7 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import { useUsers } from '../../hooks/useUsers';
-import { useAreas } from '../../hooks/useAreas';
 import {
   COMMISSION_ROLES,
   COMMISSION_ROLE_DESCRIPTIONS,
@@ -75,8 +73,6 @@ const DEFAULT_TIERS: LocalTier[] = [
 
 export function CommissionConfigPage() {
   const { role } = useAuth();
-  const { users } = useUsers();
-  const { areas } = useAreas();
 
   const canAccess =
     role === 'DIRECTOR' ||
@@ -84,13 +80,21 @@ export function CommissionConfigPage() {
     role === 'SALES_MANAGER' ||
     role === 'FINANCE_MANAGER';
   const canEditConfig = role === 'DIRECTOR' || role === 'MANAGER';
-  const canManageTargets = role === 'DIRECTOR' || role === 'MANAGER' || role === 'SALES_MANAGER';
+  const canManageTargets = role === 'DIRECTOR' || role === 'MANAGER';
   const canApprove = role === 'FINANCE_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
 
-  const [activeTab, setActiveTab] = useState<'config' | 'targets' | 'reports'>('config');
+  const [activeTab, setActiveTab] = useState<'config' | 'targets' | 'reports'>(
+    canEditConfig ? 'config' : 'reports',
+  );
 
   const { data: periods = [] } = useCommissionPeriods(canAccess);
   const [selectedPeriodId, setSelectedPeriodId] = useState('');
+
+  useEffect(() => {
+    if (!canEditConfig && activeTab !== 'reports') {
+      setActiveTab('reports');
+    }
+  }, [canEditConfig, activeTab]);
 
   useEffect(() => {
     if (!selectedPeriodId && periods.length > 0) {
@@ -99,15 +103,16 @@ export function CommissionConfigPage() {
     }
   }, [periods, selectedPeriodId]);
 
-  const { data: configsData, isLoading: configsLoading } = useCommissionConfigs(undefined, canAccess);
+  const { data: configsData, isLoading: configsLoading } = useCommissionConfigs(
+    undefined,
+    canAccess && canEditConfig,
+  );
   const upsertConfig = useUpsertCommissionConfig();
   const deactivateConfig = useDeactivateCommissionConfig();
 
   // Form state
   const [selectedRole, setSelectedRole] = useState<CommissionRoleCode>('SALES_REP');
   const [scopeType, setScopeType] = useState<CommissionScopeType>('INDIVIDUAL');
-  const [targetUserId, setTargetUserId] = useState('');
-  const [targetAreaId, setTargetAreaId] = useState('');
   const [activeScenario, setActiveScenario] = useState<CommissionScenarioType>('COLLECTION_BASED');
   const [collectionPercentage, setCollectionPercentage] = useState<number>(2.5);
   const [targetSalesAmount, setTargetSalesAmount] = useState<number>(500000);
@@ -127,28 +132,22 @@ export function CommissionConfigPage() {
     setSelectedRole(nextRole);
     const allowedScopes = ROLE_ALLOWED_SCOPES[nextRole];
     setScopeType(allowedScopes[0]);
-    setTargetUserId('');
-    setTargetAreaId('');
     const allowedScenarios = ROLE_ALLOWED_SCENARIOS[nextRole];
     if (!allowedScenarios.includes(activeScenario)) {
       setActiveScenario(allowedScenarios[0]);
     }
   };
 
-  const roleUsers = useMemo(
-    () => users.filter((u) => u.isActive && u.role === selectedRole),
-    [users, selectedRole],
-  );
-
-  // Sync form from matching existing scheme if found
+  // Sync form from matching existing role-wide scheme if found
   useEffect(() => {
     const items = configsData?.items ?? [];
-    const match = items.find((s) => {
-      if (s.roleCode !== selectedRole || s.scopeType !== scopeType) return false;
-      if (scopeType === 'INDIVIDUAL') return s.targetUserId === targetUserId;
-      if (scopeType === 'AREA') return s.targetAreaId === targetAreaId;
-      return true;
-    });
+    const match = items.find(
+      (s) =>
+        s.roleCode === selectedRole &&
+        s.scopeType === scopeType &&
+        !s.targetUserId &&
+        !s.targetAreaId,
+    );
 
     if (match) {
       setActiveScenario(match.activeScenario);
@@ -167,18 +166,10 @@ export function CommissionConfigPage() {
         );
       }
     }
-  }, [configsData, selectedRole, scopeType, targetUserId, targetAreaId]);
+  }, [configsData, selectedRole, scopeType]);
 
   const handleSaveScheme = async () => {
     if (!canEditConfig) return;
-    if (scopeType === 'INDIVIDUAL' && !targetUserId) {
-      toast.error(`Please select a ${COMMISSION_ROLE_LABELS[selectedRole]} user.`);
-      return;
-    }
-    if (scopeType === 'AREA' && !targetAreaId) {
-      toast.error('Please select a target Area.');
-      return;
-    }
     if (activeScenario === 'TIER_BASED' && tiers.length === 0) {
       toast.error('Add at least one tier for Tier-Based commission.');
       return;
@@ -187,8 +178,6 @@ export function CommissionConfigPage() {
     await upsertConfig.mutateAsync({
       roleCode: selectedRole,
       scopeType,
-      targetUserId: scopeType === 'INDIVIDUAL' ? targetUserId : undefined,
-      targetAreaId: scopeType === 'AREA' ? targetAreaId : undefined,
       activeScenario,
       collectionPercentage:
         activeScenario === 'COLLECTION_BASED' ? Number(collectionPercentage) : undefined,
@@ -260,63 +249,69 @@ export function CommissionConfigPage() {
           <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shadow-xs">
             <Award className="h-5 w-5" />
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-              Commission Configuration & Reports
-              {!canEditConfig && (
-                <Badge variant="outline" className="text-[10px] gap-1 text-slate-600">
-                  <Lock className="h-3 w-3" /> Read-Only
-                </Badge>
-              )}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Role-scoped commission schemes, configurable periods, targets, and period approval.
-            </p>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+                {canEditConfig
+                  ? 'Commission Configuration & Reports'
+                  : 'Commission Calculations & Period Reports'}
+                {!canEditConfig && (
+                  <Badge variant="outline" className="text-[10px] gap-1 text-slate-600">
+                    <Lock className="h-3 w-3" /> View-Only
+                  </Badge>
+                )}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                {canEditConfig
+                  ? 'Role-scoped commission schemes, configurable periods, targets, and period approval.'
+                  : 'Review employee commission calculations, formulas, and period breakdown details.'}
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setActiveTab('config')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              activeTab === 'config'
-                ? 'bg-white text-primary shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Sliders className="h-3.5 w-3.5" />
-            Schemes
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('targets')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              activeTab === 'targets'
-                ? 'bg-white text-primary shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Target className="h-3.5 w-3.5" />
-            Periods & Targets
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('reports')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              activeTab === 'reports'
-                ? 'bg-white text-primary shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Calendar className="h-3.5 w-3.5" />
-            Reports & Approval
-          </button>
-        </div>
+          {canEditConfig && (
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setActiveTab('config')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  activeTab === 'config'
+                    ? 'bg-white text-primary shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Sliders className="h-3.5 w-3.5" />
+                Schemes
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('targets')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  activeTab === 'targets'
+                    ? 'bg-white text-primary shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Target className="h-3.5 w-3.5" />
+                Periods &amp; Targets
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('reports')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  activeTab === 'reports'
+                    ? 'bg-white text-primary shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                Reports &amp; Approval
+              </button>
+            </div>
+          )}
       </div>
 
-      {/* TAB 1: SCHEMES */}
-      {activeTab === 'config' && (
+      {/* TAB 1: SCHEMES (Director & Manager only) */}
+      {canEditConfig && activeTab === 'config' && (
         <div className="space-y-6">
           {/* Next Period Effective-Date Notice */}
           <div className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/70 text-xs text-blue-900 flex items-start gap-2.5">
@@ -412,11 +407,7 @@ export function CommissionConfigPage() {
                         key={sc}
                         type="button"
                         disabled={!canEditConfig}
-                        onClick={() => {
-                          setScopeType(sc);
-                          setTargetUserId('');
-                          setTargetAreaId('');
-                        }}
+                        onClick={() => setScopeType(sc)}
                         className={`px-3.5 py-2 rounded-lg border text-xs font-bold transition-all ${
                           scopeType === sc
                             ? 'border-primary bg-primary text-white'
@@ -434,52 +425,16 @@ export function CommissionConfigPage() {
                 ) : (
                   <Badge variant="outline" className="text-xs bg-white">
                     {scopeType === 'INDIVIDUAL'
-                      ? `Individual ${COMMISSION_ROLE_LABELS[selectedRole]} (Mandatory)`
+                      ? `Individual ${COMMISSION_ROLE_LABELS[selectedRole]}`
                       : 'Showroom Sales (POS)'}
                   </Badge>
                 )}
 
-                {scopeType === 'INDIVIDUAL' && (
-                  <div className="max-w-sm">
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Select {COMMISSION_ROLE_LABELS[selectedRole]} *
-                    </label>
-                    <select
-                      disabled={!canEditConfig}
-                      value={targetUserId}
-                      onChange={(e) => setTargetUserId(e.target.value)}
-                      className="w-full h-9 px-2.5 text-xs rounded-lg border border-slate-200 bg-white"
-                    >
-                      <option value="">Choose employee...</option>
-                      {roleUsers.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.fullName || u.name} ({u.email})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {scopeType === 'AREA' && (
-                  <div className="max-w-sm">
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Select Assigned Area *
-                    </label>
-                    <select
-                      disabled={!canEditConfig}
-                      value={targetAreaId}
-                      onChange={(e) => setTargetAreaId(e.target.value)}
-                      className="w-full h-9 px-2.5 text-xs rounded-lg border border-slate-200 bg-white"
-                    >
-                      <option value="">Choose area...</option>
-                      {areas.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                <p className="text-[11px] text-slate-600">
+                  Once configured for <strong>{COMMISSION_ROLE_LABELS[selectedRole]}</strong>, this
+                  scheme automatically applies to all existing users in this role and any new users
+                  added in the future (from their join date).
+                </p>
               </div>
 
               {/* 3 Scenario Cards */}
@@ -742,8 +697,11 @@ export function CommissionConfigPage() {
                         </TableCell>
                         <TableCell className="text-xs text-slate-700">
                           <span className="font-semibold">{s.scopeType}</span>
-                          {s.targetUser ? ` — ${s.targetUser.fullName}` : ''}
-                          {s.targetArea ? ` — ${s.targetArea.areaName}` : ''}
+                          {s.targetUser
+                            ? ` — ${s.targetUser.fullName}`
+                            : s.targetArea
+                              ? ` — ${s.targetArea.areaName}`
+                              : ' (All Users in Role)'}
                         </TableCell>
                         <TableCell className="text-xs text-slate-700">
                           {s.activeScenario.replace(/_/g, ' ')}
@@ -792,8 +750,8 @@ export function CommissionConfigPage() {
         </div>
       )}
 
-      {/* TAB 2: PERIODS & TARGETS */}
-      {activeTab === 'targets' && (
+      {/* TAB 2: PERIODS & TARGETS (Director & Manager only) */}
+      {canEditConfig && activeTab === 'targets' && (
         <CommissionPeriodsAndTargetsTab
           periods={periods}
           selectedPeriodId={selectedPeriodId}
@@ -804,7 +762,7 @@ export function CommissionConfigPage() {
       )}
 
       {/* TAB 3: REPORTS & APPROVAL */}
-      {activeTab === 'reports' && (
+      {(!canEditConfig || activeTab === 'reports') && (
         <CommissionReportTab
           periods={periods}
           selectedPeriodId={selectedPeriodId}
