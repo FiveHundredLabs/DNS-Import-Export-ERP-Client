@@ -239,27 +239,28 @@ export function LoginPage() {
       )}
 
       {/* ── LEFT PANEL: Login form ── */}
-      <section className="flex flex-1 items-center justify-center bg-white px-6 py-12 lg:max-w-[500px] xl:max-w-[540px] lg:px-14 xl:px-18 rounded-b-3xl lg:rounded-b-none lg:rounded-r-3xl xl:rounded-r-[2.5rem] shadow-2xl z-10 border-r border-slate-200/70">
+      <section className="flex flex-1 items-center justify-center bg-gradient-to-br from-white via-white to-slate-50/90 px-6 py-12 lg:max-w-[500px] xl:max-w-[540px] lg:px-14 xl:px-18 rounded-b-3xl lg:rounded-b-none lg:rounded-r-3xl xl:rounded-r-[2.5rem] shadow-2xl z-10 border-r border-slate-200/70">
         <div className="w-full max-w-sm">
           {/* Logo */}
-          <div className="mb-10 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#eff4fa] p-1.5 shadow-xs border border-blue-100/80">
+          <div className="mb-10 flex items-center gap-3.5">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white p-2 shadow-sm border border-slate-200/80 ring-4 ring-[#263183]/[0.04]">
               <img src="/logo.png" alt="DNS ERP" className="h-full w-full object-contain" />
             </div>
             <div>
               <p className="text-sm font-bold tracking-tight text-slate-900">DNS Import &amp; Export</p>
-              <p className="text-[11px] font-medium text-slate-400">Enterprise Resource Planning</p>
+              <p className="mt-0.5 text-xs font-medium text-slate-500">Enterprise Resource Planning</p>
             </div>
           </div>
 
           {/* Heading */}
           <div className="mb-8">
-            <h1 className="text-2xl xl:text-3xl font-extrabold tracking-tight text-slate-900">
-              Nice to see you again
+            <h1 className="text-2xl xl:text-3xl font-extrabold tracking-tight text-slate-950">
+              Welcome to DNS ERP
             </h1>
-            <p className="mt-1.5 text-sm text-slate-500 font-normal">
+            <p className="mt-2 text-sm leading-relaxed text-slate-500 font-normal">
               Sign in to your organization account to continue.
             </p>
+            <div className="mt-5 h-1 w-12 rounded-full bg-[#263183]" />
           </div>
 
           {/* Form */}
@@ -279,7 +280,7 @@ export function LoginPage() {
                   autoComplete="email"
                   required
                   placeholder="you@dnserp.com"
-                  className="w-full rounded-xl border border-slate-200/90 bg-[#eff4fa] py-3 pl-10 pr-4 text-sm text-slate-800 outline-none placeholder:text-slate-400 transition focus:border-[#263183] focus:bg-white focus:ring-2 focus:ring-[#263183]/15"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/90 py-3.5 pl-10 pr-4 text-sm text-slate-800 shadow-sm outline-none placeholder:text-slate-400 transition focus:border-[#263183] focus:bg-white focus:ring-4 focus:ring-[#263183]/10"
                 />
               </div>
             </div>
@@ -300,7 +301,7 @@ export function LoginPage() {
                   required
                   minLength={8}
                   placeholder="Enter your password"
-                  className="w-full rounded-xl border border-slate-200/90 bg-[#eff4fa] py-3 pl-10 pr-11 text-sm text-slate-800 outline-none placeholder:text-slate-400 transition focus:border-[#263183] focus:bg-white focus:ring-2 focus:ring-[#263183]/15"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/90 py-3.5 pl-10 pr-11 text-sm text-slate-800 shadow-sm outline-none placeholder:text-slate-400 transition focus:border-[#263183] focus:bg-white focus:ring-4 focus:ring-[#263183]/10"
                 />
                 <button
                   type="button"
@@ -311,21 +312,6 @@ export function LoginPage() {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-            </div>
-
-            {/* Remember me row */}
-            <div className="flex items-center justify-between">
-              <label className="flex cursor-pointer items-center gap-2 select-none">
-                <div className="relative">
-                  <input type="checkbox" className="sr-only peer" />
-                  <div className="h-5 w-9 rounded-full border border-slate-200 bg-slate-100 transition peer-checked:border-[#263183] peer-checked:bg-[#263183]" />
-                  <div className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition peer-checked:translate-x-4" />
-                </div>
-                <span className="text-xs font-medium text-slate-600">Remember me</span>
-              </label>
-              <span className="text-xs font-semibold text-[#263183] hover:underline cursor-default select-none">
-                Forgot password?
-              </span>
             </div>
 
             {/* Error */}
