@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ResponsiveContainer,
@@ -39,7 +39,11 @@ import { Button } from '../../components/ui/button';
 import { formatCurrency } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import type { DashboardRange } from '../../api/dashboards/dashboards.types';
-import { getMockDirectorDashboard } from './mock/dashboardMockData';
+import { useDirectorDashboard } from '../../api/dashboards/dashboards.hooks';
+import {
+  DashboardErrorState,
+  DashboardLoadingSkeleton,
+} from './components/executive/DashboardStateViews';
 import {
   ExecutiveHeader,
 } from './components/executive/ExecutiveHeader';
@@ -62,7 +66,15 @@ export function DirectorDashboard() {
   const [range, setRange] = useState<DashboardRange>('30d');
   const [selectedAreaId, setSelectedAreaId] = useState<string>('ALL');
   const [activeRevenueTab, setActiveRevenueTab] = useState<RevenueSeriesTab>('total');
-  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const {
+    data: dashboard,
+    isPending,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useDirectorDashboard(range, selectedAreaId);
 
   const tabParam = searchParams.get('tab');
   const activeTab =
@@ -75,14 +87,8 @@ export function DirectorDashboard() {
   const sectionParam = searchParams.get('section');
   const activeSection = sectionParam === 'appearance' ? 'appearance' : 'credit-terms';
 
-  const dashboard = useMemo(
-    () => getMockDirectorDashboard(range, selectedAreaId),
-    [range, selectedAreaId],
-  );
-
   const handleRefresh = () => {
-    setIsRefreshing(true);
-    window.setTimeout(() => setIsRefreshing(false), 450);
+    void refetch();
   };
 
   const renderBackToDashboard = () => (
@@ -120,6 +126,20 @@ export function DirectorDashboard() {
     );
   }
 
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton />;
+  }
+
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Director Dashboard"
+      />
+    );
+  }
+
   const {
     kpis,
     revenueTrend,
@@ -131,12 +151,14 @@ export function DirectorDashboard() {
     recentAuditTrail,
   } = dashboard;
 
-  const totalInventoryActive =
+  const totalInventoryActive = Math.max(
+    1,
     inventoryHealth.available +
-    inventoryHealth.reserved +
-    inventoryHealth.dispatch +
-    inventoryHealth.delivered +
-    inventoryHealth.damaged;
+      inventoryHealth.reserved +
+      inventoryHealth.dispatch +
+      inventoryHealth.delivered +
+      inventoryHealth.damaged,
+  );
 
   const b2bPct =
     kpis.totalNetRevenue.value > 0
@@ -157,7 +179,7 @@ export function DirectorDashboard() {
         range={range}
         onRangeChange={setRange}
         onRefresh={handleRefresh}
-        isRefreshing={isRefreshing}
+        isRefreshing={isFetching}
         rightSlot={
           <div className="relative">
             <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />

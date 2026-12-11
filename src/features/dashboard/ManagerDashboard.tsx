@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ResponsiveContainer,
@@ -33,7 +33,11 @@ import { Button } from '../../components/ui/button';
 import { formatCurrency } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import type { DashboardRange } from '../../api/dashboards/dashboards.types';
-import { getMockManagerDashboard } from './mock/dashboardMockData';
+import { useManagerDashboard } from '../../api/dashboards/dashboards.hooks';
+import {
+  DashboardErrorState,
+  DashboardLoadingSkeleton,
+} from './components/executive/DashboardStateViews';
 import { ExecutiveHeader } from './components/executive/ExecutiveHeader';
 import { ExecutiveKpiCard } from './components/executive/ExecutiveKpiCard';
 import { ExecutiveChartCard } from './components/executive/ExecutiveChartCard';
@@ -44,13 +48,35 @@ import {
 } from './components/executive/dashboardChartPalette';
 
 export function ManagerDashboard() {
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton />;
+  }
+
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Manager Dashboard"
+      />
+    );
+  }
+
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const palette = useExecutiveChartPalette();
 
   const [range, setRange] = useState<DashboardRange>('30d');
-  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const {
+    data: dashboard,
+    isPending,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useManagerDashboard(range);
 
   const tabParam = searchParams.get('tab');
   const activeTab =
@@ -60,11 +86,8 @@ export function ManagerDashboard() {
       ? 'cash-in-hand'
       : 'overview';
 
-  const dashboard = useMemo(() => getMockManagerDashboard(range), [range]);
-
   const handleRefresh = () => {
-    setIsRefreshing(true);
-    window.setTimeout(() => setIsRefreshing(false), 450);
+    void refetch();
   };
 
   const renderBackToDashboard = () => (
@@ -98,6 +121,20 @@ export function ManagerDashboard() {
     );
   }
 
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton />;
+  }
+
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Manager Dashboard"
+      />
+    );
+  }
+
   const {
     kpis,
     salesVsCollectionsTrend,
@@ -121,7 +158,7 @@ export function ManagerDashboard() {
         range={range}
         onRangeChange={setRange}
         onRefresh={handleRefresh}
-        isRefreshing={isRefreshing}
+        isRefreshing={isFetching}
         rightSlot={
           <Button
             size="sm"

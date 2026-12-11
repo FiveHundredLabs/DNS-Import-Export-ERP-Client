@@ -29,22 +29,17 @@ import { cn } from '../../utils/cn';
 import { useAuth } from '../../hooks/useAuth';
 import { SalesRepGreetingCard } from './SalesRepGreetingCard';
 import { toast } from 'sonner';
-import { getMockSalesRepDashboard } from './mock/dashboardMockData';
+import { useSalesRepDashboard } from '../../api/dashboards/dashboards.hooks';
+import {
+  DashboardErrorState,
+  DashboardLoadingSkeleton,
+} from './components/executive/DashboardStateViews';
 
 export function SalesRepDashboard() {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
 
-  const dashboard = useMemo(
-    () =>
-      getMockSalesRepDashboard(
-        currentUser?.name || 'Sales Representative',
-        currentUser?.areaName || 'Colombo Metro',
-      ),
-    [currentUser?.name, currentUser?.areaName],
-  );
-
-  const { repProfile, kpis, dueNext7DaysInvoices, recentOrders } = dashboard;
+  const { data: dashboard, isPending, isError, error, refetch } = useSalesRepDashboard();
 
   const greetingMessage = useMemo(() => {
     const hour = new Date().getHours();
@@ -54,6 +49,22 @@ export function SalesRepDashboard() {
     const firstName = currentUser?.name?.split(' ')[0] || 'Sales Rep';
     return `${timeOfDay}, ${firstName}`;
   }, [currentUser?.name]);
+
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton cards={5} />;
+  }
+
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Sales Rep Dashboard"
+      />
+    );
+  }
+
+  const { repProfile, kpis, dueNext7DaysInvoices, recentOrders } = dashboard;
 
   const handleSendWhatsAppReminder = (inv: (typeof dueNext7DaysInvoices)[number]) => {
     const msg = `Dear ${inv.customerName}, this is a gentle reminder from DNS ERP regarding Invoice ${inv.invoiceNumber} for ${formatCurrency(inv.balanceAmount)} which is ${inv.dueStatus === 'OVERDUE' ? 'overdue' : 'due on ' + inv.dueDate}. Please arrange for settlement upon delivery or representative visit. Thank you.`;
@@ -78,9 +89,6 @@ export function SalesRepDashboard() {
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900 leading-tight truncate">
               {greetingMessage}
             </h1>
-            <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200">
-              UI Preview · Mock Data
-            </span>
           </div>
 
           <div className="flex items-center gap-1.5 text-xs text-slate-600 font-medium mt-1 truncate">
@@ -138,9 +146,6 @@ export function SalesRepDashboard() {
         <div className="flex items-center justify-between pb-3 px-0.5">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
             Field Shortcuts
-          </span>
-          <span className="text-[10.5px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full font-semibold border border-amber-200/70">
-            Mock Preview
           </span>
         </div>
         <div className="grid grid-cols-4 gap-2 text-center">
