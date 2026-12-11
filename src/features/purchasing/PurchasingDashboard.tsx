@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { PurchaseOrderStatusBadge } from './components/PurchaseOrderStatusBadge';
@@ -19,7 +18,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { PurchaseOrderStatus } from '../../types/purchasing';
-import { getMockPurchasingDashboard } from '../dashboard/mock/dashboardMockData';
+import { usePurchasingDashboard } from '../../api/dashboards/dashboards.hooks';
+import {
+  DashboardErrorState,
+  DashboardLoadingSkeleton,
+} from '../dashboard/components/executive/DashboardStateViews';
 
 export function PurchasingDashboard() {
   const navigate = useNavigate();
@@ -33,10 +36,21 @@ export function PurchasingDashboard() {
     role === 'PURCHASING_MANAGER' ? 'PURCHASING_MANAGER' : 'PURCHASING_OFFICER';
   const isPurchasingManager = purchasingRole === 'PURCHASING_MANAGER';
 
-  const dashboard = useMemo(
-    () => getMockPurchasingDashboard(purchasingRole),
-    [purchasingRole],
-  );
+  const { data: dashboard, isPending, isError, error, refetch } = usePurchasingDashboard();
+
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton />;
+  }
+
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Purchasing Dashboard"
+      />
+    );
+  }
 
   const { kpis, recentPurchaseOrders, actionQueue, keySuppliers } = dashboard;
 
@@ -52,9 +66,6 @@ export function PurchasingDashboard() {
             <Badge variant="outline" className="bg-primary-light text-primary border-primary-border text-xs font-mono">
               {isPurchasingManager ? 'PURCHASING MANAGER' : 'PURCHASING OFFICER'}
             </Badge>
-            <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 border border-amber-200">
-              UI Preview · Mock Data
-            </span>
           </div>
           <p className="text-sm text-slate-500 mt-1">
             {isPurchasingManager

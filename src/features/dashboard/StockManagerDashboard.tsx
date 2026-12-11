@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { StatCard } from '../../components/common/StatCard';
@@ -18,13 +17,32 @@ import {
   ArrowRight,
   CheckSquare,
 } from 'lucide-react';
-import { getMockInventoryDashboard } from './mock/dashboardMockData';
+import { useInventoryDashboard } from '../../api/dashboards/dashboards.hooks';
+import {
+  DashboardErrorState,
+  DashboardLoadingSkeleton,
+} from './components/executive/DashboardStateViews';
 
 export function StockManagerDashboard() {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
 
-  const dashboard = useMemo(() => getMockInventoryDashboard('STOCK_MANAGER'), []);
+  const { data: dashboard, isPending, isError, error, refetch } = useInventoryDashboard();
+
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton />;
+  }
+
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Stock Manager Dashboard"
+      />
+    );
+  }
+
   const {
     stages,
     kpis,
@@ -49,9 +67,6 @@ export function StockManagerDashboard() {
               <Badge variant="outline" className="bg-white text-slate-600 font-mono text-[11px]">
                 Main Warehouse
               </Badge>
-              <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 border border-amber-200">
-                UI Preview · Mock Data
-              </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               Authenticated as <span className="font-semibold text-slate-700">{currentUser?.name}</span> · 7-stage stock governance, GRN verification, delivery rejections &amp; damaged stock recovery
