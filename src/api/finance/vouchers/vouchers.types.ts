@@ -30,7 +30,10 @@ export interface FinanceVoucher {
     status: string;
   };
   fiscalPeriodId?: string | null;
-  createdBy: string;
+  createdBy: { id: string; fullName: string; displayName?: string | null };
+  chequeNumber?: string | null;
+  chequeDate?: string | null;
+  bankName?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -45,6 +48,9 @@ export interface CreateVoucherPayload {
   narration: string;
   paymentMethod?: VoucherPaymentMethod;
   referenceNumber?: string;
+  chequeNumber?: string;
+  chequeDate?: string;
+  bankName?: string;
 }
 
 export interface VoucherQueryParams {

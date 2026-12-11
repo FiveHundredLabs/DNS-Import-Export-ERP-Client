@@ -1,3 +1,4 @@
+import { ResolveClaimModal } from './ResolveClaimModal';
 import React, { useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useWarrantyNotes } from '../../api/warranty/warranty.hooks';
@@ -34,6 +35,7 @@ export function WarrantyHubPage() {
     if (isDirector) return 'history';
     return 'registration';
   });
+  const [liveReplacementOpen, setLiveReplacementOpen] = useState(false);
   const [prefilledBarcode, setPrefilledBarcode] = useState('');
 
   // Registered Warranty Notes tab state
@@ -74,6 +76,14 @@ export function WarrantyHubPage() {
 
   return (
     <div className="p-3 sm:p-6 max-w-7xl mx-auto space-y-4">
+      {(role === 'MANAGER' || role === 'SHOWROOM_MANAGER') && (
+        <div className="flex justify-end">
+          <Button variant="outline" onClick={() => setLiveReplacementOpen(true)}>Issue approved replacement</Button>
+        </div>
+      )}
+      {liveReplacementOpen && (
+        <ResolveClaimModal claim={null} open liveReferenceOnly onOpenChange={setLiveReplacementOpen} onSuccess={() => setLiveReplacementOpen(false)} />
+      )}
       <PageHeader
         title="Warranty Management"
         subtitle={

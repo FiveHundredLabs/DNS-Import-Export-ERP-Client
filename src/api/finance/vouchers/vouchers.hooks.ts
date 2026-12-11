@@ -42,6 +42,15 @@ export function useVouchers(params?: VoucherQueryParams): UseQueryResult<Finance
   );
 }
 
+export function useVoucherPage(params: VoucherQueryParams) {
+  const client = useSafeQueryClient();
+  return useQuery({
+    queryKey: [...voucherKeys.lists(), 'page', params],
+    queryFn: ({ signal }) => vouchersApi.listPage(params, signal),
+    staleTime: 0,
+  }, client);
+}
+
 export function useVoucher(id: string): UseQueryResult<FinanceVoucher, Error> {
   const client = useSafeQueryClient();
   return useQuery(

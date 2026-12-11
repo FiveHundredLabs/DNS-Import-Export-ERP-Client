@@ -61,9 +61,7 @@ export function AccountModal({
   // Load categories whenever modal opens
   useEffect(() => {
     if (open) {
-      const allCats = categoriesList && categoriesList.length > 0
-        ? categoriesList
-        : categoryService.getCategories();
+      const allCats = categoriesList ?? categoryService.getCategories();
       setCategories(allCats);
 
       if (accountToEdit) {

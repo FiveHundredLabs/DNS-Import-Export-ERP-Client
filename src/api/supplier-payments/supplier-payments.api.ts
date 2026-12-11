@@ -1,6 +1,10 @@
 import { apiGet, apiGetPaginated, apiPost } from '../client';
 import type {
   AvailableAdvanceItem,
+  SupplierBillsPage,
+  SettleSupplierBillsPayload,
+  SupplierBillAllocationPayload,
+  ApplySupplierAdvancePayload,
   CreateSupplierPaymentPayload,
   PaginatedSupplierPaymentsResponse,
   SupplierPaymentItem,
@@ -14,6 +18,7 @@ function buildQueryString(params: SupplierPaymentQueryParams = {}): string {
   if (params.supplierId) query.set('supplierId', params.supplierId);
   if (params.purchaseOrderId) query.set('purchaseOrderId', params.purchaseOrderId);
   if (params.paymentType) query.set('paymentType', params.paymentType);
+  if (params.unallocatedOnly) query.set('unallocatedOnly', 'true');
   if (params.isAdvance !== undefined) query.set('isAdvance', String(params.isAdvance));
   if (params.status) query.set('status', params.status);
   if (params.startDate) query.set('startDate', params.startDate);
@@ -43,6 +48,22 @@ export const supplierPaymentsApi = {
       },
     };
   },
+
+  listBills: (supplierId: string, page = 1, signal?: AbortSignal) =>
+    apiGet<SupplierBillsPage>('/supplier-payments/bills', {
+      params: { supplierId, page, limit: 20 }, signal, suppressErrorToast: true,
+    }),
+
+  settleBills: (payload: SettleSupplierBillsPayload) =>
+    apiPost<SupplierPaymentItem>('/supplier-payments/bills/settle', payload, { suppressErrorToast: true }),
+
+  allocateExistingPayment: (paymentId: string, payload: SupplierBillAllocationPayload) =>
+    apiPost<SupplierPaymentItem>(`/supplier-payments/${paymentId}/bill-allocations`, payload, { suppressErrorToast: true }),
+
+  applyAdvance: (paymentId: string, payload: ApplySupplierAdvancePayload) =>
+    apiPost<{ journalEntryId: string; entryNumber: string }>(
+      `/supplier-payments/advances/${paymentId}/apply`, payload, { suppressErrorToast: true },
+    ),
 
   getAvailableAdvances: async (
     supplierId: string,
