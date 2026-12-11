@@ -82,8 +82,12 @@ export function CommissionReportTab({
 
   const activePeriod = report?.period ?? periods.find((p) => p.id === selectedPeriodId) ?? null;
 
+  const reportItems = report?.items ?? [];
+  const reportSummary = report?.summary;
+  const reportMeta = report?.meta;
+
   const handleExportCSV = () => {
-    if (!report || report.data.length === 0) {
+    if (!report || reportItems.length === 0) {
       toast.error('No report data to export.');
       return;
     }
@@ -99,7 +103,7 @@ export function CommissionReportTab({
       'Rate / Tier',
       'Commission Earned (LKR)',
     ];
-    const rows = report.data.map((item) => [
+    const rows = reportItems.map((item) => [
       `"${item.userName}"`,
       `"${COMMISSION_ROLE_LABELS[item.roleCode] || item.roleCode}"`,
       item.scopeType,
@@ -221,7 +225,7 @@ export function CommissionReportTab({
       </div>
 
       {/* Summary KPI Cards */}
-      {report && (
+      {reportSummary && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <Card className="border border-slate-200/90 shadow-2xs bg-gradient-to-br from-emerald-50/50 via-white to-white">
             <CardContent className="p-4 sm:p-5">
@@ -229,10 +233,10 @@ export function CommissionReportTab({
                 Total Calculated Commissions
               </span>
               <div className="text-xl sm:text-2xl font-black text-emerald-700 font-mono mt-1">
-                {formatCurrency(report.summary.totalCommissionAmount)}
+                {formatCurrency(reportSummary.totalCommissionAmount)}
               </div>
               <span className="text-[11px] text-slate-400 mt-0.5 block">
-                Across {report.summary.beneficiariesCount} qualifying staff
+                Across {reportSummary.beneficiariesCount} qualifying staff
               </span>
             </CardContent>
           </Card>
@@ -243,7 +247,7 @@ export function CommissionReportTab({
                 Qualifying Sales (No VAT)
               </span>
               <div className="text-xl sm:text-2xl font-black text-slate-900 font-mono mt-1">
-                {formatCurrency(report.summary.totalSalesVolume)}
+                {formatCurrency(reportSummary.totalSalesVolume)}
               </div>
               <span className="text-[11px] text-slate-400 mt-0.5 block">
                 Order → Invoice & POS sales
@@ -257,7 +261,7 @@ export function CommissionReportTab({
                 Cleared Collections
               </span>
               <div className="text-xl sm:text-2xl font-black text-slate-900 font-mono mt-1">
-                {formatCurrency(report.summary.totalCollectionsVolume)}
+                {formatCurrency(reportSummary.totalCollectionsVolume)}
               </div>
               <span className="text-[11px] text-slate-400 mt-0.5 block">
                 Approved cash/bank & cleared cheques
@@ -271,13 +275,13 @@ export function CommissionReportTab({
                 <Sparkles className="h-3 w-3 text-amber-500" />
                 Top Earner
               </span>
-              {report.summary.topEarner ? (
+              {reportSummary.topEarner ? (
                 <>
                   <div className="text-sm font-black text-slate-900 truncate mt-1">
-                    {report.summary.topEarner.userName}
+                    {reportSummary.topEarner.userName}
                   </div>
                   <div className="text-xs font-bold text-primary font-mono">
-                    {formatCurrency(report.summary.topEarner.amount)}
+                    {formatCurrency(reportSummary.topEarner.amount)}
                   </div>
                 </>
               ) : (
@@ -347,14 +351,14 @@ export function CommissionReportTab({
                     Calculating period commissions...
                   </TableCell>
                 </TableRow>
-              ) : (report?.data ?? []).length === 0 ? (
+              ) : reportItems.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} className="text-center py-12 text-xs text-slate-400">
                     No eligible employees with an active commission scheme found for this period.
                   </TableCell>
                 </TableRow>
               ) : (
-                report!.data.map((item) => (
+                reportItems.map((item) => (
                   <TableRow key={item.userId} className="hover:bg-slate-50/70">
                     <TableCell>
                       <div className="font-bold text-slate-900 text-xs">{item.userName}</div>
@@ -406,10 +410,10 @@ export function CommissionReportTab({
         </div>
 
         {/* Pagination */}
-        {report && report.meta.totalPages > 1 && (
+        {reportMeta && reportMeta.totalPages > 1 && (
           <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 text-xs text-slate-600 bg-slate-50/40">
             <span>
-              Page {report.meta.page} of {report.meta.totalPages} ({report.meta.total} employees)
+              Page {reportMeta.page} of {reportMeta.totalPages} ({reportMeta.total} employees)
             </span>
             <div className="flex items-center gap-2">
               <Button
@@ -427,7 +431,7 @@ export function CommissionReportTab({
                 size="sm"
                 variant="outline"
                 className="h-7 px-2 text-xs"
-                disabled={page >= report.meta.totalPages}
+                disabled={page >= reportMeta.totalPages}
                 onClick={() => setPage((p) => p + 1)}
               >
                 Next <ChevronRight className="h-3.5 w-3.5" />

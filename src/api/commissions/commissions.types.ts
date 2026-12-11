@@ -210,7 +210,7 @@ export interface CommissionReportResponse {
       amount: number;
     } | null;
   };
-  data: CommissionReportRow[];
+  items: CommissionReportRow[];
   meta: {
     page: number;
     limit: number;
