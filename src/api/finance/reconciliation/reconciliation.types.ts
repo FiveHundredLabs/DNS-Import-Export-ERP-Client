@@ -1,6 +1,7 @@
 export type ClearanceAction = 'CLEAR' | 'UNCLEAR';
 export type BankAdjustmentType = 'PAYMENT' | 'RECEIPT';
-export type ReconciliationSessionStatus = 'IN_PROGRESS' | 'RECONCILED' | 'CANCELLED';
+export type ReconciliationSessionStatus =
+  'IN_PROGRESS' | 'RECONCILED' | 'CANCELLED';
 
 export interface StartReconciliationPayload {
   financeAccountId: string;
@@ -15,66 +16,62 @@ export interface ToggleClearancePayload {
 }
 
 export interface CreateAdjustmentPayload {
+  requestId?: string;
   transactionDate: string;
   type: BankAdjustmentType;
   offsetAccountId: string;
   amount: number;
   description: string;
-  referenceNumber?: string;
+  reference?: string;
 }
 
 export interface CompleteReconciliationPayload {
-  reconciliationNotes?: string;
+  notes?: string;
 }
 
 export interface ReconciliationWorkspaceMetrics {
-  openingBalance: string;
-  closingBookBalance: string;
+  beginningBalance: string;
+  statementEndingBalance: string;
   clearedDeposits: string;
-  clearedWithdrawals: string;
+  clearedPayments: string;
   clearedBalance: string;
-  statementBalance: string;
-  unclearedDeposits: string;
-  unclearedWithdrawals: string;
   difference: string;
+  clearedCount: number;
+  glBookBalance: string;
   isBalanced: boolean;
 }
 
 export interface CashBookJournalLine {
-  id: string;
+  journalLineId: string;
   journalEntryId: string;
   transactionDate: string;
   entryNumber: string;
   sourceType: string;
-  referenceNumber: string | null;
-  description: string | null;
+  sourceId: string | null;
+  description: string;
   debit: string;
   credit: string;
   isCleared: boolean;
-  clearedAt: string | null;
 }
 
 export interface ReconciliationSession {
   id: string;
-  bankAccountId: string;
-  bankAccount: {
-    id: string;
-    code: string;
-    name: string;
-  };
+  financeAccountId: string;
   statementEndingDate: string;
   statementEndingBalance: string;
   status: ReconciliationSessionStatus;
   reconciledAt: string | null;
-  reconciledBy: string | null;
   notes: string | null;
-  createdAt: string;
 }
 
 export interface ReconciliationWorkspaceResponse {
-  session: ReconciliationSession;
+  session: ReconciliationSession & {
+    accountCode: string;
+    accountName: string;
+    beginningBalance: string;
+  };
   metrics: ReconciliationWorkspaceMetrics;
-  lines: CashBookJournalLine[];
+  transactions: CashBookJournalLine[];
 }
 
 export interface BrsReportSection {
@@ -105,12 +102,13 @@ export interface BrsReportResponse {
 
 export interface ReconciliationHistoryItem {
   id: string;
-  bankAccountId: string;
-  bankAccount: { code: string; name: string };
+  accountId: string;
+  accountCode: string;
+  accountName: string;
   statementEndingDate: string;
   statementEndingBalance: string;
-  closingBookBalance: string;
   status: ReconciliationSessionStatus;
+  clearedCount: number;
   reconciledAt: string | null;
   reconciledBy: string | null;
   notes: string | null;

@@ -227,6 +227,7 @@ export const inventoryApi = {
       productId: string;
       returnNumber: string;
       financeStatus: 'PENDING_FINANCE_REVIEW';
+      debitNoteNumber: string;
       returnedQuantity: number;
       unitBarcodes: string[];
       totalEstimatedValue: string;

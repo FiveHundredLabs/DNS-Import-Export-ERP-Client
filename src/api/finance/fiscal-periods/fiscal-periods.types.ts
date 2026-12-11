@@ -41,9 +41,15 @@ export interface FiscalPeriodQueryParams {
   limit?: number;
 }
 
+export interface YearEndClosePreview {
+  fiscalPeriod: FiscalPeriod;
+  accounts: Array<{ id: string; code: string; name: string; debit: string; credit: string }>;
+  netProfit: string;
+}
+
 export interface YearEndCloseResponse {
-  message: string;
-  fiscalPeriodId: string;
-  retainedEarningsTransfer: string;
-  journalEntryId: string;
+  fiscalPeriod: FiscalPeriod;
+  closingJournal: { id: string; entryNumber: string } | null;
+  netProfit: string;
+  accountsCleared: number;
 }

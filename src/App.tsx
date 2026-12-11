@@ -80,7 +80,7 @@ const StockBalancePage = React.lazy(() =>
   import('./features/inventory/StockBalancePage').then(m => ({ default: m.StockBalancePage || m.default }))
 );
 const DamagedStockPage = React.lazy(() =>
-  import('./features/inventory/DamagedStockPage').then(m => ({ default: m.DamagedStockPage || m.default }))
+  import('./features/inventory/DamagedStockPage').then(m => ({ default: m.DamagedStockPage }))
 );
 const StockMovementsPage = React.lazy(() =>
   import('./features/inventory/StockMovementsPage').then(m => ({ default: m.StockMovementsPage || m.default }))
@@ -146,7 +146,7 @@ const POSSessionsPage = React.lazy(() =>
   import('./features/pos/POSSessionsPage').then(m => ({ default: m.POSSessionsPage || m.default }))
 );
 const WarrantyHubPage = React.lazy(() =>
-  import('./features/warranty/WarrantyHubPage').then(m => ({ default: m.WarrantyHubPage || m.default }))
+  import('./features/warranty/WarrantyHubPage').then(m => ({ default: m.WarrantyHubPage }))
 );
 const SalesRepWarrantyPage = React.lazy(() =>
   import('./features/warranty/SalesRepWarrantyPage').then(m => ({ default: m.SalesRepWarrantyPage || m.default }))
@@ -167,10 +167,10 @@ const FinanceLayout = React.lazy(() =>
   import('./features/finance/FinanceLayout').then(m => ({ default: m.FinanceLayout || m.default }))
 );
 const FinanceDashboardPage = React.lazy(() =>
-  import('./features/finance/pages/FinanceDashboardPage').then(m => ({ default: m.FinanceDashboardPage || m.default }))
+  import('./features/finance/pages/FinanceDashboardPage').then(m => ({ default: m.FinanceDashboardPage }))
 );
 const ChartOfAccountsPage = React.lazy(() =>
-  import('./features/finance/pages/ChartOfAccountsPage').then(m => ({ default: m.ChartOfAccountsPage || m.default }))
+  import('./features/finance/pages/ChartOfAccountsPage').then(m => ({ default: m.ChartOfAccountsPage }))
 );
 const SuppliersPage = React.lazy(() =>
   import('./features/finance/pages/SuppliersPage').then(m => ({ default: m.SuppliersPage || m.default }))
@@ -185,7 +185,7 @@ const FinanceDeskPage = React.lazy(() =>
   import('./features/finance/pages/FinanceDeskPage').then(m => ({ default: m.FinanceDeskPage || m.default }))
 );
 const FinanceReportsHubPage = React.lazy(() =>
-  import('./features/finance/pages/reports/FinanceReportsHubPage').then(m => ({ default: m.FinanceReportsHubPage || m.default }))
+  import('./features/finance/pages/reports/FinanceReportsHubPage').then(m => ({ default: m.FinanceReportsHubPage }))
 );
 const ProfitLossPage = React.lazy(() =>
   import('./features/finance/pages/reports/ProfitLossPage').then(m => ({ default: m.ProfitLossPage || m.default }))
@@ -206,25 +206,28 @@ const MonthlyTransactionsAuditPage = React.lazy(() =>
   import('./features/finance/pages/reports/MonthlyTransactionsAuditPage').then(m => ({ default: m.MonthlyTransactionsAuditPage || m.default }))
 );
 const VendorBillCostingPage = React.lazy(() =>
-  import('./features/finance/pages/ap/VendorBillCostingPage').then(m => ({ default: m.VendorBillCostingPage || m.default }))
+  import('./features/finance/pages/ap/VendorBillCostingPage').then(m => ({ default: m.VendorBillCostingPage }))
 );
 const SupplierAdvancePaymentsPage = React.lazy(() =>
-  import('./features/finance/pages/ap/SupplierAdvancePaymentsPage').then(m => ({ default: m.SupplierAdvancePaymentsPage || m.default }))
+  import('./features/finance/pages/ap/SupplierDisbursementsPage').then(m => ({ default: m.SupplierAdvancesPage }))
 );
 const SupplierDebitNotesPage = React.lazy(() =>
-  import('./features/finance/pages/ap/SupplierDebitNotesPage').then(m => ({ default: m.SupplierDebitNotesPage || m.default }))
+  import('./features/finance/pages/ap/SupplierDebitNotesPage').then(m => ({ default: m.SupplierDebitNotesPage }))
 );
 const BatchSupplierPaymentPage = React.lazy(() =>
-  import('./features/finance/pages/ap/BatchSupplierPaymentPage').then(m => ({ default: m.BatchSupplierPaymentPage || m.default }))
+  import('./features/finance/pages/ap/SupplierDisbursementsPage').then(m => ({ default: m.SupplierBillSettlementPage }))
+);
+const FinanceInvoiceReceiptPage = React.lazy(() =>
+  import('./features/finance/pages/ar/FinanceInvoiceReceiptPage').then(m => ({ default: m.FinanceInvoiceReceiptPage }))
 );
 const ARCollectionAllocationPage = React.lazy(() =>
-  import('./features/finance/pages/ar/ARCollectionAllocationPage').then(m => ({ default: m.ARCollectionAllocationPage || m.default }))
+  import('./features/finance/pages/ar/ARCollectionAllocationPage').then(m => ({ default: m.ARCollectionAllocationPage }))
 );
 const PDCVaultPage = React.lazy(() =>
   import('./features/finance/pages/ar/PDCVaultPage').then(m => ({ default: m.PDCVaultPage || m.default }))
 );
 const CustomerCreditNotesPage = React.lazy(() =>
-  import('./features/finance/pages/ar/CustomerCreditNotesPage').then(m => ({ default: m.CustomerCreditNotesPage || m.default }))
+  import('./features/finance/pages/ar/CustomerCreditNotesPage').then(m => ({ default: m.CustomerCreditNotesPage }))
 );
 const CommercialNotesPage = React.lazy(() =>
   import('./features/finance/pages/CommercialNotesPage').then(m => ({ default: m.CommercialNotesPage || m.default }))
@@ -233,19 +236,19 @@ const ManualJournalPage = React.lazy(() =>
   import('./features/finance/pages/journal/ManualJournalPage').then(m => ({ default: m.ManualJournalPage || m.default }))
 );
 const BankReconciliationPage = React.lazy(() =>
-  import('./features/finance/pages/reconciliation/BankReconciliationPage').then(m => ({ default: m.BankReconciliationPage || m.default }))
+  import('./features/finance/pages/reconciliation/BankReconciliationPage').then(m => ({ default: m.BankReconciliationPage }))
 );
 const FinancialPeriodLockPage = React.lazy(() =>
-  import('./features/finance/pages/settings/FinancialPeriodLockPage').then(m => ({ default: m.FinancialPeriodLockPage || m.default }))
+  import('./features/finance/pages/settings/FinancialPeriodLockPage').then(m => ({ default: m.FinancialPeriodLockPage }))
 );
 const CashBookPage = React.lazy(() =>
-  import('./features/finance/pages/CashBookPage').then(m => ({ default: m.CashBookPage || m.default }))
+  import('./features/finance/pages/CashBookPage').then(m => ({ default: m.CashBookPage }))
 );
 const IncomeDeskPage = React.lazy(() =>
   import('./features/finance/pages/IncomeDeskPage').then(m => ({ default: m.IncomeDeskPage }))
 );
 const ExpenseDeskPage = React.lazy(() =>
-  import('./features/finance/pages/ExpenseDeskPage').then(m => ({ default: m.ExpenseDeskPage || m.default }))
+  import('./features/finance/pages/ExpenseDeskPage').then(m => ({ default: m.ExpenseDeskPage }))
 );
 const ReportsPage = React.lazy(() =>
   import('./features/reports/ReportsPage').then(m => ({ default: m.ReportsPage || m.default }))
@@ -1193,14 +1196,14 @@ export function App() {
           <Route path="journal/new" element={<ManualJournalPage />} />
           <Route path="accounts" element={<ChartOfAccountsPage defaultView="ACCOUNTS" />} />
           <Route path="categories" element={<ChartOfAccountsPage defaultView="CATEGORIES" />} />
-          <Route path="cash-book" element={<Navigate to="/finance/expense" replace />} />
+          <Route path="cash-book" element={<CashBookPage />} />
           <Route path="notes" element={<CommercialNotesPage />} />
 
           {/* Unified Income & Expense Desks (Al Akleel Unified Architecture) */}
           <Route path="income" element={<IncomeDeskPage />} />
           <Route path="collections" element={<SalesCollectionReportPage receiptBasePath="/finance/collections" />} />
           <Route path="collections/:id" element={<PaymentDetailPage backPath="/finance/collections" />} />
-          <Route path="receipts/new" element={<PaymentCollectionPage />} />
+          <Route path="receipts/new" element={<FinanceInvoiceReceiptPage />} />
           <Route path="income/receipts/new" element={<Navigate to="/finance/receipts/new" replace />} />
           <Route path="income/new-receipt" element={<Navigate to="/finance/receipts/new" replace />} />
           <Route path="expense" element={<ExpenseDeskPage />} />

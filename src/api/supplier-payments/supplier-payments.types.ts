@@ -4,9 +4,11 @@ export type SupplierPaymentStatus =
   | 'RECORDED'
   | 'PARTIALLY_UTILIZED'
   | 'FULLY_UTILIZED'
-  | 'CANCELLED';
+  | 'CANCELLED' | 'REVERSED';
 
 export interface CreateSupplierPaymentPayload {
+  operationId?: string;
+  disbursementAccountId?: string;
   supplierId: string;
   purchaseOrderId?: string;
   paymentType?: SupplierPaymentType;
@@ -82,6 +84,7 @@ export interface AvailableAdvanceItem {
 }
 
 export interface SupplierPaymentQueryParams {
+  unallocatedOnly?: boolean;
   supplierId?: string;
   purchaseOrderId?: string;
   paymentType?: SupplierPaymentType;
@@ -101,4 +104,46 @@ export interface PaginatedSupplierPaymentsResponse {
     limit: number;
     totalPages: number;
   };
+}
+
+export interface SupplierBill {
+  id: string;
+  grnNumber: string;
+  supplierId: string;
+  supplierInvoiceNumber?: string | null;
+  receivedDate: string;
+  amount: string;
+  advances: string;
+  paid: string;
+  credits: string;
+  balance: string;
+}
+
+export interface BillAllocationInput {
+  grnId: string;
+  amount: number;
+}
+
+export interface SupplierBillAllocationPayload {
+  supplierId: string;
+  allocations: BillAllocationInput[];
+}
+
+export interface SettleSupplierBillsPayload extends SupplierBillAllocationPayload {
+  operationId: string;
+  disbursementAccountId: string;
+  paymentMethod: SupplierPaymentMethod;
+  paymentDate: string;
+  reference?: string;
+}
+
+export interface ApplySupplierAdvancePayload extends SupplierBillAllocationPayload {
+  operationId: string;
+  postingDate: string;
+}
+
+export interface SupplierBillsPage {
+  items: SupplierBill[];
+  meta: { total: number; page: number; limit: number };
+  unallocatedCount: number;
 }

@@ -1,6 +1,6 @@
 import React from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { BatchSupplierPaymentPage } from './ap/BatchSupplierPaymentPage';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { SupplierBillSettlementPage } from './ap/SupplierDisbursementsPage';
 import { VendorBillCostingPage } from './ap/VendorBillCostingPage';
 import { PageHeader } from '../../../components/common/PageHeader';
 import { Button } from '../../../components/ui/button';
@@ -21,6 +21,8 @@ export function ExpenseDeskPage({ defaultTab }: ExpenseDeskPageProps) {
   if (isCosting) {
     return <VendorBillCostingPage />;
   }
+
+  if (queryView === 'registry') return <Navigate to="/finance/cash-book?type=payment" replace />;
 
   return (
     <div className="space-y-6 w-full pb-16" data-testid="unified-expense-desk">
@@ -76,7 +78,7 @@ export function ExpenseDeskPage({ defaultTab }: ExpenseDeskPageProps) {
 
             <Button
               size="sm"
-              onClick={() => navigate('/finance/expense')}
+              onClick={() => navigate('/finance/cash-book?type=payment&view=new')}
               className="h-8 px-3 text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-1.5 shadow-2xs cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -87,10 +89,7 @@ export function ExpenseDeskPage({ defaultTab }: ExpenseDeskPageProps) {
       />
 
       {/* Main Payment Voucher Workspace */}
-      <BatchSupplierPaymentPage
-        initialMode={queryView === 'registry' ? 'REGISTRY' : 'SETTLE_BILLS'}
-        hideTopNav={true}
-      />
+      <SupplierBillSettlementPage embedded />
     </div>
   );
 }

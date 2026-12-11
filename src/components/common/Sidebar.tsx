@@ -340,6 +340,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'income-desk', name: 'Income & Collections', path: '/finance/income', icon: Banknote, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'finance-collection-tracking', name: 'Sales Collection Tracking', path: '/finance/collections', icon: Banknote, category: 'finance', allowedRoles: ['FINANCE_OFFICER', 'FINANCE_MANAGER'] },
     { id: 'expense-desk', name: 'Expense & Payables', path: '/finance/expense', icon: CreditCard, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'cash-book', name: 'Cash Book & Vouchers', path: '/finance/cash-book', icon: Landmark, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'ap-bills', name: 'Vendor Bill Costing (AP)', path: '/finance/ap/bills', icon: Receipt, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'commercial-notes', name: 'Credit & Debit Notes', path: '/finance/notes', icon: RotateCcw, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'journal', name: 'Journal Entry Voucher', path: '/finance/journal/new', icon: Zap, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },

@@ -674,6 +674,21 @@ class AccountsPayableService {
     return [...this.bills];
   }
 
+  cacheCapitalizedGrnBill(bill: VendorBill) {
+    const previous = this.bills.find((entry) => entry.grnId === bill.grnId);
+    if (previous?.journalEntryId === bill.journalEntryId) return previous;
+    this.bills = [bill, ...this.bills.filter((entry) => entry.grnId !== bill.grnId)];
+    this.grnStatuses[bill.grnId] = 'PRICED';
+    this.save();
+    return bill;
+  }
+
+  clearReversedGrnBill(grnId: string) {
+    this.bills = this.bills.filter((entry) => entry.grnId !== grnId);
+    this.grnStatuses[grnId] = 'APPROVED';
+    this.save();
+  }
+
   /**
    * Post Vendor Bill (GRN Costing):
    * Triggers GL double-entry:
