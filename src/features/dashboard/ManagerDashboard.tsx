@@ -48,20 +48,6 @@ import {
 } from './components/executive/dashboardChartPalette';
 
 export function ManagerDashboard() {
-  if (isPending && !dashboard) {
-    return <DashboardLoadingSkeleton />;
-  }
-
-  if (isError || !dashboard) {
-    return (
-      <DashboardErrorState
-        error={error}
-        onRetry={() => void refetch()}
-        title="Unable to load Manager Dashboard"
-      />
-    );
-  }
-
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -77,6 +63,20 @@ export function ManagerDashboard() {
     isFetching,
     refetch,
   } = useManagerDashboard(range);
+
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton />;
+  }
+
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Manager Dashboard"
+      />
+    );
+  }
 
   const tabParam = searchParams.get('tab');
   const activeTab =
