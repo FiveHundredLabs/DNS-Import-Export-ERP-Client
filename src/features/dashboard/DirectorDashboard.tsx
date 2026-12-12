@@ -37,6 +37,7 @@ import { formatCurrency } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import type { DashboardRange } from '../../api/dashboards/dashboards.types';
 import { useDirectorDashboard } from '../../api/dashboards/dashboards.hooks';
+import { useStockValuation } from '../../api/inventory/inventory.hooks';
 import {
   DashboardErrorState,
   DashboardLoadingSkeleton,
@@ -59,6 +60,7 @@ export function DirectorDashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const palette = useExecutiveChartPalette();
+  const valuationQuery = useStockValuation({ page: 1, pageSize: 1 });
 
   const [range, setRange] = useState<DashboardRange>('30d');
   const [selectedAreaId, setSelectedAreaId] = useState<string>('ALL');
@@ -401,11 +403,12 @@ export function DirectorDashboard() {
             <div className="flex items-baseline justify-between">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Total Stock Valuation
+                  Good in-house stock value
                 </div>
                 <div className="mt-0.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                  {formatCompactLkr(inventoryHealth.totalStockValue || 0)}
+                  {valuationQuery.data ? formatCompactLkr(Number(valuationQuery.data.summary.goodInHouseStockValue)) : '—'}
                 </div>
+                {Boolean(valuationQuery.data?.summary.incompleteBatchCount) && <div className="mt-1 text-[10px] text-amber-700">Excludes {valuationQuery.data?.summary.incompleteBatchCount} unpriced batch(es)</div>}
               </div>
               <div className="h-9 w-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center border border-teal-200/70">
                 <Boxes className="h-4 w-4" />

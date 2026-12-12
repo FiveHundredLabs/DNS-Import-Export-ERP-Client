@@ -21,15 +21,19 @@ import type {
   AvailableInventoryUnit,
   ListSupplierReturnsParams,
   PaginatedSupplierReturnsResponse,
+  StockBalanceSummary,
+  StockValuationResponse,
 } from './inventory.types';
 
 export const inventoryApi = {
   getProductInventoryDetails: (
     productId: string,
+    page = 1,
+    pageSize = 20,
     signal?: AbortSignal,
   ): Promise<ProductInventoryDetailsResponse> =>
     apiGet<ProductInventoryDetailsResponse>(
-      `/inventory/products/${encodeURIComponent(productId)}/details`,
+      `/inventory/products/${encodeURIComponent(productId)}/details?page=${page}&pageSize=${Math.min(pageSize, 100)}`,
       { signal, suppressErrorToast: true },
     ),
 
@@ -57,6 +61,34 @@ export const inventoryApi = {
     };
   },
 
+  getInHouseUnits: async (
+    productId: string | undefined,
+    params: ListAvailableInventoryUnitsParams = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedAvailableInventoryUnitsResponse> => {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(Math.min(params.pageSize, 100)));
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.serialsOnly) query.set('serialsOnly', 'true');
+    if (params.condition) query.set('condition', params.condition);
+    const qs = query.toString();
+    const path = params.condition === 'DAMAGED'
+      ? (productId ? `/inventory/products/${encodeURIComponent(productId)}/damaged-units` : '/inventory/damaged-unit-identifiers')
+      : (productId ? `/inventory/products/${encodeURIComponent(productId)}/in-house-units` : '/inventory/in-house-units');
+    const result = await apiGetPaginated<AvailableInventoryUnit>(
+      `${path}${qs ? `?${qs}` : ''}`,
+      { signal, suppressErrorToast: true },
+    );
+    return {
+      data: result.data,
+      meta: {
+        ...result.meta,
+        totalPages: Math.ceil(result.meta.total / Math.max(result.meta.pageSize || 25, 1)),
+      },
+    };
+  },
+
   getStockBalances: async (
     params: ListStockBalancesParams = {},
     signal?: AbortSignal,
@@ -67,6 +99,7 @@ export const inventoryApi = {
     if (params.search?.trim()) query.set('search', params.search.trim());
     if (params.categoryId) query.set('categoryId', params.categoryId);
     if (params.brandId) query.set('brandId', params.brandId);
+    if (params.lowStockOnly) query.set('lowStockOnly', 'true');
 
     const qs = query.toString();
     const res = await apiGetPaginated<StockBalanceApiItem>(
@@ -81,6 +114,32 @@ export const inventoryApi = {
         totalPages: Math.ceil(res.meta.total / Math.max(res.meta.pageSize || 20, 1)),
       },
     };
+  },
+
+  getStockBalanceSummary: (
+    params: Omit<ListStockBalancesParams, 'page' | 'pageSize' | 'lowStockOnly'> = {},
+    signal?: AbortSignal,
+  ): Promise<StockBalanceSummary> => {
+    const query = new URLSearchParams();
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.categoryId) query.set('categoryId', params.categoryId);
+    if (params.brandId) query.set('brandId', params.brandId);
+    const qs = query.toString();
+    return apiGet<StockBalanceSummary>(`/inventory/summary${qs ? `?${qs}` : ''}`, { signal });
+  },
+
+  getStockValuation: (
+    params: ListStockBalancesParams = {},
+    signal?: AbortSignal,
+  ): Promise<StockValuationResponse> => {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(Math.min(params.pageSize, 100)));
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.categoryId) query.set('categoryId', params.categoryId);
+    if (params.brandId) query.set('brandId', params.brandId);
+    const qs = query.toString();
+    return apiGet<StockValuationResponse>(`/inventory/valuation${qs ? `?${qs}` : ''}`, { signal });
   },
 
   getProductStockBalance: async (
