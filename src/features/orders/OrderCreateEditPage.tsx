@@ -127,6 +127,19 @@ export function OrderCreateEditPage() {
     }
   };
 
+  // Orders are allocated from eligible batches. When no batch is selected yet,
+  // show the total free quantity across those batches instead of the product
+  // balance, which can include legacy/unassigned stock and differ from batch stock.
+  const getAvailableStockForItem = (item: LocalItem): number => {
+    const productBatches = liveBatchesByProduct[item.product.id] ?? [];
+    if (item.selectedBatchId) {
+      return productBatches.find((batch) => batch.id === item.selectedBatchId)?.availableQuantity ?? 0;
+    }
+    return productBatches
+      .filter((batch) => batch.status === 'ACTIVE')
+      .reduce((total, batch) => total + Math.max(0, batch.availableQuantity), 0);
+  };
+
   const [requestedCreditDays, setRequestedCreditDays] = useState<number>(30);
   const [additionalDiscountPercentage, setAdditionalDiscountPercentage] = useState<number>(0);
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
@@ -359,13 +372,7 @@ export function OrderCreateEditPage() {
     const next = [...items];
     const item = next[index];
     if (field === 'quantity') {
-      const productBatches = liveBatchesByProduct[item.product.id] ?? [];
-      const selectedBatch = item.selectedBatchId
-        ? productBatches.find((b) => b.id === item.selectedBatchId) ?? null
-        : null;
-      const maxAllowed = selectedBatch
-        ? selectedBatch.availableQuantity
-        : Math.max(0, (item.product.stockOnHand ?? 0) - (item.product.damagedStock ?? 0));
+      const maxAllowed = getAvailableStockForItem(item);
 
       if (maxAllowed > 0 && val > maxAllowed) {
         toast.warning(
@@ -509,13 +516,7 @@ export function OrderCreateEditPage() {
 
       // Restrict: quantity cannot exceed available stock
       for (const i of items) {
-        const productBatches = liveBatchesByProduct[i.product.id] ?? [];
-        const selectedBatch = i.selectedBatchId
-          ? productBatches.find((b) => b.id === i.selectedBatchId) ?? null
-          : null;
-        const availableStock = selectedBatch
-          ? selectedBatch.availableQuantity
-          : Math.max(0, (i.product.stockOnHand ?? 0) - (i.product.damagedStock ?? 0));
+        const availableStock = getAvailableStockForItem(i);
 
         if (availableStock > 0 && i.quantity > availableStock) {
           setFormError(
@@ -931,12 +932,7 @@ export function OrderCreateEditPage() {
                     const productBatches = (
                       liveBatchesByProduct[it.product.id] ?? []
                     ).filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0);
-                    const selectedBatch = it.selectedBatchId
-                      ? productBatches.find((b) => b.id === it.selectedBatchId) ?? null
-                      : null;
-                    const availableStock = selectedBatch
-                      ? selectedBatch.availableQuantity
-                      : Math.max(0, (it.product.stockOnHand ?? 0) - (it.product.damagedStock ?? 0));
+                    const availableStock = getAvailableStockForItem(it);
                     const isExceedingStock = availableStock > 0 && it.quantity > availableStock;
 
                     const itemFloorPrice = computeItemMinimumFloorPrice(it);
