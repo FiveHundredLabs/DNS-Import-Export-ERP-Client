@@ -13,6 +13,8 @@ export interface RevenueTrendPoint {
   pos: number;
   total: number;
   orders: number;
+  b2bOrders?: number;
+  posOrders?: number;
   collections?: number;
 }
 

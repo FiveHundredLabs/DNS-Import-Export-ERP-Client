@@ -167,6 +167,16 @@ export function MyApprovalsPage() {
         return `/purchasing/orders/${item.id}`;
       case 'GRN':
         return `/inventory/grn/${item.id}`;
+      case 'ORDER':
+        return `/orders/${item.id}`;
+      case 'INVOICE':
+        return `/invoices/${item.id}`;
+      case 'QUOTATION':
+        return `/quotations/${item.id}`;
+      case 'DELIVERY_NOTE':
+        return `/inventory/delivery-notes/${item.id}`;
+      case 'POS_VARIANCE':
+        return `/pos`;
       default:
         return '#';
     }

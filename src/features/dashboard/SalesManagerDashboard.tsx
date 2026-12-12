@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ResponsiveContainer,
@@ -34,7 +34,11 @@ import { Badge } from '../../components/ui/badge';
 import { formatCurrency } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import type { DashboardRange } from '../../api/dashboards/dashboards.types';
-import { getMockSalesManagerDashboard } from './mock/dashboardMockData';
+import { useSalesManagerDashboardLive } from '../../api/dashboards/dashboards.hooks';
+import {
+  DashboardErrorState,
+  DashboardLoadingSkeleton,
+} from './components/executive/DashboardStateViews';
 import { ExecutiveHeader } from './components/executive/ExecutiveHeader';
 import { ExecutiveKpiCard } from './components/executive/ExecutiveKpiCard';
 import { ExecutiveChartCard } from './components/executive/ExecutiveChartCard';
@@ -51,11 +55,17 @@ export function SalesManagerDashboard() {
   const palette = useExecutiveChartPalette();
 
   const [range, setRange] = useState<DashboardRange>('30d');
-  const [expandedAreas, setExpandedAreas] = useState<Set<string>>(new Set(['area-colombo']));
+  const [expandedAreas, setExpandedAreas] = useState<Set<string>>(new Set());
   const [decisionTab, setDecisionTab] = useState<DecisionTab>('orders');
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const dashboard = useMemo(() => getMockSalesManagerDashboard(range), [range]);
+  const {
+    data: dashboard,
+    isPending,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useSalesManagerDashboardLive(range);
 
   const toggleArea = (areaId: string) => {
     setExpandedAreas((prev) => {
@@ -67,9 +77,22 @@ export function SalesManagerDashboard() {
   };
 
   const handleRefresh = () => {
-    setIsRefreshing(true);
-    window.setTimeout(() => setIsRefreshing(false), 450);
+    void refetch();
   };
+
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton />;
+  }
+
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Sales Manager Dashboard"
+      />
+    );
+  }
 
   const {
     kpis,
@@ -94,7 +117,7 @@ export function SalesManagerDashboard() {
         range={range}
         onRangeChange={setRange}
         onRefresh={handleRefresh}
-        isRefreshing={isRefreshing}
+        isRefreshing={isFetching}
         rightSlot={
           <div className="flex items-center gap-2">
             <Button

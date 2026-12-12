@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { buildEntryNavigationState } from '../../utils/navigationContext';
 import { useAuth } from '../../hooks/useAuth';
@@ -24,7 +23,11 @@ import {
   Banknote,
   Award,
 } from 'lucide-react';
-import { getMockAreaManagerDashboard } from './mock/dashboardMockData';
+import { useAreaManagerDashboard } from '../../api/dashboards/dashboards.hooks';
+import {
+  DashboardErrorState,
+  DashboardLoadingSkeleton,
+} from './components/executive/DashboardStateViews';
 
 export function AreaManagerDashboard() {
   const { currentUser } = useAuth();
@@ -34,10 +37,21 @@ export function AreaManagerDashboard() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
-  const dashboard = useMemo(
-    () => getMockAreaManagerDashboard(currentUser?.areaName || 'Colombo Metro'),
-    [currentUser?.areaName],
-  );
+  const { data: dashboard, isPending, isError, error, refetch } = useAreaManagerDashboard();
+
+  if (isPending && !dashboard) {
+    return <DashboardLoadingSkeleton />;
+  }
+
+  if (isError || !dashboard) {
+    return (
+      <DashboardErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        title="Unable to load Area Manager Dashboard"
+      />
+    );
+  }
 
   const { areaProfile, salesPerformance, kpis, warrantyAlert, teamLeaderboard, recentAreaOrders } =
     dashboard;
@@ -68,9 +82,6 @@ export function AreaManagerDashboard() {
                   {areaProfile.areaName}
                 </span>
                 <span className="text-[11px] text-slate-500 font-medium">Area Manager Hub</span>
-                <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200">
-                  UI Preview · Mock Data
-                </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 mt-1">
                 {greeting}, {currentUser?.name?.split(' ')[0] || 'Manager'}
