@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { extractErrorMessage } from '../../../../api/client';
@@ -520,6 +521,11 @@ export function BankReconciliationPage() {
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             {/* Statement details */}
             <div className="xl:col-span-7 space-y-5">
+              {!loading && !accountsError && bankAccounts.length === 0 && (
+                <FinanceEmptyState title="No bank accounts available" compact>
+                  Configure a bank account in Chart of Accounts to start a reconciliation.
+                </FinanceEmptyState>
+              )}
               {/* Bank Account dropdown */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1165,9 +1171,7 @@ export function BankReconciliationPage() {
                       <td
                         colSpan={8}
                         className="px-4 py-10 text-center text-xs text-slate-400"
-                      >
-                        No transactions found matching your criteria.
-                      </td>
+                      ><FinanceEmptyState title="No transactions found matching your criteria" compact /></td>
                     </tr>
                   )}
                 </tbody>
@@ -1522,16 +1526,16 @@ export function BankReconciliationPage() {
         </DialogHeader>
 
         <div className="py-2 space-y-3 text-xs max-h-[450px] overflow-y-auto">
-          {reconciliationHistory.length === 0 ? (
+          {reconciliationHistory.length === 0 && !history.isError && !history.isFetching ? (
+            <FinanceEmptyState title="No completed reconciliations" compact>Reconciled periods for this bank account will appear here.</FinanceEmptyState>
+          ) : reconciliationHistory.length === 0 ? (
             <p
               className="text-slate-500 py-6 text-center"
               role={history.isError ? 'alert' : 'status'}
             >
               {history.isError
                 ? extractErrorMessage(history.error)
-                : history.isFetching
-                  ? 'Loading history…'
-                  : 'No reconciliations found for this account.'}
+                : 'Loading history…'}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-md border border-slate-200 w-full">

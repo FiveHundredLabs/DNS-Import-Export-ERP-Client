@@ -1,10 +1,11 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { PaymentMethodChoices } from '../../components/PaymentMethodChoices';
 import { Select } from '../../../../components/ui/select';
 import { useAuth } from '../../../../hooks/useAuth';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useCustomer, useCustomers } from '../../../../api/customers/customers.hooks';
+import { CustomerPartyPicker } from '../../components/PartyPicker';
 import { invoicesApi } from '../../../../api/invoices/invoices.api';
 import { useRecordBulkInvoicePayment } from '../../../../api/invoice-payments';
 import type { ApiPaymentMethod, BulkPaymentResponse } from '../../../../api/invoice-payments/invoice-payments.types';
@@ -24,16 +25,13 @@ export function FinanceInvoiceReceiptPage() {
   return <InvoiceReceiptForm initialCustomerId={params.get('customerId') ?? ''} initialMethod={params.get('method') === 'cheque' ? 'CHEQUE' : 'CASH'} canCreateVoucher={canCreateVoucher} />;
 }
 
-function InvoiceReceiptForm({ initialCustomerId, initialMethod, canCreateVoucher }: { initialCustomerId: string; initialMethod: ApiPaymentMethod; canCreateVoucher: boolean }) {
+export function InvoiceReceiptForm({ initialCustomerId = '', initialMethod = 'CASH', canCreateVoucher = false, embedded = false }: { initialCustomerId?: string; initialMethod?: ApiPaymentMethod; canCreateVoucher?: boolean; embedded?: boolean }) {
   const [customerId, setCustomerId] = useState(initialCustomerId);
-  const [customerSearch, setCustomerSearch] = useState('');
   const [invoiceStatus, setInvoiceStatus] = useState<'ISSUED' | 'PARTIALLY_PAID'>('ISSUED');
   const [page, setPage] = useState(1);
   const [method, setMethod] = useState<ApiPaymentMethod>(initialMethod);
   const [allocations, setAllocations] = useState<Record<string, { number: string; value: string; available: number }>>({});
   const [receipt, setReceipt] = useState<BulkPaymentResponse>();
-  const customers = useCustomers({ pageSize: 20, search: customerSearch.trim() || undefined });
-  const customer = useCustomer(customerId);
   const invoices = useQuery({
     queryKey: ['invoices', 'finance-receipt', customerId, invoiceStatus, page],
     queryFn: ({ signal }) => invoicesApi.list({ customerId, status: invoiceStatus, page, limit: 20 }, signal),
@@ -77,39 +75,31 @@ function InvoiceReceiptForm({ initialCustomerId, initialMethod, canCreateVoucher
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Record Invoice Collection"
         backUrl="/finance/income"
         backLabel="Income & Collections"
         breadcrumbs={[{ label: 'Finance', href: '/finance' }, { label: 'Income & Collections', href: '/finance/income' }, { label: 'Record invoice collection' }]}
-        actions={canCreateVoucher && <FinanceLink variant="outline" fromLabel="invoice collection" to="/finance/cash-book?type=receipt&view=new">New receipt voucher</FinanceLink>}
-      />
+        actions={canCreateVoucher && <FinanceLink variant="outline" fromLabel="invoice collection" to="/finance/income?tab=other-receipts&view=new">Record other receipt</FinanceLink>}
+      />}
       {receipt ? (
         <section className="space-y-3 rounded-lg border bg-card p-4" role="status">
           <p>Receipt <strong>{receipt.batchReceiptNumber}</strong> recorded for {formatCurrency(receipt.totalCollected)}.</p>
-          <p className="text-sm text-muted-foreground">Review the receipt status in Invoice receipts.</p>
-          <FinanceLink to="/finance/income?tab=receipts">View invoice receipts</FinanceLink>
+          <p className="text-sm text-muted-foreground">Review the receipt status in Customer invoice payments.</p>
+          <FinanceLink to="/finance/income?tab=receipts">View customer invoice payments</FinanceLink>
         </section>
       ) : (
-        <form className="space-y-4" onSubmit={(event) => void submit(event)}>
+        <form className="finance-entry-layout" onSubmit={(event) => void submit(event)}>
+          <div className="min-w-0 space-y-4">
           <section className="finance-entry-panel finance-entry-fields">
-            <label className="grid gap-1 text-sm">Search for a customer<Input value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} placeholder="Company or customer code" /></label>
-            <label className="grid gap-1 text-sm">Customer
-              <Select value={customerId} required className="min-w-0 rounded-md border bg-background p-2" onChange={(event) => {
-                setCustomerId(event.target.value);
-                setAllocations({});
-                setPage(1);
-                record.reset();
-              }}>
-                <option value="">Select customer</option>
-                {customer.data && !customers.data?.data.some((item) => item.id === customerId) && (
-                  <option value={customer.data.id}>{customer.data.displayName || customer.data.companyName}</option>
-                )}
-                {customers.data?.data.map((item) => <option key={item.id} value={item.id}>{item.displayName || item.companyName} {item.customerCode && `· ${item.customerCode}`}</option>)}
-              </Select>
-            </label>
-            {customers.isPending && <p role="status" className="text-sm text-muted-foreground">Loading customers…</p>}
-            {customers.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(customers.error)} <Button type="button" variant="outline" onClick={() => void customers.refetch()}>Retry</Button></p>}
+            <h2 className="col-span-full font-semibold">Customer payment details</h2>
+            <CustomerPartyPicker label="Customer" id={customerId} onChange={(id) => {
+              if (id === customerId) return;
+              setCustomerId(id);
+              setAllocations({});
+              setPage(1);
+              record.reset();
+            }} />
             <label className="grid gap-1 text-sm">Collection date<Input name="collectionDate" type="date" defaultValue={today} required /></label>
             <div className="col-span-full">
               <PaymentMethodChoices value={method} onChange={setMethod} />
@@ -122,6 +112,7 @@ function InvoiceReceiptForm({ initialCustomerId, initialMethod, canCreateVoucher
             )}
             <label className="grid gap-1 text-sm">Notes<Input name="notes" /></label>
           </section>
+          {!customerId && <FinanceEmptyState title="Choose a customer" compact>Select a customer to see their unpaid invoices.</FinanceEmptyState>}
           {customerId && (
             <section className="space-y-3 rounded-lg border bg-card p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -137,7 +128,7 @@ function InvoiceReceiptForm({ initialCustomerId, initialMethod, canCreateVoucher
               </div>
               {invoices.isPending && <p role="status" className="text-sm text-muted-foreground">Loading invoices…</p>}
               {invoices.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(invoices.error)} <Button type="button" variant="outline" onClick={() => void invoices.refetch()}>Retry</Button></p>}
-              {invoices.data?.data.length === 0 && <p className="text-sm text-muted-foreground">No invoices in this status.</p>}
+              {invoices.data?.data.length === 0 && <FinanceEmptyState title="No invoices in this status">Try the other invoice status or choose a different customer.</FinanceEmptyState>}
               {invoices.data?.data.map((invoice) => {
                 const available = Number(invoice.uncollectedAmount ?? invoice.balanceAmount ?? 0);
                 return (
@@ -153,6 +144,12 @@ function InvoiceReceiptForm({ initialCustomerId, initialMethod, canCreateVoucher
               {invoices.data && <PaginationControls currentPage={page} totalItems={invoices.data.meta.total} pageSize={20} onPageChange={setPage} label="invoices" />}
             </section>
           )}
+          </div>
+          <aside className="min-w-0 space-y-3">
+            <section className="finance-entry-preview space-y-3" aria-labelledby="invoice-payment-total">
+              <h2 id="invoice-payment-total" className="text-sm font-semibold">Payment summary</h2>
+              <p className="text-2xl font-semibold tabular-nums">{formatCurrency(selected.reduce((total, [, line]) => total + Number(line.value), 0))}</p>
+              <p className="text-sm text-muted-foreground">{selected.length} {selected.length === 1 ? 'invoice' : 'invoices'} selected</p>
           {selected.length > 0 && (
             <ul className="space-y-1 text-sm">
               {selected.map(([id, line]) => <li key={id} className="flex items-center gap-2">{line.number} · {formatCurrency(Number(line.value))}<Button type="button" variant="ghost" size="sm" onClick={() => {
@@ -160,9 +157,12 @@ function InvoiceReceiptForm({ initialCustomerId, initialMethod, canCreateVoucher
               }}>Remove</Button></li>)}
             </ul>
           )}
+            </section>
           {invalidAllocation && <p role="alert" className="text-sm text-destructive">An allocation exceeds the available invoice balance.</p>}
           {record.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(record.error) || 'Could not record the collection.'}</p>}
-          <Button type="submit" disabled={!selected.length || invalidAllocation || record.isPending}>{record.isPending ? 'Recording…' : 'Record collection'}</Button>
+          <Button className="w-full" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!selected.length || invalidAllocation || record.isPending}>{record.isPending ? 'Recording…' : 'Record customer payment'}</Button>
+            <p className="text-xs text-muted-foreground">Submit with <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></p>
+          </aside>
         </form>
       )}
     </div>

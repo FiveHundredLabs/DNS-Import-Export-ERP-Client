@@ -1,3 +1,5 @@
+import { FinanceEmptyState } from './FinanceEmptyState';
+import { printableFinanceVoucher, type PrintableVoucherData } from '../services/financeExportDocuments';
 import React, { useState, useEffect, useMemo } from 'react';
 import { cashBookService } from '../../../services/CashBookService';
 import { apService } from '../services/apService';
@@ -44,7 +46,7 @@ export interface UnifiedPaymentVoucherRow {
   method: 'CASH' | 'BANK' | 'CHEQUE';
   amount: number;
   status: 'DRAFT' | 'APPROVED' | 'PENDING_APPROVAL' | 'REJECTED' | 'POSTED';
-  rawVoucher?: PaymentVoucher;
+  rawVoucher?: PrintableVoucherData;
 }
 
 interface PaymentVouchersRegistryProps {
@@ -63,7 +65,7 @@ export function PaymentVouchersRegistry({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [selectedVoucherForPrint, setSelectedVoucherForPrint] = useState<PaymentVoucher | null>(null);
+  const [selectedVoucherForPrint, setSelectedVoucherForPrint] = useState<PrintableVoucherData | null>(null);
   const [cbVouchers, setCbVouchers] = useState<PaymentVoucher[]>([]);
 
   const { data: apiVouchers = [], refetch: refetchVouchers } = useVouchers();
@@ -133,22 +135,7 @@ export function PaymentVouchersRegistry({
           method: v.paymentMethod === 'CASH' ? 'CASH' : v.paymentMethod === 'CHEQUE' ? 'CHEQUE' : 'BANK',
           amount: Number(v.amount),
           status: 'POSTED',
-          rawVoucher: {
-            id: v.id,
-            voucherNumber: v.voucherNumber,
-            date: v.transactionDate.slice(0, 10),
-            type: v.type,
-            amount: Number(v.amount),
-            payeeOrPayer: v.partyName || '',
-            description: v.narration,
-            cashAccountId: v.liquidAccountId,
-            cashAccountCode: v.liquidAccount?.code,
-            offsetAccountId: v.offsetAccountId,
-            offsetAccountCode: v.offsetAccount?.code,
-            status: 'POSTED',
-            createdAt: v.createdAt,
-            journalEntryId: v.journalEntryId,
-          } as any,
+          rawVoucher: printableFinanceVoucher(v),
         });
       });
     }
@@ -210,7 +197,7 @@ export function PaymentVouchersRegistry({
     });
 
     return rows.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [cbVouchers]);
+  }, [apiVouchers, cbVouchers]);
 
   // Filtered rows
   const filteredRows = useMemo(() => {
@@ -440,9 +427,7 @@ export function PaymentVouchersRegistry({
             <tbody className="divide-y divide-border/60">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-10 text-center text-xs text-muted-foreground">
-                    No payment vouchers found matching your filter criteria.
-                  </td>
+                  <td colSpan={10} className="py-10 text-center text-xs text-muted-foreground"><FinanceEmptyState title="No payment vouchers found matching your filter criteria" compact /></td>
                 </tr>
               ) : (
                 filteredRows.map((v) => {

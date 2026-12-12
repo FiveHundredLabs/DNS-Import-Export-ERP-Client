@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
@@ -27,7 +28,8 @@ import { Card } from '../../../../components/ui/card';
 import { formatCurrency, formatDate } from '../../../../utils/formatters';
 import { cn } from '../../../../utils/cn';
 import { PageHeader } from '../../../../components/common/PageHeader';
-import { PrintableGRN, CostedPriceItemInfo } from '../../../inventory/PrintableGRN';
+import { DocumentExportActions } from '../../../../components/common/DocumentExportActions';
+import { documentTable } from '../../../../services/documentExport';
 import Decimal from 'decimal.js';
 import {
   Check,
@@ -35,7 +37,6 @@ import {
   ChevronRight,
   HelpCircle,
   Lock,
-  Printer,
   Search,
   Plus,
   Trash2,
@@ -96,7 +97,7 @@ export function VendorBillCostingPage() {
   // Tab filtering is performed client-side across all records so that
   // tab counter badges (Pending, Submitted, Approved, Costed, Priced, All)
   // accurately reflect the full dataset regardless of the active tab.
-  const { data: apiGrnsResponse, refetch: refetchGrns } = useGrns({
+  const { data: apiGrnsResponse, refetch: refetchGrns, isPending: queuePending, isError: queueError } = useGrns({
     limit: 100,
   });
 
@@ -251,7 +252,6 @@ export function VendorBillCostingPage() {
   const [globalPricingScope, setGlobalPricingScope] = useState<'BATCH_ONLY' | 'ALL_STOCK'>('BATCH_ONLY');
   const [productRows, setProductRows] = useState<ProductRowState[]>([]);
   const [submitting, setSubmitting] = useState(false);
-  const [isCostedPrintModalOpen, setIsCostedPrintModalOpen] = useState(false);
 
   const isVatRecoverable = selectedGRN?.costing?.isVatRecoverable !== false;
 
@@ -1031,15 +1031,6 @@ export function VendorBillCostingPage() {
     }
   };
 
-  // Convert for printing
-  const printablePriceItems: CostedPriceItemInfo[] = useMemo(() => {
-    return computedRows.map<CostedPriceItemInfo>((row) => ({
-      productId: row.productId,
-      unitCost: row.trueLandedCost,
-      sellingPrice: row.newSellingPrice,
-    }));
-  }, [computedRows]);
-
   // ---------------------------------------------------------------------------
   // QUEUE LIST VIEW: Inbound Goods Receipts (Accessible via Back button)
   // ---------------------------------------------------------------------------
@@ -1089,8 +1080,8 @@ export function VendorBillCostingPage() {
 
         <Card className="border-border shadow-2xs">
           <div className="p-3.5 space-y-3">
-            <div className="flex flex-wrap gap-3 items-center justify-between">
-              <div className="relative flex-1 w-full max-w-md">
+            <div className="finance-queue-toolbar">
+              <div className="relative min-w-0">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search GRN #, supplier name, or warehouse..."
@@ -1180,6 +1171,15 @@ export function VendorBillCostingPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
+                  {filteredGRNs.length === 0 && (
+                    <tr><td colSpan={8} className="p-3">
+                      {queuePending ? <p role="status">Loading GRNs…</p> : queueError ? (
+                        <p role="alert">Could not load GRNs. <Button variant="outline" onClick={() => void refetchGrns()}>Retry</Button></p>
+                      ) : <FinanceEmptyState title="No matching GRNs" action={queueSearch && <Button variant="outline" onClick={() => setQueueSearch('')}>Clear search</Button>}>
+                        Try another status. Eligible goods received notes appear here as they move through costing and pricing.
+                      </FinanceEmptyState>}
+                    </td></tr>
+                  )}
                   {filteredGRNs.map((g) => {
                     const estValue = g.items?.reduce((sum, it) => sum + (it.lineValue || (it.receivedQuantity * (it.unitCostSnapshot || 0))), 0) || 0;
                     return (
@@ -1312,16 +1312,25 @@ export function VendorBillCostingPage() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsCostedPrintModalOpen(true)}
-              className="h-8 text-xs gap-1.5 font-medium border-border text-foreground hover:bg-muted cursor-pointer"
-            >
-              <Printer className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>Print Sheet</span>
-            </Button>
+            <DocumentExportActions disabled={!computedRows.length} load={() => ({
+              title: 'GRN Costing Sheet',
+              filename: `GRN_Costing_${selectedGRN.grnNumber}`,
+              details: [
+                ['Goods receipt', selectedGRN.grnNumber],
+                ['Supplier', selectedGRN.supplierName],
+                ['Received', selectedGRN.receivedDate?.slice(0, 10)],
+                ['Status', selectedGRN.status],
+              ],
+              tables: [documentTable('Item Costs and Prices', computedRows, [
+                { label: 'SKU', value: (row) => row.sku },
+                { label: 'Product', value: (row) => row.productName, width: 2 },
+                { label: 'Received', value: (row) => row.receivedQuantity, format: 'integer', width: 0.7 },
+                { label: 'Damaged', value: (row) => row.damagedQuantity, format: 'integer', width: 0.7 },
+                { label: 'Supplier cost (LKR)', value: (row) => row.supplierUnitCost, format: 'amount' },
+                { label: 'Landed cost (LKR)', value: (row) => row.trueLandedCost, format: 'amount' },
+                { label: 'Selling price (LKR)', value: (row) => row.newSellingPrice, format: 'amount' },
+              ])],
+            })} />
           </div>
         </div>
       </header>
@@ -2210,7 +2219,7 @@ export function VendorBillCostingPage() {
                         </ConfirmButton>
                       );
                     })()}
-                    <Badge className="bg-muted text-foreground border-border font-bold px-3 py-1.5 h-9 text-xs gap-1.5 shadow-2xs">
+                    <Badge variant="success" className="font-bold px-3 py-1.5 h-9 text-xs gap-1.5 shadow-2xs">
                       <Lock className="h-3.5 w-3.5 text-primary" />
                       <span>GRN Priced &amp; Capitalized</span>
                     </Badge>
@@ -2223,11 +2232,11 @@ export function VendorBillCostingPage() {
                     confirmTitle="Post Vendor Bill & Apply Selling Prices?"
                     confirmMessage="Are you sure you want to post this vendor bill and apply calculated selling prices? This will capitalize landed costs into inventory and update catalog pricing."
                     confirmLabel="Post Bill & Apply"
-                    variant="default"
+                    variant="success"
                     dialogVariant="success"
                     onConfirm={handleSaveGrn}
                     disabled={!isFormValid || submitting}
-                    className="gap-2 bg-primary hover:bg-primary-hover text-white font-semibold text-xs h-9 px-6 shadow-xs cursor-pointer disabled:opacity-50"
+                    className="gap-2 font-semibold text-xs h-9 px-6 shadow-xs cursor-pointer disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-4 w-4" />
                     <span>{submitting ? 'Posting & Applying...' : 'Post Bill & Apply Prices'}</span>
@@ -2239,15 +2248,6 @@ export function VendorBillCostingPage() {
         </div>
       )}
 
-      {/* Printable Sheet Dialog */}
-      {isCostedPrintModalOpen && (
-        <PrintableGRN
-          grn={selectedGRN}
-          open={isCostedPrintModalOpen}
-          pricingData={printablePriceItems}
-          onOpenChange={setIsCostedPrintModalOpen}
-        />
-      )}
     </div>
   );
 }

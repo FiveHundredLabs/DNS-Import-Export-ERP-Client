@@ -1,14 +1,15 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
 import { JournalEntry } from '../../api/types';
 import { formatCurrency, formatDate } from '../../../../utils/formatters';
-import { reportPdfService } from '../../services/reportPdfService';
+import { journalAuditDocument } from '../../services/financeExportDocuments';
+import { DocumentExportActions } from '../../../../components/common/DocumentExportActions';
 import { ReportHeaderNav } from './ReportHeaderNav';
 import {
   Search,
-  Printer,
   ChevronDown,
   ChevronRight,
   ExternalLink,
@@ -143,7 +144,7 @@ export function getAffectedTablesForJournal(journal: JournalEntry): AffectedTabl
 }
 
 export function MonthlyTransactionsAuditPage() {
-  const { journals, loading } = useFinanceLedger();
+  const { journals, loading, getAuditJournals } = useFinanceLedger();
 
   const currentDate = new Date();
   const currentYear = currentDate.getFullYear();
@@ -170,40 +171,40 @@ export function MonthlyTransactionsAuditPage() {
     return list;
   }, [currentYear, currentMonthNum]);
 
-  const filteredJournals = useMemo(() => {
-    return journals.filter((j) => {
-      if (!j.date.startsWith(selectedMonth)) {
+  const matchesFilters = useCallback((j: JournalEntry) => {
+    if (!j.date.startsWith(selectedMonth)) {
+      return false;
+    }
+
+    const isManual = j.source === 'MANUAL';
+    if (originFilter === 'AUTOMATED' && isManual) return false;
+    if (originFilter === 'MANUAL' && !isManual) return false;
+
+    if (statusFilter === 'ACTIVE_ONLY' && j.status === 'VOIDED') return false;
+    if (statusFilter === 'VOIDED_ONLY' && j.status !== 'VOIDED') return false;
+
+    if (sourceFilter !== 'ALL' && j.source !== sourceFilter) return false;
+
+    if (searchTerm.trim()) {
+      const query = searchTerm.toLowerCase();
+      const matchesVoucher = j.entryNumber.toLowerCase().includes(query);
+      const matchesDesc = j.description.toLowerCase().includes(query);
+      const matchesRef = j.reference?.toLowerCase().includes(query);
+      const matchesLines = j.lines.some(
+        (l) =>
+          l.accountCode.toLowerCase().includes(query) ||
+          l.accountName.toLowerCase().includes(query) ||
+          l.description?.toLowerCase().includes(query)
+      );
+      if (!matchesVoucher && !matchesDesc && !matchesRef && !matchesLines) {
         return false;
       }
+    }
 
-      const isManual = j.source === 'MANUAL';
-      if (originFilter === 'AUTOMATED' && isManual) return false;
-      if (originFilter === 'MANUAL' && !isManual) return false;
+    return true;
+  }, [selectedMonth, originFilter, statusFilter, sourceFilter, searchTerm]);
 
-      if (statusFilter === 'ACTIVE_ONLY' && j.status === 'VOIDED') return false;
-      if (statusFilter === 'VOIDED_ONLY' && j.status !== 'VOIDED') return false;
-
-      if (sourceFilter !== 'ALL' && j.source !== sourceFilter) return false;
-
-      if (searchTerm.trim()) {
-        const query = searchTerm.toLowerCase();
-        const matchesVoucher = j.entryNumber.toLowerCase().includes(query);
-        const matchesDesc = j.description.toLowerCase().includes(query);
-        const matchesRef = j.reference?.toLowerCase().includes(query);
-        const matchesLines = j.lines.some(
-          (l) =>
-            l.accountCode.toLowerCase().includes(query) ||
-            l.accountName.toLowerCase().includes(query) ||
-            l.description?.toLowerCase().includes(query)
-        );
-        if (!matchesVoucher && !matchesDesc && !matchesRef && !matchesLines) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [journals, selectedMonth, originFilter, statusFilter, sourceFilter, searchTerm]);
+  const filteredJournals = useMemo(() => journals.filter(matchesFilters), [journals, matchesFilters]);
 
   const metrics = useMemo(() => {
     const monthAll = journals.filter((j) => j.date.startsWith(selectedMonth));
@@ -253,9 +254,6 @@ export function MonthlyTransactionsAuditPage() {
     setExpandedRowId((prev) => (prev === id ? null : id));
   };
 
-  const handlePrint = () => {
-    reportPdfService.triggerPrint(`Finance_Audit_Journal_Transactions_${selectedMonth}`);
-  };
 
   const formatMonthTitle = (monthStr: string) => {
     const [y, m] = monthStr.split('-');
@@ -283,15 +281,20 @@ export function MonthlyTransactionsAuditPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handlePrint}
-            className="gap-1.5 text-xs text-slate-700 bg-white hover:bg-slate-50 border-slate-200 h-8"
-          >
-            <Printer className="h-3.5 w-3.5 text-slate-500" />
-            <span>Print Report</span>
-          </Button>
+          <DocumentExportActions
+            disabled={loading}
+            load={async () => {
+              const [year, month] = selectedMonth.split('-').map(Number);
+              const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+              const entries = await getAuditJournals(`${selectedMonth}-01`, `${selectedMonth}-${lastDay}T23:59:59.999Z`);
+              return journalAuditDocument(entries.filter(matchesFilters), selectedMonth, [
+                ['Origin', originFilter === 'ALL' ? null : originFilter],
+                ['Status', statusFilter === 'ALL' ? null : statusFilter.replace(/_/g, ' ')],
+                ['Source', sourceFilter === 'ALL' ? null : sourceFilter.replace(/_/g, ' ')],
+                ['Search', searchTerm.trim()],
+              ]);
+            }}
+          />
 
           <Link to="/finance/journal/new">
             <Button size="sm" className="bg-primary hover:bg-primary-hover font-medium text-xs h-8">
@@ -502,8 +505,7 @@ export function MonthlyTransactionsAuditPage() {
               {filteredJournals.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-10 text-center text-slate-400">
-                    <p className="font-medium text-slate-600">No journal transactions found for {formatMonthTitle(selectedMonth)}.</p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">Try toggling between Automated and Manual or change the audit month.</p>
+                    <FinanceEmptyState title={`No journal transactions for ${formatMonthTitle(selectedMonth)}`} compact>Choose another month or change the journal source filter.</FinanceEmptyState>
                   </td>
                 </tr>
               ) : (

@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../components/FinanceEmptyState';
 import { useSearchParams } from 'react-router-dom';
 import { useCommissionPeriods } from '../../../api/commissions/commissions.hooks';
 import { extractErrorMessage } from '../../../api/client';
@@ -90,7 +91,7 @@ export function FinanceCommissionsPage() {
             canApprove
           />
         ) : (
-          <p>No commission periods are configured.</p>
+          <FinanceEmptyState title="No commission periods configured">Commission periods appear here when configured for review.</FinanceEmptyState>
         ))}
     </section>
   );

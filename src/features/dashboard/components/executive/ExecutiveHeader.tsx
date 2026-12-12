@@ -14,8 +14,8 @@ export interface ExecutiveHeaderProps {
   title: string;
   subtitle: string;
   roleBadge: string;
-  range: DashboardRange;
-  onRangeChange: (range: DashboardRange) => void;
+  range?: DashboardRange;
+  onRangeChange?: (range: DashboardRange) => void;
   rightSlot?: React.ReactNode;
   onRefresh?: () => void;
   isRefreshing?: boolean;
@@ -62,8 +62,7 @@ export function ExecutiveHeader({
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           {rightSlot}
 
-          {/* Range Switcher Pills */}
-          <div
+          {range && onRangeChange && <div
             role="group"
             aria-label="Dashboard date range"
             className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200/90 bg-slate-50 p-1"
@@ -76,6 +75,7 @@ export function ExecutiveHeader({
                   key={item.id}
                   type="button"
                   onClick={() => onRangeChange(item.id)}
+                  aria-pressed={active}
                   className={cn(
                     'px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer tabular-nums',
                     active
@@ -87,7 +87,7 @@ export function ExecutiveHeader({
                 </button>
               );
             })}
-          </div>
+          </div>}
 
           {onRefresh && (
             <button

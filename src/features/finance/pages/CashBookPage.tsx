@@ -1,3 +1,9 @@
+import { Download } from 'lucide-react';
+import { toast } from 'sonner';
+import { exportDocument } from '../../../services/documentExport';
+import { paymentVoucherDocument, printableFinanceVoucher } from '../services/financeExportDocuments';
+import { FinanceEmptyState } from '../components/FinanceEmptyState';
+import { VoucherPartyPicker } from '../components/PartyPicker';
 import { Select } from '../../../components/ui/select';
 import { PaymentMethodChoices } from '../components/PaymentMethodChoices';
 import { FinanceLink } from '../components/FinanceLink';
@@ -11,6 +17,7 @@ import {
   useAccounts,
   useCreateVoucher,
   useVoucherPage,
+  vouchersApi,
   type FinanceVoucherType,
   type VoucherPaymentMethod,
 } from '../../../api/finance';
@@ -66,7 +73,8 @@ export function CashBookPage() {
   );
 }
 
-function VoucherRegistry({ type }: { type: FinanceVoucherType }) {
+export function VoucherRegistry({ type }: { type: FinanceVoucherType }) {
+  const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
   const requestedPage = Number(params.get('page'));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
@@ -85,11 +93,11 @@ function VoucherRegistry({ type }: { type: FinanceVoucherType }) {
     <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
       {vouchers.data && (
         <div className="finance-metrics gap-3">
-          <div className={`rounded-xl border p-3.5 ${type === 'PAYMENT' ? 'border-indigo-100 bg-indigo-50 text-indigo-950' : 'border-emerald-100 bg-emerald-50 text-emerald-950'}`}>
+          <div className="rounded-lg border border-border bg-primary-light/50 p-3.5">
             <p className="text-sm font-medium">{type === 'PAYMENT' ? 'Payments on this page' : 'Receipts on this page'}</p>
             <p className="mt-1 text-xl font-bold tabular-nums">{formatCurrency(pageTotal)}</p>
           </div>
-          <div className="rounded-xl border border-sky-100 bg-sky-50 p-3.5 text-sky-950">
+          <div className="rounded-lg border border-border bg-primary-light/50 p-3.5">
             <p className="text-sm font-medium">Matching vouchers</p>
             <p className="mt-1 text-xl font-bold tabular-nums">{vouchers.data.meta.total}</p>
           </div>
@@ -112,12 +120,23 @@ function VoucherRegistry({ type }: { type: FinanceVoucherType }) {
           <Button variant="outline" onClick={() => void vouchers.refetch()}>Retry</Button>
         </div>
       )}
-      {vouchers.data?.items.length === 0 && <p className="text-sm text-muted-foreground">No vouchers found.</p>}
+      {vouchers.data?.items.length === 0 && (
+        <FinanceEmptyState title={search ? 'No matching vouchers' : 'No vouchers recorded'}
+          action={search ? (
+            <Button variant="outline" onClick={() => update('search', '')}>Clear search</Button>
+          ) : (
+            <FinanceLink to={`${pathname}?${new URLSearchParams({ ...Object.fromEntries(params), view: 'new' })}`}>
+              {type === 'PAYMENT' ? 'Record expense' : 'Record receipt'}
+            </FinanceLink>
+          )}>
+          {search ? 'Try a different voucher number, party, or reference.' : 'Posted vouchers will appear here and remain available for PDF download.'}
+        </FinanceEmptyState>
+      )}
       {!!vouchers.data?.items.length && (
         <div className="overflow-x-auto rounded-lg border">
           <table className="finance-records w-full text-left text-sm">
             <thead className="bg-muted/50">
-              <tr>{['Voucher', 'Date', 'Party', 'Description', 'Accounts', 'Journal', 'Amount'].map((label) => <th key={label} className="whitespace-nowrap p-3">{label}</th>)}</tr>
+              <tr>{['Voucher', 'Date', 'Party', 'Description', 'Accounts', 'Journal', 'Amount', 'Download'].map((label) => <th key={label} className="whitespace-nowrap p-3">{label}</th>)}</tr>
             </thead>
             <tbody>
               {vouchers.data.items.map((voucher) => (
@@ -129,6 +148,7 @@ function VoucherRegistry({ type }: { type: FinanceVoucherType }) {
                   <td data-label="Accounts" className="p-3">{voucher.liquidAccount.code} · {voucher.offsetAccount.code}</td>
                   <td data-label="Journal" className="whitespace-nowrap p-3"><div className="flex flex-wrap items-center gap-1.5">{voucher.journalEntry.entryNumber}<Badge variant={voucher.journalEntry.status === 'POSTED' ? 'success' : 'outline'}>{voucher.journalEntry.status}</Badge></div></td>
                   <td data-label="Amount" className="whitespace-nowrap p-3">{formatCurrency(Number(voucher.amount))}</td>
+                  <td data-label="Download" className="p-3"><VoucherDownload id={voucher.id} number={voucher.voucherNumber} /></td>
                 </tr>
               ))}
             </tbody>
@@ -140,14 +160,35 @@ function VoucherRegistry({ type }: { type: FinanceVoucherType }) {
   );
 }
 
-function VoucherForm({ type }: { type: FinanceVoucherType }) {
+function VoucherDownload({ id, number }: { id: string; number: string }) {
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true);
+    try {
+      await exportDocument(async () => paymentVoucherDocument(printableFinanceVoucher(await vouchersApi.getById(id))), 'pdf');
+    } catch (error) {
+      toast.error(extractErrorMessage(error, 'Could not download the voucher.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Button type="button" variant="outline" size="sm" aria-label={`Download ${number} PDF`} disabled={busy}
+      onClick={() => void download()} className="gap-1.5">
+      <Download className="size-3.5" aria-hidden />{busy ? 'Preparing…' : 'PDF'}
+    </Button>
+  );
+}
+
+export function VoucherForm({ type, registry }: { type: FinanceVoucherType; registry?: string }) {
   const accounts = useAccounts({ isActive: true, limit: 100 });
+  const [party, setParty] = useState('');
   const [method, setMethod] = useState<VoucherPaymentMethod>('CASH');
   const [amount, setAmount] = useState('');
   const [liquidId, setLiquidId] = useState('');
   const [offsetId, setOffsetId] = useState('');
   const [formError, setFormError] = useState('');
-  const [confirmation, setConfirmation] = useState<{ number: string; journal: string }>();
+  const [confirmation, setConfirmation] = useState<{ id: string; number: string; journal: string }>();
   const create = useCreateVoucher();
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Colombo' }).format(new Date());
   const receiptCheque = type === 'RECEIPT' && method === 'CHEQUE';
@@ -181,7 +222,7 @@ function VoucherForm({ type }: { type: FinanceVoucherType }) {
         offsetAccountId: offsetId,
         narration: value('narration'),
         paymentMethod: method,
-        partyName: value('party') || undefined,
+        partyName: party.trim() || undefined,
         referenceNumber: value('reference') || undefined,
         ...(method === 'CHEQUE' && {
           chequeNumber: value('chequeNumber'),
@@ -189,7 +230,7 @@ function VoucherForm({ type }: { type: FinanceVoucherType }) {
           bankName: value('bankName') || undefined,
         }),
       });
-      setConfirmation({ number: voucher.voucherNumber, journal: voucher.journalEntry.entryNumber });
+      setConfirmation({ id: voucher.id, number: voucher.voucherNumber, journal: voucher.journalEntry.entryNumber });
     } catch {
       // The mutation exposes the server error without changing the entered values.
     }
@@ -197,12 +238,13 @@ function VoucherForm({ type }: { type: FinanceVoucherType }) {
 
   if (confirmation) {
     return (
-      <section className="flex max-w-xl items-start gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-950" role="status">
+      <section className="flex max-w-xl items-start gap-4 rounded-2xl border border-border bg-white p-5 text-foreground" role="status">
         <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" />
         <div className="space-y-2">
           <h2 className="font-semibold">Voucher posted</h2>
           <p className="text-sm">{confirmation.number} · Journal {confirmation.journal}</p>
-          <FinanceLink to={`/finance/cash-book?type=${type.toLowerCase()}`} variant="outline">View vouchers</FinanceLink>
+          <VoucherDownload id={confirmation.id} number={confirmation.number} />
+          <FinanceLink className="ml-2" to={registry ?? `/finance/cash-book?type=${type.toLowerCase()}`} variant="outline">View vouchers</FinanceLink>
         </div>
       </section>
     );
@@ -223,7 +265,7 @@ function VoucherForm({ type }: { type: FinanceVoucherType }) {
           <h2 id="voucher-details" className="font-semibold text-slate-900">{receipt ? 'Receipt details' : 'Expense details'}</h2>
           <div className="finance-entry-fields">
             <label className="grid gap-1.5 text-sm font-medium">Amount (LKR)
-              <Input className="border-indigo-200 bg-indigo-50/60 font-semibold tabular-nums" name="amount" type="number"
+              <Input className="border-input font-semibold tabular-nums" name="amount" type="number"
                 min="0.0001" step="0.0001" inputMode="decimal" placeholder="0.00" value={amount}
                 onChange={(event) => setAmount(event.target.value)} required />
             </label>
@@ -240,7 +282,7 @@ function VoucherForm({ type }: { type: FinanceVoucherType }) {
             </div>
           )}
           <div className="finance-entry-fields">
-            <label className="grid gap-1 text-sm">{receipt ? 'Received from' : 'Paid to'}<Input name="party" maxLength={150} /></label>
+            <VoucherPartyPicker label={receipt ? 'Received from' : 'Paid to'} onChange={setParty} />
             <label className="grid gap-1 text-sm">Reference<Input name="reference" maxLength={100} /></label>
             <label className="col-span-full grid gap-1 text-sm">Description<Input name="narration" maxLength={500} required /></label>
           </div>
@@ -270,12 +312,12 @@ function VoucherForm({ type }: { type: FinanceVoucherType }) {
 
       <div className="min-w-0 space-y-3">
         <section className="finance-entry-preview space-y-3" data-type={type} aria-labelledby="voucher-preview">
-          <div className="flex items-center gap-2 text-sm font-medium text-white/90"><BookOpen className="h-4 w-4" /><h2 id="voucher-preview">Journal preview</h2></div>
+          <div className="flex items-center gap-2 text-sm font-medium text-primary-text"><BookOpen className="h-4 w-4" /><h2 id="voucher-preview">Journal preview</h2></div>
           <p className="text-2xl font-semibold tabular-nums">{formatCurrency(Number.isFinite(money) ? money : 0)}</p>
           <dl className="grid gap-2 text-sm">
             {journalLines.map(({ side, account }) => (
-              <div key={side} className="rounded-lg bg-white/15 p-2.5">
-                <dt className="text-xs font-semibold text-white/85">{side}</dt>
+              <div key={side} className="rounded-lg border border-border bg-white p-2.5">
+                <dt className="text-xs font-semibold text-muted-foreground">{side}</dt>
                 <dd className="mt-0.5">{account ? `${account.code} · ${account.name}` : 'Choose an account'}</dd>
               </div>
             ))}
@@ -283,10 +325,11 @@ function VoucherForm({ type }: { type: FinanceVoucherType }) {
         </section>
         {formError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{formError}</p>}
         {create.isError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{extractErrorMessage(create.error) || 'Could not post the voucher.'}</p>}
-        <Button className={`min-h-11 w-full ${receipt ? 'bg-emerald-700 hover:bg-emerald-800' : ''}`} type="submit"
+        <Button variant="success" className="min-h-10 w-full" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter"
           disabled={accounts.isPending || accounts.isError || create.isPending}>
           {create.isPending ? 'Posting…' : receipt ? 'Post receipt voucher' : 'Post payment voucher'}
         </Button>
+        <p className="text-xs text-muted-foreground">Submit with <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></p>
       </div>
     </form>
   );

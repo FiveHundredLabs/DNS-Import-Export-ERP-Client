@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../components/FinanceEmptyState';
 import { Select } from '../../../components/ui/select';
 import React, { useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -583,7 +584,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
         >Post validated opening balances</ConfirmButton>
       )}
       {setupVerified && !isObInitLocked && !validatedSetup && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 bg-sky-50 border border-sky-200 rounded-xl text-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 bg-white border border-border rounded-xl text-xs">
           <div className="flex items-center gap-2.5">
             <Sparkles className="h-4 w-4 text-sky-600 shrink-0" />
             <div>
@@ -740,9 +741,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                   {!isMasterCollapsed && (
                     <div className="p-3 pl-6 sm:pl-9 space-y-2 border-t border-slate-100">
                       {subCats.length === 0 ? (
-                        <div className="py-2 text-xs text-slate-400 italic">
-                          No sub-categories created yet under {master.name}. Click "+" to add one.
-                        </div>
+                        <FinanceEmptyState title={`No sub-categories under ${master.name}`} compact>Use Add Category to create one.</FinanceEmptyState>
                       ) : (
                         subCats.map((sub) => {
                           const subAccs = getAccountsForSubCategory(sub);
@@ -861,8 +860,8 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
         <>
           {/* Al Akleel-Style Single-Line Filter Strip */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-white p-3 shadow-xs">
-            <div className="flex flex-wrap items-center gap-2 flex-1 max-w-xl">
-              <div className="relative flex-1 min-w-[200px]">
+            <div className="finance-filter-row flex-1 max-w-2xl">
+              <div className="relative min-w-0">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <Input
                   value={search}
@@ -897,7 +896,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                 }}
                 className="h-9 text-xs text-slate-600 gap-1.5"
               >
-                <span>Refresh</span>
+                <span>Reset</span>
               </Button>
             </div>
 
@@ -983,9 +982,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                         <tbody className="divide-y divide-slate-100">
                           {groupAccounts.length === 0 ? (
                             <tr>
-                              <td colSpan={7} className="p-4 text-center text-xs text-slate-400">
-                                No accounts configured in this classification.
-                              </td>
+                              <td colSpan={7} className="p-4 text-center text-xs text-slate-400"><FinanceEmptyState title="No accounts configured in this classification" compact /></td>
                             </tr>
                           ) : (
                             (() => {

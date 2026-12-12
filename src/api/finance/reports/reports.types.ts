@@ -43,6 +43,12 @@ export interface GeneralLedgerReportResponse {
   periodNetMovement: string;
   closingBalance: string;
   data: GeneralLedgerLine[];
+  meta?: {
+    page: number;
+    limit: number;
+    total: number;
+    statement?: Omit<GeneralLedgerReportResponse, 'data' | 'meta'>;
+  };
 }
 
 export interface TrialBalanceRow {
@@ -146,6 +152,8 @@ export interface GeneralLedgerQueryParams {
   startDate?: string;
   endDate?: string;
   fiscalPeriodId?: string;
+  page?: number;
+  limit?: number;
 }
 
 export interface TrialBalanceQueryParams {

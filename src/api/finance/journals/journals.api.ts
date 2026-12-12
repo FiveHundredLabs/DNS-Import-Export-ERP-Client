@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPatch, apiDelete } from '../../client';
+import { apiGet, apiGetPaginated, apiPost, apiPatch, apiDelete } from '../../client';
 import type {
   JournalEntry,
   CreateJournalPayload,
@@ -11,6 +11,9 @@ export const journalsApi = {
   list: async (params?: JournalQueryParams, signal?: AbortSignal): Promise<JournalEntry[]> => {
     return apiGet<JournalEntry[]>('/finance/journals', { params, signal });
   },
+
+  listPage: (params: JournalQueryParams, signal?: AbortSignal) =>
+    apiGetPaginated<JournalEntry>('/finance/journals', { params, signal }),
 
   getById: async (id: string, signal?: AbortSignal): Promise<JournalEntry> => {
     return apiGet<JournalEntry>(`/finance/journals/${id}`, { signal });

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { FinanceLink } from '../components/FinanceLink';
+import { FinanceEmptyState } from '../components/FinanceEmptyState';
+import { ArrowRight, BookOpen, HandCoins, ReceiptText, RefreshCw, Truck, WalletCards } from 'lucide-react';
 import { apiGetPaginated, extractErrorMessage } from '../../../api/client';
 import { useCommissionPeriods } from '../../../api/commissions/commissions.hooks';
 import { journalKeys, useJournals } from '../../../api/finance/journals/journals.hooks';
@@ -33,11 +34,14 @@ function ApprovalQueue({
 }) {
   return (
     <section className="rounded-lg border bg-card" aria-label={title}>
-      <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
         <h2 className="font-semibold">{title}</h2>
-        <Link className="shrink-0 text-sm font-medium text-primary hover:underline" to={href}>
-          Open queue<span className="sr-only"> for {title}</span>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={retry} disabled={pending}><RefreshCw className="mr-1.5 size-3.5" />Refresh</Button>
+          <FinanceLink variant="outline" fromLabel="My Approvals" to={href}>
+            Open queue<span className="sr-only"> for {title}</span>
+          </FinanceLink>
+        </div>
       </header>
       {pending && <p className="p-4 text-sm text-muted-foreground" role="status">Loading…</p>}
       {Boolean(error) && (
@@ -47,18 +51,18 @@ function ApprovalQueue({
         </div>
       )}
       {!pending && !error && items.length === 0 && (
-        <p className="p-4 text-sm text-muted-foreground">No items awaiting action{page > 1 ? ' on this page' : ''}.</p>
+        <div className="p-3"><FinanceEmptyState title={page > 1 ? 'No items on this page' : 'No items awaiting action'}>Documents will appear here when they are ready for Finance review.</FinanceEmptyState></div>
       )}
       <ul className="divide-y">
         {items.map((item) => (
           <li key={item.id}>
-            <Link className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/50 focus-visible:outline-primary" to={item.href}>
+            <FinanceLink variant="ghost" fromLabel="My Approvals" className="flex h-auto w-full justify-between gap-3 rounded-none px-4 py-3 text-left" to={item.href}>
               <span className="min-w-0">
                 <span className="block break-words text-sm font-medium">{item.title}</span>
                 {item.detail && <span className="block break-words text-xs text-muted-foreground">{item.detail}</span>}
               </span>
               <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-            </Link>
+            </FinanceLink>
           </li>
         ))}
       </ul>
@@ -75,7 +79,7 @@ function ApprovalQueue({
 
 const PAGE_SIZE = 10;
 
-function GrnApprovals({ status, title }: { status: 'SUBMITTED' | 'APPROVED' | 'COSTED'; title: string }) {
+function GrnApprovals({ status, title }: { status: 'APPROVED' | 'COSTED'; title: string }) {
   const [page, setPage] = useState(1);
   const grns = useGrns({ page, limit: PAGE_SIZE, status });
   const href = '/finance/ap/bills';
@@ -84,7 +88,7 @@ function GrnApprovals({ status, title }: { status: 'SUBMITTED' | 'APPROVED' | 'C
       hasNext={page * PAGE_SIZE < (grns.data?.meta.total ?? 0)} pending={grns.isPending} error={grns.error} retry={grns.refetch}
       items={(grns.data?.data ?? []).map((grn) => ({
         id: grn.id, title: grn.grnNumber, detail: grn.supplierName,
-        href: `${href}?grnId=${encodeURIComponent(grn.id)}&view=detail`,
+        href: `${href}?queue=${status}&grnId=${encodeURIComponent(grn.id)}&view=detail`,
       }))}
     />
   );
@@ -186,19 +190,32 @@ function OpeningBalanceApprovals() {
 export function FinanceMyApprovalsPage() {
   const { role } = useAuth();
   const canPost = role === 'FINANCE_MANAGER';
+  const [selected, setSelected] = useState('handovers');
+  const queues = [
+    { id: 'handovers', label: 'Cash and payment handovers', icon: HandCoins, content: <HandoverApprovals /> },
+    { id: 'costing', label: 'GRN Costing', icon: Truck, content: <GrnApprovals status="APPROVED" title="Approved GRNs awaiting costing" /> },
+    ...(canPost ? [
+      { id: 'pricing', label: 'GRN Pricing', icon: Truck, content: <GrnApprovals status="COSTED" title="GRNs awaiting pricing and posting" /> },
+      { id: 'commissions', label: 'Commission Approvals', icon: WalletCards, content: <CommissionApprovals /> },
+      { id: 'debits', label: 'Supplier debit notes', icon: ReceiptText, content: <SupplierDebitNoteApprovals /> },
+      { id: 'journals', label: 'Manual journals', icon: BookOpen, content: <JournalApprovals /> },
+      { id: 'balances', label: 'Opening balances', icon: BookOpen, content: <OpeningBalanceApprovals /> },
+    ] : []),
+  ];
+  const queue = queues.find(({ id }) => id === selected) ?? queues[0];
   return (
-    <div className="space-y-5">
-      <PageHeader title="My Approvals" breadcrumbs={[{ label: 'Finance', href: '/finance' }, { label: 'My Approvals' }]} />
-      <div className="grid items-start gap-4 xl:grid-cols-2">
-        <HandoverApprovals />
-        {canPost && <CommissionApprovals />}
-        {canPost && <GrnApprovals status="SUBMITTED" title="GRNs awaiting commercial approval" />}
-        <GrnApprovals status="APPROVED" title="Approved GRNs awaiting costing" />
-        {canPost && <GrnApprovals status="COSTED" title="GRNs awaiting pricing and posting" />}
-        {canPost && <SupplierDebitNoteApprovals />}
-        {canPost && <JournalApprovals />}
-        {canPost && <OpeningBalanceApprovals />}
-      </div>
+    <div className="space-y-4">
+      <PageHeader title="My Approvals" subtitle="Choose a queue to review documents awaiting Finance action."
+        breadcrumbs={[{ label: 'Finance', href: '/finance' }, { label: 'My Approvals' }]} />
+      <nav aria-label="Approval queues" className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
+        {queues.map(({ id, label, icon: Icon }) => (
+          <button type="button" key={id} onClick={() => setSelected(id)} aria-pressed={id === queue.id}
+            className="flex min-h-12 items-center gap-2 rounded-lg border border-border bg-white px-3 py-2 text-left text-sm font-medium hover:border-primary-border focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:border-primary aria-pressed:bg-primary-light">
+            <Icon className="size-4 shrink-0 text-primary" aria-hidden />{label}
+          </button>
+        ))}
+      </nav>
+      <div key={queue.id}>{queue.content}</div>
     </div>
   );
 }

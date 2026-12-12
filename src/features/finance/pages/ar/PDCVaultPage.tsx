@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
 import { useState, useMemo } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -407,9 +408,7 @@ export function PDCVaultPage() {
             <tbody className="divide-y divide-slate-100">
               {filteredCheques.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-xs text-slate-400">
-                    No cheques found matching the current filter.
-                  </td>
+                  <td colSpan={7} className="p-8 text-center text-xs text-slate-400"><FinanceEmptyState title="No cheques found matching the current filter" compact /></td>
                 </tr>
               ) : (
                 filteredCheques.map((cheque) => {

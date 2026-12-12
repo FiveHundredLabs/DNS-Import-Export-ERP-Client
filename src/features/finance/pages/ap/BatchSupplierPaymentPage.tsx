@@ -1,3 +1,5 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { printableFinanceVoucher, type PrintableVoucherData } from '../../services/financeExportDocuments';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apService, VendorBill } from '../../services/apService';
@@ -79,7 +81,8 @@ export function BatchSupplierPaymentPage({
   const [currentVoucherNum, setCurrentVoucherNum] = useState<string>(
     () => voucherNumber || `PV-2026-${String(Math.floor(80 + Math.random() * 20)).padStart(4, '0')}`
   );
-  const [selectedVoucherForPrint, setSelectedVoucherForPrint] = useState<PaymentVoucher | null>(null);
+  const [selectedVoucherForPrint, setSelectedVoucherForPrint] = useState<PrintableVoucherData | null>(null);
+  const [previewingDraft, setPreviewingDraft] = useState(false);
 
   // Active desk mode (retains unified top switcher in ALL modes)
   const [deskMode, setDeskMode] = useState<PaymentDeskMode>(
@@ -616,8 +619,9 @@ export function BatchSupplierPaymentPage({
       }
 
       // Sync Payment Voucher to backend API
+      let savedVoucher: PrintableVoucherData | undefined;
       try {
-        await createVoucherMutation.mutateAsync({
+        const response = await createVoucherMutation.mutateAsync({
           type: 'PAYMENT',
           transactionDate: paymentDate,
           amount: totalPaymentAmount,
@@ -628,6 +632,7 @@ export function BatchSupplierPaymentPage({
           paymentMethod: paymentMethod === 'CHEQUE' ? 'CHEQUE' : paymentMethod === 'CASH' ? 'CASH' : 'BANK_TRANSFER',
           referenceNumber: paymentReference.trim() || undefined,
         });
+        savedVoucher = printableFinanceVoucher(response);
       } catch (voucherApiErr) {
         console.warn('Backend create voucher skipped/failed:', voucherApiErr);
       }
@@ -657,7 +662,7 @@ export function BatchSupplierPaymentPage({
         )} successfully posted and allocated to bills!`
       );
 
-      handleTriggerPrint();
+      if (savedVoucher) setSelectedVoucherForPrint(savedVoucher);
 
       setAllocations({});
       setPaymentReference('');
@@ -730,8 +735,9 @@ export function BatchSupplierPaymentPage({
       }
 
       // Sync Advance Payment Voucher to backend API
+      let savedVoucher: PrintableVoucherData | undefined;
       try {
-        await createVoucherMutation.mutateAsync({
+        const response = await createVoucherMutation.mutateAsync({
           type: 'PAYMENT',
           transactionDate: paymentDate,
           amount: advanceAmount,
@@ -742,6 +748,7 @@ export function BatchSupplierPaymentPage({
           paymentMethod: paymentMethod === 'CHEQUE' ? 'CHEQUE' : paymentMethod === 'CASH' ? 'CASH' : 'BANK_TRANSFER',
           referenceNumber: paymentReference.trim() || undefined,
         });
+        savedVoucher = printableFinanceVoucher(response);
       } catch (voucherApiErr) {
         console.warn('Backend create voucher (advance) skipped/failed:', voucherApiErr);
       }
@@ -771,7 +778,7 @@ export function BatchSupplierPaymentPage({
         )} recorded! GL Entry: Dr 1050 Advance to Suppliers, Cr Bank Account.`
       );
 
-      handleTriggerPrint();
+      if (savedVoucher) setSelectedVoucherForPrint(savedVoucher);
 
       setAdvanceAmount(0);
       setPaymentReference('');
@@ -819,7 +826,7 @@ export function BatchSupplierPaymentPage({
       }
 
       // Post Direct Expense Voucher to backend API (creates double-entry GL journal atomically)
-      await createVoucherMutation.mutateAsync({
+      const savedVoucher = await createVoucherMutation.mutateAsync({
         type: 'PAYMENT',
         transactionDate: otherPaymentDate,
         amount: otherAmount,
@@ -855,7 +862,7 @@ export function BatchSupplierPaymentPage({
         )} generated and posted successfully! Dr ${debitAcc.code} ${debitAcc.name} / Cr ${bankAcc.code} ${bankAcc.name}`
       );
 
-      setSelectedVoucherForPrint(createdVoucher);
+      setSelectedVoucherForPrint(printableFinanceVoucher(savedVoucher));
 
       setOtherAmount(0);
       setOtherPaymentRef('');
@@ -896,7 +903,7 @@ export function BatchSupplierPaymentPage({
     toast.info(`Journal Entry #${je.entryNumber} selected and payment details auto-populated!`);
   };
 
-  const handleTriggerPrint = () => {
+  const handlePreviewVoucher = () => {
     const selectedSup = suppliers.find((s) => s.id === selectedSupplierId);
     const bankAcc = accounts.find((a) => a.id === bankAccountId);
     const debitAcc = accounts.find((a) => a.id === debitAccountId);
@@ -915,12 +922,13 @@ export function BatchSupplierPaymentPage({
       offsetAccountCode: debitAcc?.code || '2010',
       offsetAccountName: debitAcc?.name || 'Accounts Payable (A/P Control)',
       description: paymentReference ? `Ref: ${paymentReference}` : 'Supplier payment voucher',
-      status: 'APPROVED',
+      status: 'PENDING_APPROVAL',
       createdBy: 'usr-fin',
       createdByName: 'Finance Manager',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
+    setPreviewingDraft(true);
     setSelectedVoucherForPrint(voucher);
   };
 
@@ -1089,12 +1097,12 @@ export function BatchSupplierPaymentPage({
                 variant="outline"
                 size="sm"
                 type="button"
-                onClick={handleTriggerPrint}
+                onClick={handlePreviewVoucher}
                 className="text-xs h-8 gap-1.5 font-medium border-border"
-                title="Download PDF"
+                title="Preview draft voucher"
               >
                 <Printer className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">PDF</span>
+                <span className="hidden sm:inline">Preview voucher</span>
               </Button>
 
               <Button
@@ -1404,9 +1412,7 @@ export function BatchSupplierPaymentPage({
                 <tbody className="divide-y divide-border/60">
                   {openBills.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-xs text-muted-foreground">
-                        No outstanding open bills found for this supplier.
-                      </td>
+                      <td colSpan={8} className="py-8 text-center text-xs text-muted-foreground"><FinanceEmptyState title="No outstanding open bills found for this supplier" compact /></td>
                     </tr>
                   ) : (
                     openBills.map((bill) => {
@@ -1786,7 +1792,7 @@ export function BatchSupplierPaymentPage({
                   {supplierPurchaseOrders.length === 0 ? (
                     <tr>
                       <td colSpan={10} className="py-8 text-center text-xs text-muted-foreground">
-                        No purchase orders on file for {selectedSupplier?.name}. You can record a General Advance Prepayment above.
+                        <FinanceEmptyState title="No purchase orders on file" compact>You can still record a general advance for this supplier.</FinanceEmptyState>
                       </td>
                     </tr>
                   ) : (
@@ -2181,9 +2187,7 @@ export function BatchSupplierPaymentPage({
                 <tbody className="divide-y divide-border/60">
                   {journalEntries.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
-                        No unsettled journal entries found. You can enter direct payment details above.
-                      </td>
+                      <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground"><FinanceEmptyState title="No unsettled journal entries found. You can enter direct payment details above" compact /></td>
                     </tr>
                   ) : (
                     journalEntries.map((je) => {
@@ -2332,7 +2336,13 @@ export function BatchSupplierPaymentPage({
       <PrintablePaymentVoucher
         voucher={selectedVoucherForPrint}
         open={Boolean(selectedVoucherForPrint)}
-        onOpenChange={(open) => !open && setSelectedVoucherForPrint(null)}
+        draftPreview={previewingDraft}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedVoucherForPrint(null);
+            setPreviewingDraft(false);
+          }
+        }}
         canApprove={true}
       />
     </div>

@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
 import { useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
@@ -82,8 +83,8 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
   return (
     <section className="space-y-4" aria-label="Invoice handover approvals">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <label htmlFor="handover-status" className="text-sm font-medium">Show handovers with</label>
+        <div className="flex min-w-0 items-center gap-2">
+          <label htmlFor="handover-status" className="shrink-0 text-sm font-medium">Status</label>
           <Select
             id="handover-status"
             className="h-9 rounded-md border border-input bg-background px-3 text-sm"
@@ -108,7 +109,7 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
       {handovers.isPending && <p role="status" className="py-8 text-center text-sm text-muted-foreground">Loading handovers…</p>}
       {handovers.isError && <p role="alert" className="py-8 text-center text-sm text-destructive">{handovers.error.message}</p>}
       {handovers.data?.groups.length === 0 && (
-        <p className="rounded-lg border py-10 text-center text-sm text-muted-foreground">No handovers match this filter.</p>
+        <FinanceEmptyState title="No matching handovers">Change the status filter or check again after a payment is handed over.</FinanceEmptyState>
       )}
 
       {handovers.data?.groups.map(({ handoverNumber, items }) => {
@@ -118,7 +119,7 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
 
         return (
           <details key={handoverNumber} open={status === 'PENDING' && handoverNumber === focusedHandover ? true : undefined} className="group overflow-hidden rounded-xl border border-indigo-100 bg-white shadow-sm">
-            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 bg-indigo-50/60 px-4 py-3 hover:bg-indigo-50 [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 bg-primary-light/50 px-4 py-3 hover:bg-primary-light [&::-webkit-details-marker]:hidden">
               <ChevronRight className="h-4 w-4 shrink-0 text-indigo-600 transition-transform group-open:rotate-90" aria-hidden />
               <div className="min-w-40">
                 <div className="font-semibold">{handoverNumber}</div>
@@ -185,7 +186,7 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
                         </td>
                         <td data-label="Allocation" className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{formatCurrency(Number(item.amount))}</td>
                         <td data-label="Status" className="px-4 py-3">
-                          <Badge variant={item.status === 'REJECTED' ? 'destructive' : item.status === 'APPROVED' ? 'success' : item.status === 'PENDING' ? 'warning' : 'outline'}>{returned ? 'Returned for correction' : statusLabels[item.status]}</Badge>
+                          <Badge variant={['REJECTED', 'REVERSED', 'BOUNCED'].includes(item.status) ? 'destructive' : item.status === 'APPROVED' ? 'success' : item.status === 'PENDING' ? 'warning' : 'outline'}>{returned ? 'Returned for correction' : statusLabels[item.status]}</Badge>
                           {item.rejectionReason && <p className="mt-1 text-xs text-muted-foreground">{item.rejectionReason}</p>}
                           {item.journalEntry && <p className="mt-1 text-xs text-muted-foreground">{item.journalEntry.entryNumber}</p>}
                           {instrument && <p className="mt-1 text-xs text-muted-foreground">PDC · {instrument.status.replace(/_/g, ' ')}</p>}
@@ -193,10 +194,10 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
                         <td data-label="Decision" className="px-4 py-3">
                           {canDecide ? (
                             <div className="flex flex-wrap gap-2 sm:justify-end">
-                              <Button type="button" size="sm" aria-label={isCheque ? `Receive cheque ${item.chequeNumber}` : `Approve ${invoiceNumber}`} onClick={() => openDecision(allocations, 'approve')}>
+                              <Button type="button" size="sm" variant="success" aria-label={isCheque ? `Receive cheque ${item.chequeNumber}` : `Approve ${invoiceNumber}`} onClick={() => openDecision(allocations, 'approve')}>
                                 {isCheque ? 'Receive cheque' : 'Approve'}
                               </Button>
-                              <Button type="button" size="sm" variant="outline" aria-label={isCheque ? `Reject cheque ${item.chequeNumber}` : `Reject ${invoiceNumber}`} onClick={() => openDecision(allocations, 'reject')}>
+                              <Button type="button" size="sm" variant="destructive" aria-label={isCheque ? `Reject cheque ${item.chequeNumber}` : `Reject ${invoiceNumber}`} onClick={() => openDecision(allocations, 'reject')}>
                                 {isCheque ? 'Reject cheque' : 'Reject'}
                               </Button>
                             </div>
@@ -289,7 +290,7 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
           <DialogFooter>
             <Button variant="outline" disabled={saving} onClick={() => setDecision(null)}>Cancel</Button>
             <Button
-              variant={decision?.action === 'reject' ? 'destructive' : 'default'}
+              variant={decision?.action === 'reject' ? 'destructive' : 'success'}
               disabled={saving || (decision?.action === 'reject' && (!disposition || !reason.trim()))}
               onClick={() => void confirmDecision()}
             >

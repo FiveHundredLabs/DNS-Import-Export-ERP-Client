@@ -30,7 +30,6 @@ import {
   LucideIcon,
   Landmark,
   Zap,
-  Coins,
   Undo2,
   RotateCcw,
   Clock,
@@ -116,13 +115,16 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         setActiveCategory('reports');
         return;
       }
-      if (p.startsWith('/finance/ap/') || ['/finance/expense', '/finance/suppliers'].includes(p) ||
-          (p === '/finance/notes' && new URLSearchParams(effectiveSearch).get('tab') === 'debit')) {
+      if (['/finance/notes', '/finance/ar/credit-notes', '/finance/ap/debit-notes'].includes(p)) {
+        setActiveCategory('finance');
+        return;
+      }
+      if (p.startsWith('/finance/ap/') || ['/finance/expense', '/finance/suppliers'].includes(p)) {
         setActiveCategory('purchasing');
         return;
       }
       if (p.startsWith('/finance/ar/') || p.startsWith('/finance/collections') ||
-          ['/finance/notes', '/finance/income', '/finance/receipts/new'].includes(p)) {
+          ['/finance/income', '/finance/receipts/new'].includes(p)) {
         setActiveCategory('sales');
         return;
       }
@@ -365,10 +367,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'expense-desk', name: 'Expense & Payables', path: '/finance/expense', icon: CreditCard, category: 'purchasing', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'cash-book', name: 'Cash Book & Vouchers', path: '/finance/cash-book', icon: Landmark, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'ap-bills', name: 'Vendor Bill Costing (AP)', path: '/finance/ap/bills', icon: Receipt, category: 'purchasing', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'commercial-notes', name: 'Customer Credit Notes', path: '/finance/notes?tab=credit', icon: RotateCcw, category: 'sales', allowedRoles: ['FINANCE_MANAGER'] },
-    { id: 'finance-debit-notes', name: 'Supplier Debit Notes', path: '/finance/notes?tab=debit', icon: RotateCcw, category: 'purchasing', allowedRoles: ['FINANCE_MANAGER'] },
+    { id: 'commercial-notes', name: 'Credit & Debit Notes', path: '/finance/notes', icon: RotateCcw, category: 'finance', allowedRoles: ['FINANCE_MANAGER'] },
     { id: 'finance-suppliers', name: 'Supplier Accounts', path: '/finance/suppliers', icon: Store, category: 'purchasing', allowedRoles: ['FINANCE_MANAGER'] },
-    { id: 'finance-supplier-advances', name: 'Supplier Advances', path: '/finance/ap/advances', icon: Coins, category: 'purchasing', allowedRoles: ['FINANCE_MANAGER'] },
     { id: 'journal', name: 'Journal Entry Voucher', path: '/finance/journal/new', icon: Zap, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'ar-pdc', name: 'PDC Vault (1018)', path: '/finance/ar/pdc-vault', icon: Clock, category: 'sales', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'reconciliation', name: 'Bank Reconciliation', path: '/finance/reconciliation', icon: Landmark, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
@@ -561,11 +561,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     if (item.path === '/finance/income' && ['/finance/receipts/new', '/finance/ar/allocate'].includes(effectivePath)) {
       return true;
     }
-    if (item.id === 'commercial-notes' && ['/finance/notes', '/finance/ar/credit-notes'].includes(effectivePath)) {
-      return new URLSearchParams(effectiveSearch).get('tab') !== 'debit';
-    }
-    if (item.id === 'finance-debit-notes' && effectivePath === '/finance/ap/debit-notes') return true;
-    if (item.path === '/finance/expense' && effectivePath === '/finance/ap/payments/new') {
+    if (item.id === 'commercial-notes' && ['/finance/ar/credit-notes', '/finance/ap/debit-notes'].includes(effectivePath)) return true;
+    if (item.path === '/finance/expense' && ['/finance/ap/payments/new', '/finance/ap/advances'].includes(effectivePath)) {
       return true;
     }
     if (item.path.includes('?')) {

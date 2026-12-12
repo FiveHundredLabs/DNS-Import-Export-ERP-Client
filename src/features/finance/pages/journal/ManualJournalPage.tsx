@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../../hooks/useAuth';
@@ -1948,10 +1949,7 @@ export function ManualJournalPage() {
                 {filteredTemplates.length === 0 ? (
                   <div className="p-4 text-center rounded-lg border border-dashed border-slate-300 bg-white space-y-2">
                     <Bookmark className="h-6 w-6 text-slate-300 mx-auto" />
-                    <p className="text-xs font-semibold text-slate-600">No templates found</p>
-                    <p className="text-[11px] text-slate-400">
-                      No matching template for "{templateSearch}".
-                    </p>
+                    <FinanceEmptyState title="No matching templates" compact>Try another template name.</FinanceEmptyState>
                     <Button
                       type="button"
                       size="sm"
@@ -2083,9 +2081,7 @@ export function ManualJournalPage() {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {journals.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-slate-400">
-                      No journals recorded.
-                    </td>
+                    <td colSpan={7} className="p-6 text-center text-slate-400"><FinanceEmptyState title="No journals recorded" compact /></td>
                   </tr>
                 ) : (
                   journals.slice(0, 8).map((je) => (

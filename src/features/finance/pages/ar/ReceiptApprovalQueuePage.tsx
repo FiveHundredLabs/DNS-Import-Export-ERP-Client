@@ -1,3 +1,6 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { DocumentExportActions } from '../../../../components/common/DocumentExportActions';
+import { receiptApprovalDocument } from '../../services/financeExportDocuments';
 import { Select } from '../../../../components/ui/select';
 import { useState, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
@@ -14,8 +17,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Textarea } from '../../../../components/ui/textarea';
 import { formatCurrency, formatDate, formatDateTime } from '../../../../utils/formatters';
 import { cn } from '../../../../utils/cn';
-import { printerService } from '../../../../services/PrinterService';
-import { pdfService } from '../../../../services/PdfService';
 import { whatsAppService } from '../../../../services/WhatsAppService';
 import {
   Search,
@@ -32,8 +33,6 @@ import {
   FileText,
   AlertCircle,
   Clock,
-  Printer,
-  Download,
   Send,
   Building,
   User,
@@ -214,7 +213,7 @@ export function ReceiptApprovalQueuePage() {
     }
   };
 
-  // Convert ARReceiptItem to Payment-like structure for thermal print / PDF
+  // Convert ARReceiptItem to Payment-like structure for WhatsApp sharing
   const asPaymentRecord = (r: ARReceiptItem) => ({
     id: r.id,
     receiptNumber: r.receiptNumber,
@@ -404,9 +403,7 @@ export function ReceiptApprovalQueuePage() {
                 <tbody className="divide-y divide-slate-100">
                   {filteredReceipts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-xs text-slate-400">
-                        No receipts found matching your criteria.
-                      </td>
+                      <td colSpan={7} className="py-12 text-center text-xs text-slate-400"><FinanceEmptyState title="No receipts found matching your criteria" compact /></td>
                     </tr>
                   ) : (
                     filteredReceipts.map((receipt) => {
@@ -619,9 +616,9 @@ export function ReceiptApprovalQueuePage() {
                       {settlementOpenInvoices.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
-                            {activeSettlementReceipt
-                              ? 'No unpaid invoices found for this customer. All invoices are settled.'
-                              : 'Select a receipt on the left to inspect customer unpaid invoices.'}
+                            <FinanceEmptyState compact title={activeSettlementReceipt ? 'No unpaid invoices' : 'Choose a receipt'}>
+                              {activeSettlementReceipt ? 'This customer has no open invoice balance.' : 'Select a receipt to see the customer’s unpaid invoices.'}
+                            </FinanceEmptyState>
                           </td>
                         </tr>
                       ) : (
@@ -734,24 +731,7 @@ export function ReceiptApprovalQueuePage() {
             <div className="flex items-center justify-between bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-xs">
               <span className="text-slate-500 font-medium">Receipt Output Options:</span>
               <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => printerService.printPaymentReceipt(asPaymentRecord(selectedReceipt))}
-                  className="h-7 text-xs gap-1.5"
-                >
-                  <Printer className="h-3.5 w-3.5 text-slate-600" />
-                  Thermal ESC/POS
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => pdfService.downloadReceiptPdf(asPaymentRecord(selectedReceipt))}
-                  className="h-7 text-xs gap-1.5"
-                >
-                  <Download className="h-3.5 w-3.5 text-slate-600" />
-                  Download PDF
-                </Button>
+                <DocumentExportActions load={() => receiptApprovalDocument(selectedReceipt)} />
                 <Button
                   variant="outline"
                   size="sm"
@@ -839,9 +819,7 @@ export function ReceiptApprovalQueuePage() {
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-400">
-                  No physical image attached to this collection.
-                </div>
+                <FinanceEmptyState title="No payment slip attached" compact />
               )}
             </div>
 
@@ -1058,9 +1036,7 @@ export function ReceiptApprovalQueuePage() {
                   <tbody className="divide-y divide-slate-100">
                     {customerOpenInvoices.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-6 text-center text-slate-400">
-                          No open unpaid invoices found for this customer. Total collection will be credited to customer account float.
-                        </td>
+                        <td colSpan={5} className="py-6 text-center text-slate-400"><FinanceEmptyState title="No open unpaid invoices found for this customer. Total collection will be credited to customer account float" compact /></td>
                       </tr>
                     ) : (
                       customerOpenInvoices.map((inv) => {

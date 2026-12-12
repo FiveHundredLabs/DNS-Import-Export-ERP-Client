@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -57,7 +58,7 @@ export function ShowroomPostingRegister() {
       {journals.isError && (
         <p role="alert">{extractErrorMessage(journals.error)}</p>
       )}
-      {journals.data?.data.length === 0 && <p>No journals found.</p>}
+      {journals.data?.data.length === 0 && <FinanceEmptyState title="No journals for this source">Choose another journal source or check again after the next POS or warranty posting.</FinanceEmptyState>}
       {journals.data && journals.data.data.length > 0 && (
         <div className="overflow-auto rounded border">
           <table className="w-full text-left text-sm">

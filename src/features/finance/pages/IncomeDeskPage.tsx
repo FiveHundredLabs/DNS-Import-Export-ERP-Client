@@ -1,3 +1,7 @@
+import { FinanceEmptyState } from '../components/FinanceEmptyState';
+import { InvoiceReceiptForm } from './ar/FinanceInvoiceReceiptPage';
+import { CustomerReceivablesWorkspace } from './ar/CustomerReceivablesWorkspace';
+import { VoucherForm, VoucherRegistry } from './CashBookPage';
 import { useAuth } from '../../../hooks/useAuth';
 import { ShowroomPostingRegister } from './journal/ShowroomPostingRegister';
 import { FinanceLink } from '../components/FinanceLink';
@@ -17,6 +21,12 @@ export function IncomeDeskPage({ defaultTab }: { defaultTab?: 'handovers' | 'rec
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const tab = params.get('tab') ?? defaultTab ?? 'handovers';
+  const creating = params.get('view') === 'new';
+  const other = tab === 'other-receipts' && !isFinanceOfficer;
+  const allocating = tab === 'receipts' && params.get('view') === 'apply' && !isFinanceOfficer;
+  const from = `/finance/income?tab=${other ? 'other-receipts' : 'receipts'}`;
+  const formTitle = allocating ? 'Apply a recorded receipt to invoices' : other ? 'Record other receipt' : 'Record customer invoice payment';
+  const formOpen = allocating || (creating && (other || tab === 'receipts'));
   const focusedHandover = params.get('handover') ?? undefined;
   const handoverPage = Number(params.get('handoverPage'));
   const initialPage = Number.isSafeInteger(handoverPage) && handoverPage > 0 ? handoverPage : 1;
@@ -24,30 +34,53 @@ export function IncomeDeskPage({ defaultTab }: { defaultTab?: 'handovers' | 'rec
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Income & Collections"
-        subtitle="Review handovers, track invoice receipts and record collections."
-        backUrl="/finance"
-        backLabel="Finance Overview"
-        breadcrumbs={[{ label: 'Finance', href: '/finance' }, { label: 'Income & Collections' }]}
-        actions={<FinanceLink fromLabel="Income & Collections" to="/finance/receipts/new?type=sales">Record invoice collection</FinanceLink>}
-      />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Income desk" className="finance-segmented w-fit">
-          <Button aria-pressed={tab === 'handovers'} variant={tab === 'handovers' ? 'default' : 'outline'} onClick={() => setParams({ tab: 'handovers' }, { state: location.state })}>Finance handovers</Button>
-          <Button aria-pressed={tab === 'receipts'} variant={tab === 'receipts' ? 'default' : 'outline'} onClick={() => setParams({ tab: 'receipts' }, { state: location.state })}>Invoice receipts</Button>
-          <Button aria-pressed={tab === 'showroom-postings'} variant={tab === 'showroom-postings' ? 'default' : 'outline'}
-            onClick={() => setParams({ tab: 'showroom-postings' }, { state: location.state })}>POS and warranty journals</Button>
-        </nav>
-        {!isFinanceOfficer && (
-          <div className="flex flex-wrap gap-2">
-            <FinanceLink fromLabel="Income & Collections" variant="outline" to="/finance/cash-book?type=receipt">Receipt vouchers</FinanceLink>
-            <FinanceLink fromLabel="Income & Collections" variant="outline" to="/finance/ar/allocate">Allocate existing receipt</FinanceLink>
-          </div>
+        title={formOpen ? formTitle : 'Income & Collections'}
+        subtitle={formOpen ? undefined : 'Review handovers and record customer invoice payments or other receipts.'}
+        backUrl={formOpen ? from : '/finance'}
+        backLabel={formOpen ? 'Income & Collections' : 'Finance Overview'}
+        breadcrumbs={[{ label: 'Finance', href: '/finance' }, { label: 'Income & Collections', href: formOpen ? from : undefined }, ...(formOpen ? [{ label: formTitle }] : [])]}
+        actions={!formOpen && (
+          <FinanceLink fromLabel="Income & Collections" to={`${from}&view=new`}>
+            {other ? 'Record other receipt' : 'Record customer invoice payment'}
+          </FinanceLink>
         )}
-      </div>
-      {tab === 'receipts' && <InvoiceReceipts />}
-      {tab === 'showroom-postings' && <ShowroomPostingRegister />}
-      {tab !== 'receipts' && tab !== 'showroom-postings' && (
+      />
+
+      {!formOpen && (
+        <nav aria-label="Income desk" className="finance-segmented w-fit">
+          {[
+            ['handovers', 'Finance handovers'],
+            ['receipts', 'Customer invoice payments'],
+            ...(!isFinanceOfficer ? [['other-receipts', 'Other receipts']] : []),
+            ['showroom-postings', 'POS and warranty journals'],
+          ].map(([key, label]) => (
+            <Button key={key} aria-pressed={tab === key} variant={tab === key ? 'default' : 'ghost'}
+              onClick={() => setParams({ tab: key }, { state: location.state })}>{label}</Button>
+          ))}
+        </nav>
+      )}
+
+      {allocating ? (
+        <>
+          <p className="text-sm text-muted-foreground">Apply money already recorded to one or more unpaid invoices. This does not record a second payment.</p>
+          <CustomerReceivablesWorkspace mode="allocation" embedded />
+        </>
+      ) : formOpen ? (
+        other ? <VoucherForm type="RECEIPT" registry={from} /> : <InvoiceReceiptForm embedded />
+      ) : tab === 'receipts' ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">Payments against customer invoices.</p>
+            {!isFinanceOfficer && <FinanceLink variant="outline" fromLabel="Customer invoice payments" to={`${from}&view=apply`}>Apply recorded receipt to invoices</FinanceLink>}
+          </div>
+          <InvoiceReceipts />
+        </>
+      ) : other ? (
+        <>
+          <p className="text-sm text-muted-foreground">Receipts without an invoice, including money received from outside parties.</p>
+          <VoucherRegistry type="RECEIPT" />
+        </>
+      ) : tab === 'showroom-postings' ? <ShowroomPostingRegister /> : (
         <FinanceHandoverQueue key={focusedHandover ?? 'queue'} focusedHandover={focusedHandover} initialPage={initialPage} />
       )}
     </div>
@@ -77,7 +110,7 @@ function InvoiceReceipts() {
           <Button variant="outline" onClick={() => void receipts.refetch()}>Retry</Button>
         </div>
       )}
-      {receipts.isSuccess && items.length === 0 && <p className="text-sm text-muted-foreground">No invoice receipts found.</p>}
+      {receipts.isSuccess && items.length === 0 && <FinanceEmptyState title="No customer invoice payments">Payments recorded against customer invoices will appear here.</FinanceEmptyState>}
       {items.length > 0 && (
         <div className="overflow-x-auto rounded-lg border">
           <table className="finance-records w-full text-left text-sm">
@@ -92,7 +125,7 @@ function InvoiceReceipts() {
                   <td data-label="Customer" className="p-3">{receipt.invoice?.customer?.displayName || receipt.invoice?.customer?.name || receipt.invoice?.customerName || '—'}</td>
                   <td data-label="Collected" className="whitespace-nowrap p-3">{formatDate(receipt.collectionDate)}</td>
                   <td data-label="Method" className="whitespace-nowrap p-3">{receipt.paymentMethod.replace(/_/g, ' ')}</td>
-                  <td data-label="Status" className="p-3"><Badge variant={receipt.status === 'APPROVED' ? 'success' : receipt.status === 'PENDING' ? 'secondary' : 'outline'}>{receipt.status}</Badge></td>
+                  <td data-label="Status" className="p-3"><Badge variant={receipt.status === 'APPROVED' ? 'success' : receipt.status === 'PENDING' ? 'warning' : ['REJECTED', 'REVERSED', 'BOUNCED'].includes(receipt.status) ? 'destructive' : 'outline'}>{receipt.status}</Badge></td>
                   <td data-label="Amount" className="whitespace-nowrap p-3">{formatCurrency(Number(receipt.amount))}</td>
                 </tr>
               ))}

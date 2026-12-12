@@ -21,7 +21,7 @@ export function ReportHeaderNav() {
   const location = useLocation();
 
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 pb-2 border-b border-border/60 print:hidden">
+    <div className="finance-report-navigation pb-2 border-b border-border/60 print:hidden">
       <Link
         to="/finance/reports"
         className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors bg-card px-3 py-1.5 rounded-lg border border-border shadow-2xs h-8"
@@ -31,7 +31,7 @@ export function ReportHeaderNav() {
       </Link>
 
       {/* Quick Switch Tabs */}
-      <div className="finance-segmented">
+      <nav className="finance-segmented finance-report-tabs" aria-label="Financial reports">
         {REPORT_TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = location.pathname === tab.path;
@@ -52,7 +52,7 @@ export function ReportHeaderNav() {
             </Link>
           );
         })}
-      </div>
+      </nav>
     </div>
   );
 }

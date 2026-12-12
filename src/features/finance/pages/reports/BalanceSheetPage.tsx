@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
@@ -5,24 +6,21 @@ import { useBalanceSheetReport } from '../../../../api/finance';
 import { BalanceSheetReport } from '../../api/types';
 import { ReportHeaderNav } from './ReportHeaderNav';
 import { CorporateReportHeader } from '../../components/CorporateReportHeader';
-import { CorporateSignatureBlock } from '../../components/CorporateSignatureBlock';
-import { reportPdfService } from '../../services/reportPdfService';
+import { balanceSheetDocument } from '../../services/financeExportDocuments';
+import { DocumentExportActions } from '../../../../components/common/DocumentExportActions';
 import { formatCurrency, formatDate } from '../../../../utils/formatters';
 import {
   Scale,
   CheckCircle2,
   AlertTriangle,
-  Printer,
   Calendar,
   ShieldCheck,
   ChevronDown,
   ChevronRight,
   GitCompare,
-  FileDown,
 } from 'lucide-react';
 import { Card } from '../../../../components/ui/card';
 import { Badge } from '../../../../components/ui/badge';
-import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
 import { TableLoadingSkeleton, CardGridSkeleton } from '../../../../components/common/LoadingSkeleton';
 
@@ -170,14 +168,6 @@ export function BalanceSheetPage() {
     loadReport();
   }, [loadReport]);
 
-  const handlePrint = () => {
-    if (!report) {
-      reportPdfService.triggerPrint(`DNS_Balance_Sheet_${asOfDate}`);
-      return;
-    }
-    const html = reportPdfService.generateBalanceSheetHtml(report, comparePrior ? priorReport : null);
-    reportPdfService.printReportHtml(html, `DNS_Balance_Sheet_${asOfDate}`);
-  };
 
   // Helper lookups for prior balances
   const priorItemMap = new Map<string, number>();
@@ -235,7 +225,6 @@ export function BalanceSheetPage() {
         </div>
       </div>
 
-      {/* Corporate Report Header (Statutory Legal Header - Active in Print / PDF view) */}
       <CorporateReportHeader
         showInWebPreview={false}
         title="Statement of Financial Position (Balance Sheet)"
@@ -281,27 +270,11 @@ export function BalanceSheetPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handlePrint}
-            className="h-8 gap-1.5 text-xs text-slate-700 font-semibold"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>Print Statement</span>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={handlePrint}
-            className="h-8 gap-1.5 text-xs bg-primary hover:bg-primary-hover text-white font-semibold"
-          >
-            <FileDown className="h-3.5 w-3.5" />
-            <span>Export Native PDF</span>
-          </Button>
-        </div>
+        <DocumentExportActions
+          disabled={loading || report?.asOfDate.slice(0, 10) !== asOfDate
+            || (comparePrior && priorReport?.asOfDate.slice(0, 10) !== priorAsOfDate)}
+          load={() => balanceSheetDocument(report!, comparePrior ? priorReport : null)}
+        />
       </div>
 
       {loading ? (
@@ -432,7 +405,7 @@ export function BalanceSheetPage() {
                 {expandedSections.currentAssets && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
                     {report?.currentAssets.length === 0 ? (
-                      <div className="text-slate-400 italic">No current assets recorded.</div>
+                      <FinanceEmptyState title="No current assets recorded" compact />
                     ) : (
                       report?.currentAssets.map((item) => {
                         const priorVal = priorItemMap.get(item.accountId) || 0;
@@ -489,7 +462,7 @@ export function BalanceSheetPage() {
                 {expandedSections.nonCurrentAssets && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
                     {report?.nonCurrentAssets.length === 0 ? (
-                      <div className="text-slate-400 italic">No non-current capital assets.</div>
+                      <FinanceEmptyState title="No non-current capital assets" compact />
                     ) : (
                       report?.nonCurrentAssets.map((item) => {
                         const priorVal = priorItemMap.get(item.accountId) || 0;
@@ -579,7 +552,7 @@ export function BalanceSheetPage() {
                 {expandedSections.currentLiabilities && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
                     {report?.currentLiabilities.length === 0 ? (
-                      <div className="text-slate-400 italic">No short-term liabilities.</div>
+                      <FinanceEmptyState title="No short-term liabilities" compact />
                     ) : (
                       report?.currentLiabilities.map((item) => {
                         const priorVal = priorItemMap.get(item.accountId) || 0;
@@ -631,7 +604,7 @@ export function BalanceSheetPage() {
                 {expandedSections.longTermLiabilities && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
                     {report?.longTermLiabilities.length === 0 ? (
-                      <div className="text-slate-400 italic">No long-term debt liabilities.</div>
+                      <FinanceEmptyState title="No long-term debt liabilities" compact />
                     ) : (
                       report?.longTermLiabilities.map((item) => (
                         <div key={item.accountId} className="flex justify-between items-center text-slate-600">
@@ -716,7 +689,6 @@ export function BalanceSheetPage() {
       )}
 
       {/* Corporate Sign-Off Block */}
-      <CorporateSignatureBlock date={asOfDate} />
     </div>
   );
 }

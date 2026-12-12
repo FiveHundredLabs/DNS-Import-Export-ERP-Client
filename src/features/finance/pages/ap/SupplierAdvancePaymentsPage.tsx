@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -743,9 +744,7 @@ export function SupplierAdvancePaymentsPage() {
               <tbody className="divide-y divide-slate-100">
                 {filteredAdvances.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-slate-400 text-xs">
-                      No supplier advances found matching the criteria. Click &ldquo;Record Advance&rdquo; to disburse a prepayment.
-                    </td>
+                    <td colSpan={8} className="py-8 text-center text-slate-400 text-xs"><FinanceEmptyState title="No supplier advances found matching the criteria. Click &ldquo;Record Advance&rdquo; to disburse a prepayment" compact /></td>
                   </tr>
                 ) : (
                   filteredAdvances.map((adv) => (
@@ -869,9 +868,7 @@ export function SupplierAdvancePaymentsPage() {
                       Select Approved GRN
                     </label>
                     {availableGRNs.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">
-                        No available approved GRNs found for this supplier.
-                      </p>
+                      <FinanceEmptyState title="No approved GRNs available" compact />
                     ) : (
                       <Select
                         value={targetGrnId}
@@ -892,9 +889,7 @@ export function SupplierAdvancePaymentsPage() {
                       Select Open Vendor Bill
                     </label>
                     {openBills.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">
-                        No open vendor bills found for this supplier.
-                      </p>
+                      <FinanceEmptyState title="No open vendor bills" compact />
                     ) : (
                       <Select
                         value={targetBillId}

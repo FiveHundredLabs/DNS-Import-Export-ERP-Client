@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -82,7 +83,7 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
           <Button variant="outline" onClick={() => void notes.refetch()}>Retry</Button>
         </div>
       )}
-      {notes.data?.data.length === 0 && <p className="text-sm text-muted-foreground">No supplier returns match this filter.</p>}
+      {notes.data?.data.length === 0 && <FinanceEmptyState title="No matching supplier debit notes">Try another status to review supplier returns at a different stage.</FinanceEmptyState>}
       {orderedRecords.map((record) => {
         const note = record.debitNote;
         const settlement = settlements[record.id];
@@ -94,7 +95,7 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
                 <p className="text-sm text-muted-foreground">{record.supplier.name} · {record.product.sku} · {record.quantity} units · {formatDate(record.createdAt)}</p>
               </div>
               <div className="space-x-2">
-                <Badge variant="outline">
+                <Badge variant={record.financeStatus === 'POSTED' ? 'success' : 'warning'}>
                   {record.financeStatus === 'POSTED' ? 'Posted' : note ? 'Awaiting review' : 'Needs reconciliation'}
                 </Badge>
                 <span className="font-mono text-sm font-semibold">{formatCurrency(Number(note?.amount ?? record.totalEstimatedValue))}</span>
@@ -130,6 +131,8 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
                   </Select>
                 </label>
                 <ConfirmButton
+                  variant="success"
+                  dialogVariant="success"
                   disabled={!settlement || post.isPending}
                   confirmTitle="Post supplier debit note?"
                   confirmMessage={`Post ${note.noteNumber} and clear the supplier-return balance for ${record.returnNumber}.`}

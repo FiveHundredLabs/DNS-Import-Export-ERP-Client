@@ -394,14 +394,16 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.getByText('Bank Reconciliation')).toBeInTheDocument();
       expect(screen.getByText('Period Closing Lock')).toBeInTheDocument();
       expect(screen.queryByText('Income & Collections')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Credit & Debit Notes' })).toHaveAttribute('href', '/finance/notes');
       fireEvent.click(screen.getByTitle('Sales & Orders'));
       expect(screen.getByText('Income & Collections')).toBeInTheDocument();
-      expect(screen.getByText('Customer Credit Notes')).toBeInTheDocument();
+      expect(screen.queryByText('Customer Credit Notes')).not.toBeInTheDocument();
       expect(screen.getByText('PDC Vault (1018)')).toBeInTheDocument();
       fireEvent.click(screen.getByTitle('Purchasing & Procurement'));
       expect(screen.getByText('Expense & Payables')).toBeInTheDocument();
       expect(screen.getByText('Vendor Bill Costing (AP)')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Supplier Debit Notes' })).toHaveAttribute('href', '/finance/notes?tab=debit');
+      expect(screen.queryByRole('link', { name: 'Supplier Debit Notes' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Supplier Advances' })).not.toBeInTheDocument();
       fireEvent.click(screen.getByTitle('Approvals & Warranty'));
       expect(screen.getByRole('link', { name: 'My Approvals' })).toHaveAttribute('href', '/finance/my-approvals');
       expect(screen.getByText('Commission Approvals')).toBeInTheDocument();
