@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -58,7 +59,7 @@ export function CustomerReceivablesWorkspace({
   embedded?: boolean;
 }) {
   const credit = mode === 'credit';
-  const title = credit ? 'Customer Credit Notes' : 'Allocate Existing Receipts';
+  const title = credit ? 'Customer Credit Notes' : 'Apply Recorded Receipts to Invoices';
   const endpoint = credit ? 'credit-notes' : 'allocations';
   const [params] = useSearchParams();
   const [invoiceSearch, setInvoiceSearch] = useState('');
@@ -165,14 +166,14 @@ export function CustomerReceivablesWorkspace({
   return (
     <div className="space-y-5">
       {!embedded && <PageHeader title={title} />}
-      <div className="flex flex-wrap gap-4 text-sm text-primary">
+      {!embedded && <div className="flex flex-wrap gap-4 text-sm text-primary">
         <Link to="/finance/receipts/new?type=sales">
           Record a new collection
         </Link>
         {!credit && (
           <Link to="/finance/ar/credit-notes">Customer credit notes</Link>
         )}
-      </div>
+      </div>}
       <Card className="p-4">
         <form
           className="space-y-4"
@@ -290,10 +291,9 @@ export function CustomerReceivablesWorkspace({
             </p>
           )}
           {!credit && invoice && receipts.data?.length === 0 && (
-            <p className="text-sm text-slate-600">
-              No eligible unallocated cash or bank-transfer receipts were found
-              for this customer.
-            </p>
+            <FinanceEmptyState title="No receipts available to apply" compact>
+              Only previously recorded cash or bank-transfer receipts with an unallocated balance can be applied here.
+            </FinanceEmptyState>
           )}
           <Button
             type="submit"
@@ -321,7 +321,7 @@ export function CustomerReceivablesWorkspace({
         {history.isLoading && <p>Loading history…</p>}
         {history.error && <p role="alert">{history.error.message}</p>}
         {history.data?.length === 0 && (
-          <p className="text-sm text-slate-600">No records found.</p>
+          <FinanceEmptyState title="No matching records">Recorded credit notes or receipt allocations appear here.</FinanceEmptyState>
         )}
         {history.data && history.data.length > 0 && (
           <div className="overflow-x-auto">

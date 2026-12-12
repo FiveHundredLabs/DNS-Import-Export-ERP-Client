@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../components/FinanceEmptyState';
 import { useState } from 'react';
 import { useFinanceLedger } from '../hooks/useFinanceLedger';
 import { useJournalValidation } from '../hooks/useJournalValidation';
@@ -537,9 +538,7 @@ export function FinanceDeskPage() {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {journals.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="p-6 text-center text-slate-400">
-                      No journals posted yet.
-                    </td>
+                    <td colSpan={9} className="p-6 text-center text-slate-400"><FinanceEmptyState title="No journals posted yet" compact /></td>
                   </tr>
                 ) : (
                   journals.slice(0, 8).map((je) => (

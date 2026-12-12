@@ -1,10 +1,11 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
 import { useTrialBalanceReport } from '../../../../api/finance';
 import { TrialBalanceReport, TrialBalanceItem, AccountClass, AccountSubClass } from '../../api/types';
 import { ReportHeaderNav } from './ReportHeaderNav';
 import { ReportDateFilterBar, DateFilterState } from './ReportDateFilterBar';
-import { reportPdfService } from '../../services/reportPdfService';
+import { trialBalanceDocument } from '../../services/financeExportDocuments';
 import { formatCurrency } from '../../../../utils/formatters';
 import { CheckCircle2, AlertTriangle } from 'lucide-react';
 import { Card } from '../../../../components/ui/card';
@@ -81,41 +82,7 @@ export function TrialBalancePage() {
     loadReport();
   }, [loadReport]);
 
-  const handleExportCsv = () => {
-    if (!report || !report.items) return;
-    const headers = ['Account Code', 'Account Name', 'Classification', 'Debit (LKR)', 'Credit (LKR)'];
-    const rows = report.items.map((i) => [
-      `"${i.code}"`,
-      `"${i.name.replace(/"/g, '""')}"`,
-      `"${i.accountSubClass}"`,
-      i.debit.toFixed(2),
-      i.credit.toFixed(2),
-    ]);
-    const summaryRow = [
-      '"TOTAL"',
-      '""',
-      '""',
-      report.totalDebit.toFixed(2),
-      report.totalCredit.toFixed(2),
-    ];
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(',')), summaryRow.join(',')].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Trial_Balance_${dateFilter.endDate}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
 
-  const handlePrint = () => {
-    if (!report) {
-      reportPdfService.triggerPrint(`Trial_Balance_${dateFilter.endDate}`);
-      return;
-    }
-    const html = reportPdfService.generateTrialBalanceHtml(report);
-    reportPdfService.printReportHtml(html, `Trial_Balance_${dateFilter.endDate}`);
-  };
 
   return (
     <div className="space-y-6">
@@ -141,13 +108,14 @@ export function TrialBalancePage() {
       <ReportDateFilterBar
         filter={dateFilter}
         onChange={setDateFilter}
-        onExportCsv={handleExportCsv}
-        onPrint={handlePrint}
-        reportTitle="Trial_Balance_Statement"
+        exportDisabled={loading || report?.asOfDate.slice(0, 10) !== dateFilter.endDate}
+        exportDocument={() => trialBalanceDocument(report!)}
       />
 
       {loading ? (
         <TableLoadingSkeleton rows={10} cols={5} />
+      ) : report && report.items.length === 0 ? (
+        <FinanceEmptyState title="No trial balance accounts">Choose a different reporting date to review posted balances.</FinanceEmptyState>
       ) : (
         <>
           {/* Balancing Status Badge */}

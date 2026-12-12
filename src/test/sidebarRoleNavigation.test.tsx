@@ -96,7 +96,7 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.queryByTitle('Administration')).not.toBeInTheDocument();
     });
 
-    it('FINANCE_MANAGER cannot see Inventory or Administration categories', () => {
+    it('FINANCE_MANAGER sees finance menus and only commission configuration in Administration', () => {
       setupSidebarForRole('FINANCE_MANAGER');
 
       expect(screen.getByTitle('Dashboard & Quick Links')).toBeInTheDocument();
@@ -104,9 +104,12 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.getByTitle('Enterprise Reports')).toBeInTheDocument();
       expect(screen.getByTitle('Approvals & Warranty')).toBeInTheDocument();
 
-      // Unauthorized categories hidden
       expect(screen.queryByTitle('Inventory & Products')).not.toBeInTheDocument();
-      expect(screen.queryByTitle('Administration')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Administration'));
+      expect(screen.getByRole('link', { name: 'Commission Configuration' })).toHaveAttribute('href', '/commissions');
+      for (const name of ['User Management', 'Area Management', 'Default Credit Terms', 'Global Tax Configuration', 'Theme & Appearance']) {
+        expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
+      }
     });
 
     it('DIRECTOR sees all categories including Administration', () => {
@@ -360,7 +363,25 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.getByText('Finance Reports')).toBeInTheDocument();
     });
 
-    it('for FINANCE_MANAGER all 10 finance navigation items remain visible', () => {
+    it('shows Finance Officers the Finance actions allowed by the existing backend permissions', () => {
+      setupSidebarForRole('FINANCE_OFFICER');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.getByText('Income & Collections')).toBeInTheDocument();
+      expect(screen.getByText('Sales Collection Tracking')).toBeInTheDocument();
+      expect(screen.queryByText('Customer Credit Notes')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Purchasing & Procurement'));
+      expect(screen.getByText('Vendor Bill Costing (AP)')).toBeInTheDocument();
+      for (const name of ['Cash Book & Vouchers', 'Journal Entry Voucher', 'Bank Reconciliation', 'Period Closing Lock']) {
+        expect(screen.queryByText(name)).not.toBeInTheDocument();
+      }
+      fireEvent.click(screen.getByTitle('Approvals & Warranty'));
+      expect(screen.getByRole('link', { name: 'My Approvals' })).toHaveAttribute('href', '/finance/my-approvals');
+      expect(canAccessRoute('FINANCE_OFFICER', '/finance/receipts/new')).toBe(true);
+      expect(canAccessRoute('FINANCE_OFFICER', '/finance/ar/credit-notes')).toBe(false);
+      expect(canAccessRoute('FINANCE_OFFICER', '/finance/reconciliation')).toBe(false);
+    });
+
+    it('places Finance Manager links in the main sidebar menus', () => {
       setupSidebarForRole('FINANCE_MANAGER');
 
       // Click on Finance & Payments rail category
@@ -368,16 +389,25 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(financeRailBtn).toBeInTheDocument();
       fireEvent.click(financeRailBtn);
 
-      // All 10 finance navigation items must be visible
       expect(screen.getByText('Chart of Accounts')).toBeInTheDocument();
-      expect(screen.getByText('Income & Collections')).toBeInTheDocument();
-      expect(screen.getByText('Expense & Payables')).toBeInTheDocument();
-      expect(screen.getByText('Vendor Bill Costing (AP)')).toBeInTheDocument();
-      expect(screen.getByText('Credit & Debit Notes')).toBeInTheDocument();
       expect(screen.getByText('Journal Entry Voucher')).toBeInTheDocument();
-      expect(screen.getByText('PDC Vault (1018)')).toBeInTheDocument();
       expect(screen.getByText('Bank Reconciliation')).toBeInTheDocument();
       expect(screen.getByText('Period Closing Lock')).toBeInTheDocument();
+      expect(screen.queryByText('Income & Collections')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Credit & Debit Notes' })).toHaveAttribute('href', '/finance/notes');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.getByText('Income & Collections')).toBeInTheDocument();
+      expect(screen.queryByText('Customer Credit Notes')).not.toBeInTheDocument();
+      expect(screen.getByText('PDC Vault (1018)')).toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Purchasing & Procurement'));
+      expect(screen.getByText('Expense & Payables')).toBeInTheDocument();
+      expect(screen.getByText('Vendor Bill Costing (AP)')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Supplier Debit Notes' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Supplier Advances' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Approvals & Warranty'));
+      expect(screen.getByRole('link', { name: 'My Approvals' })).toHaveAttribute('href', '/finance/my-approvals');
+      expect(screen.getByText('Commission Approvals')).toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Enterprise Reports'));
       expect(screen.getByText('Financial Reports Hub')).toBeInTheDocument();
     });
   });

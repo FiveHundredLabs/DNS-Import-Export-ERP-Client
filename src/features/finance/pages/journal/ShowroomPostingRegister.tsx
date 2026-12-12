@@ -1,3 +1,5 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { Select } from '../../../../components/ui/select';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiGetPaginated, extractErrorMessage } from '../../../../api/client';
@@ -11,6 +13,7 @@ import { formatCurrency, formatDate } from '../../../../utils/formatters';
 const sources = [
   ['POS_SALE', 'POS sales and voids'],
   ['POS_REFUND', 'POS refunds'],
+  ['EXPENSE_VOUCHER', 'POS cash-outs'],
   ['POS_SHIFT_VARIANCE', 'POS cash variances'],
   ['WARRANTY_REPLACEMENT', 'Warranty replacements'],
 ] as const satisfies ReadonlyArray<[JournalSourceType, string]>;
@@ -31,7 +34,7 @@ export function ShowroomPostingRegister() {
     <section className="space-y-4" aria-label="POS and warranty journals">
       <label className="flex items-center gap-3 text-sm">
         Journal source
-        <select
+        <Select
           className="rounded border p-2"
           value={source}
           onChange={(event) => {
@@ -49,13 +52,13 @@ export function ShowroomPostingRegister() {
               {label}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {journals.isPending && <p role="status">Loading journals…</p>}
       {journals.isError && (
         <p role="alert">{extractErrorMessage(journals.error)}</p>
       )}
-      {journals.data?.data.length === 0 && <p>No journals found.</p>}
+      {journals.data?.data.length === 0 && <FinanceEmptyState title="No journals for this source">Choose another journal source or check again after the next POS or warranty posting.</FinanceEmptyState>}
       {journals.data && journals.data.data.length > 0 && (
         <div className="overflow-auto rounded border">
           <table className="w-full text-left text-sm">

@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../finance/components/FinanceEmptyState';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { buildEntryNavigationState } from '../../../utils/navigationContext';
@@ -669,7 +670,9 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
                 {(data?.perCollectorSummary ?? []).length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-8 text-center text-slate-400">
-                      No collector activity found for the selected filters.
+                      {receiptBasePath.startsWith('/finance/') ? (
+                        <FinanceEmptyState title="No matching collector activity" compact>Try a different date range or clear the filters.</FinanceEmptyState>
+                      ) : 'No collector activity found for the selected filters.'}
                     </td>
                   </tr>
                 ) : (
@@ -746,7 +749,9 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
                 {(data?.dateWiseSummary ?? []).length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-slate-400">
-                      No collections in this date range.
+                      {receiptBasePath.startsWith('/finance/') ? (
+                        <FinanceEmptyState title="No collections in this date range" compact>Try a different date range or clear the filters.</FinanceEmptyState>
+                      ) : 'No collections in this date range.'}
                     </td>
                   </tr>
                 ) : (
@@ -814,7 +819,9 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
                       colSpan={isSalesRep ? 7 : 8}
                       className="py-10 text-center text-slate-400"
                     >
-                      No collection records found matching your filters.
+                      {receiptBasePath.startsWith('/finance/') ? (
+                        <FinanceEmptyState title="No matching collection records" compact>Try a different date range or clear the filters.</FinanceEmptyState>
+                      ) : 'No collection records found matching your filters.'}
                     </td>
                   </tr>
                 ) : (

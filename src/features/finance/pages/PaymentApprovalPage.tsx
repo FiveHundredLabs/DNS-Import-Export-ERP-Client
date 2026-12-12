@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../components/FinanceEmptyState';
 import { useState, useMemo } from 'react';
 import { useFinanceLedger } from '../hooks/useFinanceLedger';
 import { DoubleEntryHoverBadge } from '../components/DoubleEntryHoverBadge';
@@ -370,9 +371,7 @@ export function PaymentApprovalPage() {
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredQueue.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400">
-                    No payment collections found in this queue.
-                  </td>
+                  <td colSpan={9} className="p-8 text-center text-slate-400"><FinanceEmptyState title="No payment collections found in this queue" compact /></td>
                 </tr>
               ) : (
                 filteredQueue.map((item) => (

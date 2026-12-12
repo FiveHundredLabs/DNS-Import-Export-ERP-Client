@@ -1,3 +1,8 @@
+import { commissionsApi } from '../../api/commissions/commissions.api';
+import { DocumentExportActions } from '../../components/common/DocumentExportActions';
+import { documentTable } from '../../services/documentExport';
+import { collectPages } from '../../utils/collectPages';
+import { extractErrorMessage } from '../../api/client';
 import React, { useState } from 'react';
 import {
   COMMISSION_ROLES,
@@ -38,35 +43,32 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Download,
   Eye,
   Info,
-  Printer,
   Search,
   Send,
   Sparkles,
 } from 'lucide-react';
-import { toast } from 'sonner';
 
 interface CommissionReportTabProps {
   periods: CommissionPeriodRecord[];
   selectedPeriodId: string;
   onSelectPeriod: (periodId: string) => void;
-  canApprove: boolean;
+  canApprove?: boolean;
 }
 
 export function CommissionReportTab({
   periods,
   selectedPeriodId,
   onSelectPeriod,
-  canApprove,
+  canApprove = false,
 }: CommissionReportTabProps) {
   const [roleFilter, setRoleFilter] = useState<'ALL' | CommissionRoleCode>('ALL');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [breakdownItem, setBreakdownItem] = useState<CommissionReportRow | null>(null);
 
-  const { data: report, isLoading } = useCommissionReport(
+  const { data: report, isLoading, error, refetch } = useCommissionReport(
     {
       periodId: selectedPeriodId || undefined,
       roleCode: roleFilter === 'ALL' ? undefined : roleFilter,
@@ -82,52 +84,62 @@ export function CommissionReportTab({
 
   const activePeriod = report?.period ?? periods.find((p) => p.id === selectedPeriodId) ?? null;
 
+  const currentDate = new Date().toISOString().slice(0, 10);
+  const canSubmit = Boolean(activePeriod && activePeriod.endDate.slice(0, 10) <= currentDate);
+  const isSaving = submitPeriod.isPending || approvePeriod.isPending;
+
   const reportItems = report?.items ?? [];
   const reportSummary = report?.summary;
   const reportMeta = report?.meta;
 
-  const handleExportCSV = () => {
-    if (!report || reportItems.length === 0) {
-      toast.error('No report data to export.');
-      return;
-    }
-    const headers = [
-      'Employee',
-      'Role',
-      'Scope',
-      'Scenario',
-      'Effective Start',
-      'Qualifying Sales (LKR)',
-      'Qualifying Collections (LKR)',
-      'Target (LKR)',
-      'Rate / Tier',
-      'Commission Earned (LKR)',
-    ];
-    const rows = reportItems.map((item) => [
-      `"${item.userName}"`,
-      `"${COMMISSION_ROLE_LABELS[item.roleCode] || item.roleCode}"`,
-      item.scopeType,
-      item.scenarioUsed,
-      item.effectiveStartDate,
-      item.qualifyingSales,
-      item.qualifyingCollections,
-      item.targetAmount,
-      `"${item.applicableRateOrTier}"`,
-      item.commissionEarned,
-    ]);
-    const csvContent =
-      'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const link = document.createElement('a');
-    link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute('download', `Commission_Report_${activePeriod?.startDate ?? 'period'}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Commission report CSV downloaded.');
+  const loadExport = async () => {
+    const fetchReport = (page: number) => commissionsApi.getPeriodReport({
+      periodId: selectedPeriodId,
+      roleCode: roleFilter === 'ALL' ? undefined : roleFilter,
+      search: search.trim() || undefined,
+      page,
+      limit: 100,
+    });
+    const toPage = (data: Awaited<ReturnType<typeof fetchReport>>) => ({
+      data: data.items,
+      meta: { page: data.meta.page, total: data.meta.total, pageSize: data.meta.limit },
+    });
+    const first = await fetchReport(1);
+    const items = await collectPages(toPage(first), async (page) => toPage(await fetchReport(page)), (item) => item.userId);
+    const start = first.period.startDate.slice(0, 10);
+    const end = first.period.endDate.slice(0, 10);
+    return {
+      title: 'Commission Report',
+      filename: `Commission_Report_${start}_to_${end}`,
+      details: [
+        ['Period', `${start} to ${end}`],
+        ['Status', `${first.period.status.replace(/_/g, ' ')} / ${first.isSnapshot ? 'Frozen snapshot' : 'Live calculation'}`],
+        ['Role', roleFilter === 'ALL' ? null : COMMISSION_ROLE_LABELS[roleFilter]],
+        ['Search', search.trim()],
+      ] as const,
+      tables: [documentTable('Employee Commissions', items, [
+        { label: 'Employee', value: (row) => row.userName, width: 1.55 },
+        { label: 'Role', value: (row) => COMMISSION_ROLE_LABELS[row.roleCode] || row.roleCode, width: 1.25 },
+        { label: 'Scope', value: (row) => row.areaName || row.scopeType },
+        { label: 'Scenario', value: (row) => row.scenarioUsed.replace(/_/g, ' ') },
+        { label: 'Effective start', value: (row) => row.effectiveStartDate.slice(0, 10) },
+        { label: 'Sales (LKR)', value: (row) => row.qualifyingSales, format: 'amount', width: 1.2 },
+        { label: 'Collections (LKR)', value: (row) => row.qualifyingCollections, format: 'amount', width: 1.25 },
+        { label: 'Target (LKR)', value: (row) => row.targetAmount, format: 'amount', width: 1.2 },
+        { label: 'Rate / tier', value: (row) => row.applicableRateOrTier },
+        { label: 'Commission (LKR)', value: (row) => row.commissionEarned, format: 'amount', width: 1.25 },
+      ])],
+    };
   };
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div role="alert" className="flex items-center gap-3">
+          <p>{extractErrorMessage(error) || 'Could not load the commission report.'}</p>
+          <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
+        </div>
+      )}
       {/* Period Selector, Approval Controls & Export */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
         <div className="flex flex-wrap items-center gap-3">
@@ -136,6 +148,7 @@ export function CommissionReportTab({
             Period:
           </span>
           <select
+            aria-label="Commission period"
             value={selectedPeriodId}
             onChange={(e) => {
               onSelectPeriod(e.target.value);
@@ -168,6 +181,9 @@ export function CommissionReportTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canApprove && activePeriod?.status === 'OPEN' && !canSubmit && (
+            <p className="text-xs text-slate-600">Available for submission on {activePeriod.endDate.slice(0, 10)}.</p>
+          )}
           {canApprove && activePeriod?.status === 'OPEN' && (
             <ConfirmButton
               type="button"
@@ -175,9 +191,9 @@ export function CommissionReportTab({
               variant="outline"
               confirmTitle="Submit Commission Period for Approval?"
               confirmMessage="This will freeze a snapshot of all eligible employees' calculated commissions for review. You can only submit after the period end date."
-              confirmLabel="Submit for Approval"
-              onConfirm={() => submitPeriod.mutateAsync(activePeriod.id)}
-              disabled={submitPeriod.isPending}
+              confirmText="Submit for Approval"
+              onConfirm={async () => { await submitPeriod.mutateAsync(activePeriod.id); }}
+              disabled={!canSubmit || isSaving || !report || Boolean(error)}
               className="text-xs h-8 gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50"
             >
               <Send className="h-3.5 w-3.5" />
@@ -191,9 +207,9 @@ export function CommissionReportTab({
               size="sm"
               confirmTitle="Approve Period Commissions?"
               confirmMessage="Approving permanently finalizes and locks all commission calculations for this period. No further edits or workflow actions can occur afterward."
-              confirmLabel="Approve & Finalize"
-              onConfirm={() => approvePeriod.mutateAsync(activePeriod.id)}
-              disabled={approvePeriod.isPending}
+              confirmText="Approve & Finalize"
+              onConfirm={async () => { await approvePeriod.mutateAsync(activePeriod.id); }}
+              disabled={isSaving || !report || Boolean(error)}
               className="text-xs h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
@@ -201,26 +217,7 @@ export function CommissionReportTab({
             </ConfirmButton>
           )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => window.print()}
-            className="text-xs h-8 gap-1.5 text-slate-700"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            Print
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleExportCSV}
-            className="text-xs h-8 gap-1.5 text-slate-700"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </Button>
+          <DocumentExportActions disabled={!report || isLoading || Boolean(error)} load={loadExport} />
         </div>
       </div>
 

@@ -48,11 +48,12 @@ export const grnKeys = {
     [...grnKeys.all, 'units', id, params] as const,
 };
 
-export function useGrns(params: GrnListQueryParams = {}) {
+export function useGrns(params: GrnListQueryParams = {}, enabled = true) {
   const client = useSafeQueryClient();
   return useQuery(
     {
       queryKey: grnKeys.list(params),
+      enabled,
       queryFn: ({ signal }) => grnsApi.list(params, signal),
       staleTime: params.status === 'APPROVED' || params.status === 'COSTED' ? 0 : 30_000,
     },

@@ -1,5 +1,6 @@
-import { apiGet } from '../../client';
+import { apiClient, apiGet, type ApiSuccessResponse } from '../../client';
 import type {
+  GeneralLedgerLine,
   GeneralLedgerReportResponse,
   TrialBalanceReportResponse,
   ProfitLossReportResponse,
@@ -13,9 +14,19 @@ import type {
 } from './reports.types';
 
 export const reportsApi = {
-  getGeneralLedger: async (params: GeneralLedgerQueryParams, signal?: AbortSignal): Promise<GeneralLedgerReportResponse> => {
-    return apiGet<GeneralLedgerReportResponse>('/finance/ledger/general-ledger', { params, signal });
+  getGeneralLedgerPage: async (params: GeneralLedgerQueryParams, signal?: AbortSignal) => {
+    const { data: response } = await apiClient.get<ApiSuccessResponse<GeneralLedgerReportResponse | GeneralLedgerLine[]>>(
+      '/finance/ledger/general-ledger', { params, signal },
+    );
+    const meta = response.meta as GeneralLedgerReportResponse['meta'];
+    if (Array.isArray(response.data)) {
+      return { data: response.data, meta, summary: meta?.statement };
+    }
+    return { data: response.data.data, meta: response.data.meta, summary: response.data };
   },
+
+  getGeneralLedger: (params: GeneralLedgerQueryParams, signal?: AbortSignal) =>
+    apiGet<GeneralLedgerReportResponse>('/finance/ledger/general-ledger', { params, signal }),
 
   getTrialBalance: async (params?: TrialBalanceQueryParams, signal?: AbortSignal): Promise<TrialBalanceReportResponse> => {
     return apiGet<TrialBalanceReportResponse>('/finance/ledger/trial-balance', { params, signal });

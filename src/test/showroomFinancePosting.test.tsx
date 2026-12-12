@@ -48,9 +48,15 @@ describe('showroom Finance API handoff', () => {
     await screen.findByText('JV-11');
     expect(apiGetPaginated).toHaveBeenCalledWith('/finance/journals/showroom',
       expect.objectContaining({ params: { sourceType: 'POS_SALE', limit: 20, page: 1 } }));
-    fireEvent.change(screen.getByLabelText('Journal source'), { target: { value: 'WARRANTY_REPLACEMENT' } });
+    fireEvent.keyDown(screen.getByRole('combobox', { name: /journal source/i }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Warranty replacements' }));
     await screen.findByText('JV-11');
     expect(apiGetPaginated).toHaveBeenLastCalledWith('/finance/journals/showroom',
       expect.objectContaining({ params: { sourceType: 'WARRANTY_REPLACEMENT', limit: 20, page: 1 } }));
+    fireEvent.keyDown(screen.getByRole('combobox', { name: /journal source/i }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'POS cash-outs' }));
+    await screen.findByText('JV-11');
+    expect(apiGetPaginated).toHaveBeenLastCalledWith('/finance/journals/showroom',
+      expect.objectContaining({ params: { sourceType: 'EXPENSE_VOUCHER', limit: 20, page: 1 } }));
   });
 });

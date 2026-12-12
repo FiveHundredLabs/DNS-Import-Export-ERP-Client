@@ -1,10 +1,11 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
 import { GeneralLedgerAccountReport } from '../../api/types';
 import { CoaTreeSelect } from '../../components/CoaTreeSelect';
 import { ReportDateFilterBar, DateFilterState } from './ReportDateFilterBar';
-import { reportPdfService } from '../../services/reportPdfService';
+import { ledgerDocument } from '../../services/financeExportDocuments';
 import { ReportHeaderNav } from './ReportHeaderNav';
 import { formatCurrency, formatDate } from '../../../../utils/formatters';
 import { BookOpen, DollarSign, ArrowDownLeft, ArrowUpRight, Search } from 'lucide-react';
@@ -15,10 +16,11 @@ import { TableLoadingSkeleton, CardGridSkeleton } from '../../../../components/c
 export function GeneralLedgerPage() {
   const [searchParams] = useSearchParams();
   const urlAccountId = searchParams.get('accountId') || '';
-  const { accounts, getGeneralLedger } = useFinanceLedger();
+  const { accounts, getGeneralLedger, loading: accountsLoading, error: accountsError } = useFinanceLedger();
   const [selectedAccountId, setSelectedAccountId] = useState<string>(urlAccountId);
   const [report, setReport] = useState<GeneralLedgerAccountReport | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [reportError, setReportError] = useState(false);
 
   useEffect(() => {
     if (urlAccountId) {
@@ -47,6 +49,7 @@ export function GeneralLedgerPage() {
   const loadReport = useCallback(async () => {
     if (!selectedAccountId) return;
     setLoading(true);
+    setReportError(false);
     try {
       const data = await getGeneralLedger(selectedAccountId, {
         startDate: dateFilter.startDate,
@@ -54,7 +57,7 @@ export function GeneralLedgerPage() {
       });
       setReport(data);
     } catch {
-      // Handled
+      setReportError(true);
     } finally {
       setLoading(false);
     }
@@ -64,16 +67,10 @@ export function GeneralLedgerPage() {
     loadReport();
   }, [loadReport]);
 
-  const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
 
-  const handlePrint = () => {
-    if (!report) {
-      reportPdfService.triggerPrint(`General_Ledger_${selectedAccount?.code || ''}`);
-      return;
-    }
-    const html = reportPdfService.generateGeneralLedgerHtml(report);
-    reportPdfService.printReportHtml(html, `General_Ledger_${selectedAccount?.code || ''}_${dateFilter.startDate}_to_${dateFilter.endDate}`);
-  };
+
+
+  const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
 
   return (
     <div className="space-y-6">
@@ -112,18 +109,23 @@ export function GeneralLedgerPage() {
           <ReportDateFilterBar
             filter={dateFilter}
             onChange={setDateFilter}
-            onPrint={handlePrint}
-            reportTitle={`General_Ledger_${selectedAccount?.code || ''}`}
+            exportDisabled={loading || !report || report.account.id !== selectedAccountId
+              || report.dateRange.start !== dateFilter.startDate || report.dateRange.end !== dateFilter.endDate}
+            exportDocument={async () => ledgerDocument(await getGeneralLedger(selectedAccountId, dateFilter, true))}
           />
         </div>
       </div>
 
       {/* Account Balance Summary Cards & Transactions Table */}
-      {loading ? (
+      {loading || (accountsLoading && !selectedAccountId) ? (
         <div className="space-y-6">
           <CardGridSkeleton count={4} />
           <TableLoadingSkeleton rows={8} cols={7} />
         </div>
+      ) : accountsError || reportError ? (
+        <p role="alert" className="text-sm text-destructive">Could not load the general ledger.</p>
+      ) : !selectedAccountId ? (
+        <FinanceEmptyState title="No ledger accounts available">Add an account in Chart of Accounts before viewing its transactions.</FinanceEmptyState>
       ) : (
         <>
           {report && (
@@ -210,9 +212,7 @@ export function GeneralLedgerPage() {
                   {/* Transactions */}
                   {report?.transactions.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="p-8 text-center text-slate-400">
-                        No transactions recorded for this account during the selected date range.
-                      </td>
+                      <td colSpan={7} className="p-8 text-center text-slate-400"><FinanceEmptyState title="No transactions recorded for this account during the selected date range" compact /></td>
                     </tr>
                   ) : (
                     report?.transactions.map((t, idx) => (

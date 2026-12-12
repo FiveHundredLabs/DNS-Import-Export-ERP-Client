@@ -137,9 +137,11 @@ export function useSubmitCommissionPeriod() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (periodId: string) => commissionsApi.submitPeriod(periodId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: commissionKeys.all });
-      void qc.invalidateQueries({ queryKey: ['performance'] });
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: commissionKeys.all }),
+        qc.invalidateQueries({ queryKey: ['performance'] }),
+      ]);
     },
   });
 }
@@ -148,9 +150,11 @@ export function useApproveCommissionPeriod() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (periodId: string) => commissionsApi.approvePeriod(periodId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: commissionKeys.all });
-      void qc.invalidateQueries({ queryKey: ['performance'] });
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: commissionKeys.all }),
+        qc.invalidateQueries({ queryKey: ['performance'] }),
+      ]);
     },
   });
 }

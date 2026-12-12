@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -8,17 +8,14 @@ import {
 import { Button } from '../../../components/ui/button';
 import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Badge } from '../../../components/ui/badge';
-import { PaymentVoucher } from '../../../types/cashbook';
 import { formatCurrency, formatDate, numberToWordsLKR } from '../../../utils/formatters';
-import { pdfService } from '../../../services/PdfService';
+import { DocumentExportActions } from '../../../components/common/DocumentExportActions';
+import { paymentVoucherDocument, type PrintableVoucherData } from '../services/financeExportDocuments';
 import {
-  Printer,
   X,
   Building2,
   CheckCircle2,
-  ShieldCheck,
   FileText,
-  Download,
   Clock,
   XCircle,
   ExternalLink,
@@ -33,12 +30,13 @@ import {
 } from 'lucide-react';
 
 interface PrintablePaymentVoucherProps {
-  voucher: PaymentVoucher | null;
+  voucher: PrintableVoucherData | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onApprove?: (voucherId: string) => void;
-  onReject?: (voucher: PaymentVoucher) => void;
+  onReject?: (voucher: PrintableVoucherData) => void;
   canApprove?: boolean;
+  draftPreview?: boolean;
 }
 
 export function PrintablePaymentVoucher({
@@ -48,20 +46,12 @@ export function PrintablePaymentVoucher({
   onApprove,
   onReject,
   canApprove = false,
+  draftPreview = false,
 }: PrintablePaymentVoucherProps) {
-  const printRef = useRef<HTMLDivElement>(null);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [sheetWidthMode, setSheetWidthMode] = useState<'standard' | 'full'>('full');
 
   if (!voucher) return null;
-
-  const handlePrint = () => {
-    window.print();
-  };
-
-  const handleDownload = () => {
-    pdfService.downloadPaymentVoucherPdf(voucher, true);
-  };
 
   const isPayment = voucher.voucherType === 'PAYMENT';
   const amountWords = numberToWordsLKR(voucher.amount);
@@ -78,31 +68,6 @@ export function PrintablePaymentVoucher({
       }
     >
       <DialogContent className="h-full flex flex-col p-0 overflow-hidden space-y-0 w-full print:border-none print:shadow-none print:max-w-none print:w-full print:bg-white print:p-0">
-        {/* Style block for pristine A4 modal printing */}
-        <style dangerouslySetInnerHTML={{ __html: `
-          @media print {
-            body * {
-              visibility: hidden;
-            }
-            .voucher-printable-sheet,
-            .voucher-printable-sheet * {
-              visibility: visible;
-            }
-            .voucher-printable-sheet {
-              position: absolute;
-              left: 0;
-              top: 0;
-              width: 100% !important;
-              max-width: 100% !important;
-              margin: 0 !important;
-              padding: 12mm 15mm !important;
-              border: none !important;
-              box-shadow: none !important;
-              background: #ffffff !important;
-            }
-          }
-        `}} />
-
         {/* System View Top Control Bar (Excluded from physical print) */}
         <DialogHeader className="px-5 py-3 border-b border-slate-200 bg-white flex flex-row items-center justify-between shrink-0 print:hidden shadow-2xs mb-0">
           <div className="flex items-center gap-3">
@@ -119,9 +84,9 @@ export function PrintablePaymentVoucher({
                 <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200">
                   {voucher.voucherNumber}
                 </span>
-                {voucher.status === 'APPROVED' ? (
+                {draftPreview ? <Badge variant="outline">Draft</Badge> : ['APPROVED', 'POSTED'].includes(voucher.status) ? (
                   <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px] gap-1 font-semibold">
-                    <CheckCircle2 className="h-3 w-3" /> Approved & Posted
+                    <CheckCircle2 className="h-3 w-3" /> {voucher.status === 'POSTED' ? 'Posted' : 'Approved & Posted'}
                   </Badge>
                 ) : voucher.status === 'PENDING_APPROVAL' ? (
                   <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200 text-[11px] gap-1 font-semibold animate-pulse">
@@ -129,19 +94,16 @@ export function PrintablePaymentVoucher({
                   </Badge>
                 ) : (
                   <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200 text-[11px] gap-1 font-semibold">
-                    <XCircle className="h-3 w-3" /> Rejected
+                    {voucher.status.replace(/_/g, ' ') || 'Status unavailable'}
                   </Badge>
                 )}
               </div>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Statutory dual-authorized accounting order • Live GL Impact Verified
-              </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
             {/* Quick Actions if Pending and Manager */}
-            {voucher.status === 'PENDING_APPROVAL' && canApprove && (
+            {!draftPreview && voucher.status === 'PENDING_APPROVAL' && canApprove && (
               <>
                 {onApprove && (
                   <ConfirmButton
@@ -227,28 +189,7 @@ export function PrintablePaymentVoucher({
               )}
             </Button>
 
-            {/* Download Button */}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleDownload}
-              className="h-8 px-3 border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold gap-1.5 shadow-2xs cursor-pointer"
-              title="Download voucher as standalone HTML / PDF"
-            >
-              <Download className="h-3.5 w-3.5 text-slate-600" />
-              <span className="hidden sm:inline">Download</span>
-            </Button>
-
-            {/* Print Button */}
-            <Button
-              size="sm"
-              onClick={handlePrint}
-              className="h-8 px-3.5 bg-primary hover:bg-primary-hover text-white text-xs font-semibold gap-1.5 shadow-xs cursor-pointer"
-              title="Print voucher on standard A4 paper"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              <span>Print Voucher</span>
-            </Button>
+            <DocumentExportActions load={() => paymentVoucherDocument(voucher, draftPreview)} />
 
             {/* Close */}
             <Button
@@ -266,7 +207,6 @@ export function PrintablePaymentVoucher({
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center bg-slate-200/60">
           {/* Printable Voucher Paper Sheet */}
           <div
-            ref={printRef}
             className={`voucher-printable-sheet w-full bg-white p-8 md:p-12 rounded-xl border border-slate-300/80 shadow-md text-slate-900 print:shadow-none print:border-none print:p-0 print:m-0 transition-all duration-150 ${
               sheetWidthMode === 'full' ? 'max-w-5xl' : 'max-w-3xl'
             }`}
@@ -306,7 +246,7 @@ export function PrintablePaymentVoucher({
                   Date: <span className="font-semibold text-slate-900">{formatDate(voucher.date)}</span>
                 </div>
                 <div className="text-[10px] text-slate-500 mt-0.5 uppercase tracking-wide">
-                  Status: <span className="font-bold">{voucher.status.replace(/_/g, ' ')}</span>
+                  Status: <span className="font-bold">{draftPreview ? 'Draft' : voucher.status.replace(/_/g, ' ')}</span>
                 </div>
               </div>
             </div>
@@ -323,7 +263,7 @@ export function PrintablePaymentVoucher({
                 <div className="text-slate-600 flex items-center gap-2 pt-1">
                   <span className="text-[10px] uppercase font-bold text-slate-400">Category:</span>
                   <span className="inline-block px-2.5 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold border border-slate-200">
-                    {voucher.category.replace(/_/g, ' ')}
+                    {voucher.category?.replace(/_/g, ' ')}
                   </span>
                 </div>
               </div>
@@ -470,76 +410,7 @@ export function PrintablePaymentVoucher({
               </div>
             )}
 
-            {/* 6. Four-Tier Statutory Governance Sign-off Blocks */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 mt-10 pt-5 border-t-2 border-slate-300 text-xs text-center">
-              {/* 1. Prepared By */}
-              <div className="flex flex-col justify-between">
-                <div>
-                  <div className="h-16 border-b border-dashed border-slate-400 flex items-end justify-center pb-1">
-                    <span className="text-xs font-serif italic text-slate-800">
-                      {voucher.createdByName || 'Accounts Clerk'}
-                    </span>
-                  </div>
-                </div>
-                <div className="mt-2">
-                  <div className="font-bold text-slate-800">1. Prepared By</div>
-                  <div className="text-[10px] text-slate-500">Accounts Clerk</div>
-                </div>
-              </div>
-
-              {/* 2. Checked By */}
-              <div className="flex flex-col justify-between">
-                <div>
-                  <div className="h-16 border-b border-dashed border-slate-400 flex items-end justify-center pb-1">
-                    <span className="text-xs text-emerald-700 font-semibold flex items-center justify-center gap-1">
-                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                      Verified System
-                    </span>
-                  </div>
-                </div>
-                <div className="mt-2">
-                  <div className="font-bold text-slate-800">2. Checked By</div>
-                  <div className="text-[10px] text-slate-500">Accountant / Auditor</div>
-                </div>
-              </div>
-
-              {/* 3. Approved By */}
-              <div className="flex flex-col justify-between">
-                <div>
-                  <div className="h-16 border-b border-dashed border-slate-400 flex items-end justify-center pb-1">
-                    {voucher.approvedByName ? (
-                      <span className="text-xs text-emerald-800 font-bold flex items-center justify-center gap-1">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                        {voucher.approvedByName}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-amber-700 font-medium italic">
-                        Pending Sign-Off
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="mt-2">
-                  <div className="font-bold text-slate-800">3. Approved By</div>
-                  <div className="text-[10px] text-slate-500">Finance Manager / Director</div>
-                </div>
-              </div>
-
-              {/* 4. Received By */}
-              <div className="flex flex-col justify-between">
-                <div>
-                  <div className="h-16 border-b border-dashed border-slate-400 flex items-end justify-center pb-1">
-                    <span className="text-[10px] text-slate-400 italic">Signature &amp; NIC</span>
-                  </div>
-                </div>
-                <div className="mt-2">
-                  <div className="font-bold text-slate-800">4. Received By</div>
-                  <div className="text-[10px] text-slate-500">Payee / Carrier Acknowledgment</div>
-                </div>
-              </div>
-            </div>
-
-            {/* 7. Footer Audit Stamp */}
+            {/* Voucher reference */}
             <div className="mt-10 text-center text-[10px] text-slate-400 border-t border-slate-200 pt-3 flex flex-col sm:flex-row items-center justify-between gap-1">
               <span>
                 Generated by DNS ERP Finance Engine • Ref: {voucher.glJournalId || voucher.voucherNumber}

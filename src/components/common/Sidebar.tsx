@@ -30,7 +30,6 @@ import {
   LucideIcon,
   Landmark,
   Zap,
-  Coins,
   Undo2,
   RotateCcw,
   Clock,
@@ -100,12 +99,36 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   // Preserve original navigation context for sidebar category & active item highlighting
   const preservedReturnTo = getOriginalReturnTo(location.state, location.pathname);
-  const effectiveFullUrl = preservedReturnTo || `${location.pathname}${location.search}`;
+  const currentUrl = `${location.pathname}${location.search}`;
+  const effectiveFullUrl = location.pathname.startsWith('/finance') ? currentUrl : preservedReturnTo || currentUrl;
   const [effectivePath, effectiveSearch = ''] = effectiveFullUrl.split('?');
 
   // Automatically activate category when navigating within modules (respecting preserved returnTo context)
   useEffect(() => {
     const p = effectivePath || location.pathname;
+    if (p.startsWith('/finance/') && !isDirector) {
+      if (p === '/finance/my-approvals' || p === '/finance/commissions') {
+        setActiveCategory('approvals');
+        return;
+      }
+      if (p === '/finance/reports' || p.startsWith('/finance/reports/')) {
+        setActiveCategory('reports');
+        return;
+      }
+      if (['/finance/notes', '/finance/ar/credit-notes', '/finance/ap/debit-notes'].includes(p)) {
+        setActiveCategory('finance');
+        return;
+      }
+      if (p.startsWith('/finance/ap/') || ['/finance/expense', '/finance/suppliers'].includes(p)) {
+        setActiveCategory('purchasing');
+        return;
+      }
+      if (p.startsWith('/finance/ar/') || p.startsWith('/finance/collections') ||
+          ['/finance/income', '/finance/receipts/new'].includes(p)) {
+        setActiveCategory('sales');
+        return;
+      }
+    }
     if (isDirector) {
       if (
         p.startsWith('/purchasing/orders') ||
@@ -299,7 +322,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       allowedRoles: [
         'DIRECTOR',
         'MANAGER',
-        'FINANCE_MANAGER',
         'STOCK_MANAGER',
         'SALES_MANAGER',
         'PURCHASING_MANAGER',
@@ -335,19 +357,23 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   // 4. Finance, Banking & Ledger Core (arranged in logical lifecycle order)
   const financeItems: SidebarItem[] = [
+    { id: 'finance-workspace', name: 'Finance Overview', path: '/finance', icon: LayoutDashboard, category: 'finance', exact: true, allowedRoles: ['FINANCE_MANAGER'] },
+    { id: 'finance-my-approvals', name: 'My Approvals', path: '/finance/my-approvals', icon: CheckSquare, category: 'approvals', allowedRoles: ['FINANCE_OFFICER', 'FINANCE_MANAGER'] },
     { id: 'accounts', name: 'Chart of Accounts', path: '/finance/accounts', icon: BookOpen, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'categories', name: 'Categories Registry', path: '/finance/categories', icon: FolderTree, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'income-desk', name: 'Income & Collections', path: '/finance/income', icon: Banknote, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'finance-collection-tracking', name: 'Sales Collection Tracking', path: '/finance/collections', icon: Banknote, category: 'finance', allowedRoles: ['FINANCE_OFFICER', 'FINANCE_MANAGER'] },
-    { id: 'expense-desk', name: 'Expense & Payables', path: '/finance/expense', icon: CreditCard, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'income-desk', name: 'Income & Collections', path: '/finance/income', icon: Banknote, category: 'sales', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'finance-commission-approvals', name: 'Commission Approvals', path: '/finance/commissions', icon: Award, category: 'approvals', allowedRoles: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER'] },
+    { id: 'finance-collection-tracking', name: 'Sales Collection Tracking', path: '/finance/collections', icon: Banknote, category: 'sales', allowedRoles: ['FINANCE_OFFICER', 'FINANCE_MANAGER'] },
+    { id: 'expense-desk', name: 'Expense & Payables', path: '/finance/expense', icon: CreditCard, category: 'purchasing', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'cash-book', name: 'Cash Book & Vouchers', path: '/finance/cash-book', icon: Landmark, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'ap-bills', name: 'Vendor Bill Costing (AP)', path: '/finance/ap/bills', icon: Receipt, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'commercial-notes', name: 'Credit & Debit Notes', path: '/finance/notes', icon: RotateCcw, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'ap-bills', name: 'Vendor Bill Costing (AP)', path: '/finance/ap/bills', icon: Receipt, category: 'purchasing', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'commercial-notes', name: 'Credit & Debit Notes', path: '/finance/notes', icon: RotateCcw, category: 'finance', allowedRoles: ['FINANCE_MANAGER'] },
+    { id: 'finance-suppliers', name: 'Supplier Accounts', path: '/finance/suppliers', icon: Store, category: 'purchasing', allowedRoles: ['FINANCE_MANAGER'] },
     { id: 'journal', name: 'Journal Entry Voucher', path: '/finance/journal/new', icon: Zap, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'ar-pdc', name: 'PDC Vault (1018)', path: '/finance/ar/pdc-vault', icon: Clock, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'ar-pdc', name: 'PDC Vault (1018)', path: '/finance/ar/pdc-vault', icon: Clock, category: 'sales', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'reconciliation', name: 'Bank Reconciliation', path: '/finance/reconciliation', icon: Landmark, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'closing', name: 'Period Closing Lock', path: '/finance/settings/closing', icon: Lock, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'reports-hub', name: 'Financial Reports Hub', path: '/finance/reports', icon: BarChart3, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'reports-hub', name: 'Financial Reports Hub', path: '/finance/reports', icon: BarChart3, category: 'reports', excludedRoles: ['MANAGER', 'DIRECTOR'] },
   ];
 
   // 5. Administration, Field Management & Intelligence
@@ -368,9 +394,9 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'showroom-sales-report', name: 'Showroom Sales Report', path: '/reports/sales/showroom', icon: Store, category: 'reports', allowedRoles: ['SHOWROOM_MANAGER'] },
     { id: 'purchase-reports', name: 'Purchase Reports', path: '/reports/purchasing', icon: ShoppingCart, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER'] },
     { id: 'sales-reports', name: 'Sales Reports', path: '/reports/sales', icon: BarChart3, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER', 'SALES_MANAGER'] },
-    { id: 'sales-collection-report', name: 'Sales Collection Tracking', path: '/reports/sales/collections', icon: Banknote, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'AREA_MANAGER', 'SALES_REP', 'FINANCE_MANAGER', 'FINANCE_OFFICER'] },
+    { id: 'sales-collection-report', name: 'Sales Collection Tracking', path: '/reports/sales/collections', icon: Banknote, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'AREA_MANAGER', 'SALES_REP'] },
     { id: 'inventory-reports', name: 'Inventory Reports', path: '/reports/inventory', icon: Boxes, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER'] },
-    { id: 'finance-reports', name: 'Finance Reports', path: '/reports/finance', icon: Landmark, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER'] },
+    { id: 'finance-reports', name: 'Finance Reports', path: '/reports/finance', icon: Landmark, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER'] },
   ];
 
   // Combined item list in canonical Quick Links order
@@ -406,7 +432,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       if (item.category === 'finance' && !canAccessRoute('/finance')) {
         return false;
       }
-      if (item.category === 'purchasing' && !canAccessRoute('/purchasing') && !canAccessRoute('/purchasing/orders')) {
+      if (item.category === 'purchasing' && !item.path.startsWith('/finance/') && !canAccessRoute('/purchasing') && !canAccessRoute('/purchasing/orders')) {
         return false;
       }
       if (item.category === 'inventory' && !canAccessRoute('/inventory')) {
@@ -532,6 +558,13 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   // Check if a sidebar item's route is currently active (respecting preserved returnTo context)
   const isItemActive = (item: SidebarItem) => {
+    if (item.path === '/finance/income' && ['/finance/receipts/new', '/finance/ar/allocate'].includes(effectivePath)) {
+      return true;
+    }
+    if (item.id === 'commercial-notes' && ['/finance/ar/credit-notes', '/finance/ap/debit-notes'].includes(effectivePath)) return true;
+    if (item.path === '/finance/expense' && ['/finance/ap/payments/new', '/finance/ap/advances'].includes(effectivePath)) {
+      return true;
+    }
     if (item.path.includes('?')) {
       return effectiveFullUrl === item.path;
     }
@@ -575,7 +608,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           to={item.path}
           end={item.exact || isCustomerMasterExempt || isCashInHandExempt}
           onClick={onClose}
-          className="flex items-center gap-2 min-w-0 flex-1 px-2 py-1.5 focus:outline-none"
+          className="flex min-h-9 items-center gap-2 min-w-0 flex-1 px-2 py-1.5 focus-visible:outline-primary"
         >
           <Icon className={cn('h-3.5 w-3.5 shrink-0 transition-colors text-slate-500 group-hover:text-slate-700', active && 'text-slate-900')} />
           <span className="truncate">{item.name}</span>
@@ -879,7 +912,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                       No modules available
                     </div>
                   ) : (
-                    displayedItems.map((item) => renderItemRow(item))
+                    displayedItems.map(renderItemRow)
                   )}
                 </div>
               </div>

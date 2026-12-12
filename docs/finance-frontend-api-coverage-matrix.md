@@ -232,3 +232,9 @@
   - `test/finance-reports-vouchers-closing.e2e-spec.ts`: 12 tests passing (100%)
   - `test/warranty-finance.e2e-spec.ts`: 5 tests passing (100%)
   - **Combined Total**: 26 / 26 tests passing (100%) on PostgreSQL `dns_erp_dev`
+
+## Finance document exports
+
+Use `DocumentExportActions` with a loader that returns an `ExportDocument`. Pass typed API rows through `documentTable` and select the exported fields explicitly. Keep money and quantities numeric and use the column format to control display. Each table becomes a worksheet, with page width fitted to A4 and the table header repeated when printed. PDF tables repeat headers over page breaks and end with a generated timestamp in Asia/Colombo.
+
+The monthly audit, General Ledger, and commission exports read all API pages in the selected scope. General Ledger exposes account and period totals under `meta.statement`, alongside the paginated rows in `data`. The VAT summary exports figures returned by the ledger API. RAMIS schedule actions use the existing statutory CSV and XML formats.
