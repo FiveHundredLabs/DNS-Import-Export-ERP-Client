@@ -61,6 +61,7 @@ export function DirectorDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const palette = useExecutiveChartPalette();
   const valuationQuery = useStockValuation({ page: 1, pageSize: 1 });
+  const valuationSummary = valuationQuery.data?.summary;
 
   const [range, setRange] = useState<DashboardRange>('30d');
   const [selectedAreaId, setSelectedAreaId] = useState<string>('ALL');
@@ -406,9 +407,9 @@ export function DirectorDashboard() {
                   Good in-house stock value
                 </div>
                 <div className="mt-0.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                  {valuationQuery.data ? formatCompactLkr(Number(valuationQuery.data.summary.goodInHouseStockValue)) : '—'}
+                  {valuationSummary?.goodInHouseStockValue != null ? formatCompactLkr(Number(valuationSummary.goodInHouseStockValue)) : '—'}
                 </div>
-                {Boolean(valuationQuery.data?.summary.incompleteBatchCount) && <div className="mt-1 text-[10px] text-amber-700">Excludes {valuationQuery.data?.summary.incompleteBatchCount} unpriced batch(es)</div>}
+                {Boolean(valuationSummary?.incompleteBatchCount) && <div className="mt-1 text-[10px] text-amber-700">Excludes {valuationSummary?.incompleteBatchCount} unpriced batch(es)</div>}
               </div>
               <div className="h-9 w-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center border border-teal-200/70">
                 <Boxes className="h-4 w-4" />
