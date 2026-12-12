@@ -31,8 +31,6 @@ export interface ProductInventoryBatch {
   grnNumber: string | null;
   availableQuantity: number;
   reservedQuantity: number;
-  dispatchQuantity: number;
-  deliveredQuantity: number;
   landedUnitCost: number;
   sellingPrice: number;
   status: 'ACTIVE' | 'HOLD' | 'DEPLETED';
