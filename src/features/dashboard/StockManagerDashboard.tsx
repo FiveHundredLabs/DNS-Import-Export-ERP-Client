@@ -30,6 +30,7 @@ export function StockManagerDashboard() {
 
   const { data: dashboard, isPending, isError, error, refetch } = useInventoryDashboard();
   const valuationQuery = useStockValuation({ page: 1, pageSize: 1 });
+  const valuationSummary = valuationQuery.data?.summary;
 
   if (isPending && !dashboard) {
     return <DashboardLoadingSkeleton />;
@@ -129,8 +130,8 @@ export function StockManagerDashboard() {
             7-Stage Stock Summary (Main Warehouse)
           </CardTitle>
           <div className="text-right">
-            <span className="font-mono text-xs font-bold text-slate-700 tabular-nums">Good in-house stock value: {valuationQuery.data ? formatCurrency(Number(valuationQuery.data.summary.goodInHouseStockValue)) : '—'}</span>
-            {Boolean(valuationQuery.data?.summary.incompleteBatchCount) && <p className="text-[10px] text-amber-700">Excludes {valuationQuery.data?.summary.incompleteBatchCount} unpriced batch(es)</p>}
+            <span className="font-mono text-xs font-bold text-slate-700 tabular-nums">Good in-house stock value: {valuationSummary?.goodInHouseStockValue != null ? formatCurrency(Number(valuationSummary.goodInHouseStockValue)) : '—'}</span>
+            {Boolean(valuationSummary?.incompleteBatchCount) && <p className="text-[10px] text-amber-700">Excludes {valuationSummary?.incompleteBatchCount} unpriced batch(es)</p>}
           </div>
         </CardHeader>
         <CardContent className="p-4">
