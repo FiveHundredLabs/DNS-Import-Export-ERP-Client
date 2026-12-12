@@ -4,6 +4,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ordersApi } from '../../api/orders/orders.api';
 import { orderQueryKeys } from '../../api/orders/orders.hooks';
 import { Button } from '../../components/ui/button';
+import { toast } from 'sonner';
+import axios from 'axios';
 import { InvoicePrintDocument, printInvoiceDocument } from '../invoices/InvoicePrintDocument';
 
 export function ProFormaInvoicePreviewPage() {
@@ -28,7 +30,9 @@ export function ProFormaInvoicePreviewPage() {
           <AlertCircle className="mx-auto h-9 w-9 text-rose-500" />
           <h1 className="mt-3 text-lg font-semibold text-slate-900">Unable to load invoice preview</h1>
           <p className="mt-2 text-sm text-slate-600" role="alert">
-            {query.error instanceof Error ? query.error.message : 'The Sales Order could not be found.'}
+            {axios.isAxiosError(query.error) && typeof query.error.response?.data?.message === 'string' && query.error.response.data.message.startsWith('Cannot GET ')
+              ? 'The Pro Forma Invoice service is unavailable. Please contact your administrator to deploy the latest API.'
+              : query.error instanceof Error ? query.error.message : 'The Sales Order could not be found.'}
           </p>
           <Button className="mt-5" variant="outline" onClick={back}>
             <ArrowLeft className="mr-2 h-4 w-4" /> Back to Sales Order
@@ -44,7 +48,7 @@ export function ProFormaInvoicePreviewPage() {
         <Button variant="ghost" onClick={back}>
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to Sales Order
         </Button>
-        <Button onClick={() => void printInvoiceDocument()}>
+        <Button onClick={() => void printInvoiceDocument().catch(() => toast.error('The company logo could not be loaded. Please reload the preview before printing.'))}>
           <Printer className="mr-2 h-4 w-4" /> Print / Save PDF
         </Button>
       </div>
