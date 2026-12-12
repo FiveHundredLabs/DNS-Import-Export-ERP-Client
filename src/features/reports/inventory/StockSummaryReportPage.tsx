@@ -33,9 +33,9 @@ export function StockSummaryReportPage() {
   return <ReportPageShell backPath="/reports/inventory" backLabel="Back to Inventory Reports" title="Stock Summary Report" subtitle="Current stock by product across the single warehouse." badge="Live Stock" badgeColor="bg-blue-50 text-blue-700 border-blue-200">
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
       <KpiCard label="Products" value={(summary.data?.productCount ?? meta?.total ?? 0).toLocaleString()} sub="All matching products" color="default" />
-      <KpiCard label="Available" value={(summary.data?.stages.available ?? 0).toLocaleString()} sub="All matching stock" color="green" />
-      <KpiCard label="Reserved" value={(summary.data?.stages.reserved ?? 0).toLocaleString()} sub="All matching stock" color="blue" />
-      <KpiCard label="Damaged" value={(summary.data?.stages.damaged ?? 0).toLocaleString()} sub="All matching stock" color="red" />
+      <KpiCard label="Available" value={(summary.data?.stages?.available ?? 0).toLocaleString()} sub="All matching stock" color="green" />
+      <KpiCard label="Reserved" value={(summary.data?.stages?.reserved ?? 0).toLocaleString()} sub="All matching stock" color="blue" />
+      <KpiCard label="Damaged" value={(summary.data?.stages?.damaged ?? 0).toLocaleString()} sub="All matching stock" color="red" />
     </div>
     <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Boxes className="h-4 w-4 text-primary" /><span className="text-sm font-semibold">Stock by Product · page {meta?.page ?? 1} of {meta?.totalPages ?? 1}</span></div><span className="text-xs text-slate-500">As of {summary.data?.asOf ? new Date(summary.data.asOf).toLocaleString() : 'latest stock update'}</span></div>
     {query.isError ? <div role="alert" className="flex items-center gap-2 rounded border border-rose-200 bg-rose-50 p-4 text-rose-800"><AlertCircle className="h-4 w-4" />Stock summary could not be loaded. Refresh and try again.</div> : query.isPending ? <p role="status">Loading current stock?</p> : <SortableTable columns={columns} data={rows as unknown as Record<string, unknown>[]} />}

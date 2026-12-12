@@ -85,6 +85,10 @@ export function InventoryDashboardPage() {
     { page: inventoryPage, pageSize: inventoryPageSize, search: inventorySearch || undefined },
     { enabled: activeTab === 'LEDGER' },
   );
+  const inventoryLedgerRows = Array.isArray(inventoryLedgerQuery.data?.data)
+    ? inventoryLedgerQuery.data.data
+    : [];
+  const inventoryLedgerMeta = inventoryLedgerQuery.data?.meta;
   const stockBalances = stockBalancesQuery.data?.data ?? [];
 
   const [selectedProduct, setSelectedProduct] = useState<StockBalanceApiItem | null>(null);
@@ -522,7 +526,7 @@ export function InventoryDashboardPage() {
                 />
               </div>
               <Badge variant="outline" className="shrink-0 bg-slate-50 font-mono text-xs text-slate-600">
-                {inventoryLedgerQuery.data?.meta.total ?? 0} products
+                {inventoryLedgerMeta?.total ?? 0} products
               </Badge>
             </div>
           </CardHeader>
@@ -544,7 +548,7 @@ export function InventoryDashboardPage() {
               </div>
             )}
 
-            {!inventoryLedgerQuery.isPending && !inventoryLedgerQuery.isError && inventoryLedgerQuery.data?.data.length === 0 && (
+            {!inventoryLedgerQuery.isPending && !inventoryLedgerQuery.isError && inventoryLedgerRows.length === 0 && (
               <div className="p-12 text-center">
                 <Package className="mx-auto mb-2 h-8 w-8 text-slate-300" />
                 <p className="font-medium text-slate-800">No products found</p>
@@ -554,7 +558,7 @@ export function InventoryDashboardPage() {
               </div>
             )}
 
-            {!inventoryLedgerQuery.isPending && inventoryLedgerQuery.data && inventoryLedgerQuery.data.data.length > 0 && (
+            {!inventoryLedgerQuery.isPending && !inventoryLedgerQuery.isError && inventoryLedgerRows.length > 0 && (
               <>
                 <Table className="min-w-[900px]">
                   <TableHeader>
@@ -570,7 +574,7 @@ export function InventoryDashboardPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {inventoryLedgerQuery.data.data.map((item) => (
+                    {inventoryLedgerRows.map((item) => (
                       <TableRow key={item.productId} className="h-14">
                         <TableCell>
                           <button
@@ -608,8 +612,8 @@ export function InventoryDashboardPage() {
                 </Table>
                 <div className="border-t border-slate-100 px-4 py-3 sm:px-5">
                   <PaginationControls
-                    currentPage={inventoryLedgerQuery.data.meta.page}
-                    totalItems={inventoryLedgerQuery.data.meta.total}
+                    currentPage={inventoryLedgerMeta?.page ?? inventoryPage}
+                    totalItems={inventoryLedgerMeta?.total ?? inventoryLedgerRows.length}
                     pageSize={inventoryPageSize}
                     onPageChange={setInventoryPage}
                     onPageSizeChange={(size) => {
