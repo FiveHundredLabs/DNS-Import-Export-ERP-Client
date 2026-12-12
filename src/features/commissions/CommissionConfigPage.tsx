@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { canReviewFinanceCommissions } from '../../rules/permissions';
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import {
@@ -81,7 +83,7 @@ export function CommissionConfigPage() {
     role === 'FINANCE_MANAGER';
   const canEditConfig = role === 'DIRECTOR' || role === 'MANAGER';
   const canManageTargets = role === 'DIRECTOR' || role === 'MANAGER';
-  const canApprove = role === 'FINANCE_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
+  const canReviewInFinance = canReviewFinanceCommissions(role);
 
   const [activeTab, setActiveTab] = useState<'config' | 'targets' | 'reports'>(
     canEditConfig ? 'config' : 'reports',
@@ -262,7 +264,7 @@ export function CommissionConfigPage() {
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                 {canEditConfig
-                  ? 'Role-scoped commission schemes, configurable periods, targets, and period approval.'
+                  ? 'Role-scoped commission schemes, configurable periods, and sales targets.'
                   : 'Review employee commission calculations, formulas, and period breakdown details.'}
               </p>
             </div>
@@ -304,7 +306,7 @@ export function CommissionConfigPage() {
                 }`}
               >
                 <Calendar className="h-3.5 w-3.5" />
-                Reports &amp; Approval
+                Reports
               </button>
             </div>
           )}
@@ -733,7 +735,7 @@ export function CommissionConfigPage() {
                               confirmMessage="Active schemes will expire at the start of the next commission period; future scheduled schemes will be cancelled immediately."
                               confirmLabel="Deactivate"
                               confirmVariant="destructive"
-                              onConfirm={() => deactivateConfig.mutateAsync(s.id)}
+                              onConfirm={async () => { await deactivateConfig.mutateAsync(s.id); }}
                               className="text-rose-600 text-xs"
                             >
                               Deactivate
@@ -761,13 +763,17 @@ export function CommissionConfigPage() {
         />
       )}
 
-      {/* TAB 3: REPORTS & APPROVAL */}
+      {canReviewInFinance && (
+        <Link to="/finance/commissions" className="inline-block text-sm font-medium text-primary underline">
+          Open Finance commission approvals
+        </Link>
+      )}
+      {/* Reports */}
       {(!canEditConfig || activeTab === 'reports') && (
         <CommissionReportTab
           periods={periods}
           selectedPeriodId={selectedPeriodId}
           onSelectPeriod={setSelectedPeriodId}
-          canApprove={canApprove}
         />
       )}
 

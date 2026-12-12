@@ -1,3 +1,4 @@
+import { DocumentExportActions } from '../../components/common/DocumentExportActions';
 import React, { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useSmartBack } from '../../hooks/useSmartBack';
@@ -5,6 +6,7 @@ import { useInvoicePayment } from '../../api/invoice-payments/invoice-payments.h
 import { CollectionReceiptModal } from './components/CollectionReceiptModal';
 import {
   CollectionReceiptPayload,
+  collectionReceiptDocument,
   downloadCollectionReceiptPdf,
   shareCollectionReceiptOnWhatsApp,
 } from '../../services/CollectionReceiptService';
@@ -138,27 +140,33 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setReceiptOpen(true)}
-            className="gap-1.5 text-xs"
-          >
-            <Printer className="h-3.5 w-3.5" /> Thermal Receipt
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const file = downloadCollectionReceiptPdf(receiptPayload);
-              toast.success(`Downloaded ${file}`);
-            }}
-            className="gap-1.5 text-xs"
-          >
-            <FileDown className="h-3.5 w-3.5" /> Save PDF
-          </Button>
+          {backPath === '/finance/collections' ? (
+            <DocumentExportActions load={() => collectionReceiptDocument(receiptPayload)} />
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setReceiptOpen(true)}
+                className="gap-1.5 text-xs"
+              >
+                <Printer className="h-3.5 w-3.5" /> Thermal Receipt
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const file = downloadCollectionReceiptPdf(receiptPayload);
+                  toast.success(`Downloaded ${file}`);
+                }}
+                className="gap-1.5 text-xs"
+              >
+                <FileDown className="h-3.5 w-3.5" /> Save PDF
+              </Button>
+            </>
+          )}
           <Button
             type="button"
             variant="outline"

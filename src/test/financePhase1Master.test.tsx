@@ -4,7 +4,6 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Decimal from 'decimal.js';
 import { financeRepository } from '../features/finance/api';
 import { createAccountSchema, createJournalEntrySchema } from '../features/finance/api/types';
-import { FinanceDashboardPage } from '../features/finance/pages/FinanceDashboardPage';
 import { ChartOfAccountsPage } from '../features/finance/pages/ChartOfAccountsPage';
 import { ManualJournalPage } from '../features/finance/pages/journal/ManualJournalPage';
 import { App } from '../App';
@@ -374,33 +373,6 @@ describe('Phase 1: Master Implementation Guide Test Suite', () => {
       const bankAfter = accountsAfter.find((a) => a.code === '1010')!.currentBalance;
       // Asset debited -> increases balance
       expect(bankAfter).toBe(bankBefore + 30000);
-    });
-  });
-
-  describe('6. Finance Executive Dashboard One-Click Operational Workflows', () => {
-    it('renders the 5 daily operational workflows on the Finance Dashboard with correct links', () => {
-      render(
-        <MemoryRouter>
-          <FinanceDashboardPage />
-        </MemoryRouter>
-      );
-
-      // Verify the 5 workflows are rendered
-      expect(screen.getByText('Review Pending Receipts')).toBeDefined();
-      expect(screen.getByText('Cost Pending GRNs')).toBeDefined();
-      expect(screen.getAllByText('Pay Suppliers').length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText('Post Manual Journal').length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText('Reconcile Bank').length).toBeGreaterThanOrEqual(1);
-
-      // Verify direct 1-click links point to the 5 exact operational paths
-      const links = screen.getAllByRole('link');
-      const hrefs = links.map((l) => l.getAttribute('href'));
-
-      expect(hrefs).toContain('/finance/ar/approvals');
-      expect(hrefs).toContain('/finance/ap/bills');
-      expect(hrefs).toContain('/finance/ap/payments/new');
-      expect(hrefs).toContain('/finance/journal/new');
-      expect(hrefs).toContain('/finance/reconciliation');
     });
   });
 

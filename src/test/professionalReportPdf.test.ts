@@ -1,252 +1,124 @@
-import { describe, it, expect, vi } from 'vitest';
-import { reportPdfService, DEFAULT_COMPANY_INFO } from '../features/finance/services/reportPdfService';
-import {
-  ProfitLossReport,
-  BalanceSheetReport,
-  TrialBalanceReport,
-  GeneralLedgerAccountReport,
-  VatReport,
-} from '../features/finance/api/types';
+import { strFromU8, unzipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { documentTable } from '../services/documentExport';
+import { buildExcel } from '../services/documentExport/excel';
+import { buildPdf } from '../services/documentExport/pdf';
+import { displayValue } from '../services/documentExport/model';
+import type { ExportDocument } from '../services/documentExport';
+import { collectPages } from '../utils/collectPages';
+import { paymentVoucherDocument, printableFinanceVoucher, profitLossDocument } from '../features/finance/services/financeExportDocuments';
 
-describe('Professional Financial Report PDF Generation Service', () => {
-  it('formats currency numbers accurately according to accounting conventions', () => {
-    expect(reportPdfService.formatCurrency(1250000)).toBe('LKR 1,250,000.00');
-    expect(reportPdfService.formatCurrency(-45000.5)).toBe('(LKR 45,000.50)');
-    expect(reportPdfService.formatCurrency(0)).toBe('LKR 0.00');
-  });
+const printed = new Date('2026-12-12T07:35:27.000Z');
+const report: ExportDocument = {
+  title: 'General Ledger Statement',
+  filename: 'General_Ledger',
+  details: [['Period', '2026-12-01 to 2026-12-12']],
+  tables: [
+    documentTable('Transactions', Array.from({ length: 150 }, (_, index) => ({
+      // A string beginning with "=" must remain literal in Excel.
+      reference: index === 0 ? '=1+1' : `ROW-${String(index + 1).padStart(3, '0')}`,
+      description: index === 17 ? `${'Long account line '.repeat(800)}END-OF-LONG-ROW` : 'Journal settlement',
+      debit: index === 0 ? -2150.25 : index,
+    })), [
+      { label: 'Reference', value: (row) => row.reference },
+      { label: 'Description', value: (row) => row.description, width: 3 },
+      { label: 'Debit (LKR)', value: (row) => row.debit, format: 'amount' },
+    ]),
+  ],
+};
 
-  it('generates corporate header with official company registration and compliance watermark', () => {
-    const headerHtml = reportPdfService.generateHeaderHtml(
-      'Statement of Financial Position (Balance Sheet)',
-      'Statutory statement of assets, liabilities, and owners equity.',
-      'As of: 2026-10-31'
-    );
-
-    expect(headerHtml).toContain(DEFAULT_COMPANY_INFO.legalName);
-    expect(headerHtml).toContain(DEFAULT_COMPANY_INFO.companyReg);
-    expect(headerHtml).toContain(DEFAULT_COMPANY_INFO.vatRegNo);
-    expect(headerHtml).toContain('AUDITED STATUTORY RECORD');
-    expect(headerHtml).toContain('Statement of Financial Position (Balance Sheet)');
-    expect(headerHtml).toContain('As of: 2026-10-31');
-  });
-
-  it('generates 3-tier corporate governance and certification signature block with board seal', () => {
-    const sigHtml = reportPdfService.generateSignatureBlockHtml({
-      date: '2026-10-31',
+describe('Finance document exports', () => {
+  it('renders every PDF page from data, repeats headers and stamps only the final page', () => {
+    const pdf = buildPdf(report, printed);
+    const pages = pdf.internal.pages.slice(1).map((lines) => lines.join('\n'));
+    expect(pdf.output().startsWith('%PDF-')).toBe(true);
+    expect(pages.length).toBeGreaterThan(3);
+    pages.forEach((page, index) => {
+      expect(page).toContain('(Reference)');
+      expect(page).toContain(`(Page ${index + 1} of ${pages.length})`);
+      expect(page.includes('System generated')).toBe(index === pages.length - 1);
     });
-
-    expect(sigHtml).toContain('1. Prepared By');
-    expect(sigHtml).toContain('K. M. Jayawardena, ACMA');
-    expect(sigHtml).toContain('2. Reviewed &amp; Verified By');
-    expect(sigHtml).toContain('H. P. Samarasekara, ACA');
-    expect(sigHtml).toContain('3. Approved By');
-    expect(sigHtml).toContain('D. N. Senanayake');
-    expect(sigHtml).toContain('Board Seal');
-    expect(sigHtml).toContain('SEAL');
+    expect(pages.at(-1)).toContain('13:05:27');
+    const text = pages.join('\n');
+    expect(text).toContain('ROW-002');
+    expect(text).toContain('ROW-150');
+    expect(text).toContain('END-OF-LONG-ROW');
+    expect(text).not.toMatch(/Signature|Prepared By|Board Seal/);
+    expect(displayValue(-2150.25, 'amount')).toBe('(2,150.25)');
   });
 
-  it('generates professional HTML document for Profit & Loss Statement', () => {
-    const mockReport: ProfitLossReport = {
-      dateRange: { start: '2026-01-01', end: '2026-10-31' },
-      revenueItems: [
-        { accountId: 'acc-4010', code: '4010', accountName: 'Trading Sales Revenue', amount: 5000000 },
-      ],
-      totalRevenue: 5000000,
-      cogsItems: [
-        { accountId: 'acc-5010', code: '5010', accountName: 'Cost of Goods Sold - Landed', amount: 3200000 },
-      ],
-      totalCogs: 3200000,
-      grossProfit: 1800000,
-      expenseItems: [
-        { accountId: 'acc-6010', code: '6010', accountName: 'Office & Admin Rent', amount: 450000 },
-      ],
-      totalOperatingExpenses: 450000,
-      netOperatingProfit: 1350000,
-    };
-
-    const html = reportPdfService.generateProfitLossHtml(mockReport);
-
-    expect(html).toContain('<!DOCTYPE html>');
-    expect(html).toContain('Statement of Comprehensive Income (Profit & Loss)');
-    expect(html).toContain('Trading Sales Revenue');
-    expect(html).toContain('5,000,000.00');
-    expect(html).toContain('3,200,000.00');
-    expect(html).toContain('1,800,000.00');
-    expect(html).toContain('1,350,000.00');
-    expect(html).toContain('Net Operating Profit (Bottom Line)');
-    expect(html).toContain('K. M. Jayawardena');
-    expect(html).toContain('D. N. Senanayake');
+  it('writes a real workbook with all rows, numeric amounts and printable repeating headers', () => {
+    const files = unzipSync(new Uint8Array(buildExcel(report, printed)));
+    const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
+    const workbook = strFromU8(files['xl/workbook.xml']);
+    expect(strFromU8(files['[Content_Types].xml'])).toContain('spreadsheetml.sheet.main+xml');
+    expect(sheet).toContain('<c r="A6" s="0" t="inlineStr"><is><t xml:space="preserve">=1+1</t>');
+    expect(sheet).toContain('<c r="C6" s="3"><v>-2150.25</v>');
+    expect(sheet).toContain('ROW-150');
+    expect(sheet).toContain('END-OF-LONG-ROW');
+    expect(sheet).toContain('fitToWidth="1" fitToHeight="0"');
+    expect(sheet).toContain('System generated | Printed');
+    expect(workbook).toContain("'Transactions'!$5:$5");
   });
 
-  it('generates professional HTML document for Balance Sheet', () => {
-    const mockReport: BalanceSheetReport = {
-      asOfDate: '2026-10-31',
-      currentAssets: [
-        { accountId: 'acc-1010', code: '1010', accountName: 'Commercial Bank Operating Account', amount: 4500000 },
-      ],
-      totalCurrentAssets: 4500000,
-      nonCurrentAssets: [
-        { accountId: 'acc-1510', code: '1510', accountName: 'Warehouse Equipment', amount: 2000000 },
-      ],
-      totalNonCurrentAssets: 2000000,
-      totalAssets: 6500000,
-      currentLiabilities: [
-        { accountId: 'acc-2010', code: '2010', accountName: 'Accounts Payable - Trade', amount: 1500000 },
-      ],
-      totalCurrentLiabilities: 1500000,
-      longTermLiabilities: [],
-      totalLongTermLiabilities: 0,
-      totalLiabilities: 1500000,
-      equityItems: [
-        { accountId: 'acc-3010', code: '3010', accountName: 'Stated Ordinary Capital', amount: 3500000 },
-      ],
-      retainedEarnings: 1500000,
-      totalEquity: 5000000,
-      totalLiabilitiesAndEquity: 6500000,
-      isBalanced: true,
-      discrepancy: 0,
-    };
-
-    const html = reportPdfService.generateBalanceSheetHtml(mockReport);
-
-    expect(html).toContain('Statement of Financial Position (Balance Sheet)');
-    expect(html).toContain('Total Assets (A)');
-    expect(html).toContain('6,500,000.00');
-    expect(html).toContain('Total Liabilities &amp; Equity (L + E)');
-    expect(html).toContain('Balanced (Δ 0.00)');
+  it('exports a saved API voucher with its actual status, accounts, and reference', () => {
+    const voucher = printableFinanceVoucher({
+      id: 'voucher-id',
+      voucherNumber: 'PV-0031',
+      type: 'PAYMENT',
+      transactionDate: '2026-12-12T00:00:00.000Z',
+      amount: '2500.7500',
+      liquidAccountId: 'bank',
+      liquidAccount: { id: 'bank', code: '1017', name: 'Settlement Account' },
+      offsetAccountId: 'offset',
+      offsetAccount: { id: 'offset', code: '2010', name: 'Accounts Payable' },
+      partyName: 'Test supplier',
+      narration: 'Bill settlement',
+      paymentMethod: 'BANK_TRANSFER',
+      referenceNumber: 'BANK-124',
+      journalEntryId: 'journal',
+      journalEntry: { id: 'journal', entryNumber: 'JE-093', status: 'POSTED' },
+      createdBy: { id: 'user', fullName: 'Finance clerk' },
+      createdAt: '2026-12-12T00:00:00.000Z',
+      updatedAt: '2026-12-12T00:00:00.000Z',
+    });
+    const document = paymentVoucherDocument(voucher);
+    expect(document.details).toContainEqual(['Status', 'POSTED']);
+    expect(document.details).toContainEqual(['Reference', 'BANK-124']);
+    expect(document.tables[0].rows).toEqual([
+      ['Bill settlement', '1017 Settlement Account', '2010 Accounts Payable', 2500.75],
+    ]);
   });
 
-  it('generates professional HTML document for Trial Balance', () => {
-    const mockReport: TrialBalanceReport = {
-      asOfDate: '2026-10-31',
-      items: [
-        {
-          accountId: 'acc-1010',
-          code: '1010',
-          name: 'Commercial Bank Account',
-          accountClass: 'ASSET',
-          accountSubClass: 'CURRENT_ASSET',
-          debit: 5000000,
-          credit: 0,
-        },
-        {
-          accountId: 'acc-3010',
-          code: '3010',
-          name: 'Stated Capital',
-          accountClass: 'EQUITY',
-          accountSubClass: 'EQUITY',
-          debit: 0,
-          credit: 5000000,
-        },
-      ],
-      totalDebit: 5000000,
-      totalCredit: 5000000,
-      isBalanced: true,
-      discrepancy: 0,
+  it('keeps rows present only in the prior reporting period', () => {
+    const statement = {
+      dateRange: { start: '2026-12-01', end: '2026-12-31' },
+      revenueItems: [], totalRevenue: 0, cogsItems: [], totalCogs: 0, grossProfit: 0,
+      expenseItems: [], totalOperatingExpenses: 0, netOperatingProfit: 0,
     };
+    const exported = profitLossDocument(statement, {
+      ...statement,
+      dateRange: { start: '2026-11-01', end: '2026-11-30' },
+      revenueItems: [{ accountId: 'old-account', accountName: 'Prior revenue', code: '04100', amount: 240 }],
+      totalRevenue: 240,
+    });
+    expect(exported.tables[1].rows).toEqual([['04100', 'Prior revenue', 0, 240]]);
+  });
+});
 
-    const html = reportPdfService.generateTrialBalanceHtml(mockReport);
+describe('Report API pagination', () => {
+  const first = { data: ['1', '2'], meta: { page: 1, total: 3, pageSize: 2 } };
 
-    expect(html).toContain('Trial Balance Statement');
-    expect(html).toContain('Total Trial Balance');
-    expect(html).toContain('Commercial Bank Account');
-    expect(html).toContain('Stated Capital');
-    expect(html).toContain('Equilibrium Verification');
+  it('reads through the final API page', async () => {
+    const rows = await collectPages(first, async (page) => ({
+      data: ['3'], meta: { page, total: 3, pageSize: 2 },
+    }), (id) => id);
+    expect(rows).toEqual(['1', '2', '3']);
   });
 
-  it('generates professional HTML document for General Ledger Statement', () => {
-    const mockReport: GeneralLedgerAccountReport = {
-      account: {
-        id: 'acc-1010',
-        code: '1010',
-        name: 'Operating Bank Account',
-        classification: 'ASSET',
-        accountClass: 'ASSET',
-        accountType: 'Current Asset',
-        accountSubClass: 'CURRENT_ASSET',
-        accountSubType: 'Bank & Cash',
-        isSystem: true,
-        isActive: true,
-        currentBalance: 1250000,
-        currency: 'LKR',
-        createdAt: '2026-01-01',
-        updatedAt: '2026-10-31',
-      },
-      dateRange: { start: '2026-01-01', end: '2026-10-31' },
-      openingBalance: 1000000,
-      transactions: [
-        {
-          journalId: 'j-1',
-          entryNumber: 'JE-2026-001',
-          date: '2026-02-15',
-          description: 'Customer Collection - Alpha Trade',
-          source: 'AR_RECEIPT',
-          debit: 500000,
-          credit: 0,
-          runningBalance: 1500000,
-        },
-      ],
-      closingBalance: 1500000,
-      totalDebits: 500000,
-      totalCredits: 0,
-    };
-
-    const html = reportPdfService.generateGeneralLedgerHtml(mockReport);
-
-    expect(html).toContain('General Ledger Statement: 1010 - Operating Bank Account');
-    expect(html).toContain('JE-2026-001');
-    expect(html).toContain('Customer Collection - Alpha Trade');
-    expect(html).toContain('Opening balance brought forward');
-  });
-
-  it('generates professional HTML document for VAT Summary Report', () => {
-    const mockReport: VatReport = {
-      dateRange: { start: '2026-01-01', end: '2026-10-31' },
-      taxableSales: 10000000,
-      vatCollected: 1800000,
-      vatPaidOnPurchases: 900000,
-      netVatPayable: 900000,
-      transactions: [
-        {
-          date: '2026-03-10',
-          invoiceNumber: 'INV-2026-0042',
-          customerName: 'Lanka Industrial Supplies',
-          customerTin: '102938475',
-          taxableAmount: 1000000,
-          vatAmount: 180000,
-        },
-      ],
-    };
-
-    const html = reportPdfService.generateVatReportHtml(mockReport);
-
-    expect(html).toContain('Statutory VAT Return & RAMIS Tax Filing Statement');
-    expect(html).toContain('Lanka Industrial Supplies');
-    expect(html).toContain('INV-2026-0042');
-    expect(html).toContain('102938475');
-    expect(html).toContain('180,000.00');
-    expect(html).toContain('Net IRD Tax Payable');
-  });
-
-  it('triggers printReportHtml safely using isolated window write or fallback download', () => {
-    const mockWindow = {
-      document: {
-        open: vi.fn(),
-        write: vi.fn(),
-        close: vi.fn(),
-      },
-      focus: vi.fn(),
-      print: vi.fn(),
-      onload: null,
-    };
-    const openSpy = vi.spyOn(window, 'open').mockReturnValue(mockWindow as unknown as Window);
-
-    reportPdfService.printReportHtml('<div>Test Financial Report</div>', 'Test_Title');
-
-    expect(openSpy).toHaveBeenCalledWith('', '_blank');
-    expect(mockWindow.document.write).toHaveBeenCalledWith('<div>Test Financial Report</div>');
-    expect(mockWindow.document.close).toHaveBeenCalled();
-
-    openSpy.mockRestore();
+  it('rejects an overlapping page rather than exporting a duplicate or missing row', async () => {
+    await expect(collectPages(first, async (page) => ({
+      data: ['2'], meta: { page, total: 3, pageSize: 2 },
+    }), (id) => id)).rejects.toThrow('Report data changed during export');
   });
 });

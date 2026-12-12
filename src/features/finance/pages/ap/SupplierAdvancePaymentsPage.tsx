@@ -1,3 +1,5 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { Select } from '../../../../components/ui/select';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apService, VendorBill } from '../../services/apService';
@@ -532,7 +534,7 @@ export function SupplierAdvancePaymentsPage() {
                 <label className="text-xs font-semibold text-slate-700">
                   Target Supplier <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Select
                   value={selectedSupplierId}
                   onChange={(e) => setSelectedSupplierId(e.target.value)}
                   className="flex h-9 w-full rounded-md border border-slate-200/90 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
@@ -542,7 +544,7 @@ export function SupplierAdvancePaymentsPage() {
                       {s.name} ({s.code})
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -562,7 +564,7 @@ export function SupplierAdvancePaymentsPage() {
                 <label className="text-xs font-semibold text-slate-700">
                   Disbursing Bank Account <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Select
                   value={bankAccountId}
                   onChange={(e) => setBankAccountId(e.target.value)}
                   className="flex h-9 w-full rounded-md border border-slate-200/90 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
@@ -572,7 +574,7 @@ export function SupplierAdvancePaymentsPage() {
                       {b.code} - {b.name} ({formatCurrency(b.currentBalance)})
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -706,7 +708,7 @@ export function SupplierAdvancePaymentsPage() {
                 />
               </div>
 
-              <select
+              <Select
                 value={filterSupplier}
                 onChange={(e) => setFilterSupplier(e.target.value)}
                 className="flex h-9 w-52 rounded-md border border-slate-200/90 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
@@ -717,7 +719,7 @@ export function SupplierAdvancePaymentsPage() {
                     {s.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <span className="text-xs text-slate-500">
@@ -742,9 +744,7 @@ export function SupplierAdvancePaymentsPage() {
               <tbody className="divide-y divide-slate-100">
                 {filteredAdvances.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-slate-400 text-xs">
-                      No supplier advances found matching the criteria. Click &ldquo;Record Advance&rdquo; to disburse a prepayment.
-                    </td>
+                    <td colSpan={8} className="py-8 text-center text-slate-400 text-xs"><FinanceEmptyState title="No supplier advances found matching the criteria. Click &ldquo;Record Advance&rdquo; to disburse a prepayment" compact /></td>
                   </tr>
                 ) : (
                   filteredAdvances.map((adv) => (
@@ -868,11 +868,9 @@ export function SupplierAdvancePaymentsPage() {
                       Select Approved GRN
                     </label>
                     {availableGRNs.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">
-                        No available approved GRNs found for this supplier.
-                      </p>
+                      <FinanceEmptyState title="No approved GRNs available" compact />
                     ) : (
-                      <select
+                      <Select
                         value={targetGrnId}
                         onChange={(e) => setTargetGrnId(e.target.value)}
                         className="flex h-9 w-full rounded-md border border-slate-200/90 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
@@ -882,7 +880,7 @@ export function SupplierAdvancePaymentsPage() {
                             {g.grnNumber} - {g.warehouseId} ({g.status})
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     )}
                   </div>
                 ) : (
@@ -891,11 +889,9 @@ export function SupplierAdvancePaymentsPage() {
                       Select Open Vendor Bill
                     </label>
                     {openBills.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">
-                        No open vendor bills found for this supplier.
-                      </p>
+                      <FinanceEmptyState title="No open vendor bills" compact />
                     ) : (
-                      <select
+                      <Select
                         value={targetBillId}
                         onChange={(e) => {
                           setTargetBillId(e.target.value);
@@ -911,7 +907,7 @@ export function SupplierAdvancePaymentsPage() {
                             {b.billNumber} (Inv #{b.vendorInvoiceNumber}) - Due: {formatCurrency(b.balanceDue)}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     )}
                   </div>
                 )}

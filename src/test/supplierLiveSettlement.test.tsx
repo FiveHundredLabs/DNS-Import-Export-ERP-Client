@@ -72,9 +72,8 @@ describe("live supplier bill settlement", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    fireEvent.change(screen.getByLabelText("Cash or bank account"), {
-      target: { value: "bank-id" },
-    });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: /cash or bank account/i }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: /operating bank/i }));
     fireEvent.change(
       await screen.findByLabelText("Allocation for SAMPLE-GRN"),
       { target: { value: "70.25" } },

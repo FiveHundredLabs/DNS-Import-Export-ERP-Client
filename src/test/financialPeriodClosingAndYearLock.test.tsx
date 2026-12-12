@@ -1,9 +1,14 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { periodLockService } from '../features/finance/services/periodLockService';
 import { FinancialPeriodLockPage } from '../features/finance/pages/settings/FinancialPeriodLockPage';
-import { financeRepository } from '../features/finance/api';
+import { fiscalPeriodsApi, type FiscalPeriod } from '../api/finance';
+
+vi.mock('../hooks/useAuth', () => ({
+  useAuth: () => ({ hasPermission: (permission: string) => permission === 'finance:voucher_approve' }),
+}));
 
 describe('Financial Period Closing & Financial Year Locking (/finance/settings/closing)', () => {
   beforeEach(() => {
@@ -92,45 +97,62 @@ describe('Financial Period Closing & Financial Year Locking (/finance/settings/c
   });
 
   describe('3. Financial Period Lock Page UI Integration', () => {
-    it('renders monthly closing quick presets, restrictions notice, and financial year lock register', async () => {
+    it('previews the API closing journal, waits for confirmation and refreshes the closed period', async () => {
+      const fiscalPeriod: FiscalPeriod = {
+        id: 'fy-2026',
+        name: 'FY 2026',
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        status: 'OPEN',
+        isYearEnd: true,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+      };
+      const closed: FiscalPeriod = { ...fiscalPeriod, status: 'CLOSED' };
+      const meta = { page: 1, pageSize: 20, total: 1, totalPages: 1 };
+      let current = fiscalPeriod;
+      const list = vi.spyOn(fiscalPeriodsApi, 'listPage').mockImplementation(async () => ({
+        data: [current],
+        meta,
+      }));
+      const preview = vi.spyOn(fiscalPeriodsApi, 'previewYearEndClose').mockResolvedValue({
+        fiscalPeriod,
+        accounts: [{ id: 'income', code: '4000', name: 'Sales Revenue', debit: '2500', credit: '0' }],
+        netProfit: '2500',
+      });
+      const close = vi.spyOn(fiscalPeriodsApi, 'executeYearEndClose').mockImplementation(async () => {
+        current = closed;
+        return {
+          fiscalPeriod: closed,
+          closingJournal: { id: 'journal-1', entryNumber: 'JE-CLOSE-2026' },
+          netProfit: '2500',
+          accountsCleared: 1,
+        };
+      });
+
       render(
-        <MemoryRouter>
-          <FinancialPeriodLockPage />
-        </MemoryRouter>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter><FinancialPeriodLockPage /></MemoryRouter>
+        </QueryClientProvider>
       );
 
-      // Verify page title and badges
-      expect(screen.getByText('Financial Lock Date Dashboard')).toBeDefined();
-      expect(screen.getByText('Period Closing Controls')).toBeDefined();
+      expect(screen.getByRole('heading', { name: 'Fiscal Periods & Year-End Close' })).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'Preview year-end close' }));
+      expect(await screen.findByText('4000 · Sales Revenue')).toBeInTheDocument();
+      expect(preview).toHaveBeenCalledWith(fiscalPeriod.id, expect.any(AbortSignal));
 
-      // Verify Monthly Period Closing features
-      expect(screen.getByText('Monthly Period Closing Quick Presets:')).toBeDefined();
-      expect(screen.getByRole('button', { name: /end of last month/i })).toBeDefined();
-      expect(screen.getByRole('button', { name: /set month cut-off/i })).toBeDefined();
-      expect(screen.getByText(/Past Transactions Editing & Voiding Restrictions/i)).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Finalize year-end close' }));
+      expect(close).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm', exact: true }));
 
-      // Verify Financial Year Locking Card & Register
-      expect(screen.getByText('Financial Year Locking & Audit Sealing')).toBeDefined();
-      expect(screen.getByText('Fiscal Year Lock Register')).toBeDefined();
-      expect(screen.getByText(/FY 2024/i)).toBeDefined();
-      expect(screen.getByText(/FY 2025/i)).toBeDefined();
-      expect(screen.getByText(/FY 2026/i)).toBeDefined();
-
-      // Test simulation with Edit or Void action verification
-      const verifyButton = screen.getByRole('button', { name: /verify date policy/i });
-      fireEvent.click(verifyButton);
-
+      expect(await screen.findByText('FY 2026 closed with journal JE-CLOSE-2026.')).toBeInTheDocument();
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(close).toHaveBeenCalledWith(fiscalPeriod.id);
       await waitFor(() => {
-        expect(screen.getByText(/within an open financial period|closed financial period/i)).toBeDefined();
+        expect(list).toHaveBeenCalledTimes(2);
+        expect(screen.getByText('CLOSED', { exact: true })).toBeInTheDocument();
       });
-
-      // Year-End Close wizard preview & execution remains functional
-      const previewButton = screen.getByRole('button', { name: /preview year-end close/i });
-      fireEvent.click(previewButton);
-
-      await waitFor(() => {
-        expect(screen.getByText('Proposed Closing Journal Entry (Double-Entry Invariant: Balanced)')).toBeDefined();
-      });
+      expect(screen.queryByRole('button', { name: 'Preview year-end close' })).not.toBeInTheDocument();
     });
   });
 });

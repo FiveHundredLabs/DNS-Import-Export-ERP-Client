@@ -43,6 +43,7 @@ interface CommissionPeriodsAndTargetsTabProps {
   onSelectPeriod: (periodId: string) => void;
   canEditConfig: boolean;
   canManageTargets: boolean;
+  allowCreatePeriod?: boolean;
 }
 
 const TARGET_SCOPE_LABELS: Record<TargetScopeType, string> = {
@@ -59,6 +60,7 @@ export function CommissionPeriodsAndTargetsTab({
   onSelectPeriod,
   canEditConfig,
   canManageTargets,
+  allowCreatePeriod = true,
 }: CommissionPeriodsAndTargetsTabProps) {
   const { users } = useUsers();
   const { areas } = useAreas();
@@ -187,7 +189,7 @@ export function CommissionPeriodsAndTargetsTab({
             </p>
           </div>
 
-          {canEditConfig && (
+          {canEditConfig && allowCreatePeriod && (
             <Button type="button" size="sm" onClick={openCreatePeriod} className="text-xs h-8 gap-1.5">
               <Plus className="h-3.5 w-3.5" />
               New Commission Period

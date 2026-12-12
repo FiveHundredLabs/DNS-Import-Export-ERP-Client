@@ -1,3 +1,5 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { Select } from '../../../../components/ui/select';
 import { useRef, useState, type FormEvent } from "react";
 import Decimal from "decimal.js";
 import { useSearchParams } from "react-router-dom";
@@ -13,10 +15,7 @@ import {
   useSupplierPayments,
 } from "../../../../api/supplier-payments";
 import type { SupplierPaymentMethod } from "../../../../api/supplier-payments/supplier-payments.types";
-import {
-  useSupplier,
-  useSuppliers,
-} from "../../../../api/suppliers/suppliers.hooks";
+import { SupplierPartyPicker } from "../../components/PartyPicker";
 import { PageHeader } from "../../../../components/common/PageHeader";
 import { PaginationControls } from "../../../../components/common/PaginationControls";
 import { Button } from "../../../../components/ui/button";
@@ -47,7 +46,7 @@ export function SupplierBillSettlementPage({
             { label: "Expense & Payables", href: "/finance/expense" },
           ]}
           actions={
-            <FinanceLink variant="outline" to="/finance/ap/advances">
+            <FinanceLink variant="outline" to="/finance/expense?tab=advances">
               Supplier advances
             </FinanceLink>
           }
@@ -65,6 +64,7 @@ export function SupplierBillSettlementPage({
           }
         />
       )}
+      {!supplierId && <FinanceEmptyState title="Choose a supplier">Search by supplier name or code to see their open bills and payment history.</FinanceEmptyState>}
     </div>
   );
 }
@@ -199,7 +199,7 @@ function BillWorkspace({
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm">
             Allocation type
-            <select
+            <Select
               className={selectClass}
               value={mode}
               onChange={(event) => {
@@ -219,14 +219,14 @@ function BillWorkspace({
               <option value="PAY">New supplier payment</option>
               {canAllocate && <option value="ADVANCE">Apply an advance</option>}
               {canAllocate && (
-                <option value="EXISTING">Allocate an existing payment</option>
+                <option value="EXISTING">Apply a previously recorded payment</option>
               )}
-            </select>
+            </Select>
           </label>
           {mode === "ADVANCE" && (
             <label className="grid gap-1 text-sm">
               Supplier advance
-              <select
+              <Select
                 className={selectClass}
                 value={paymentId}
                 onChange={(event) => setPaymentId(event.target.value)}
@@ -239,13 +239,13 @@ function BillWorkspace({
                     available
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
           {mode === "EXISTING" && (
             <label className="grid gap-1 text-sm">
               Previously recorded payment
-              <select
+              <Select
                 className={selectClass}
                 value={paymentId}
                 onChange={(event) => setPaymentId(event.target.value)}
@@ -257,7 +257,7 @@ function BillWorkspace({
                     {payment.paymentNumber} · {money(payment.amount)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
           {mode !== "EXISTING" && (
@@ -316,9 +316,7 @@ function BillWorkspace({
           </p>
         )}
         {bills.data?.items.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No capitalized bills found for this supplier.
-          </p>
+          <FinanceEmptyState title="No posted bills for this supplier">Costed and posted GRNs with a balance appear here.</FinanceEmptyState>
         )}
         {!!bills.data?.items.length && (
           <div className="overflow-x-auto rounded-lg border">
@@ -429,6 +427,7 @@ function BillWorkspace({
         )}
         <Button
           type="submit"
+          variant={mode === "PAY" ? "success" : "default"}
           disabled={
             !selected.length ||
             amountMismatch ||
@@ -458,22 +457,22 @@ function BillWorkspace({
   );
 }
 
-export function SupplierAdvancesPage() {
+export function SupplierAdvancesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [supplierId, setSupplierId] = useState("");
   return (
     <div className="space-y-4">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Supplier Advances"
         breadcrumbs={[
           { label: "Finance", href: "/finance" },
           { label: "Expense & Payables", href: "/finance/expense" },
         ]}
         actions={
-          <FinanceLink variant="outline" to="/finance/ap/payments/new">
+          <FinanceLink variant="outline" to="/finance/expense?tab=bills">
             Supplier bill settlement
           </FinanceLink>
         }
-      />
+      />}
       <SupplierPicker supplierId={supplierId} onChange={setSupplierId} />
       {supplierId && <NewAdvance key={supplierId} supplierId={supplierId} />}
       <PaymentHistory
@@ -510,7 +509,7 @@ function NewAdvance({ supplierId }: { supplierId: string }) {
         amount: Number(get("amount")),
         disbursementAccountId: get("account"),
         paymentDate: get("date"),
-        purchaseOrderId: get("purchaseOrder") || undefined,
+        purchaseOrderId: get("purchaseOrder") === "GENERAL" ? undefined : get("purchaseOrder") || undefined,
         paymentMethod: get("method") as SupplierPaymentMethod,
         reference: get("reference") || undefined,
       };
@@ -571,14 +570,14 @@ function NewAdvance({ supplierId }: { supplierId: string }) {
           </label>
           <label className="grid gap-1 text-sm">
             Related purchase order
-            <select name="purchaseOrder" className={selectClass}>
-              <option value="">General supplier advance</option>
+            <Select name="purchaseOrder" className={selectClass} defaultValue="GENERAL">
+              <option value="GENERAL">General supplier advance</option>
               {purchaseOrders.data?.data.map((order) => (
                 <option key={order.id} value={order.id}>
                   {order.poNumber}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
         {purchaseOrders.isError && (
@@ -600,7 +599,7 @@ function NewAdvance({ supplierId }: { supplierId: string }) {
               "Could not record the advance."}
           </p>
         )}
-        <Button type="submit" disabled={createAdvance.isPending}>
+        <Button type="submit" variant="success" disabled={createAdvance.isPending}>
           {createAdvance.isPending ? "Posting…" : "Post supplier advance"}
         </Button>
       </fieldset>
@@ -615,54 +614,10 @@ function SupplierPicker({
   supplierId: string;
   onChange: (id: string) => void;
 }) {
-  const [search, setSearch] = useState("");
-  const suppliers = useSuppliers({
-    search: search.trim() || undefined,
-    status: "ACTIVE",
-    limit: 30,
-  });
-  const selected = useSupplier(supplierId || undefined);
   return (
-    <section
-      aria-label="Choose supplier"
-      className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2"
-    >
-      <label className="grid gap-1 text-sm">
-        Search suppliers
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Supplier name or code"
-        />
-      </label>
-      <label className="grid gap-1 text-sm">
-        Supplier
-        <select
-          value={supplierId}
-          onChange={(event) => onChange(event.target.value)}
-          className={selectClass}
-        >
-          <option value="">Select supplier</option>
-          {selected.data &&
-            !suppliers.data?.data.some(
-              (item) => item.id === selected.data?.id,
-            ) && <option value={selected.data.id}>{selected.data.name}</option>}
-          {suppliers.data?.data.map((supplier) => (
-            <option key={supplier.id} value={supplier.id}>
-              {supplier.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {suppliers.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {extractErrorMessage(suppliers.error)}{" "}
-          <Button variant="outline" onClick={() => void suppliers.refetch()}>
-            Retry
-          </Button>
-        </p>
-      )}
-    </section>
+    <div className="max-w-lg">
+      <SupplierPartyPicker label="Supplier" id={supplierId} onChange={onChange} />
+    </div>
   );
 }
 
@@ -683,18 +638,17 @@ function PaymentFields() {
     <div className="grid gap-3 sm:grid-cols-3">
       <label className="grid gap-1 text-sm">
         Cash or bank account
-        <select className={selectClass} name="account" required>
-          <option value="">Select account</option>
+        <Select className={selectClass} name="account" placeholder="Select account" required>
           {banks?.map((account) => (
             <option key={account.id} value={account.id}>
               {account.code} · {account.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="grid gap-1 text-sm">
         Payment method
-        <select
+        <Select
           className={selectClass}
           name="method"
           defaultValue="BANK_TRANSFER"
@@ -702,7 +656,7 @@ function PaymentFields() {
           <option value="BANK_TRANSFER">Bank transfer</option>
           <option value="CASH">Cash</option>
           <option value="CHEQUE">Cheque</option>
-        </select>
+        </Select>
       </label>
       <label className="grid gap-1 text-sm">
         Reference
@@ -762,7 +716,7 @@ function PaymentHistory({
         </p>
       )}
       {payments.data?.data.length === 0 && (
-        <p className="text-sm text-muted-foreground">No payments found.</p>
+        <FinanceEmptyState title="No supplier payments found">Payments and advances recorded in this view will appear here.</FinanceEmptyState>
       )}
       {payments.data?.data.map((payment) => (
         <div

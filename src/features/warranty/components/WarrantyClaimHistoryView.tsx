@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   useCancelWarrantyClaim,
   useReissueWarrantyClaim,
@@ -15,6 +16,8 @@ import { Badge } from '../../../components/ui/badge';
 import { formatDate, formatDateTime } from '../../../utils/formatters';
 import { cn } from '../../../utils/cn';
 import { toast } from 'sonner';
+import { productsApi } from '../../../api/products/products.api';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/ui/dialog';
 import {
   Ban,
   ChevronLeft,
@@ -58,6 +61,8 @@ export function WarrantyClaimHistoryView() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search.trim(), 300);
   const [selectedClaimId, setSelectedClaimId] = useState<string>('');
+  const [reissueClaim, setReissueClaim] = useState<WarrantyClaimRecord | null>(null);
+  const [reissueBatchId, setReissueBatchId] = useState('');
 
   const { data, isLoading, isFetching, refetch } = useWarrantyClaims({
     page,
@@ -69,6 +74,11 @@ export function WarrantyClaimHistoryView() {
   const { data: detail, isLoading: detailLoading } = useWarrantyClaimDetail(selectedClaimId);
   const cancelMutation = useCancelWarrantyClaim();
   const reissueMutation = useReissueWarrantyClaim();
+  const reissueBatches = useQuery({
+    queryKey: ['orderable-batches', reissueClaim?.replacementProductId],
+    queryFn: ({ signal }) => productsApi.getOrderableBatches(reissueClaim!.replacementProductId!, signal),
+    enabled: Boolean(reissueClaim?.replacementProductId),
+  });
 
   const claims = data?.data ?? [];
   const meta = data?.meta ?? { page: 1, limit: 20, total: 0, totalPages: 1 };
@@ -91,8 +101,16 @@ export function WarrantyClaimHistoryView() {
   };
 
   const handleReissueClaim = async (claim: WarrantyClaimRecord) => {
+    setReissueBatchId('');
+    setReissueClaim(claim);
+  };
+
+  const confirmReissue = async () => {
+    if (!reissueClaim || !reissueBatchId) return;
     try {
-      await reissueMutation.mutateAsync({ id: claim.id });
+      await reissueMutation.mutateAsync({ id: reissueClaim.id, replacementBatchId: reissueBatchId });
+      setReissueClaim(null);
+      setReissueBatchId('');
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Failed to reissue 14-day claim code.'));
     }
@@ -457,6 +475,27 @@ export function WarrantyClaimHistoryView() {
           </Card>
         </div>
       )}
+      <Dialog open={Boolean(reissueClaim)} onOpenChange={(open) => { if (!open) { setReissueClaim(null); setReissueBatchId(''); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reissue warranty claim code</DialogTitle>
+            <DialogDescription>Select the eligible batch from which the replacement unit will be reserved again.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-slate-700">{reissueClaim?.replacementProduct?.name ?? 'Replacement product'}</p>
+            <select value={reissueBatchId} onChange={(event) => setReissueBatchId(event.target.value)} disabled={reissueBatches.isPending} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">
+              <option value="">{reissueBatches.isPending ? 'Loading eligible batches…' : 'Select active batch'}</option>
+              {reissueBatches.data?.batches.filter((batch) => batch.availableQuantity > 0).map((batch) => <option key={batch.id} value={batch.id}>{batch.batchNumber} · {batch.availableQuantity} available</option>)}
+            </select>
+            {reissueBatches.isError && <p className="text-sm text-rose-700">Eligible replacement batches could not be loaded. Retry after restoring connectivity.</p>}
+            {reissueBatches.data && reissueBatches.data.batches.every((batch) => batch.availableQuantity <= 0) && <p className="text-sm text-amber-700">No active batch has free stock for this replacement product.</p>}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setReissueClaim(null)}>Cancel</Button>
+            <Button type="button" disabled={!reissueBatchId || reissueMutation.isPending} onClick={() => void confirmReissue()}>{reissueMutation.isPending ? 'Reserving…' : 'Reserve and reissue'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

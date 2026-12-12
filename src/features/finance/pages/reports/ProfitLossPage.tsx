@@ -1,13 +1,14 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
 import { useProfitLossReport } from '../../../../api/finance';
 import { ProfitLossReport } from '../../api/types';
-import { ReportDateFilterBar, DateFilterState } from './ReportDateFilterBar';
+import { DateFilterState } from './ReportDateFilterBar';
 import { ReportHeaderNav } from './ReportHeaderNav';
 import { CorporateReportHeader } from '../../components/CorporateReportHeader';
-import { CorporateSignatureBlock } from '../../components/CorporateSignatureBlock';
-import { reportPdfService } from '../../services/reportPdfService';
+import { profitLossDocument } from '../../services/financeExportDocuments';
+import { DocumentExportActions } from '../../../../components/common/DocumentExportActions';
 import { formatCurrency, formatPercentage } from '../../../../utils/formatters';
 import {
   TrendingUp,
@@ -16,12 +17,9 @@ import {
   ChevronDown,
   ChevronRight,
   GitCompare,
-  Printer,
-  FileDown,
 } from 'lucide-react';
 import { Card } from '../../../../components/ui/card';
 import { Badge } from '../../../../components/ui/badge';
-import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
 import { TableLoadingSkeleton, CardGridSkeleton } from '../../../../components/common/LoadingSkeleton';
 
@@ -190,14 +188,6 @@ export function ProfitLossPage() {
       ? (report.netOperatingProfit / report.totalRevenue) * 100
       : 0;
 
-  const handlePrint = () => {
-    if (!report) {
-      reportPdfService.triggerPrint(`DNS_Profit_Loss_${dateFilter.startDate}_to_${dateFilter.endDate}`);
-      return;
-    }
-    const html = reportPdfService.generateProfitLossHtml(report, comparePrior ? priorReport : null);
-    reportPdfService.printReportHtml(html, `DNS_Profit_Loss_${dateFilter.startDate}_to_${dateFilter.endDate}`);
-  };
 
   // Helper maps for prior period item lookups
   const priorRevenueMap = new Map((priorReport?.revenueItems || []).map((i) => [i.accountId, i.amount]));
@@ -232,7 +222,6 @@ export function ProfitLossPage() {
         </div>
       </div>
 
-      {/* Corporate Report Header (Statutory Legal Header - Active in Print / PDF view) */}
       <CorporateReportHeader
         showInWebPreview={false}
         title="Statement of Comprehensive Income (Profit & Loss)"
@@ -243,10 +232,10 @@ export function ProfitLossPage() {
       />
 
       {/* Unified Date Filtering, Comparison & Print Toolbar */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 p-3 bg-white border border-slate-200 rounded-lg shadow-2xs print:hidden">
+      <div className="finance-report-toolbar p-3 bg-white border border-slate-200 rounded-lg shadow-2xs print:hidden">
         {/* Presets and Main Date Range */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+          <div className="flex flex-wrap rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
             {(['THIS_MONTH', 'THIS_QUARTER', 'THIS_YEAR', 'CUSTOM'] as const).map((p) => (
               <button
                 key={p}
@@ -285,16 +274,16 @@ export function ProfitLossPage() {
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs">
+          <div className="finance-date-range text-xs">
             <Input
-              type="date"
+              type="date" aria-label="Start date"
               value={dateFilter.startDate}
               onChange={(e) => setDateFilter({ ...dateFilter, preset: 'CUSTOM', startDate: e.target.value })}
               className="h-8 w-32 text-xs"
             />
             <span className="text-slate-400">to</span>
             <Input
-              type="date"
+              type="date" aria-label="End date"
               value={dateFilter.endDate}
               onChange={(e) => setDateFilter({ ...dateFilter, preset: 'CUSTOM', endDate: e.target.value })}
               className="h-8 w-32 text-xs"
@@ -316,16 +305,16 @@ export function ProfitLossPage() {
           </label>
 
           {comparePrior && (
-            <div className="flex items-center gap-1 text-xs text-slate-600 animate-in fade-in-50">
+            <div className="finance-date-range text-xs text-slate-600">
               <Input
-                type="date"
+                type="date" aria-label="Prior start date"
                 value={priorDateFilter.startDate}
                 onChange={(e) => setPriorDateFilter((p) => ({ ...p, startDate: e.target.value }))}
                 className="h-7 text-xs w-28"
               />
               <span className="text-slate-400">to</span>
               <Input
-                type="date"
+                type="date" aria-label="Prior end date"
                 value={priorDateFilter.endDate}
                 onChange={(e) => setPriorDateFilter((p) => ({ ...p, endDate: e.target.value }))}
                 className="h-7 text-xs w-28"
@@ -334,28 +323,13 @@ export function ProfitLossPage() {
           )}
         </div>
 
-        {/* Export and Print Actions */}
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handlePrint}
-            className="h-8 gap-1.5 text-xs text-slate-700 font-semibold"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>Print</span>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={handlePrint}
-            className="h-8 gap-1.5 text-xs bg-primary hover:bg-primary-hover text-white font-semibold shadow-xs"
-          >
-            <FileDown className="h-3.5 w-3.5" />
-            <span>Export PDF</span>
-          </Button>
-        </div>
+        <DocumentExportActions
+          disabled={loading || !report || report.dateRange.start.slice(0, 10) !== dateFilter.startDate
+            || report.dateRange.end.slice(0, 10) !== dateFilter.endDate
+            || (comparePrior && (!priorReport || priorReport.dateRange.start.slice(0, 10) !== priorDateFilter.startDate
+              || priorReport.dateRange.end.slice(0, 10) !== priorDateFilter.endDate))}
+          load={() => profitLossDocument(report!, comparePrior ? priorReport : null)}
+        />
       </div>
 
       {loading ? (
@@ -446,7 +420,7 @@ export function ProfitLossPage() {
 
       {/* Structured Statement Table */}
       <Card className="overflow-hidden border-slate-200 bg-white shadow-xs">
-        <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
+        <div className="border-b border-slate-200 bg-slate-50 px-3 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-800">
             Statement of Financial Performance ({dateFilter.startDate} to {dateFilter.endDate})
           </h2>
@@ -457,6 +431,8 @@ export function ProfitLossPage() {
           )}
         </div>
 
+        <div role="region" aria-label="Profit and loss statement" tabIndex={0} className="finance-report-scroll">
+          <div className={comparePrior ? 'min-w-[38rem]' : 'finance-statement'}>
         {/* Comparative Table Header */}
         <div className="border-b border-slate-200 bg-slate-100/70 px-6 py-2.5 grid grid-cols-12 text-[11px] font-bold uppercase tracking-wider text-slate-600">
           <div className={comparePrior ? 'col-span-5' : 'col-span-8'}>Account / Category</div>
@@ -504,7 +480,7 @@ export function ProfitLossPage() {
             {expandedSections.revenue && (
               <div className="pl-6 space-y-1.5 text-slate-600 animate-in fade-in-50">
                 {report?.revenueItems.length === 0 ? (
-                  <div className="text-slate-400 italic">No revenue recorded in selected date range.</div>
+                  <FinanceEmptyState title="No revenue recorded in selected date range" compact />
                 ) : (
                   report?.revenueItems.map((item) => {
                     const priorAmt = priorRevenueMap.get(item.accountId) || 0;
@@ -577,7 +553,7 @@ export function ProfitLossPage() {
             {expandedSections.cogs && (
               <div className="pl-6 space-y-1.5 text-slate-600 animate-in fade-in-50">
                 {report?.cogsItems.length === 0 ? (
-                  <div className="text-slate-400 italic">No COGS recognized in period.</div>
+                  <FinanceEmptyState title="No COGS recognized in period" compact />
                 ) : (
                   report?.cogsItems.map((item) => {
                     const priorAmt = priorCogsMap.get(item.accountId) || 0;
@@ -672,7 +648,7 @@ export function ProfitLossPage() {
             {expandedSections.expenses && (
               <div className="pl-6 space-y-1.5 text-slate-600 animate-in fade-in-50">
                 {report?.expenseItems.length === 0 ? (
-                  <div className="text-slate-400 italic">No operating expenses in period.</div>
+                  <FinanceEmptyState title="No operating expenses in period" compact />
                 ) : (
                   report?.expenseItems.map((item) => {
                     const priorAmt = priorExpenseMap.get(item.accountId) || 0;
@@ -736,12 +712,13 @@ export function ProfitLossPage() {
             )}
           </div>
         </div>
+          </div>
+        </div>
       </Card>
         </>
       )}
 
       {/* Corporate Sign-Off Block */}
-      <CorporateSignatureBlock date={dateFilter.endDate} />
     </div>
   );
 }

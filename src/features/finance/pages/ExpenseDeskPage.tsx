@@ -1,95 +1,62 @@
-import React from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { SupplierBillSettlementPage } from './ap/SupplierDisbursementsPage';
+import { useSearchParams } from 'react-router-dom';
+import { Plus } from 'lucide-react';
+import { SupplierAdvancesPage, SupplierBillSettlementPage } from './ap/SupplierDisbursementsPage';
 import { VendorBillCostingPage } from './ap/VendorBillCostingPage';
+import { VoucherForm, VoucherRegistry } from './CashBookPage';
 import { PageHeader } from '../../../components/common/PageHeader';
-import { Button } from '../../../components/ui/button';
-import { Coins, Plus, RotateCcw, Store, Receipt } from 'lucide-react';
+import { FinanceLink } from '../components/FinanceLink';
 
 interface ExpenseDeskPageProps {
   defaultTab?: 'voucher' | 'costing';
 }
 
+const payments = '/finance/expense';
+
 export function ExpenseDeskPage({ defaultTab }: ExpenseDeskPageProps) {
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const tab = params.get('tab') ?? (params.get('view') === 'registry' ? 'vouchers' : 'bills');
+  const creating = params.get('view') === 'new';
 
-  const queryTab = searchParams.get('tab');
-  const queryView = searchParams.get('view');
-  const isCosting = queryTab === 'costing' || defaultTab === 'costing';
-
-  if (isCosting) {
-    return <VendorBillCostingPage />;
-  }
-
-  if (queryView === 'registry') return <Navigate to="/finance/cash-book?type=payment" replace />;
+  if (tab === 'costing' || defaultTab === 'costing') return <VendorBillCostingPage />;
 
   return (
-    <div className="space-y-6 w-full pb-16" data-testid="unified-expense-desk">
-      {/* Canonical Page Header */}
-      <PageHeader
-        title="Expense & Payables Desk"
+    <div className="w-full space-y-4 pb-12" data-testid="unified-expense-desk">
+      <PageHeader title={creating ? 'Record expense' : 'Expenses & Payables'}
         breadcrumbs={[
           { label: 'Finance', href: '/finance' },
-          { label: 'Expense & Payables' },
+          { label: 'Expenses & Payables', href: creating ? payments : undefined },
+          ...(creating ? [{ label: 'Record expense' }] : []),
         ]}
-        onBack={() => navigate('/finance')}
-        actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/finance/ap/advances')}
-              className="text-xs h-8 gap-1.5 font-medium border-border"
-            >
-              <Coins className="h-3.5 w-3.5 text-primary" />
-              <span>Supplier Advances</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/finance/notes?tab=debit')}
-              className="text-xs h-8 gap-1.5 font-medium border-border"
-            >
-              <RotateCcw className="h-3.5 w-3.5 text-primary" />
-              <span>Debit Notes (AP)</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/finance/ap/bills')}
-              className="text-xs h-8 gap-1.5 font-medium border-border"
-            >
-              <Receipt className="h-3.5 w-3.5 text-primary" />
-              <span>Vendor Bills (Costing)</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/finance/suppliers')}
-              className="text-xs h-8 gap-1.5 font-medium border-border"
-            >
-              <Store className="h-3.5 w-3.5 text-primary" />
-              <span>Suppliers</span>
-            </Button>
-
-            <Button
-              size="sm"
-              onClick={() => navigate('/finance/cash-book?type=payment&view=new')}
-              className="h-8 px-3 text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-1.5 shadow-2xs cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>New Voucher</span>
-            </Button>
-          </div>
-        }
+        backUrl={creating ? payments : '/finance'}
+        backLabel={creating ? 'Expenses & Payables' : undefined}
+        actions={!creating && (
+          <FinanceLink fromLabel="Expenses & Payables" to={`${payments}?tab=${tab}&view=new`}>
+            <Plus className="h-4 w-4" /> Record expense
+          </FinanceLink>
+        )}
       />
 
-      {/* Main Payment Voucher Workspace */}
-      <SupplierBillSettlementPage embedded />
+      {creating ? (
+        <VoucherForm type="PAYMENT" registry={`${payments}?tab=vouchers`} />
+      ) : (
+        <>
+          <nav className="finance-segmented w-fit" aria-label="Payables">
+            {[
+              ['bills', 'Supplier bill payments'],
+              ['advances', 'Supplier advances'],
+              ['vouchers', 'Expense vouchers'],
+            ].map(([key, label]) => (
+              <FinanceLink key={key} variant={tab === key ? 'default' : 'ghost'}
+                aria-current={tab === key ? 'page' : undefined} to={`${payments}?tab=${key}`}>{label}</FinanceLink>
+            ))}
+          </nav>
+          {tab === 'advances' ? <SupplierAdvancesPage embedded /> : tab === 'vouchers' ? <VoucherRegistry type="PAYMENT" /> : (
+            <section className="finance-entry-panel space-y-4" aria-label="Supplier bill payments">
+              <SupplierBillSettlementPage embedded />
+            </section>
+          )}
+        </>
+      )}
     </div>
   );
 }

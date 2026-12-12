@@ -1,3 +1,4 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { FinanceLink } from '../../components/FinanceLink';
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -118,18 +119,18 @@ export function FinancialPeriodLockPage() {
           <Button variant="outline" onClick={() => void periods.refetch()}>Retry</Button>
         </div>
       )}
-      {periods.data?.data.length === 0 && <p className="text-sm text-muted-foreground">No fiscal periods configured.</p>}
+      {periods.data?.data.length === 0 && <FinanceEmptyState title="No fiscal periods configured">Create a fiscal period to define the dates available for posting.</FinanceEmptyState>}
       {periods.data?.data.map((period) => (
         <article key={period.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
           <div>
-            <h2 className="font-semibold">{period.name} <Badge variant="outline">{period.status.replace(/_/g, ' ')}</Badge></h2>
+            <h2 className="font-semibold">{period.name} <Badge variant={period.status === 'OPEN' ? 'success' : period.status.endsWith('_LOCKED') ? 'warning' : 'outline'}>{period.status.replace(/_/g, ' ')}</Badge></h2>
             <p className="text-sm text-muted-foreground">{formatDate(period.startDate)} to {formatDate(period.endDate)}</p>
             {period.lockReason && <p className="text-sm">{period.lockReason}</p>}
           </div>
           {period.status !== 'CLOSED' && (
             <div className="flex flex-wrap gap-2">
-              {canManage && period.status === 'OPEN' && <Button variant="outline" onClick={() => beginAction(period, 'SOFT_LOCKED')}>Soft lock</Button>}
-              {canManage && period.status !== 'HARD_LOCKED' && <Button variant="outline" onClick={() => beginAction(period, 'HARD_LOCKED')}>Hard lock</Button>}
+              {canManage && period.status === 'OPEN' && <Button variant="outline" className="finance-action-warning" onClick={() => beginAction(period, 'SOFT_LOCKED')}>Soft lock</Button>}
+              {canManage && period.status !== 'HARD_LOCKED' && <Button variant="outline" className="finance-action-warning" onClick={() => beginAction(period, 'HARD_LOCKED')}>Hard lock</Button>}
               {canManage && period.status !== 'OPEN' && <Button variant="outline" onClick={() => beginAction(period, 'REOPEN')}>Reopen</Button>}
               <Button variant="outline" onClick={() => { close.reset(); setClosingMessage(''); setPreviewId(period.id); }}>Preview year-end close</Button>
             </div>
@@ -144,6 +145,9 @@ export function FinancialPeriodLockPage() {
           {(lock.isError || reopen.isError) && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(lock.error ?? reopen.error)}</p>}
           <div className="flex gap-2">
             <ConfirmButton
+              variant={action === 'REOPEN' ? 'success' : 'outline'}
+              className={action === 'REOPEN' ? undefined : 'finance-action-warning'}
+              dialogVariant={action === 'REOPEN' ? 'success' : 'warning'}
               disabled={pending || (action === 'REOPEN' ? reason.trim().length < 5 : reason.trim().length > 0 && reason.trim().length < 3)}
               onConfirm={submitLock}
               confirmTitle="Change fiscal period status?"
@@ -161,7 +165,7 @@ export function FinancialPeriodLockPage() {
           {preview.data && (
             <>
               <p className="text-sm">{preview.data.fiscalPeriod.name} · Net income transfer {formatCurrency(Number(preview.data.netProfit))}</p>
-              {preview.data.accounts.length === 0 ? <p className="text-sm text-muted-foreground">No nominal balances to transfer.</p> : (
+              {preview.data.accounts.length === 0 ? <FinanceEmptyState title="No nominal balances to transfer">There are no nominal balances to move to retained earnings for this period.</FinanceEmptyState> : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead><tr><th className="p-2">Account</th><th className="p-2">Debit</th><th className="p-2">Credit</th></tr></thead>
@@ -177,6 +181,9 @@ export function FinancialPeriodLockPage() {
           <div className="flex gap-2">
             {canManage && preview.data?.fiscalPeriod.status !== 'CLOSED' && (
               <ConfirmButton
+                variant="outline"
+                className="finance-action-warning"
+                dialogVariant="warning"
                 disabled={!preview.data || pending}
                 onConfirm={finalize}
                 confirmTitle="Finalize this fiscal period?"

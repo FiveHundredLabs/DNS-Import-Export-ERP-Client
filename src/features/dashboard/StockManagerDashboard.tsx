@@ -18,6 +18,7 @@ import {
   CheckSquare,
 } from 'lucide-react';
 import { useInventoryDashboard } from '../../api/dashboards/dashboards.hooks';
+import { useStockValuation } from '../../api/inventory/inventory.hooks';
 import {
   DashboardErrorState,
   DashboardLoadingSkeleton,
@@ -28,6 +29,7 @@ export function StockManagerDashboard() {
   const navigate = useNavigate();
 
   const { data: dashboard, isPending, isError, error, refetch } = useInventoryDashboard();
+  const valuationQuery = useStockValuation({ page: 1, pageSize: 1 });
 
   if (isPending && !dashboard) {
     return <DashboardLoadingSkeleton />;
@@ -126,9 +128,10 @@ export function StockManagerDashboard() {
           <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-700">
             7-Stage Stock Summary (Main Warehouse)
           </CardTitle>
-          <span className="font-mono text-xs font-bold text-slate-700 tabular-nums">
-            Total Valuation: {formatCurrency(stages.totalStockValue ?? 0)}
-          </span>
+          <div className="text-right">
+            <span className="font-mono text-xs font-bold text-slate-700 tabular-nums">Good in-house stock value: {valuationQuery.data ? formatCurrency(Number(valuationQuery.data.summary.goodInHouseStockValue)) : '—'}</span>
+            {Boolean(valuationQuery.data?.summary.incompleteBatchCount) && <p className="text-[10px] text-amber-700">Excludes {valuationQuery.data?.summary.incompleteBatchCount} unpriced batch(es)</p>}
+          </div>
         </CardHeader>
         <CardContent className="p-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">

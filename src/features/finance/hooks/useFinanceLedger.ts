@@ -1,3 +1,4 @@
+import { collectPages } from '../../../utils/collectPages';
 import { useState, useEffect, useCallback } from 'react';
 import {
   Account,
@@ -471,17 +472,30 @@ export function useFinanceLedger() {
     };
   }, []);
 
+  const getAuditJournals = useCallback(async (startDate: string, endDate: string) => {
+    const fetchPage = (page: number) => journalsApi.listPage({ startDate, endDate, page, limit: 100 });
+    const journals = await collectPages(await fetchPage(1), fetchPage, (entry) => entry.id);
+    return journals.map(mapApiJournal);
+  }, []);
+
   const getGeneralLedger = useCallback(async (
     accountId: string,
     dateRange?: DateRangeFilter,
+    includeAllPages = false,
   ): Promise<GeneralLedgerAccountReport> => {
-    const res = await reportsApi.getGeneralLedger({
-      accountId,
-      startDate: dateRange?.startDate,
-      endDate: dateRange?.endDate,
-    });
-
-    const rawLines = Array.isArray(res) ? res : (res.data ?? []);
+    const params = { accountId, startDate: dateRange?.startDate, endDate: dateRange?.endDate };
+    const res = await reportsApi.getGeneralLedgerPage({ ...params, page: 1 });
+    const toPage = (result: typeof res, expectedPage: number) => {
+      if (!result.meta) {
+        if (expectedPage === 1) return { data: result.data, meta: { page: 1, total: result.data.length, pageSize: result.data.length } };
+        throw new Error('General Ledger did not return pagination information.');
+      }
+      return { data: result.data, meta: { page: result.meta.page, total: result.meta.total, pageSize: result.meta.limit } };
+    };
+    const rawLines = includeAllPages
+      ? await collectPages(toPage(res, 1), async (page) => toPage(await reportsApi.getGeneralLedgerPage({ ...params, page }), page), (line) => line.id)
+      : res.data;
+    const summary = res.summary;
     const transactions = rawLines.map((l) => ({
       journalId: l.journalEntryId || l.id,
       entryNumber: l.entryNumber,
@@ -496,7 +510,7 @@ export function useFinanceLedger() {
 
     const matchedAccount = accounts.find((a) => a.id === accountId);
 
-    if (Array.isArray(res)) {
+    if (!summary) {
       const totalDebits = transactions.reduce((s, t) => s + t.debit, 0);
       const totalCredits = transactions.reduce((s, t) => s + t.credit, 0);
       const closingBalance =
@@ -544,17 +558,17 @@ export function useFinanceLedger() {
 
     return {
       account: {
-        id: res.account.id,
-        code: res.account.code,
-        name: res.account.name,
-        classification: (res.account.category?.rootClass || 'ASSET') as Account['accountClass'],
-        accountClass: (res.account.category?.rootClass || 'ASSET') as Account['accountClass'],
-        accountType: res.account.category?.name || 'ASSET',
+        id: summary.account.id,
+        code: summary.account.code,
+        name: summary.account.name,
+        classification: (summary.account.category?.rootClass || 'ASSET') as Account['accountClass'],
+        accountClass: (summary.account.category?.rootClass || 'ASSET') as Account['accountClass'],
+        accountType: summary.account.category?.name || 'ASSET',
         accountSubClass: 'CURRENT_ASSET',
-        accountSubType: res.account.category?.name || '',
+        accountSubType: summary.account.category?.name || '',
         isSystem: false,
         isActive: true,
-        currentBalance: Number(res.closingBalance),
+        currentBalance: Number(summary.closingBalance),
         currency: 'LKR',
         createdAt: '',
         updatedAt: '',
@@ -563,10 +577,10 @@ export function useFinanceLedger() {
         start: dateRange?.startDate || '',
         end: dateRange?.endDate || '',
       },
-      openingBalance: Number(res.openingBalance ?? 0),
-      closingBalance: Number(res.closingBalance ?? 0),
-      totalDebits: Number(res.periodTotalDebit ?? 0),
-      totalCredits: Number(res.periodTotalCredit ?? 0),
+      openingBalance: Number(summary.openingBalance ?? 0),
+      closingBalance: Number(summary.closingBalance ?? 0),
+      totalDebits: Number(summary.periodTotalDebit ?? 0),
+      totalCredits: Number(summary.periodTotalCredit ?? 0),
       transactions,
     };
   }, [accounts]);
@@ -614,6 +628,7 @@ export function useFinanceLedger() {
     getBalanceSheet,
     getTrialBalance,
     getGeneralLedger,
+    getAuditJournals,
     getVatSummary,
   };
 }

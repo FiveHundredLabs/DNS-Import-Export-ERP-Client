@@ -8,6 +8,7 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
 export function Badge({ className, variant = 'default', ...props }: BadgeProps) {
   return (
     <div
+      data-slot="badge"
       className={cn(
         'inline-flex items-center justify-center rounded-md px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider leading-normal tabular-nums whitespace-nowrap transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2',
         variant === 'default' && 'bg-slate-50 text-slate-800 border border-slate-300',

@@ -10,8 +10,9 @@ import {
   DrawerTitle,
 } from '../../components/ui/drawer';
 import { PaginationControls } from '../../components/common/PaginationControls';
+import { useAuth } from '../../hooks/useAuth';
 import {
-  useAvailableInventoryUnits,
+  useInHouseInventoryUnits,
   useProductInventoryDetails,
   useStockMovements,
 } from '../../api/inventory/inventory.hooks';
@@ -34,11 +35,15 @@ export function InventoryProductDetailsDrawer({
   onOpenChange,
 }: InventoryProductDetailsDrawerProps) {
   const productId = product?.productId;
-  const detailsQuery = useProductInventoryDetails(productId, open);
+  const [batchPage, setBatchPage] = useState(1);
+  const detailsQuery = useProductInventoryDetails(productId, batchPage, open);
   const details = detailsQuery.data;
+  const { role, user } = useAuth();
   const [view, setView] = useState<'DETAILS' | 'ACTIVITY'>('DETAILS');
   const [activityPage, setActivityPage] = useState(1);
   const [unitView, setUnitView] = useState<'BARCODES' | 'SERIALS'>('BARCODES');
+  const [unitCondition, setUnitCondition] = useState<'GOOD' | 'DAMAGED'>('GOOD');
+  const canViewDamaged = ['STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? user?.role ?? '');
   const [unitPage, setUnitPage] = useState(1);
   const [unitSearch, setUnitSearch] = useState('');
   const [debouncedUnitSearch, setDebouncedUnitSearch] = useState('');
@@ -54,26 +59,30 @@ export function InventoryProductDetailsDrawer({
 
   useEffect(() => {
     setActivityPage(1);
+    setBatchPage(1);
   }, [productId]);
 
   useEffect(() => {
     if (!open) {
       setView('DETAILS');
       setActivityPage(1);
+      setBatchPage(1);
       setUnitView('BARCODES');
+      setUnitCondition('GOOD');
       setUnitPage(1);
       setUnitSearch('');
       setDebouncedUnitSearch('');
     }
   }, [open]);
 
-  const unitsQuery = useAvailableInventoryUnits(
+  const unitsQuery = useInHouseInventoryUnits(
     productId,
     {
       page: unitPage,
       pageSize: unitPageSize,
       search: debouncedUnitSearch || undefined,
       serialsOnly: unitView === 'SERIALS',
+      condition: unitCondition,
     },
     open && Boolean(details?.product),
   );
@@ -250,13 +259,13 @@ export function InventoryProductDetailsDrawer({
               <h3 className="mb-3 text-sm font-semibold text-slate-900">Stock quantities</h3>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
                 {[
-                  ['Available', product?.stages.available, 'text-emerald-700'],
-                  ['Reserved', product?.stages.reserved, 'text-blue-700'],
-                  ['Dispatch', product?.stages.dispatch, 'text-indigo-700'],
-                  ['Delivered', product?.stages.delivered, 'text-cyan-700'],
-                  ['Sold', product?.stages.sold, 'text-slate-700'],
-                  ['Damaged', product?.stages.damaged, 'text-rose-700'],
-                  ['Scrap off', product?.stages.scrapOff, 'text-slate-500'],
+                  ['Available', details.product.stages.available, 'text-emerald-700'],
+                  ['Reserved', details.product.stages.reserved, 'text-blue-700'],
+                  ['Dispatch', details.product.stages.dispatch, 'text-indigo-700'],
+                  ['Delivered', details.product.stages.delivered, 'text-cyan-700'],
+                  ['Sold', details.product.stages.sold, 'text-slate-700'],
+                  ['Damaged', details.product.stages.damaged, 'text-rose-700'],
+                  ['Scrap off', details.product.stages.scrapOff, 'text-slate-500'],
                 ].map(([label, quantity, color]) => (
                   <div key={String(label)} className="rounded-lg bg-slate-50 px-3 py-2">
                     <p className="text-[11px] text-slate-500">{label}</p>
@@ -271,22 +280,26 @@ export function InventoryProductDetailsDrawer({
             <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Available batches</h3>
-                  <p className="mt-0.5 text-xs text-slate-500">Landed unit cost and current selling price by batch.</p>
+                  <h3 className="text-sm font-semibold text-slate-900">Stock batches</h3>
+                  <p className="mt-0.5 text-xs text-slate-500">Includes active and held batches, including batches with no free stock.</p>
                 </div>
-                <Badge variant="outline">{details.batches.length} batches</Badge>
+                <Badge variant="outline">{details.batchMeta.total.toLocaleString()} batches</Badge>
               </div>
+              {details.product.unassignedReservedQuantity > 0 && <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">{details.product.unassignedReservedQuantity} reserved unit(s) belong to legacy orders without a recorded batch assignment.</div>}
               {details.batches.length === 0 ? (
-                <div className="p-8 text-center text-sm text-slate-500">No batches currently have available stock.</div>
+                <div className="p-8 text-center text-sm text-slate-500">No active or held batches are recorded for this product.</div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[760px] text-sm">
+                  <table className="w-full min-w-[920px] text-sm">
                     <thead className="bg-slate-50 text-left text-xs text-slate-500">
                       <tr>
                         <th className="px-4 py-3 font-medium">Batch</th>
                         <th className="px-4 py-3 font-medium">Status</th>
                         <th className="px-4 py-3 font-medium">Received</th>
                         <th className="px-4 py-3 text-right font-medium">Available</th>
+                        <th className="px-4 py-3 text-right font-medium">Reserved</th>
+                        <th className="px-4 py-3 text-right font-medium">Dispatch</th>
+                        <th className="px-4 py-3 text-right font-medium">Delivered</th>
                         <th className="px-4 py-3 text-right font-medium">Landed unit cost</th>
                         <th className="px-4 py-3 text-right font-medium">Selling price</th>
                       </tr>
@@ -303,15 +316,20 @@ export function InventoryProductDetailsDrawer({
                               variant="outline"
                               className={batch.status === 'ACTIVE'
                                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                : 'border-amber-200 bg-amber-50 text-amber-700'}
+                                : batch.status === 'HOLD' ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-slate-200 bg-slate-100 text-slate-600'}
                             >
-                              {batch.status === 'ACTIVE' ? 'Active' : 'On hold'}
+                              {batch.status === 'ACTIVE' ? 'Active' : batch.status === 'HOLD' ? 'On hold' : 'Depleted'}
                             </Badge>
                           </td>
                           <td className="px-4 py-3 text-slate-600">{formatDate(batch.receivedDate)}</td>
                           <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-800">
                             {batch.availableQuantity.toLocaleString()}
                           </td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums text-blue-700">
+                            {batch.reservedQuantity.toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums text-indigo-700">{batch.dispatchQuantity.toLocaleString()}</td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums text-cyan-700">{batch.deliveredQuantity.toLocaleString()}</td>
                           <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-700">
                             {formatCurrency(batch.landedUnitCost)}
                           </td>
@@ -324,6 +342,7 @@ export function InventoryProductDetailsDrawer({
                   </table>
                 </div>
               )}
+              {details.batchMeta.total > details.batchMeta.pageSize && <div className="border-t border-slate-100 px-4 py-2"><PaginationControls currentPage={details.batchMeta.page} totalItems={details.batchMeta.total} pageSize={details.batchMeta.pageSize} onPageChange={setBatchPage} pageSizeOptions={[20]} label="batches" compact /></div>}
             </section>
 
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -353,7 +372,7 @@ export function InventoryProductDetailsDrawer({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-semibold text-slate-900">Available unit identifiers</h3>
-                    <p className="mt-0.5 text-xs text-slate-500">Only physical units currently in available stock are listed.</p>
+                    <p className="mt-0.5 text-xs text-slate-500">Persisted barcodes and serial numbers with their current lifecycle status.</p>
                   </div>
                   <div className="flex rounded-lg bg-slate-100 p-1" role="tablist" aria-label="Unit identifier type">
                     <button
@@ -377,6 +396,10 @@ export function InventoryProductDetailsDrawer({
                       </button>
                     )}
                   </div>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2" aria-label="Unit condition filter">
+                  <Button size="sm" variant={unitCondition === 'GOOD' ? 'default' : 'outline'} onClick={() => setUnitCondition('GOOD')}>In-house stock</Button>
+                  {canViewDamaged && <Button size="sm" variant={unitCondition === 'DAMAGED' ? 'default' : 'outline'} onClick={() => setUnitCondition('DAMAGED')}>Damaged</Button>}
                 </div>
                 <div className="relative mt-3 max-w-sm">
                   <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -408,18 +431,19 @@ export function InventoryProductDetailsDrawer({
 
               {!unitsQuery.isPending && !unitsQuery.isError && units.length === 0 && (
                 <div className="p-8 text-center text-sm text-slate-500">
-                  {unitView === 'SERIALS' ? 'No serial numbers are recorded for available units.' : 'No available units have been recorded.'}
+                  {unitView === 'SERIALS' ? 'No serial numbers are recorded for this condition.' : `No ${unitCondition === 'DAMAGED' ? 'damaged' : 'in-house'} units have been recorded.`}
                 </div>
               )}
 
               {!unitsQuery.isPending && !unitsQuery.isError && units.length > 0 && (
                 <>
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[420px] text-sm">
+                    <table className="w-full min-w-[650px] text-sm">
                       <thead className="bg-slate-50 text-left text-xs text-slate-500">
                         <tr>
                           {unitView === 'SERIALS' && <th className="px-4 py-2.5 font-medium">Serial number</th>}
                           <th className="px-4 py-2.5 font-medium">Barcode</th>
+                          <th className="px-4 py-2.5 font-medium">Batch / GRN</th>
                           <th className="px-4 py-2.5 text-right font-medium">Status</th>
                         </tr>
                       </thead>
@@ -428,8 +452,9 @@ export function InventoryProductDetailsDrawer({
                           <tr key={unit.id}>
                             {unitView === 'SERIALS' && <td className="px-4 py-2.5 font-mono text-slate-700">{unit.serialNumber}</td>}
                             <td className="px-4 py-2.5 font-mono font-medium text-slate-900">{unit.barcode}</td>
+                            <td className="px-4 py-2.5 text-xs text-slate-600">{unit.batchNumber ?? 'Batch not recorded'}{unit.grnNumber ? ` · GRN ${unit.grnNumber}` : ''}</td>
                             <td className="px-4 py-2.5 text-right">
-                              <Badge className="border-emerald-200 bg-emerald-50 text-emerald-700">Available</Badge>
+                              <Badge className={unit.status === 'DAMAGED' ? 'border-rose-200 bg-rose-50 text-rose-700' : unit.status === 'AVAILABLE' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-blue-200 bg-blue-50 text-blue-700'}>{unit.status === 'DISPATCH' ? 'Dispatch' : unit.status.charAt(0) + unit.status.slice(1).toLowerCase()}</Badge>
                             </td>
                           </tr>
                         ))}

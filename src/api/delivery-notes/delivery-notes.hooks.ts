@@ -8,6 +8,8 @@ import type {
   DeliveryNoteUnitsQuery,
   ReviewRejectionRequest,
   SubmitDeliveryOutcomeRequest,
+  DeliveryReplacementDecisionRequest,
+  ReserveDeliveryReplacementRequest,
 } from './delivery-notes.types';
 
 export const deliveryNoteQueryKeys = {
@@ -90,6 +92,18 @@ export function useReviewDeliveryRejection(id: string) {
       action === 'approve'
         ? deliveryNotesApi.approveRejection(id, payload)
         : deliveryNotesApi.declineRejection(id, payload),
+    onSuccess: () => invalidate(id),
+  });
+}
+
+export function useManageDeliveryReplacements(id: string) {
+  const invalidate = useInvalidateDeliveryNotes();
+  return useMutation({
+    mutationFn: ({ action, payload }: { action: 'reserve' | 'defer' | 'close'; payload: DeliveryReplacementDecisionRequest | ReserveDeliveryReplacementRequest }) => {
+      if (action === 'reserve') return deliveryNotesApi.reserveReplacements(id, payload as ReserveDeliveryReplacementRequest);
+      if (action === 'defer') return deliveryNotesApi.deferReplacements(id, payload);
+      return deliveryNotesApi.closeReplacements(id, payload);
+    },
     onSuccess: () => invalidate(id),
   });
 }

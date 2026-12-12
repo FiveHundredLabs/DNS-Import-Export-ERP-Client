@@ -1,5 +1,7 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { Select } from '../../../../components/ui/select';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -20,8 +22,11 @@ import { formatCurrency, formatDate } from '../../../../utils/formatters';
 export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwitcher?: boolean } = {}) {
   const { hasPermission } = useAuth();
   const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<'ALL' | 'PENDING_FINANCE_REVIEW' | 'POSTED'>('ALL');
+  const [params] = useSearchParams();
+  const requestedPage = Number(params.get('page'));
+  const focusedReturnId = params.get('returnId');
+  const [page, setPage] = useState(Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1);
+  const [status, setStatus] = useState<'ALL' | 'PENDING_FINANCE_REVIEW' | 'POSTED'>(params.get('status') === 'pending' ? 'PENDING_FINANCE_REVIEW' : 'ALL');
   const [settlements, setSettlements] = useState<Record<string, SupplierReturnSettlement>>({});
   const notesKey = ['finance', 'supplier-return-debit-notes'] as const;
   const notes = useQuery({
@@ -41,6 +46,10 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
     onError: (error) => toast.error(extractErrorMessage(error) || 'Could not post the supplier debit note.'),
   });
 
+  const records = notes.data?.data ?? [];
+  const focusedReturn = records.find((record) => record.id === focusedReturnId);
+  const orderedRecords = focusedReturn ? [focusedReturn, ...records.filter((record) => record !== focusedReturn)] : records;
+
   return (
     <section className="space-y-4">
       {!hideTopSwitcher && (
@@ -49,7 +58,7 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-sm">
           Status
-          <select
+          <Select
             className="rounded-md border bg-background px-3 py-2"
             value={status}
             onChange={(event) => {
@@ -63,7 +72,7 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
             <option value="ALL">All returns</option>
             <option value="PENDING_FINANCE_REVIEW">Awaiting Finance review</option>
             <option value="POSTED">Posted</option>
-          </select>
+          </Select>
         </label>
         <Link to="/inventory/damaged-stock" className="text-sm font-medium text-primary">Damaged Stock</Link>
       </div>
@@ -74,8 +83,8 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
           <Button variant="outline" onClick={() => void notes.refetch()}>Retry</Button>
         </div>
       )}
-      {notes.data?.data.length === 0 && <p className="text-sm text-muted-foreground">No supplier returns match this filter.</p>}
-      {notes.data?.data.map((record) => {
+      {notes.data?.data.length === 0 && <FinanceEmptyState title="No matching supplier debit notes">Try another status to review supplier returns at a different stage.</FinanceEmptyState>}
+      {orderedRecords.map((record) => {
         const note = record.debitNote;
         const settlement = settlements[record.id];
         return (
@@ -86,7 +95,7 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
                 <p className="text-sm text-muted-foreground">{record.supplier.name} · {record.product.sku} · {record.quantity} units · {formatDate(record.createdAt)}</p>
               </div>
               <div className="space-x-2">
-                <Badge variant="outline">
+                <Badge variant={record.financeStatus === 'POSTED' ? 'success' : 'warning'}>
                   {record.financeStatus === 'POSTED' ? 'Posted' : note ? 'Awaiting review' : 'Needs reconciliation'}
                 </Badge>
                 <span className="font-mono text-sm font-semibold">{formatCurrency(Number(note?.amount ?? record.totalEstimatedValue))}</span>
@@ -106,7 +115,7 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
               <div className="flex flex-wrap items-end gap-3">
                 <label className="grid gap-1 text-sm">
                   Settlement
-                  <select
+                  <Select
                     className="rounded-md border bg-background px-3 py-2"
                     value={settlement ?? ''}
                     onChange={(event) => {
@@ -119,9 +128,11 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
                     <option value="" disabled>Choose settlement</option>
                     <option value="PAYABLE_CREDIT">Reduce supplier payable</option>
                     <option value="SUPPLIER_CLAIM">Recognize supplier claim</option>
-                  </select>
+                  </Select>
                 </label>
                 <ConfirmButton
+                  variant="success"
+                  dialogVariant="success"
                   disabled={!settlement || post.isPending}
                   confirmTitle="Post supplier debit note?"
                   confirmMessage={`Post ${note.noteNumber} and clear the supplier-return balance for ${record.returnNumber}.`}

@@ -1,418 +1,428 @@
-import { Link } from 'react-router-dom';
-import { useBalanceSheetReport, useProfitLossReport } from '../../../api/finance';
-import { extractErrorMessage } from '../../../api/client';
-import { useFinanceLedger } from '../hooks/useFinanceLedger';
-import { formatCurrency, formatDate } from '../../../utils/formatters';
-import { AmountDisplay } from '../../../components/common/AmountDisplay';
+import { useState, type ReactNode } from 'react';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import {
-  DollarSign,
-  Coins,
-  TrendingUp,
-  Scale,
-  BookOpen,
-  Receipt,
-  Building2,
-  FileSpreadsheet,
-  ArrowRight,
-  ShieldCheck,
-  Zap,
-  Clock,
-  PieChart,
-  CheckCircle2,
-  CreditCard,
-  Landmark,
-  FileText,
-  Boxes,
+  ArrowUpRight, BookOpen, CheckCircle2, ClipboardCheck, Receipt,
+  HandCoins, Landmark, PackageCheck, TrendingUp, type LucideIcon,
 } from 'lucide-react';
-import { Card } from '../../../components/ui/card';
-import { Badge } from '../../../components/ui/badge';
-import { Button } from '../../../components/ui/button';
-import { DashboardSkeleton } from '../../../components/common/LoadingSkeleton';
+import { journalsApi } from '../../../api/finance/journals/journals.api';
+import { journalKeys } from '../../../api/finance/journals/journals.hooks';
+import { reportsKeys, useBalanceSheetReport, useProfitLossReport } from '../../../api/finance/reports/reports.hooks';
+import { useGrns } from '../../../api/grns/grns.hooks';
+import { useFinanceHandovers } from '../../../api/invoice-payments';
+import type { DashboardRange } from '../../../api/dashboards/dashboards.types';
+import { ExecutiveHeader } from '../../dashboard/components/executive/ExecutiveHeader';
+import { ExecutiveKpiCard } from '../../dashboard/components/executive/ExecutiveKpiCard';
+import { ExecutiveChartCard } from '../../dashboard/components/executive/ExecutiveChartCard';
+import { formatCompactLkr, useExecutiveChartPalette } from '../../dashboard/components/executive/dashboardChartPalette';
+import { FinanceOperatingTrend, financeReportPeriods } from '../components/FinanceOperatingTrend';
+import { FinanceDistribution, type FinanceDistributionRow } from '../components/FinanceDistribution';
+import { financeChartColors } from '../components/financeChartColors';
+import { useAuth } from '../../../hooks/useAuth';
+import { formatCurrency, formatDate } from '../../../utils/formatters';
 
-export function FinanceDashboardPage() {
-  const { accounts, journals, loading, error } = useFinanceLedger();
-  const profitLoss = useProfitLossReport();
-  const balanceSheet = useBalanceSheetReport();
-  const reportsError = profitLoss.error ?? balanceSheet.error;
-  const netProfit = Number(profitLoss.data?.netProfit ?? 0);
-  const totalAssets = Number(balanceSheet.data?.summary.totalAssets ?? 0);
-  const totalLiabilities = Number(balanceSheet.data?.summary.totalLiabilities ?? 0);
-  const totalEquity = Number(balanceSheet.data?.summary.totalEquity ?? 0);
+const handoverPath = '/finance/income?tab=handovers';
+const journalPath = '/finance/journal/new';
+const previewSize = 4;
+const kpiCardClass = 'p-3 sm:p-5 [&_.font-mono]:text-lg sm:[&_.font-mono]:text-2xl';
 
-  const bankAccount = accounts.find((a) => a.code === '1010');
-  const arAccount = accounts.find((a) => a.code === '1020');
-  const apAccount = accounts.find((a) => a.code === '2110');
+const linkClass = 'rounded-sm text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
-  const dailyOperationalWorkflows = [
-    {
-      title: 'Review Pending Receipts',
-      description: 'Review submitted customer payment handovers.',
-      path: '/finance/ar/approvals',
-      icon: CheckCircle2,
-      badge: 'AR Daily',
-      actionText: 'Review Receipts',
-      color: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    },
-    {
-      title: 'Cost Pending GRNs',
-      description: 'Convert verified Goods Received Notes into supplier liability bills.',
-      path: '/finance/ap/bills',
-      icon: Boxes,
-      badge: 'AP Daily',
-      actionText: 'Cost GRNs',
-      color: 'bg-blue-50 text-blue-700 border-blue-200',
-    },
-    {
-      title: 'Pay Suppliers',
-      description: 'Batch process supplier disbursements, settlements, and debit notes.',
-      path: '/finance/ap/payments/new',
-      icon: CreditCard,
-      badge: 'Disbursements',
-      actionText: 'Pay Suppliers',
-      color: 'bg-purple-50 text-purple-700 border-purple-200',
-    },
-    {
-      title: 'Post Manual Journal',
-      description: 'Create multi-line balanced vouchers with maker-checker approvals.',
-      path: '/finance/journal/new',
-      icon: FileText,
-      badge: 'GL Engine',
-      actionText: 'New Journal',
-      color: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    },
-    {
-      title: 'Cash Book & Vouchers',
-      description: 'View and post payment and receipt vouchers.',
-      path: '/finance/cash-book',
-      icon: Coins,
-      badge: 'Petty Cash',
-      actionText: 'Open Cash Book',
-      color: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    },
-    {
-      title: 'Reconcile Bank',
-      description: 'Match bank feed statements against 1010 Bank Operating Float.',
-      path: '/finance/reconciliation',
-      icon: Landmark,
-      badge: 'Liquidity',
-      actionText: 'Reconcile Bank',
-      color: 'bg-cyan-50 text-cyan-700 border-cyan-200',
-    },
-  ];
+type PendingRow = {
+  id: string;
+  title: string;
+  detail?: string | null;
+  value?: string;
+  href: string;
+};
 
-  const quickNav = [
-    {
-      title: 'Manual Journal Engine',
-      description: 'Universal debit/credit form with presets, auto-balancing, and maker-checker approval.',
-      path: '/finance/journal/new',
-      icon: Zap,
-      color: 'bg-primary-light text-primary-text border-primary-border',
-    },
-    {
-      title: 'Chart of Accounts',
-      description: 'Hierarchical general ledger account tree and custom sub-accounts.',
-      path: '/finance/accounts',
-      icon: BookOpen,
-      color: 'bg-primary-light text-blue-700 border-primary-border',
-    },
-    {
-      title: 'Receipt Approval Queue (AR)',
-      description: 'Review sales rep cash, cheque, and transfer handovers.',
-      path: '/finance/ar/approvals',
-      icon: Clock,
-      color: 'bg-amber-50 text-amber-700 border-amber-200',
-    },
-    {
-      title: 'Supplier Management',
-      description: 'Vendor directory, tax registrations, and accounts payable terms.',
-      path: '/finance/suppliers',
-      icon: Building2,
-      color: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    },
-    {
-      title: 'Profit & Loss (P&L)',
-      description: 'Revenue, landed COGS, overheads, and net operating margin statement.',
-      path: '/finance/reports/pnl',
-      icon: TrendingUp,
-      color: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    },
-    {
-      title: 'Balance Sheet',
-      description: 'Real-time statement proving Assets = Liabilities + Equity.',
-      path: '/finance/reports/balance-sheet',
-      icon: Scale,
-      color: 'bg-purple-50 text-purple-700 border-purple-200',
-    },
-    {
-      title: 'Trial Balance',
-      description: 'Account-level debit & credit totals verifying zero net variance.',
-      path: '/finance/reports/trial-balance',
-      icon: FileSpreadsheet,
-      color: 'bg-cyan-50 text-cyan-700 border-cyan-200',
-    },
-    {
-      title: 'General Ledger Explorer',
-      description: 'Detailed chronological transaction statements per account.',
-      path: '/finance/reports/general-ledger',
-      icon: BookOpen,
-      color: 'bg-slate-50 text-slate-700 border-slate-200',
-    },
-    {
-      title: 'VAT Summary (18%)',
-      description: 'Statutory 18% VAT collected on supplies for IRD tax filing.',
-      path: '/finance/reports/vat',
-      icon: Receipt,
-      color: 'bg-amber-50 text-amber-700 border-amber-200',
-    },
-    ];
-
-  if (loading || profitLoss.isPending || balanceSheet.isPending) {
+function PanelState({ loading, error, retry, children }: {
+  loading: boolean;
+  error: boolean;
+  retry: () => void;
+  children: ReactNode;
+}) {
+  if (loading) {
+    return <p role="status" className="animate-pulse px-5 py-6 text-sm text-slate-500 motion-reduce:animate-none">Loading…</p>;
+  }
+  if (error) {
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div role="alert" className="flex flex-wrap items-center gap-3 px-5 py-6 text-sm">
+        <span className="text-rose-700">Could not load this data.</span>
+        <button type="button" className={linkClass} onClick={retry}>Retry</button>
+      </div>
+    );
+  }
+  return <>{children}</>;
+}
+
+function AmountChart({ rows }: { rows: FinanceDistributionRow[] }) {
+  const min = Math.min(0, ...rows.map(({ value }) => value));
+  const max = Math.max(0, ...rows.map(({ value }) => value));
+  const range = max - min || 1;
+  const zero = (-min / range) * 100;
+
+  return (
+    <dl className="space-y-3.5 px-5 py-4">
+      {rows.map(({ label, value, color }) => (
+        <div key={label} className="relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 pb-4 text-sm">
+          <dt className="font-medium text-slate-700">{label}</dt>
+          <dd className="break-all text-right font-semibold tabular-nums text-slate-900">
+            {formatCurrency(value)}
+            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-2.5 rounded-sm bg-slate-100">
+              <span className="absolute inset-y-0 rounded-sm" style={{
+                backgroundColor: color,
+                left: `${((Math.min(0, value) - min) / range) * 100}%`,
+                width: `${(Math.abs(value) / range) * 100}%`,
+              }} />
+              {min < 0 && max > 0 && (
+                <span className="absolute inset-y-[-2px] border-l border-slate-500" style={{ left: `${zero}%` }} />
+              )}
+            </span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function LedgerOverview() {
+  const [range, setRange] = useState<DashboardRange>('30d');
+  const periods = financeReportPeriods(range);
+  const profit = useProfitLossReport({
+    startDate: periods[0].startDate,
+    endDate: periods[periods.length - 1].endDate,
+  });
+  const balance = useBalanceSheetReport();
+  const client = useQueryClient();
+  const isRefreshing = useIsFetching({ queryKey: reportsKeys.all }) > 0;
+  const palette = useExecutiveChartPalette();
+  const pnl = profit.data;
+  const sheet = balance.data;
+  const cash = sheet?.assets.accounts.find((account) => account.accountCode === '1010');
+  const receivables = sheet?.assets.accounts.find((account) => account.accountCode === '1020');
+  const grni = sheet?.liabilities.accounts.find((account) => account.accountCode === '2110');
+  const netProfit = pnl && Number(pnl.netProfit);
+  const grossMargin = pnl && Number(pnl.revenue.total) > 0
+    ? (Number(pnl.grossProfit) / Number(pnl.revenue.total)) * 100
+    : undefined;
+  const balanceDate = sheet ? `As of ${formatDate(sheet.asAtDate)}` : undefined;
+  const costRows = pnl ? [
+    { label: 'Cost of goods sold', value: Number(pnl.costOfGoodsSold.total), color: financeChartColors.costs },
+    { label: 'Operating expenses', value: Number(pnl.operatingExpenses.total), color: financeChartColors.operatingExpenses },
+  ] : [];
+  const balanceValue = (amount?: string) => sheet ? formatCompactLkr(Number(amount ?? 0)) : '—';
+
+  return (
+    <>
+      <ExecutiveHeader title="Finance Overview" roleBadge="Finance · Financial Operations"
+        subtitle="Operating performance, ledger balances and pending finance work."
+        range={range} onRangeChange={setRange}
+        isRefreshing={isRefreshing}
+        onRefresh={() => void client.refetchQueries({ type: 'active', queryKey: reportsKeys.all })} />
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label="Key financial balances">
+        <ExecutiveKpiCard className={kpiCardClass} label="Cash & bank" value={balanceValue(cash?.netAmount)}
+          icon={Landmark} accent="primary" sublabel="Ledger account 1010" />
+        <ExecutiveKpiCard className={kpiCardClass} label="Trade receivables" value={balanceValue(receivables?.netAmount)}
+          icon={HandCoins} accent="teal" sublabel="Ledger account 1020" />
+        <ExecutiveKpiCard className={kpiCardClass} label="Goods received, not invoiced" value={balanceValue(grni?.netAmount)}
+          icon={PackageCheck} accent="amber" sublabel="GRNI · Account 2110" />
+        <ExecutiveKpiCard className={kpiCardClass} label="Net profit / loss" value={netProfit === undefined ? '—' : formatCompactLkr(netProfit)}
+          icon={TrendingUp} accent={netProfit !== undefined && netProfit < 0 ? 'rose' : 'emerald'}
+          pillText={grossMargin !== undefined ? `Gross margin ${grossMargin.toFixed(1)}%` : undefined}
+          sublabel={profit.isError ? 'Period total unavailable' : `${range.toUpperCase()} · Selected period`} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <FinanceOperatingTrend periods={periods} report={pnl} className="lg:col-span-8" />
+        <div className="grid min-w-0 content-start gap-4 lg:col-span-4">
+          <section aria-label="Cost breakdown" className="min-w-0">
+            <ExecutiveChartCard title="Cost breakdown" subtitle="Cost of goods sold and operating expenses"
+              contentClassName="px-4 py-2.5">
+              <PanelState loading={profit.isPending} error={profit.isError} retry={profit.refetch}>
+                {costRows.some(({ value }) => value !== 0) ? (
+                  <FinanceDistribution rows={costRows} totalLabel="Total costs" />
+                ) : (
+                  <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3.5 py-3">
+                    <Receipt className="size-4 shrink-0 text-slate-500" aria-hidden />
+                    <p className="text-sm font-medium text-slate-700">No costs in this period</p>
+                  </div>
+                )}
+              </PanelState>
+            </ExecutiveChartCard>
+          </section>
+          <section aria-label="Financial position" className="min-w-0">
+            <ExecutiveChartCard className="h-full" title="Financial position" subtitle={balanceDate}
+              contentClassName="px-0 py-1"
+              footer={sheet && (
+                <span className={`flex flex-wrap items-center gap-2 font-semibold ${sheet.summary.isBalanced ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  {sheet.summary.isBalanced ? (
+                    <><CheckCircle2 className="size-4" aria-hidden /> Balance sheet reconciles</>
+                  ) : (
+                    <>Balance sheet difference · {formatCurrency(Number(sheet.summary.difference))}</>
+                  )}
+                </span>
+              )}>
+              <PanelState loading={balance.isPending} error={balance.isError} retry={balance.refetch}>
+                {sheet && (
+                  <>
+                    <AmountChart rows={[
+                      { label: 'Assets', value: Number(sheet.summary.totalAssets), color: palette.primary },
+                      { label: 'Liabilities', value: Number(sheet.summary.totalLiabilities), color: palette.amber },
+                      { label: 'Equity', value: Number(sheet.summary.totalEquity), color: palette.teal },
+                    ]} />
+                    <div className="mx-5 mt-3 border-t border-dashed border-slate-200 pt-4">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Liabilities + equity</p>
+                      <p className="mt-1 break-words font-mono text-xl font-bold tracking-tight text-slate-900 tabular-nums">
+                        {formatCurrency(Number(sheet.summary.totalLiabilitiesAndEquity))}
+                      </p>
+                    </div>
+                  </>
+                )}
+              </PanelState>
+            </ExecutiveChartCard>
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+type Queue = {
+  title: string;
+  icon: LucideIcon;
+  rows: PendingRow[];
+  loading: boolean;
+  error: boolean;
+  retry: () => void;
+  total?: number;
+  moreHref?: string;
+  footer?: ReactNode;
+};
+
+function PendingQueue({ title, icon: Icon, rows, loading, error, retry, total, moreHref, footer }: Queue) {
+  return (
+    <section className="min-w-0" aria-label={title}>
+      <ExecutiveChartCard title={title} className="h-full [&_h2]:whitespace-normal" contentClassName="p-0"
+        headerRight={<Icon className="size-4 text-amber-700" aria-hidden />}
+        subtitle={!loading && !error && total !== undefined ? `${total} pending` : undefined}>
+        <PanelState loading={loading} error={error} retry={retry}>
+          {rows.length === 0 ? (
+            <p className="px-5 py-3 text-sm text-slate-600">No records on this page.</p>
+          ) : (
+            <>
+              <ul className="divide-y divide-slate-100">
+                {rows.slice(0, previewSize).map((row) => (
+                  <li key={row.id}>
+                    <Link to={row.href} className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700">
+                      <span className="min-w-0 flex-1 break-words">
+                        <span className="block text-sm font-semibold text-slate-900">{row.title}</span>
+                        {row.detail && <span className="block text-xs text-slate-600">{row.detail}</span>}
+                      </span>
+                      {row.value && <span className="text-sm font-medium tabular-nums text-slate-700">{row.value}</span>}
+                      <ArrowUpRight className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {(moreHref || footer) && (
+            <div className="border-t border-slate-100 px-5 py-3">
+              {moreHref && <Link to={moreHref} className={linkClass}>View full queue<span className="sr-only"> for {title}</span></Link>}
+              {footer}
+            </div>
+          )}
+        </PanelState>
+      </ExecutiveChartCard>
+    </section>
+  );
+}
+
+function useGrnQueue(status: 'APPROVED' | 'COSTED', enabled = true): Queue {
+  const grns = useGrns({ page: 1, limit: previewSize, status }, enabled);
+  const total = grns.data?.meta.total;
+  const costing = status === 'APPROVED';
+  return {
+    title: costing ? 'GRNs awaiting costing' : 'GRNs awaiting pricing and posting',
+    icon: costing ? PackageCheck : ClipboardCheck,
+    rows: (grns.data?.data ?? []).map((grn) => ({
+      id: grn.id,
+      title: grn.grnNumber,
+      detail: [grn.supplierName, grn.receivedDate && formatDate(grn.receivedDate)].filter(Boolean).join(' · '),
+      href: `/finance/ap/bills?grnId=${encodeURIComponent(grn.id)}&view=detail`,
+    })),
+    total,
+    moreHref: (total ?? 0) > previewSize ? `/finance/ap/bills?queue=${status}` : undefined,
+    loading: grns.isPending,
+    error: grns.isError,
+    retry: grns.refetch,
+  };
+}
+
+function useJournalQueue(enabled: boolean): Queue {
+  const { pathname, search } = useLocation();
+  const requestedPage = Number(new URLSearchParams(search).get('journalPage'));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const params = { page, limit: previewSize, status: 'DRAFT', sourceType: 'MANUAL' } as const;
+  const journals = useQuery({
+    queryKey: [...journalKeys.lists(), 'paginated', params],
+    enabled,
+    queryFn: ({ signal }) => journalsApi.listPage(params, signal),
+  });
+  const total = journals.data?.meta.total;
+  const hasNext = page * previewSize < (total ?? 0);
+  function pageLink(destination: number) {
+    const query = new URLSearchParams(search);
+    if (destination > 1) query.set('journalPage', String(destination));
+    else query.delete('journalPage');
+    return `${pathname}${query.size ? `?${query}` : ''}#finance-pending-heading`;
+  }
+
+  return {
+    title: 'Manual journals awaiting posting',
+    icon: BookOpen,
+    rows: (journals.data?.data ?? []).map((journal) => ({
+      id: journal.id,
+      title: journal.entryNumber,
+      detail: journal.description,
+      href: `${journalPath}?id=${encodeURIComponent(journal.id)}`,
+    })),
+    total,
+    footer: (total ?? 0) > 0 && (page > 1 || hasNext) ? (
+      <nav aria-label="Pending manual journal pages" className="flex flex-wrap items-center gap-4">
+        {page > 1 && <Link to={pageLink(page - 1)} className={linkClass}>Previous journals</Link>}
+        <span className="text-xs tabular-nums text-slate-600">Page {page}</span>
+        {hasNext && <Link to={pageLink(page + 1)} className={linkClass}>More journals</Link>}
+      </nav>
+    ) : undefined,
+    loading: journals.isPending,
+    error: journals.isError,
+    retry: journals.refetch,
+  };
+}
+
+function FinanceWorkQueues({ queues, paymentMix, firstPageOnly, canPost }: {
+  queues: Queue[];
+  paymentMix: FinanceDistributionRow[];
+  firstPageOnly: boolean;
+  canPost: boolean;
+}) {
+  const visible = queues.filter((queue) => queue.error || queue.rows.length > 0 || (queue.total ?? 0) > 0 || queue.moreHref || queue.footer);
+  const checking = queues.some(({ loading }) => loading);
+  const clear = visible.length === 0 && !checking;
+  const hasPaymentMix = paymentMix.some(({ value }) => value !== 0);
+
+  return (
+    <section aria-labelledby="finance-pending-heading" className="space-y-3">
+      <h2 id="finance-pending-heading" className="text-lg font-bold tracking-tight text-slate-900">
+        {visible.length ? 'Needs attention' : 'Finance queues'}
+      </h2>
+      {clear ? (
+        <div role="status" className="flex items-center gap-3.5 rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-white px-4 py-4 sm:px-5">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-white text-emerald-700">
+            <CheckCircle2 className="size-5" aria-hidden />
+          </span>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Finance & Accounting Command Hub</h1>
-            <p className="text-sm text-slate-500 mt-1">
-              Real-time double-entry general ledger, sub-ledger reconciliation, automated cash verification, and financial reporting.
+            <p className="text-sm font-semibold text-emerald-950">All caught up</p>
+            <p className="mt-0.5 text-sm text-slate-600">
+              {canPost ? 'No payment handovers, goods receipts, or journals are waiting for finance action.' : 'No payment handovers or goods receipts are waiting for finance action.'}
             </p>
           </div>
         </div>
-        <DashboardSkeleton />
-      </div>
-    );
-  }
+      ) : (
+        <>
+          {visible.length > 0 && (
+            <div className={hasPaymentMix ? 'grid items-start gap-4 lg:grid-cols-12' : 'grid items-start gap-4'}>
+              {hasPaymentMix && (
+                <section aria-label="Pending handover amounts" className="min-w-0 lg:col-span-4">
+                  <ExecutiveChartCard title="Pending handover amounts"
+                    subtitle={firstPageOnly ? 'Latest pending handovers on the first page' : 'By payment method'}
+                    contentClassName="px-5 py-3">
+                    <FinanceDistribution rows={paymentMix} totalLabel="Pending" />
+                  </ExecutiveChartCard>
+                </section>
+              )}
+              <div className={`grid min-w-0 items-start gap-4 ${hasPaymentMix ? 'lg:col-span-8' : ''} ${visible.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+                {visible.map((queue) => <PendingQueue key={queue.title} {...queue} />)}
+              </div>
+            </div>
+          )}
+          {checking && (
+            <p role="status" className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
+              <span aria-hidden className="size-2 shrink-0 animate-pulse rounded-full bg-slate-400 motion-reduce:animate-none" />
+              Checking finance queues…
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
-  if (error || reportsError) {
-    return (
-      <div role="alert" className="space-y-3 rounded-lg border bg-card p-4">
-        <h1 className="font-semibold">Finance balances could not be loaded</h1>
-        <p className="text-sm text-muted-foreground">{error || extractErrorMessage(reportsError)}</p>
-        <Button variant="outline" onClick={() => window.location.reload()}>Retry</Button>
-      </div>
-    );
-  }
+export function FinanceOverview() {
+  const { role } = useAuth();
+  const canPost = role === 'FINANCE_MANAGER';
+  const hasLedgerAccess = canPost || role === 'DIRECTOR';
+  const costing = useGrnQueue('APPROVED');
+  const posting = useGrnQueue('COSTED', canPost);
+  const journals = useJournalQueue(canPost);
+  const handovers = useFinanceHandovers(1, 'PENDING');
+  const groups = (handovers.data?.groups ?? []).flatMap(({ handoverNumber, items }) => {
+    const pending = items.filter(({ status, handoverStatus }) => status === 'PENDING' && handoverStatus === 'HANDOVER_REQUESTED');
+    return pending.length ? [{ handoverNumber, pending }] : [];
+  });
+  const allocations = groups.flatMap(({ pending }) => pending);
+  const handoverRows = groups.map(({ handoverNumber, pending }) => {
+    const { collector, handoverRequestedAt } = pending[0];
+    return {
+      id: handoverNumber,
+      title: handoverNumber,
+      detail: [collector?.displayName || collector?.fullName, handoverRequestedAt && formatDate(handoverRequestedAt)].filter(Boolean).join(' · '),
+      value: formatCurrency(pending.reduce((sum, item) => sum + Number(item.amount), 0)),
+      href: `${handoverPath}&handover=${encodeURIComponent(handoverNumber)}&handoverPage=1`,
+    };
+  });
+
+  const palette = useExecutiveChartPalette();
+  const paymentMix = [
+    { label: 'Cash', method: 'CASH', color: palette.primary },
+    { label: 'Cheques', method: 'CHEQUE', color: palette.teal },
+    { label: 'Bank transfers', method: 'BANK_TRANSFER', color: palette.amber },
+  ].map(({ label, method, color }) => ({
+    label, color,
+    value: allocations.reduce((sum, item) => item.paymentMethod === method ? sum + Number(item.amount) : sum, 0),
+  }));
+
+  const handoverQueue: Queue = {
+    title: 'Payment handovers awaiting review',
+    icon: HandCoins,
+    rows: handoverRows,
+    total: handovers.data && !handovers.data.hasNextPage ? groups.length : undefined,
+    moreHref: handovers.data?.hasNextPage || groups.length > previewSize ? handoverPath : undefined,
+    loading: handovers.isPending,
+    error: handovers.isError,
+    retry: handovers.refetch,
+  };
+  const queues = [handoverQueue, costing, ...(canPost ? [posting, journals] : [])];
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Finance & Accounting Command Hub</h1>
-            <Badge variant="outline" className="bg-primary-light text-primary-text border-primary-border text-xs">
-              Phase 1 Executive Master
-            </Badge>
-          </div>
-          <p className="text-sm text-slate-500 mt-1">
-            Real-time double-entry general ledger, sub-ledger reconciliation, automated cash verification, and financial reporting.
-          </p>
-        </div>
+      {hasLedgerAccess ? <LedgerOverview /> : (
+        <ExecutiveHeader title="Finance Overview" roleBadge="Finance · Daily Operations"
+          subtitle="Payment handovers and goods receipts awaiting Finance review."
+          onRefresh={() => void handovers.refetch()} isRefreshing={handovers.isFetching} />
+      )}
 
-        <div className="flex items-center gap-2">
-          <Link to="/finance/journal/new">
-            <Button className="gap-2 bg-primary hover:bg-primary-hover font-medium">
-              <Zap className="h-4 w-4" />
-              <span>Post Manual Journal</span>
-            </Button>
-          </Link>
-        </div>
-      </div>
+      <FinanceWorkQueues queues={queues} canPost={canPost}
+        paymentMix={handoverQueue.error ? [] : paymentMix} firstPageOnly={Boolean(handovers.data?.hasNextPage)} />
 
-      {/* Primary KPI Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4 border-slate-200 min-w-0 overflow-hidden">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">Bank Float (1010)</span>
-            <DollarSign className="h-4 w-4 text-primary shrink-0" />
-          </div>
-          <div className="mt-2 min-w-0">
-            <AmountDisplay amount={bankAccount?.currentBalance || 0} className="text-slate-900 font-semibold" />
-          </div>
-          <span className="text-xs text-slate-400 block mt-1 truncate">Available Operating Liquidity</span>
-        </Card>
-
-        <Card className="p-4 border-slate-200 min-w-0 overflow-hidden">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">Accounts Receivable (1020)</span>
-            <TrendingUp className="h-4 w-4 text-primary shrink-0" />
-          </div>
-          <div className="mt-2 min-w-0">
-            <AmountDisplay amount={arAccount?.currentBalance || 0} className="text-slate-900 font-semibold" />
-          </div>
-          <span className="text-xs text-primary font-medium block mt-1 truncate">Customer Outstandings</span>
-        </Card>
-
-        <Card className="p-4 border-slate-200 min-w-0 overflow-hidden">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">Accounts Payable (2110)</span>
-            <Receipt className="h-4 w-4 text-amber-600 shrink-0" />
-          </div>
-          <div className="mt-2 min-w-0">
-            <AmountDisplay amount={apAccount?.currentBalance || 0} className="text-slate-900 font-semibold" />
-          </div>
-          <span className="text-xs text-amber-600 font-medium block mt-1 truncate">Vendor Liabilities</span>
-        </Card>
-
-        <Card className="p-4 border-slate-200 bg-emerald-50/40 border-emerald-100 min-w-0 overflow-hidden">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-900 truncate">Net Operating Profit</span>
-            <PieChart className="h-4 w-4 text-emerald-700 shrink-0" />
-          </div>
-          <div className="mt-2 min-w-0">
-            <AmountDisplay amount={netProfit} className="text-emerald-900 font-semibold" />
-          </div>
-          <span className="text-xs text-emerald-700 font-medium block mt-1 truncate">Period Bottom Line</span>
-        </Card>
-      </div>
-
-      {/* Daily Operational Workflows */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-              <Zap className="h-4 w-4 text-amber-500" />
-              <span>Daily Operational Workflows</span>
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Direct one-click access to the 5 core daily financial tasks and transaction posting engines.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5" data-testid="daily-operational-workflows">
-          {dailyOperationalWorkflows.map((workflow) => {
-            const Icon = workflow.icon;
-            return (
-              <Card
-                key={workflow.path}
-                className="p-4 border-slate-200 hover:border-primary-border hover:shadow-md transition-all flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className={`p-2 rounded-lg border ${workflow.color}`}>
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <Badge variant="outline" className="text-[10px] font-semibold">
-                      {workflow.badge}
-                    </Badge>
-                  </div>
-                  <h3 className="text-sm font-semibold text-slate-900 leading-snug">
-                    {workflow.title}
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-1 line-clamp-2">
-                    {workflow.description}
-                  </p>
-                </div>
-                <div className="mt-4 pt-2 border-t border-slate-100">
-                  <Link to={workflow.path} className="w-full block">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full text-xs font-medium justify-between group hover:bg-slate-50"
-                    >
-                      <span>{workflow.actionText}</span>
-                      <ArrowRight className="h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
-                    </Button>
-                  </Link>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Module Navigation Grid */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">Finance & Accounting Workspaces</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {quickNav.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link key={item.path} to={item.path} className="group block">
-                <Card className="h-full p-4 border-slate-200 transition-all hover:border-primary-border hover:shadow-md">
-                  <div className="flex items-start gap-3">
-                    <div className={`p-2 rounded-lg border ${item.color} shrink-0`}>
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-semibold text-slate-900 group-hover:text-primary transition-colors">
-                          {item.title}
-                        </h3>
-                        <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
-                      </div>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{item.description}</p>
-                    </div>
-                  </div>
-                </Card>
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Recent Posted General Ledger Entries */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">Recent Ledger Activity</h2>
-          <div className="flex items-center gap-3">
-            <Link to="/finance/reports/monthly-audit" className="text-xs font-semibold text-primary hover:underline">
-              Monthly Audit View (Auto vs Manual) →
-            </Link>
-            <span className="text-slate-300">|</span>
-            <Link to="/finance/reports/general-ledger" className="text-xs font-semibold text-slate-600 hover:text-primary hover:underline">
-              Account Statements →
-            </Link>
-          </div>
-        </div>
-
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-          <div className="overflow-x-auto w-full">
-            <table className="w-full min-w-[800px] text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Voucher #</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Description</th>
-                  <th className="px-4 py-3">Source</th>
-                  <th className="px-4 py-3 text-right">Debit</th>
-                  <th className="px-4 py-3 text-right">Credit</th>
-                  <th className="px-4 py-3 text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {journals.slice(0, 5).map((je) => (
-                  <tr key={je.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="px-4 py-3 tabular-nums font-semibold text-primary-text">{je.entryNumber}</td>
-                    <td className="px-4 py-3 text-slate-600">{formatDate(je.date)}</td>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-900">{je.description}</div>
-                      {je.reference && <div className="text-xs text-slate-400 font-mono">Ref: {je.reference}</div>}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant="outline" className="font-mono text-xs">
-                        {je.source}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums font-semibold text-slate-900">
-                      {formatCurrency(je.totalDebit)}
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums font-semibold text-slate-900">
-                      {formatCurrency(je.totalCredit)}
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-semibold">
-                        <ShieldCheck className="h-3 w-3 mr-1" />
-                        <span>Posted</span>
-                      </Badge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
     </div>
   );
+}
+
+export function FinanceDashboardPage() {
+  const { role } = useAuth();
+  return role === 'FINANCE_OFFICER' ? <Navigate to="/finance/income" replace /> : <FinanceOverview />;
 }

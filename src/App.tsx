@@ -166,6 +166,9 @@ const CustomerCreditTermsSettings = React.lazy(() =>
 const FinanceLayout = React.lazy(() =>
   import('./features/finance/FinanceLayout').then(m => ({ default: m.FinanceLayout || m.default }))
 );
+const FinanceMyApprovalsPage = React.lazy(() =>
+  import('./features/finance/pages/FinanceMyApprovalsPage').then(m => ({ default: m.FinanceMyApprovalsPage }))
+);
 const FinanceDashboardPage = React.lazy(() =>
   import('./features/finance/pages/FinanceDashboardPage').then(m => ({ default: m.FinanceDashboardPage }))
 );
@@ -179,7 +182,7 @@ const PaymentApprovalPage = React.lazy(() =>
   import('./features/finance/pages/PaymentApprovalPage').then(m => ({ default: m.PaymentApprovalPage || m.default }))
 );
 const FinanceCommissionsPage = React.lazy(() =>
-  import('./features/finance/pages/FinanceCommissionsPage').then(m => ({ default: m.FinanceCommissionsPage || m.default }))
+  import('./features/finance/pages/FinanceCommissionsPage').then(m => ({ default: m.FinanceCommissionsPage }))
 );
 const FinanceDeskPage = React.lazy(() =>
   import('./features/finance/pages/FinanceDeskPage').then(m => ({ default: m.FinanceDeskPage || m.default }))
@@ -1188,6 +1191,7 @@ export function App() {
           {/* Executive Dashboard as central landing page */}
           <Route index element={<FinanceDashboardPage />} />
           <Route path="dashboard" element={<FinanceDashboardPage />} />
+          <Route path="my-approvals" element={<FinanceMyApprovalsPage />} />
 
           {/* Legacy route redirections to unified workflows */}
           <Route path="desk" element={<Navigate to="/finance/journal/new" replace />} />
