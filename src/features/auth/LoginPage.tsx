@@ -242,12 +242,12 @@ export function LoginPage() {
       <section className="flex flex-1 items-center justify-center bg-gradient-to-br from-white via-white to-slate-50/90 px-6 py-12 lg:max-w-[500px] xl:max-w-[540px] lg:px-14 xl:px-18 rounded-b-3xl lg:rounded-b-none lg:rounded-r-3xl xl:rounded-r-[2.5rem] shadow-2xl z-10 border-r border-slate-200/70">
         <div className="w-full max-w-sm">
           {/* Logo */}
-          <div className="mb-10 flex items-center gap-3.5">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white p-2 shadow-sm border border-slate-200/80 ring-4 ring-[#263183]/[0.04]">
+          <div className="mb-10 flex items-center gap-3">
+            <div className="flex h-[4.5rem] w-[4.5rem] shrink-0 items-center justify-center rounded-2xl bg-white p-2 shadow-sm border border-slate-200/80 ring-4 ring-[#263183]/[0.04]">
               <img src="/logo.png" alt="DNS ERP" className="h-full w-full object-contain" />
             </div>
             <div>
-              <p className="text-sm font-bold tracking-tight text-slate-900">DNS Import &amp; Export</p>
+              <p className="text-sm font-bold tracking-tight text-slate-900">DNS Import &amp; Export Pvt Ltd</p>
               <p className="mt-0.5 text-xs font-medium text-slate-500">Enterprise Resource Planning</p>
             </div>
           </div>
@@ -260,7 +260,11 @@ export function LoginPage() {
             <p className="mt-2 text-sm leading-relaxed text-slate-500 font-normal">
               Sign in to your organization account to continue.
             </p>
-            <div className="mt-5 h-1 w-12 rounded-full bg-[#263183]" />
+            <div className="mt-5 flex items-center gap-1.5" aria-hidden="true">
+              <span className="h-1 w-12 rounded-full bg-[#263183]" />
+              <span className="h-1 w-12 rounded-full bg-red-600" />
+              <span className="h-1 w-12 rounded-full bg-orange-500" />
+            </div>
           </div>
 
           {/* Form */}

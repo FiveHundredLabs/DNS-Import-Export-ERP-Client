@@ -133,26 +133,26 @@ export interface PaginatedInvoicesResponse {
   meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
-export interface InvoicePdfData {
-  company: { name: string; taxNumber: string; address: string; phone: string; email: string };
+export interface InvoiceDocumentData {
+  company: { name: string; address: string; phone: string; email: string; logoUrl: string };
   invoice: {
-    id: string;
     invoiceNumber: string;
-    status: InvoiceStatus;
     invoiceDate: string;
-    dueDate: string;
-    creditDays: number;
     customerName: string;
-    customerTaxNumber?: string | null;
+    customerPhone?: string | null;
+    customerCode?: string | null;
     billingAddress?: string | null;
+    orderNumber: string;
+    poNumber?: string | null;
+    terms: string;
+    representative: string;
+    shipDate?: string | null;
+    shippingAddress?: string | null;
+    deliveryNoteNumber?: string | null;
     notes?: string | null;
     financials: {
       subTotal: DecimalValue;
       discountTotal: DecimalValue;
-      taxableAmount: DecimalValue;
-      vatEnabled: boolean;
-      vatRate: DecimalValue;
-      taxAmount: DecimalValue;
       totalAmount: DecimalValue;
     };
     items: Array<{
@@ -163,9 +163,18 @@ export interface InvoicePdfData {
       qty: number;
       unitPrice: DecimalValue;
       discountPercentage: DecimalValue;
-      discountAmount: DecimalValue;
       lineTotal: DecimalValue;
-      serialNumbers: string[];
     }>;
+  };
+}
+
+export interface InvoicePdfData extends InvoiceDocumentData {
+  invoice: InvoiceDocumentData['invoice'] & {
+    id: string;
+    status: InvoiceStatus;
+    dueDate: string;
+    creditDays: number;
+    deliveryNoteNumber?: string | null;
+    items: Array<InvoiceDocumentData['invoice']['items'][number] & { discountAmount: DecimalValue }>;
   };
 }
