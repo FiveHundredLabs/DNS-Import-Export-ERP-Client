@@ -290,7 +290,7 @@ export function InventoryProductDetailsDrawer({
                 <div className="p-8 text-center text-sm text-slate-500">No active or held batches are recorded for this product.</div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[920px] text-sm">
+                  <table className="w-full min-w-[760px] text-sm">
                     <thead className="bg-slate-50 text-left text-xs text-slate-500">
                       <tr>
                         <th className="px-4 py-3 font-medium">Batch</th>
@@ -298,8 +298,6 @@ export function InventoryProductDetailsDrawer({
                         <th className="px-4 py-3 font-medium">Received</th>
                         <th className="px-4 py-3 text-right font-medium">Available</th>
                         <th className="px-4 py-3 text-right font-medium">Reserved</th>
-                        <th className="px-4 py-3 text-right font-medium">Dispatch</th>
-                        <th className="px-4 py-3 text-right font-medium">Delivered</th>
                         <th className="px-4 py-3 text-right font-medium">Landed unit cost</th>
                         <th className="px-4 py-3 text-right font-medium">Selling price</th>
                       </tr>
@@ -328,8 +326,6 @@ export function InventoryProductDetailsDrawer({
                           <td className="px-4 py-3 text-right font-mono tabular-nums text-blue-700">
                             {batch.reservedQuantity.toLocaleString()}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono tabular-nums text-indigo-700">{batch.dispatchQuantity.toLocaleString()}</td>
-                          <td className="px-4 py-3 text-right font-mono tabular-nums text-cyan-700">{batch.deliveredQuantity.toLocaleString()}</td>
                           <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-700">
                             {formatCurrency(batch.landedUnitCost)}
                           </td>
@@ -371,7 +367,7 @@ export function InventoryProductDetailsDrawer({
               <div className="border-b border-slate-100 px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-900">Available unit identifiers</h3>
+                    <h3 className="text-sm font-semibold text-slate-900">In-House Unit Identifiers</h3>
                     <p className="mt-0.5 text-xs text-slate-500">Persisted barcodes and serial numbers with their current lifecycle status.</p>
                   </div>
                   <div className="flex rounded-lg bg-slate-100 p-1" role="tablist" aria-label="Unit identifier type">
