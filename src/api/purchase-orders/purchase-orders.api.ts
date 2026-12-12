@@ -67,6 +67,11 @@ export const purchaseOrdersApi = {
   create: (payload: CreatePurchaseOrderPayload) =>
     apiPost<PurchaseOrderApiRecord>('/purchase-orders', payload, { suppressErrorToast: true }),
 
+  createAndSubmit: (payload: CreatePurchaseOrderPayload) =>
+    apiPost<PurchaseOrderApiRecord>('/purchase-orders/create-and-submit', payload, {
+      suppressErrorToast: true,
+    }),
+
   update: (id: string, payload: UpdatePurchaseOrderPayload) =>
     apiPatch<PurchaseOrderApiRecord>(`/purchase-orders/${encodeURIComponent(id)}`, payload, {
       suppressErrorToast: true,

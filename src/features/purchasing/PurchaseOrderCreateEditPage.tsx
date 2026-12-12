@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigationContext } from '../../hooks/useSmartBack';
 import { z } from 'zod';
 import { useSuppliers, useSupplierLookup, useCreateSupplier } from '../../api/suppliers/suppliers.hooks';
 import type { Supplier, CreateSupplierPayload } from '../../api/suppliers/suppliers.types';
 import { SupplierFormDialog } from '../suppliers/SupplierFormDialog';
-import { useProducts as useApiProducts } from '../../api/products/products.hooks';
+import { ProductSelector } from '../../components/selectors/ProductSelector';
+import type { Product as UiProduct } from '../../types/product';
 import { usePurchaseOrder, usePurchaseOrderActions } from '../../hooks/usePurchaseOrders';
 import { useAuth } from '../../hooks/useAuth';
 import type { CreatePurchaseOrderPayload } from '../../api/purchase-orders/purchase-orders.types';
@@ -28,7 +30,7 @@ interface LineFormState {
   productCode: string;
   productName: string;
   quantity: number;
-  unitPrice: number;
+  unitPrice: string;
   discountType: DiscountType;
   discountValue: number;
   notes: string;
@@ -44,7 +46,7 @@ const purchaseOrderFormSchema = z.object({
   items: z.array(z.object({
     productId: z.string().uuid('Select a product for each line.'),
     quantity: z.number().int('Quantity must be a whole number.').min(1, 'Quantity must be at least 1.'),
-    unitPrice: z.number().min(0, 'Unit cost cannot be negative.'),
+    unitPrice: z.number({ message: 'Unit price is required for every product line.' }).gt(0, 'Unit price must be greater than zero.'),
     discountType: z.enum(['PERCENTAGE', 'FIXED_AMOUNT']),
     discountValue: z.number().min(0, 'Discount cannot be negative.'),
     notes: z.string().max(2000, 'Line notes must be 2,000 characters or fewer.'),
@@ -74,7 +76,7 @@ function makeLine(): LineFormState {
     productCode: '',
     productName: '',
     quantity: 1,
-    unitPrice: 0,
+    unitPrice: '',
     discountType: 'PERCENTAGE',
     discountValue: 0,
     notes: '',
@@ -92,6 +94,9 @@ export function PurchaseOrderCreateEditPage() {
   const { currentUser, role } = useAuth();
   const [searchParams] = useSearchParams();
   const isEdit = Boolean(id);
+  const { goBack, goBackToParent, getParentReturnState, getReturnLabel } = useNavigationContext(
+    isEdit && id ? `/purchasing/orders/${id}` : '/purchasing/orders',
+  );
   const canManageOrders = role === 'PURCHASING_OFFICER' || role === 'PURCHASING_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
   const initialSupplierId = searchParams.get('supplierId') ?? '';
   const today = new Date().toISOString().slice(0, 10);
@@ -99,9 +104,7 @@ export function PurchaseOrderCreateEditPage() {
   const { purchaseOrder: existing, loading: poLoading, error: poError } = usePurchaseOrder(id);
   const { createPO, updatePO, revisePO } = usePurchaseOrderActions();
   const supplierQuery = useSupplierLookup();
-  const productQuery = useApiProducts({ page: 1, pageSize: 100, status: 'ACTIVE', sortBy: 'name', sortOrder: 'asc' });
   const suppliers = supplierQuery.data ?? [];
-  const products = productQuery.data?.data ?? [];
 
   const [selectedSupplierId, setSelectedSupplierId] = useState(initialSupplierId);
   const [isNewSupplierModalOpen, setIsNewSupplierModalOpen] = useState(false);
@@ -129,7 +132,7 @@ export function PurchaseOrderCreateEditPage() {
       productCode: item.productCode,
       productName: item.productName,
       quantity: item.quantity,
-      unitPrice: item.unitPrice,
+      unitPrice: item.unitPrice !== undefined && item.unitPrice !== null ? String(item.unitPrice) : '',
       discountType: item.discountType ?? (item.discountPercent > 0 ? 'PERCENTAGE' : 'FIXED_AMOUNT'),
       discountValue: item.discountValue ?? (item.discountPercent > 0 ? item.discountPercent : item.discountAmount),
       notes: item.notes || '',
@@ -147,7 +150,9 @@ export function PurchaseOrderCreateEditPage() {
 
   const calculation = useMemo(() => {
     const rows = lines.filter((line) => line.productId).map((line) => {
-      const gross = line.quantity * line.unitPrice;
+      const price = Number.parseFloat(line.unitPrice);
+      const safePrice = Number.isFinite(price) && price > 0 ? price : 0;
+      const gross = line.quantity * safePrice;
       const discount = line.discountType === 'PERCENTAGE'
         ? gross * line.discountValue / 100
         : line.discountValue;
@@ -167,19 +172,33 @@ export function PurchaseOrderCreateEditPage() {
     setFormError(null);
   };
 
-  const chooseProduct = (lineId: string, productId: string) => {
-    const product = products.find((candidate) => candidate.id === productId);
-    if (!product) return;
+  const chooseProduct = (lineId: string, product: UiProduct) => {
+    // Intentionally do NOT auto-populate unitPrice — user must enter the agreed supplier price manually
     updateLine(lineId, {
       productId: product.id,
       productCode: product.sku,
       productName: product.name,
-      unitPrice: Number(product.pricing?.costPrice ?? 0),
     });
   };
 
   const handleSaveOrder = async (submitForApproval: boolean) => {
     setFormError(null);
+    for (const line of lines) {
+      if (!line.productId) {
+        setFormError('Select a product for every product line.');
+        toast.error('Select a product for every product line.');
+        return;
+      }
+      const trimmedPrice = line.unitPrice.trim();
+      const parsedPrice = Number(trimmedPrice);
+      if (!trimmedPrice || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+        const msg = `Unit price is required for "${line.productName || line.productCode || 'selected product'}". Please enter the agreed supplier price greater than zero.`;
+        setFormError(msg);
+        toast.error(msg);
+        return;
+      }
+    }
+
     const form = {
       supplierId: selectedSupplierId,
       orderDate,
@@ -240,11 +259,11 @@ export function PurchaseOrderCreateEditPage() {
         setFormError('Only draft purchase orders can be edited. Create a revision for a rejected order.');
         return;
       }
-      navigate(`/purchasing/orders/${result.id}`);
+      navigate(`/purchasing/orders/${result.id}`, { state: getParentReturnState() });
     } catch {
       if (revisionId) {
         toast.error('A draft revision was created but could not be updated. Continue editing the new revision.');
-        navigate(`/purchasing/orders/${revisionId}/edit`);
+        navigate(`/purchasing/orders/${revisionId}/edit`, { state: getParentReturnState() });
       } else {
         setFormError('The purchase order could not be saved. Review the server error and try again.');
       }
@@ -260,7 +279,7 @@ export function PurchaseOrderCreateEditPage() {
     setIsNewSupplierModalOpen(false);
   };
 
-  if ((isEdit && poLoading) || supplierQuery.isLoading || productQuery.isLoading) {
+  if ((isEdit && poLoading) || supplierQuery.isLoading) {
     return <TableLoadingSkeleton />;
   }
 
@@ -291,13 +310,12 @@ export function PurchaseOrderCreateEditPage() {
     );
   }
 
-  if (supplierQuery.isError || productQuery.isError) {
+  if (supplierQuery.isError) {
     return <div className="space-y-4 rounded-xl border border-rose-200 bg-rose-50 p-6">
-      <h2 className="font-semibold text-rose-950">Supplier or product data could not be loaded</h2>
+      <h2 className="font-semibold text-rose-950">Supplier data could not be loaded</h2>
       <p className="text-sm text-rose-900">Reload the required purchasing data before saving a purchase order.</p>
       <div className="flex gap-2">
-        {supplierQuery.isError && <Button variant="outline" onClick={() => void supplierQuery.refetch()}>Retry Suppliers</Button>}
-        {productQuery.isError && <Button variant="outline" onClick={() => void productQuery.refetch()}>Retry Products</Button>}
+        <Button variant="outline" onClick={() => void supplierQuery.refetch()}>Retry Suppliers</Button>
       </div>
     </div>;
   }
@@ -319,12 +337,13 @@ export function PurchaseOrderCreateEditPage() {
         title={isEdit ? existing?.status === 'REJECTED' ? 'Create Purchase Order Revision' : 'Edit Draft Purchase Order' : 'Create Purchase Order'}
         subtitle="Prepare supplier, delivery, product, and discount details. Totals are recalculated by the server."
         backUrl="/purchasing/orders"
-        backLabel="Orders"
+        backLabel={isEdit ? 'Purchase Order' : getReturnLabel('Orders')}
+        onBack={() => (isEdit && id ? goBackToParent(`/purchasing/orders/${id}`) : goBack())}
         badge={<Badge variant="outline">{isEdit ? existing?.status : 'DRAFT'}</Badge>}
         actions={<div className="flex gap-2"><Button variant="outline" disabled={submitting} onClick={() => void handleSaveOrder(false)}><Save className="mr-2 h-4 w-4" />Save Draft</Button><Button disabled={submitting} onClick={() => void handleSaveOrder(true)}><Send className="mr-2 h-4 w-4" />Submit for Review</Button></div>}
       />
 
-      {(supplierQuery.error || productQuery.error) && (
+      {supplierQuery.error && (
         <div role="alert" className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
           <AlertCircle className="h-4 w-4" />
           Supplier or product data could not be loaded. Refresh and try again.
@@ -367,28 +386,45 @@ export function PurchaseOrderCreateEditPage() {
         </div>
       </FormSection>
 
-      <FormSection icon={Package} title="Product Lines" description="Enter quantities, unit costs, and any line discount agreed with the supplier.">
+      <FormSection icon={Package} title="Product Lines" description="Enter quantities, agreed supplier unit prices, and any line discount." overflowVisible>
         <div className="mb-3 flex justify-end"><Button type="button" size="sm" variant="outline" onClick={() => setLines((current) => [...current, makeLine()])}><Plus className="mr-2 h-4 w-4" />Add Product</Button></div>
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
+        <div className="overflow-x-auto md:overflow-visible rounded-lg border border-slate-200">
           <table className="w-full min-w-[850px] text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr>
-              <th className="p-3">Product</th><th className="w-24 p-3 text-right">Qty</th><th className="w-36 p-3 text-right">Unit Price (LKR)</th><th className="w-36 p-3">Discount</th><th className="w-36 p-3 text-right">Line Total (LKR)</th><th className="w-10 p-3" />
+              <th className="p-3">Product</th><th className="w-24 p-3 text-right">Qty</th><th className="w-40 p-3 text-right">Unit Price (LKR) *</th><th className="w-36 p-3">Discount</th><th className="w-36 p-3 text-right">Line Total (LKR)</th><th className="w-10 p-3" />
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {lines.map((line) => {
-                const gross = line.quantity * line.unitPrice;
+                const parsedPrice = Number.parseFloat(line.unitPrice);
+                const safePrice = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0;
+                const gross = line.quantity * safePrice;
                 const discount = line.discountType === 'PERCENTAGE' ? gross * line.discountValue / 100 : line.discountValue;
+                const isMissingPrice = Boolean(line.productId) && (!line.unitPrice.trim() || !Number.isFinite(parsedPrice) || parsedPrice <= 0);
                 return <tr key={line.id}>
                   <td className="space-y-1 p-3">
-                    <select value={line.productId} onChange={(event) => chooseProduct(line.id, event.target.value)} className="h-9 w-full rounded-md border border-slate-300 bg-white px-2">
-                      <option value="">Select a product</option>
-                      {products.map((product) => <option key={product.id} value={product.id}>{product.sku} · {product.name}</option>)}
-                      {line.productId && !products.some((product) => product.id === line.productId) && <option value={line.productId}>{line.productCode} · {line.productName} (inactive)</option>}
-                    </select>
+                    <ProductSelector
+                      mode="row"
+                      hidePrice
+                      hideStock
+                      selectedProductId={line.productId}
+                      selectedProductLabel={line.productId ? `${line.productCode} · ${line.productName}` : undefined}
+                      onSelect={(product) => chooseProduct(line.id, product)}
+                      placeholder="Search product by name, SKU, or barcode..."
+                    />
                     <Input maxLength={2000} placeholder="Optional line notes" value={line.notes} onChange={(event) => updateLine(line.id, { notes: event.target.value })} />
                   </td>
                   <td className="p-3"><Input type="number" min="1" step="1" value={line.quantity} onChange={(event) => updateLine(line.id, { quantity: Math.max(1, Number.parseInt(event.target.value, 10) || 1) })} className="text-right" /></td>
-                  <td className="p-3"><Input type="number" min="0" step="0.0001" value={line.unitPrice} onChange={(event) => updateLine(line.id, { unitPrice: Math.max(0, Number.parseFloat(event.target.value) || 0) })} className="text-right" /></td>
+                  <td className="p-3">
+                    <Input
+                      type="number"
+                      min="0.01"
+                      step="0.0001"
+                      placeholder="Enter price"
+                      value={line.unitPrice}
+                      onChange={(event) => updateLine(line.id, { unitPrice: event.target.value })}
+                      className={`text-right ${isMissingPrice ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
+                    />
+                  </td>
                   <td className="p-3"><div className="flex gap-1">
                     <select value={line.discountType} onChange={(event) => updateLine(line.id, { discountType: event.target.value as DiscountType })} className="h-9 rounded-md border border-slate-300 bg-white px-1 text-xs"><option value="PERCENTAGE">%</option><option value="FIXED_AMOUNT">LKR</option></select>
                     <Input type="number" min="0" step="0.0001" max={line.discountType === 'PERCENTAGE' ? 100 : undefined} value={line.discountValue} onChange={(event) => updateLine(line.id, { discountValue: Math.max(0, Number.parseFloat(event.target.value) || 0) })} aria-label="Line discount" />

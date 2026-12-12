@@ -107,10 +107,10 @@ export function QuotationListPage() {
       try {
         const res = await customerService.listCustomers(
           currentUser.role === 'SALES_REP'
-            ? { assignedRepId: currentUser.id, pageSize: 100 }
+            ? { assignedRepId: currentUser.id, status: 'ACTIVE', page: 1, pageSize: 100 }
             : currentUser.role === 'AREA_MANAGER'
-            ? { areaId: currentUser.areaId, pageSize: 100 }
-            : { pageSize: 100 }
+            ? { areaId: currentUser.areaId, status: 'ACTIVE', page: 1, pageSize: 100 }
+            : { status: 'ACTIVE', page: 1, pageSize: 100 }
         );
         setCustomers(res.data);
       } catch (err) {
@@ -597,11 +597,18 @@ export function QuotationListPage() {
               customerNameSnapshot: convertingQuotation.customerNameSnapshot,
               salesRepId: convertingQuotation.salesRepId,
               salesRepNameSnapshot: convertingQuotation.salesRepNameSnapshot,
-              items: convertingQuotation.items,
+              items: convertingQuotation.items.map((item, index) => ({
+                ...item,
+                unitPriceSnapshot: order.items?.[index]?.unitPriceSnapshot ?? item.unitPriceSnapshot,
+                stockBatchId: order.items?.[index]?.stockBatchId ?? item.stockBatchId,
+                batchNumberSnapshot: order.items?.[index]?.batchNumberSnapshot ?? item.batchNumberSnapshot,
+              })),
               subtotal: convertingQuotation.subtotal,
               discountAmount: convertingQuotation.discountAmount,
               taxAmount: convertingQuotation.taxAmount,
-              totalAmount: convertingQuotation.totalAmount,
+              totalAmount: order.totalAmount,
+              commercialRevision: order.commercialRevision,
+              requiresPriceConfirmation: order.requiresPriceConfirmation,
               taxEnabled: convertingQuotation.taxEnabled,
               taxRatePercentage: convertingQuotation.taxRatePercentage,
               deliveryAddress: details.deliveryAddress,

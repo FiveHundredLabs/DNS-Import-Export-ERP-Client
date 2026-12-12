@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { isAxiosError } from 'axios';
 import {
@@ -134,14 +135,37 @@ export function TeamListPage() {
     updateUser,
     deleteUser,
     changeStatus,
+    changeRole,
   } = useUsers();
   const { areas } = useAreas();
 
-  // Assignable roles dynamically fetched based on the logged-in actor's role
-  const [assignableRoles, setAssignableRoles] = useState<Role[]>(
-    DEFAULT_ASSIGNABLE_ROLES,
+  // Assignable roles dynamically fetched & cached via TanStack Query
+  const isAuthorized =
+    !currentUser ||
+    currentUser?.role === "DIRECTOR" ||
+    currentUser?.role === "MANAGER";
+
+  const { data: queriedRoles, isLoading: loadingRoles } = useQuery({
+    queryKey: ["roles", "assignable", currentUser?.role],
+    queryFn: async () => {
+      try {
+        return await rolesApi.getAssignableRoles();
+      } catch {
+        const all = await rolesApi.listRoles();
+        return currentUser?.role === "MANAGER"
+          ? all.filter((r) => r.code !== "DIRECTOR" && r.code !== "MANAGER")
+          : all;
+      }
+    },
+    enabled: isAuthorized,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const assignableRoles = useMemo(
+    () => queriedRoles ?? [],
+    [queriedRoles],
   );
-  const [loadingRoles, setLoadingRoles] = useState(false);
 
   // Filters state
   const [search, setSearch] = useState("");
@@ -174,6 +198,7 @@ export function TeamListPage() {
     displayName: "",
     joinedDate: "",
     areaId: "",
+    roleId: "",
   });
 
   // Area quick assignment state
@@ -210,61 +235,14 @@ export function TeamListPage() {
     [users],
   );
 
-  // Check authorization: only DIRECTOR and MANAGER have access (when authenticated)
-  const isAuthorized =
-    !currentUser ||
-    currentUser?.role === "DIRECTOR" ||
-    currentUser?.role === "MANAGER";
-
-  // Fetch assignable roles on mount
+  // Ensure createForm.roleId defaults to SALES_REP once roles load
   useEffect(() => {
-    let mounted = true;
-    async function loadAssignableRoles() {
-      if (!isAuthorized) return;
-      setLoadingRoles(true);
-      try {
-        const roles = await rolesApi.getAssignableRoles();
-        if (mounted) {
-          setAssignableRoles(roles);
-          if (roles.length > 0 && !createForm.roleId) {
-            const salesRepRole =
-              roles.find((r) => r.code === "SALES_REP") || roles[0];
-            setCreateForm((prev) => ({ ...prev, roleId: salesRepRole.id }));
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load assignable roles:", err);
-        // Fallback: list all roles if assignable endpoint has issues
-        try {
-          const all = await rolesApi.listRoles();
-          if (mounted) {
-            // If actor is MANAGER, filter out DIRECTOR and MANAGER
-            const filtered =
-              currentUser?.role === "MANAGER"
-                ? all.filter(
-                    (r) => r.code !== "DIRECTOR" && r.code !== "MANAGER",
-                  )
-                : all;
-            setAssignableRoles(filtered);
-            if (filtered.length > 0 && !createForm.roleId) {
-              const salesRepRole =
-                filtered.find((r) => r.code === "SALES_REP") || filtered[0];
-              setCreateForm((prev) => ({ ...prev, roleId: salesRepRole.id }));
-            }
-          }
-        } catch (e2) {
-          console.error("Failed to list roles:", e2);
-          if (mounted) setAssignableRoles(DEFAULT_ASSIGNABLE_ROLES);
-        }
-      } finally {
-        if (mounted) setLoadingRoles(false);
-      }
+    if (queriedRoles && queriedRoles.length > 0 && !createForm.roleId) {
+      const salesRepRole =
+        queriedRoles.find((r) => r.code === "SALES_REP") || queriedRoles[0];
+      setCreateForm((prev) => ({ ...prev, roleId: salesRepRole.id }));
     }
-    loadAssignableRoles();
-    return () => {
-      mounted = false;
-    };
-  }, [isAuthorized, currentUser?.role]);
+  }, [queriedRoles, createForm.roleId]);
 
   // Selected role for Create Modal conditional logic
   const selectedCreateRole = useMemo(() => {
@@ -399,18 +377,25 @@ export function TeamListPage() {
 
   const handleOpenEditModal = (user: User) => {
     setSelectedUser(user);
+    const rawUser = rawUsers.find((r) => r.id === user.id);
+    const currentRoleId =
+      (typeof rawUser?.role === "object" && rawUser.role ? rawUser.role.id : rawUser?.roleId) ||
+      user.roleId ||
+      "";
     setEditForm({
       fullName: user.fullName || user.name,
       displayName: user.displayName || user.name,
       joinedDate: user.joinedDate || "",
       areaId: user.areaId || "",
+      roleId: currentRoleId,
     });
     setIsEditModalOpen(true);
   };
 
   const handleEditSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const isEditingAM = selectedUser && ((typeof selectedUser.role === 'object' && selectedUser.role ? (selectedUser.role as any).code : selectedUser.role) === 'AREA_MANAGER' || (selectedUser as any).roleCode === 'AREA_MANAGER');
+    if (!selectedUser) return;
+    const isEditingAM = ((typeof selectedUser.role === 'object' && selectedUser.role ? (selectedUser.role as any).code : selectedUser.role) === 'AREA_MANAGER' || (selectedUser as any).roleCode === 'AREA_MANAGER');
     if (isEditingAM && editForm.areaId && editForm.areaId !== selectedUser.areaId) {
       const occupant = getAreaManagerOccupant(editForm.areaId, selectedUser.id);
       if (occupant) {
@@ -437,7 +422,22 @@ export function TeamListPage() {
         updatedAt,
       };
 
-      await updateUser(selectedUser.id, payload);
+      const updatedUser = await updateUser(selectedUser.id, payload);
+      const originalRoleId =
+        (typeof rawUser?.role === "object" && rawUser.role ? rawUser.role.id : rawUser?.roleId) ||
+        selectedUser.roleId ||
+        "";
+      if (
+        editForm.roleId &&
+        editForm.roleId !== originalRoleId &&
+        selectedUser.id !== currentUser?.id
+      ) {
+        await changeRole(
+          selectedUser.id,
+          editForm.roleId,
+          updatedUser.updatedAt || updatedAt,
+        );
+      }
       toast.success(`User updated successfully.`);
       setIsEditModalOpen(false);
     } catch (err: unknown) {
@@ -1118,6 +1118,30 @@ export function TeamListPage() {
                 className="h-9 text-sm"
               />
             </div>
+
+            {selectedUser && selectedUser.id !== currentUser?.id && assignableRoles.length > 0 && (
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Role
+                </label>
+                <Select
+                  value={editForm.roleId}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, roleId: e.target.value })
+                  }
+                  className="h-9 text-sm bg-white"
+                >
+                  {!assignableRoles.some((r) => r.id === editForm.roleId) && editForm.roleId && (
+                    <option value={editForm.roleId}>Current Role (Protected)</option>
+                  )}
+                  {assignableRoles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} ({r.code})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
 
             {/* Conditional Area Field in Edit */}
             {selectedUser && isAreaApplicableRole(selectedUser.role) && (

@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GRNCreateEditPage } from '../features/inventory/GRNCreateEditPage';
 import { grnsApi } from '../api/grns/grns.api';
+import { usePurchaseOrders } from '../hooks/usePurchaseOrders';
 import { User } from '../types/auth';
 
 const mockStockKeeper: User = {
@@ -53,7 +54,7 @@ vi.mock('../api/purchase-orders/purchase-orders.api', () => ({
 
 vi.mock('../hooks/usePurchaseOrders', () => ({
   purchaseOrderQueryKeys: { all: ['purchase-orders'] },
-  usePurchaseOrders: () => ({
+  usePurchaseOrders: vi.fn(() => ({
     purchaseOrders: [
       {
         id: 'po-2025-001',
@@ -76,7 +77,7 @@ vi.mock('../hooks/usePurchaseOrders', () => ({
     ],
     loading: false,
     refetch: vi.fn(),
-  }),
+  })),
 }));
 
 describe('GRN Intake API Payload & Submission Confirmation Workflow', () => {
@@ -84,9 +85,73 @@ describe('GRN Intake API Payload & Submission Confirmation Workflow', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(usePurchaseOrders).mockReturnValue({
+      purchaseOrders: [
+        {
+          id: 'po-2025-001',
+          poNumber: 'PO-2025-001',
+          supplierId: 'sup-001',
+          supplierName: 'Schneider Electric Lanka (Pvt) Ltd',
+          status: 'APPROVED',
+          items: [
+            {
+              id: 'poi-1',
+              productId: 'prod-001',
+              productName: 'Schneider Acti9 32A Double Pole MCB',
+              productSku: 'DNS-MCB-32A-2P',
+              qty: 5,
+              receivedQty: 0,
+              unitPrice: 2500,
+            },
+          ],
+        },
+      ],
+      loading: false,
+      refetch: vi.fn(),
+    } as any);
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
+  });
+
+  it('keeps a PO with a pending GRN visible but disabled when no PO is selectable', async () => {
+    vi.mocked(usePurchaseOrders).mockReturnValue({
+      purchaseOrders: [
+        {
+          id: 'po-pending-001',
+          poNumber: 'PO-PENDING-001',
+          supplierId: 'sup-001',
+          supplierName: 'Schneider Electric Lanka (Pvt) Ltd',
+          status: 'APPROVED',
+          items: [],
+          grn: {
+            id: 'grn-pending-001',
+            grnNumber: 'GRN-2026-0001',
+            status: 'PENDING_STOCK_MANAGER_APPROVAL',
+          },
+        },
+      ],
+      loading: false,
+      refetch: vi.fn(),
+    } as any);
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <GRNCreateEditPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const purchaseOrderTrigger = screen.getByText(/Choose Purchase Order/i).closest('button');
+    expect(purchaseOrderTrigger).toBeEnabled();
+    expect(screen.getByText(/All approved Purchase Orders already have a GRN/i)).toBeInTheDocument();
+
+    fireEvent.click(purchaseOrderTrigger!);
+    const pendingOption = await screen.findByRole('option', {
+      name: /PO-PENDING-001.*GRN Pending Approval.*GRN-2026-0001/i,
+    });
+    expect(pendingOption).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('Step 3 intakeUnits call sends ONLY whitelisted properties without poId or supplierId', async () => {
@@ -153,30 +218,27 @@ describe('GRN Intake API Payload & Submission Confirmation Workflow', () => {
     );
 
     // 1. Select PO in Step 1
-    const poButtons = screen.getAllByRole('button', { name: /PO-202/i });
-    fireEvent.click(poButtons[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'PO-2025-001' }));
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Schneider Electric Lanka/i).length).toBeGreaterThan(0);
+      expect(screen.getByText(/Purchase Order items and unit barcodes populated into the line items list/i)).toBeInTheDocument();
     });
 
     // 2. Move to Step 2
     const nextBtn = screen.getByRole('button', { name: /Next Step.*Products/i });
     fireEvent.click(nextBtn);
+    expect(await screen.findByText(/Step 2: 1 Product\(s\)/)).toBeInTheDocument();
 
     // 3. Move to Step 3
-    await waitFor(() => {
-      const continueToSerialsBtn = screen.getByRole('button', { name: /Next Step.*Serials/i });
-      expect(continueToSerialsBtn).toBeInTheDocument();
-      fireEvent.click(continueToSerialsBtn);
-    });
+    const continueToSerialsBtn = await screen.findByRole('button', { name: /Next Step.*Serials/i });
+    expect(continueToSerialsBtn).toBeEnabled();
+    fireEvent.click(continueToSerialsBtn);
+    expect(await screen.findByText(/Step 3: Serial Numbers/)).toBeInTheDocument();
 
     // 4. In Step 3, click "Generate Barcodes & Proceed"
-    await waitFor(() => {
-      const generateBtn = screen.getByRole('button', { name: /Next Step.*Generate Barcodes/i });
-      expect(generateBtn).toBeInTheDocument();
-      fireEvent.click(generateBtn);
-    });
+    const generateBtn = await screen.findByRole('button', { name: /Next Step.*Generate Barcodes/i });
+    expect(generateBtn).toBeEnabled();
+    fireEvent.click(generateBtn);
 
     // Initial creation includes poId & supplierId
     await waitFor(() => {
@@ -187,15 +249,14 @@ describe('GRN Intake API Payload & Submission Confirmation Workflow', () => {
     });
 
     // Move back to Step 3 and click proceed again to trigger intakeUnits
-    await waitFor(() => {
-      const backBtn = screen.getByRole('button', { name: /^Back$/i });
-      fireEvent.click(backBtn);
-    });
+    const backBtn = await screen.findByRole('button', { name: /^Back$/i });
+    await waitFor(() => expect(backBtn).toBeEnabled());
+    fireEvent.click(backBtn);
+    expect(await screen.findByText(/Step 3: Serial Numbers/)).toBeInTheDocument();
 
-    await waitFor(() => {
-      const generateBtn = screen.getByRole('button', { name: /Next Step.*Generate Barcodes/i });
-      fireEvent.click(generateBtn);
-    });
+    const retryGenerateBtn = await screen.findByRole('button', { name: /Next Step.*Generate Barcodes/i });
+    expect(retryGenerateBtn).toBeEnabled();
+    fireEvent.click(retryGenerateBtn);
 
     // Now intakeUnits is called because activeGrnId is set!
     await waitFor(() => {
@@ -248,8 +309,7 @@ describe('GRN Intake API Payload & Submission Confirmation Workflow', () => {
     );
 
     // Step 1: Select PO
-    const poButtons = screen.getAllByRole('button', { name: /PO-202/i });
-    fireEvent.click(poButtons[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'PO-2025-001' }));
 
     await waitFor(() => {
       expect(screen.getAllByText(/Schneider Electric Lanka/i).length).toBeGreaterThan(0);

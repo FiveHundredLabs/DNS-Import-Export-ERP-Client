@@ -288,7 +288,7 @@ export function AreaListPage() {
     // Fetch the live list from customersApi for this area to guarantee freshness
     setLoadingAreaCustomers(true);
     try {
-      const res = await customersApi.listCustomers({ areaId: area.id, pageSize: 100 });
+      const res = await customersApi.listCustomers({ areaId: area.id, status: 'ACTIVE', pageSize: 100 });
       if (res && res.data) {
         const mapped: AreaCustomer[] = res.data.map((c) => ({
           id: c.id,

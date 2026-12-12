@@ -3,6 +3,7 @@ import { UserRole } from './auth';
 
 export type OrderStatus =
   | 'DRAFT'
+  | 'PREPARED'
   | 'SUBMITTED'
   | 'PENDING_APPROVAL'
   | 'SPECIAL_APPROVAL'
@@ -14,6 +15,7 @@ export type OrderStatus =
   | 'PARTIALLY_INVOICED'
   | 'INVOICED'
   | 'DISPATCHED'
+  | 'PARTIALLY_DELIVERED'
   | 'DELIVERED'
   | 'CLOSED'
   | 'CANCELLED';
@@ -25,6 +27,8 @@ export type OrderStatus =
 export interface SalesOrderItem {
   id: string;
   productId: string;
+  stockBatchId?: string;
+  batchNumberSnapshot?: string;
   skuSnapshot: string;
   productNameSnapshot: string;
   uomSnapshot?: string;
@@ -192,6 +196,13 @@ export interface InvoiceIssuanceDetail {
   totalAmount: number;
   issuedAt: string;
   issuedByName: string;
+  unitCount: number;
+  items?: Array<{
+    productId: string;
+    productName: string;
+    sku: string;
+    quantity: number;
+  }>;
 }
 
 export interface OrderActivityEvent {
@@ -227,10 +238,16 @@ export interface OrderActivityEvent {
 
 export interface SalesOrder extends BaseEntity {
   orderNumber: string;
+  approvalStage?: string | null;
+  loyaltyDiscountLimitSnapshot?: number;
 
   // Quotation linkage (if converted from quotation)
   quotationId?: string;
   quotationNumber?: string;
+  version?: number;
+  commercialRevision?: number;
+  requiresPriceConfirmation?: boolean;
+  confirmedCommercialRevision?: number;
 
   // Customer snapshot
   customerId: string;
@@ -281,6 +298,7 @@ export interface SalesOrder extends BaseEntity {
   activityLog?: OrderActivityEvent[];
 
   deliveryNoteNumber?: string;
+  replacementPendingCount?: number;
   invoiceNumber?: string;
   invoiceId?: string;
 
@@ -316,12 +334,14 @@ export interface SalesOrder extends BaseEntity {
 }
 
 export interface CreateOrderItemInput {
+  id?: string;
   productId: string;
   orderedQuantity: number;
   requestedDiscountPercentage?: number;
   batchId?: string;
   batchNumber?: string;
   unitPrice?: number;
+  sourceQuotationItemId?: string;
 }
 
 export interface CreateOrderInput {
@@ -341,6 +361,7 @@ export interface CreateOrderInput {
 }
 
 export interface UpdateOrderInput {
+  expectedVersion?: number;
   customerId?: string;
   items?: CreateOrderItemInput[];
   requestedCreditDays?: number;

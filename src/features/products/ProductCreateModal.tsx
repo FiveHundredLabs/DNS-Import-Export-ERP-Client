@@ -50,6 +50,7 @@ export function ProductCreateModal({
 
   // Specifications
   const [uomId, setUomId] = useState('');
+  const [hasWarranty, setHasWarranty] = useState<boolean>(true);
   const [warrantyMonths, setWarrantyMonths] = useState<number>(12);
   const [requiresSerialNumber, setRequiresSerialNumber] = useState(false);
 
@@ -220,7 +221,7 @@ export function ProductCreateModal({
       },
       minFloorPricePercentage: parsedFloorPct,
       discountLevels,
-      warrantyPeriodMonths: Number(warrantyMonths) || 0,
+      warrantyPeriodMonths: hasWarranty ? Math.max(1, Math.trunc(Number(warrantyMonths) || 0)) : 0,
       status: 'ACTIVE' as const,
       approvalStatus: 'APPROVED' as const,
       stockOnHand: 0,
@@ -385,17 +386,60 @@ export function ProductCreateModal({
               </Select>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Warranty (Months)
-              </label>
-              <Input
-                type="number"
-                min="0"
-                value={warrantyMonths}
-                onChange={(e) => setWarrantyMonths(Number(e.target.value))}
-                placeholder="12"
-              />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Warranty Coverage
+                </label>
+                <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHasWarranty(true);
+                      if (!warrantyMonths || warrantyMonths < 1) setWarrantyMonths(12);
+                    }}
+                    className={`px-2.5 py-1 rounded font-medium cursor-pointer transition-colors ${
+                      hasWarranty
+                        ? 'bg-primary text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHasWarranty(false);
+                      setWarrantyMonths(0);
+                    }}
+                    className={`px-2.5 py-1 rounded font-medium cursor-pointer transition-colors ${
+                      !hasWarranty
+                        ? 'bg-slate-700 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    No
+                  </button>
+                </div>
+              </div>
+              {hasWarranty ? (
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={warrantyMonths || ''}
+                    onChange={(e) => setWarrantyMonths(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    placeholder="12"
+                    className="flex-1"
+                  />
+                  <span className="text-xs text-slate-500 shrink-0">Months</span>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500">
+                  No warranty coverage — sold units will not require warranty registration.
+                </p>
+              )}
             </div>
 
             <div>

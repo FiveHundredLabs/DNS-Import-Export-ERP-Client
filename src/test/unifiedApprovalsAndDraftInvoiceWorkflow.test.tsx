@@ -40,9 +40,9 @@ describe('Unified Approvals and Costing Workflow Tests', () => {
   describe('VendorBillCostingPage GRN List & Detail View', () => {
     it('renders the inbound GRNs selection table in list mode and transitions to detail view on click', async () => {
       render(
-        <MemoryRouter initialEntries={['/finance/ap/bills/new?view=list']}>
+        <MemoryRouter initialEntries={['/finance/ap/bills?view=list']}>
           <Routes>
-            <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+            <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
           </Routes>
         </MemoryRouter>
       );
@@ -72,9 +72,9 @@ describe('Unified Approvals and Costing Workflow Tests', () => {
 
     it('defaults to Pending Actions filter (showing SUBMITTED and COSTED only), hiding APPROVED until filter selected', async () => {
       render(
-        <MemoryRouter initialEntries={['/finance/ap/bills/new?view=list']}>
+        <MemoryRouter initialEntries={['/finance/ap/bills?view=list']}>
           <Routes>
-            <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+            <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
           </Routes>
         </MemoryRouter>
       );

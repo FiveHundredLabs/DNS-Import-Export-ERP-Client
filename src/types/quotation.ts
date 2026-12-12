@@ -16,6 +16,8 @@ export type QuotationStatus =
 export interface QuotationItem {
   id: string;
   productId: string;
+  stockBatchId?: string | null;
+  batchNumberSnapshot?: string | null;
   skuSnapshot: string;
   productNameSnapshot: string;
   uomSnapshot: string;
@@ -37,6 +39,7 @@ export interface QuotationItem {
 }
 
 export interface Quotation extends BaseEntity {
+  version?: number;
   quotationNumber: string;
   customerId: string;
   areaId?: string;
@@ -56,6 +59,7 @@ export interface Quotation extends BaseEntity {
   taxRatePercentage?: number;
   status: QuotationStatus;
   validUntil: string;
+  creditDays?: number;
   notes?: string;
   termsAndConditions?: string;
   requiresApproval: boolean;
@@ -97,6 +101,7 @@ export interface QuotationFilters {
 
 export interface CreateQuotationItemInput {
   productId: string;
+  stockBatchId: string;
   quantity: number;
   requestedDiscountPercentage?: number;
 }
@@ -107,17 +112,24 @@ export interface CreateQuotationInput {
   items: CreateQuotationItemInput[];
   validDays?: number;
   validUntil?: string;
+  creditDays?: number;
   notes?: string;
   termsAndConditions?: string;
+  taxEnabled?: boolean;
+  taxRatePercentage?: number;
   saveAsDraft?: boolean;
 }
 
 export interface UpdateQuotationInput {
   customerId?: string;
   items?: CreateQuotationItemInput[];
+  validDays?: number;
   validUntil?: string;
+  creditDays?: number;
   notes?: string;
   termsAndConditions?: string;
+  taxEnabled?: boolean;
+  taxRatePercentage?: number;
   saveAsDraft?: boolean;
 }
 
@@ -134,6 +146,8 @@ export interface ConvertedOrderPayload {
   discountAmount: number;
   taxAmount: number;
   totalAmount: number;
+  commercialRevision?: number;
+  requiresPriceConfirmation?: boolean;
   taxEnabled?: boolean;
   taxRatePercentage?: number;
   deliveryAddress?: string;

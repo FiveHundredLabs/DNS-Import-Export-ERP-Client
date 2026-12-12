@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Invoice } from '../../../types/invoice';
 import { Payment, PaymentMethod } from '../../../types/payment';
-import { paymentService } from '../../../services/PaymentService';
+import { invoicePaymentsApi, mapInvoicePaymentToUiPayment } from '../../../api/invoice-payments';
 import { invoiceService } from '../../../services/InvoiceService';
 import { useAuth } from '../../../hooks/useAuth';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../../../components/ui/dialog';
@@ -125,28 +125,19 @@ export function InvoicePaymentCollectModal({
     try {
       setSubmitting(true);
 
-      // Record collection strictly against this single invoice (Isolated Invoice-Wise Collection)
-      const payment = await paymentService.recordPayment(
-        {
-          customerId: invoice.customerId,
-          amount: validAmount,
-          paymentMethod,
-          chequeNumber: paymentMethod === 'CHEQUE' ? chequeNumber.trim() : undefined,
-          chequeDate: paymentMethod === 'CHEQUE' ? chequeDate : undefined,
-          bankName: paymentMethod === 'CHEQUE' ? bankName.trim() : undefined,
-          notes: notes.trim()
-            ? `Invoice-wise collection: ${notes.trim()}`
-            : `Single-invoice payment collection against ${invoice.invoiceNumber}`,
-          invoiceAllocations: [
-            {
-              invoiceId: invoice.id,
-              invoiceNumber: invoice.invoiceNumber,
-              allocatedAmount: validAmount,
-            },
-          ],
-        },
-        currentUser
-      );
+      // Record collection strictly against this single invoice via backend API
+      const record = await invoicePaymentsApi.record({
+        invoiceId: invoice.id,
+        amount: validAmount,
+        paymentMethod,
+        chequeNumber: paymentMethod === 'CHEQUE' ? chequeNumber.trim() : undefined,
+        chequeDate: paymentMethod === 'CHEQUE' ? chequeDate : undefined,
+        bankName: paymentMethod === 'CHEQUE' ? bankName.trim() : undefined,
+        notes: notes.trim()
+          ? `Invoice-wise collection: ${notes.trim()}`
+          : `Single-invoice payment collection against ${invoice.invoiceNumber}`,
+      });
+      const payment = mapInvoicePaymentToUiPayment(record);
 
       // Fetch the updated invoice from repository
       const updated = await invoiceService.getInvoiceById(invoice.id);

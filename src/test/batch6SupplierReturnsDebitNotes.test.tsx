@@ -101,7 +101,7 @@ describe('Batch 6: Supplier Returns & AP Debit Notes (BR-08, PM-02)', () => {
     ).rejects.toThrow(/Only Purchasing Manager or Executive Management can approve supplier returns/i);
   });
 
-  it('creates and links an Accounts Payable Debit Note upon Manager approval (BR-08)', async () => {
+  it('records Manager approval without creating a browser debit note', async () => {
     const postDebitNoteSpy = vi.spyOn(apService, 'postSupplierDebitNote');
 
     const created = await supplierReturnService.createReturn(
@@ -128,19 +128,8 @@ describe('Batch 6: Supplier Returns & AP Debit Notes (BR-08, PM-02)', () => {
 
     expect(approved.status).toBe('APPROVED');
     expect(approved.approvedBy).toBe('usr-mgr-01');
-    expect(approved.linkedDebitNoteNumber).toBeDefined();
-    expect(postDebitNoteSpy).toHaveBeenCalledTimes(1);
-    expect(postDebitNoteSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        supplierId: 'sup-001',
-        lineItems: expect.arrayContaining([
-          expect.objectContaining({
-            damagedQuantity: 4,
-            unitCost: 2800,
-          }),
-        ]),
-      })
-    );
+    expect(approved.linkedDebitNoteNumber).toBeUndefined();
+    expect(postDebitNoteSpy).not.toHaveBeenCalled();
   });
 
   it('renders Supplier Returns page with metrics, canonical PageHeader and action to create return', async () => {
@@ -152,7 +141,7 @@ describe('Batch 6: Supplier Returns & AP Debit Notes (BR-08, PM-02)', () => {
 
     expect(screen.getByText(/Supplier Returns & Vendor RMA/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /new supplier return/i })).toBeInTheDocument();
-    expect(screen.getByText(/Automated AP Debit Note & GL Ledger Linkage/i)).toBeInTheDocument();
+    expect(screen.getByText(/Supplier Return Finance Handoff/i)).toBeInTheDocument();
   });
 
   it('navigates to create view on New Supplier Return, auto-links PO from GRN, lists products/barcodes, and navigates back to list', async () => {

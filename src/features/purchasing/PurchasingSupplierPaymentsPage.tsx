@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { apService, SupplierPaymentRecord, VendorBill } from '../finance/services/apService';
 import { SupplierAdvance } from '../finance/api/types';
-import { useFinanceLedger } from '../finance/hooks/useFinanceLedger';
+import { useSuppliers } from '../../api/suppliers/suppliers.hooks';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
@@ -54,7 +54,8 @@ interface UnifiedPaymentRow {
 
 export function PurchasingSupplierPaymentsPage() {
   const { currentUser } = useAuth();
-  const { suppliers, loading: ledgerLoading } = useFinanceLedger();
+  const { data: suppliersData, isLoading: ledgerLoading } = useSuppliers({ limit: 100 });
+  const suppliers = suppliersData?.data ?? [];
 
   const [loading, setLoading] = useState(true);
   const [payments, setPayments] = useState<SupplierPaymentRecord[]>([]);

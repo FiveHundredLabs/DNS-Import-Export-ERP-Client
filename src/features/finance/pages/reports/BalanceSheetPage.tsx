@@ -1,27 +1,26 @@
-import { useState, useEffect, useCallback } from 'react';
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
+import { useBalanceSheetReport } from '../../../../api/finance';
 import { BalanceSheetReport } from '../../api/types';
 import { ReportHeaderNav } from './ReportHeaderNav';
 import { CorporateReportHeader } from '../../components/CorporateReportHeader';
-import { CorporateSignatureBlock } from '../../components/CorporateSignatureBlock';
-import { reportPdfService } from '../../services/reportPdfService';
+import { balanceSheetDocument } from '../../services/financeExportDocuments';
+import { DocumentExportActions } from '../../../../components/common/DocumentExportActions';
 import { formatCurrency, formatDate } from '../../../../utils/formatters';
 import {
   Scale,
   CheckCircle2,
   AlertTriangle,
-  Printer,
   Calendar,
   ShieldCheck,
   ChevronDown,
   ChevronRight,
   GitCompare,
-  FileDown,
 } from 'lucide-react';
 import { Card } from '../../../../components/ui/card';
 import { Badge } from '../../../../components/ui/badge';
-import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
 import { TableLoadingSkeleton, CardGridSkeleton } from '../../../../components/common/LoadingSkeleton';
 
@@ -45,14 +44,90 @@ function calculateVariance(current: number, prior: number) {
 
 export function BalanceSheetPage() {
   const { getBalanceSheet } = useFinanceLedger();
-  const [report, setReport] = useState<BalanceSheetReport | null>(null);
-  const [priorReport, setPriorReport] = useState<BalanceSheetReport | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [localReport, setLocalReport] = useState<BalanceSheetReport | null>(null);
+  const [localPriorReport, setLocalPriorReport] = useState<BalanceSheetReport | null>(null);
+  const [isLocalLoading, setIsLocalLoading] = useState<boolean>(false);
   const [asOfDate, setAsOfDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [comparePrior, setComparePrior] = useState<boolean>(false);
   const [priorAsOfDate, setPriorAsOfDate] = useState<string>(() =>
     computePriorDate(new Date().toISOString().slice(0, 10))
   );
+
+  // TanStack Query Hooks for Balance Sheet API
+  const { data: apiBalanceSheet, isLoading: isApiLoading } = useBalanceSheetReport({ asAtDate: asOfDate });
+  const { data: apiPriorBalanceSheet } = useBalanceSheetReport(
+    comparePrior ? { asAtDate: priorAsOfDate } : undefined
+  );
+  const loading = (isApiLoading && !localReport) || isLocalLoading;
+
+  const mapApiBalanceSheet = (api: NonNullable<typeof apiBalanceSheet>): BalanceSheetReport => {
+    const allAssets = (api.assets?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    }));
+    const curAssets = allAssets.filter((a) => a.code < '1500');
+    const nonCurAssets = allAssets.filter((a) => a.code >= '1500');
+
+    const allLiab = (api.liabilities?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    }));
+    const curLiab = allLiab.filter((l) => l.code < '2500');
+    const nonCurLiab = allLiab.filter((l) => l.code >= '2500');
+
+    const equityItems = (api.equity?.accounts ?? []).map((r) => ({
+      accountId: r.accountId,
+      code: r.accountCode,
+      accountName: r.accountName,
+      amount: parseFloat(r.netAmount) || 0,
+    }));
+
+    const totalAssets = parseFloat(api.summary?.totalAssets ?? api.assets?.total ?? '0') || 0;
+    const totalLiabilities = parseFloat(api.summary?.totalLiabilities ?? api.liabilities?.total ?? '0') || 0;
+    const retainedEarnings = parseFloat(api.equity?.unclosedNetIncome ?? '0') || 0;
+    const totalEquity = parseFloat(api.summary?.totalEquity ?? api.equity?.total ?? '0') || 0;
+
+    return {
+      asOfDate: api.asAtDate,
+      currentAssets: curAssets,
+      totalCurrentAssets: curAssets.reduce((s, a) => s + a.amount, 0),
+      nonCurrentAssets: nonCurAssets,
+      totalNonCurrentAssets: nonCurAssets.reduce((s, a) => s + a.amount, 0),
+      totalAssets,
+      currentLiabilities: curLiab,
+      totalCurrentLiabilities: curLiab.reduce((s, l) => s + l.amount, 0),
+      longTermLiabilities: nonCurLiab,
+      totalLongTermLiabilities: nonCurLiab.reduce((s, l) => s + l.amount, 0),
+      totalLiabilities,
+      equityItems,
+      retainedEarnings,
+      totalEquity,
+      totalLiabilitiesAndEquity: parseFloat(api.summary?.totalLiabilitiesAndEquity ?? '0') || totalLiabilities + totalEquity,
+      isBalanced: api.summary?.isBalanced ?? true,
+      discrepancy: parseFloat(api.summary?.difference ?? '0') || 0,
+    };
+  };
+
+  const activeReport: BalanceSheetReport | null = useMemo(() => {
+    if (apiBalanceSheet) {
+      return mapApiBalanceSheet(apiBalanceSheet);
+    }
+    return localReport;
+  }, [apiBalanceSheet, localReport]);
+
+  const activePriorReport: BalanceSheetReport | null = useMemo(() => {
+    if (apiPriorBalanceSheet && comparePrior) {
+      return mapApiBalanceSheet(apiPriorBalanceSheet);
+    }
+    return localPriorReport;
+  }, [apiPriorBalanceSheet, comparePrior, localPriorReport]);
+
+  const report = activeReport;
+  const priorReport = activePriorReport;
 
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     currentAssets: true,
@@ -67,21 +142,21 @@ export function BalanceSheetPage() {
   };
 
   const loadReport = useCallback(async () => {
-    setLoading(true);
+    setIsLocalLoading(true);
     try {
       const data = await getBalanceSheet(asOfDate);
-      setReport(data);
+      setLocalReport(data);
 
       if (comparePrior) {
         const priorData = await getBalanceSheet(priorAsOfDate);
-        setPriorReport(priorData);
+        setLocalPriorReport(priorData);
       } else {
-        setPriorReport(null);
+        setLocalPriorReport(null);
       }
     } catch {
       // Handled
     } finally {
-      setLoading(false);
+      setIsLocalLoading(false);
     }
   }, [getBalanceSheet, asOfDate, comparePrior, priorAsOfDate]);
 
@@ -93,14 +168,6 @@ export function BalanceSheetPage() {
     loadReport();
   }, [loadReport]);
 
-  const handlePrint = () => {
-    if (!report) {
-      reportPdfService.triggerPrint(`DNS_Balance_Sheet_${asOfDate}`);
-      return;
-    }
-    const html = reportPdfService.generateBalanceSheetHtml(report, comparePrior ? priorReport : null);
-    reportPdfService.printReportHtml(html, `DNS_Balance_Sheet_${asOfDate}`);
-  };
 
   // Helper lookups for prior balances
   const priorItemMap = new Map<string, number>();
@@ -144,9 +211,9 @@ export function BalanceSheetPage() {
       </div>
 
       {/* Header */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Balance Sheet Statement</h1>
             <Badge variant="outline" className="bg-primary-light text-primary-text border-primary-border text-xs">
               Statement of Financial Position
@@ -158,7 +225,6 @@ export function BalanceSheetPage() {
         </div>
       </div>
 
-      {/* Corporate Report Header (Statutory Legal Header - Active in Print / PDF view) */}
       <CorporateReportHeader
         showInWebPreview={false}
         title="Statement of Financial Position (Balance Sheet)"
@@ -167,9 +233,9 @@ export function BalanceSheetPage() {
       />
 
       {/* Controls & Compare Toggle Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 bg-white border border-slate-200 rounded-lg shadow-2xs print:hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 p-3 bg-white border border-slate-200 rounded-lg shadow-2xs print:hidden">
         <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <Calendar className="h-4 w-4 text-slate-400" />
             <span className="text-slate-600 font-medium">As of Date:</span>
             <Input
@@ -180,7 +246,7 @@ export function BalanceSheetPage() {
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+          <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={comparePrior}
@@ -204,27 +270,11 @@ export function BalanceSheetPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handlePrint}
-            className="h-8 gap-1.5 text-xs text-slate-700 font-semibold"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>Print Statement</span>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={handlePrint}
-            className="h-8 gap-1.5 text-xs bg-primary hover:bg-primary-hover text-white font-semibold"
-          >
-            <FileDown className="h-3.5 w-3.5" />
-            <span>Export Native PDF</span>
-          </Button>
-        </div>
+        <DocumentExportActions
+          disabled={loading || report?.asOfDate.slice(0, 10) !== asOfDate
+            || (comparePrior && priorReport?.asOfDate.slice(0, 10) !== priorAsOfDate)}
+          load={() => balanceSheetDocument(report!, comparePrior ? priorReport : null)}
+        />
       </div>
 
       {loading ? (
@@ -256,7 +306,7 @@ export function BalanceSheetPage() {
               )}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-sm">
                   {report?.isBalanced
                     ? 'Balance Sheet Reconciled (Assets = Liab + Equity)'
@@ -312,12 +362,12 @@ export function BalanceSheetPage() {
         <div className="space-y-4">
           <Card className="overflow-hidden border-slate-200 bg-white shadow-2xs">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-3.5 flex justify-between items-center">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-sm text-slate-900 uppercase tracking-wider">
                   Assets (Economic Resources)
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
                   {formatCurrency(report?.totalAssets || 0)}
                 </span>
@@ -344,7 +394,7 @@ export function BalanceSheetPage() {
                     )}
                     <span>Current Assets (Liquidity &amp; Working Capital)</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalCurrentAssets || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {curAssetsVariance.label}</span>
@@ -355,7 +405,7 @@ export function BalanceSheetPage() {
                 {expandedSections.currentAssets && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
                     {report?.currentAssets.length === 0 ? (
-                      <div className="text-slate-400 italic">No current assets recorded.</div>
+                      <FinanceEmptyState title="No current assets recorded" compact />
                     ) : (
                       report?.currentAssets.map((item) => {
                         const priorVal = priorItemMap.get(item.accountId) || 0;
@@ -364,12 +414,12 @@ export function BalanceSheetPage() {
                           <div key={item.accountId} className="flex justify-between items-center text-slate-600">
                             <Link
                               to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                              className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                              className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                             >
                               <span className="tabular-nums text-primary font-medium">{item.code}</span>
                               <span className="font-medium text-slate-900">{item.accountName}</span>
                             </Link>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="tabular-nums text-slate-800 font-medium">
                                 {formatCurrency(item.amount)}
                               </span>
@@ -401,7 +451,7 @@ export function BalanceSheetPage() {
                     )}
                     <span>Non-Current Assets (Fixed Capital &amp; Equipment)</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalNonCurrentAssets || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {nonCurAssetsVariance.label}</span>
@@ -412,7 +462,7 @@ export function BalanceSheetPage() {
                 {expandedSections.nonCurrentAssets && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
                     {report?.nonCurrentAssets.length === 0 ? (
-                      <div className="text-slate-400 italic">No non-current capital assets.</div>
+                      <FinanceEmptyState title="No non-current capital assets" compact />
                     ) : (
                       report?.nonCurrentAssets.map((item) => {
                         const priorVal = priorItemMap.get(item.accountId) || 0;
@@ -421,12 +471,12 @@ export function BalanceSheetPage() {
                           <div key={item.accountId} className="flex justify-between items-center text-slate-600">
                             <Link
                               to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                              className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                              className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                             >
                               <span className="tabular-nums text-primary font-medium">{item.code}</span>
                               <span className="font-medium text-slate-900">{item.accountName}</span>
                             </Link>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="tabular-nums text-slate-800 font-medium">
                                 {formatCurrency(item.amount)}
                               </span>
@@ -459,12 +509,12 @@ export function BalanceSheetPage() {
         <div className="space-y-4">
           <Card className="overflow-hidden border-slate-200 bg-white shadow-2xs">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-3.5 flex justify-between items-center">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-sm text-slate-900 uppercase tracking-wider">
                   Liabilities &amp; Shareholder Equity
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
                   {formatCurrency(report?.totalLiabilitiesAndEquity || 0)}
                 </span>
@@ -491,7 +541,7 @@ export function BalanceSheetPage() {
                     )}
                     <span>Current Liabilities (Trade &amp; Statutory Payables)</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalCurrentLiabilities || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {curLiabVariance.label}</span>
@@ -502,7 +552,7 @@ export function BalanceSheetPage() {
                 {expandedSections.currentLiabilities && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
                     {report?.currentLiabilities.length === 0 ? (
-                      <div className="text-slate-400 italic">No short-term liabilities.</div>
+                      <FinanceEmptyState title="No short-term liabilities" compact />
                     ) : (
                       report?.currentLiabilities.map((item) => {
                         const priorVal = priorItemMap.get(item.accountId) || 0;
@@ -511,12 +561,12 @@ export function BalanceSheetPage() {
                           <div key={item.accountId} className="flex justify-between items-center text-slate-600">
                             <Link
                               to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                              className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                              className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                             >
                               <span className="tabular-nums text-primary font-medium">{item.code}</span>
                               <span className="font-medium text-slate-900">{item.accountName}</span>
                             </Link>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="tabular-nums text-slate-800 font-medium">
                                 {formatCurrency(item.amount)}
                               </span>
@@ -554,13 +604,13 @@ export function BalanceSheetPage() {
                 {expandedSections.longTermLiabilities && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
                     {report?.longTermLiabilities.length === 0 ? (
-                      <div className="text-slate-400 italic">No long-term debt liabilities.</div>
+                      <FinanceEmptyState title="No long-term debt liabilities" compact />
                     ) : (
                       report?.longTermLiabilities.map((item) => (
                         <div key={item.accountId} className="flex justify-between items-center text-slate-600">
                           <Link
                             to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                            className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                            className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                           >
                             <span className="tabular-nums text-primary font-medium">{item.code}</span>
                             <span className="font-medium text-slate-900">{item.accountName}</span>
@@ -587,7 +637,7 @@ export function BalanceSheetPage() {
                     )}
                     <span>Owner's Equity &amp; Reserves</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalEquity || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {equityVariance.label}</span>
@@ -604,12 +654,12 @@ export function BalanceSheetPage() {
                         <div key={item.accountId} className="flex justify-between items-center text-slate-600">
                           <Link
                             to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                            className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                            className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                           >
                             <span className="tabular-nums text-primary font-medium">{item.code}</span>
                             <span className="font-medium text-slate-900">{item.accountName}</span>
                           </Link>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="tabular-nums text-slate-800 font-medium">{formatCurrency(item.amount)}</span>
                             {comparePrior && (
                               <span className={`text-[10px] tabular-nums ${v.diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
@@ -639,7 +689,6 @@ export function BalanceSheetPage() {
       )}
 
       {/* Corporate Sign-Off Block */}
-      <CorporateSignatureBlock date={asOfDate} />
     </div>
   );
 }

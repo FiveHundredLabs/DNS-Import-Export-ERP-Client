@@ -44,6 +44,7 @@ export class ApiProductRepository implements IProductRepository {
       categoryId: product.categoryId,
       brandId: (product as any).brandId || undefined,
       unitOfMeasure: (product.uomCode || 'PCS') as any,
+      hasWarranty: (product.warrantyPeriodMonths || 0) > 0,
       warrantyPeriod: product.warrantyPeriodMonths || 0,
       costPrice: product.pricing?.costPrice ?? 0,
       sellingPrice: product.pricing?.currentSellingPrice ?? 0,
@@ -65,6 +66,10 @@ export class ApiProductRepository implements IProductRepository {
       brandId: (updates as any).brandId,
       categoryId: updates.categoryId,
       unitOfMeasure: updates.uomCode as any,
+      hasWarranty:
+        updates.warrantyPeriodMonths !== undefined
+          ? updates.warrantyPeriodMonths > 0
+          : undefined,
       warrantyPeriod: updates.warrantyPeriodMonths,
       costPrice: updates.pricing?.costPrice,
       sellingPrice: updates.pricing?.currentSellingPrice,

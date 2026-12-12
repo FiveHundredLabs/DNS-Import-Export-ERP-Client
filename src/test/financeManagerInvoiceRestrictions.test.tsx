@@ -106,6 +106,11 @@ describe('Finance Manager Invoice Restrictions (/invoices)', () => {
     expect(hasPermission('FINANCE_MANAGER', 'invoices:create')).toBe(false);
   });
 
+  it('allows Sales Managers to update and submit/issue their own draft invoices', () => {
+    expect(hasPermission('SALES_MANAGER', 'invoices:update')).toBe(true);
+    expect(hasPermission('SALES_MANAGER', 'invoices:issue')).toBe(true);
+  });
+
   it('keeps Create Invoice button and Drafts tab intact for other roles (e.g. SALES_MANAGER)', async () => {
     currentTestUser = mockSalesManager;
     render(

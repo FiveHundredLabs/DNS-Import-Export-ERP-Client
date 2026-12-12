@@ -250,6 +250,17 @@ export class BatchInventoryService {
     return this.batches[idx];
   }
 
+  deleteBatchesForGrn(grnId: string): void {
+    this.batches = this.batches.filter(
+      (b) => b.grnId !== grnId && b.grnNumber !== grnId,
+    );
+  }
+
+  syncProductBatches(productId: string, liveBatches: StockBatch[]): void {
+    const others = this.batches.filter((b) => b.productId !== productId);
+    this.batches = [...liveBatches, ...others];
+  }
+
   reset(): void {
     this.batches = [...INITIAL_STOCK_BATCHES];
   }

@@ -1,5 +1,6 @@
 import { BaseEntity } from './common';
 import { UserRole } from './auth';
+import type { GRNStatus } from './inventory';
 
 export type PurchaseOrderStatus =
   | 'DRAFT'
@@ -70,6 +71,7 @@ export interface PurchaseOrder extends BaseEntity {
   approvedAt?: string;
   rejectionReason?: string;
   sentAt?: string;
+  grn?: { id: string; grnNumber: string; status: GRNStatus };
 }
 
 export interface CreatePurchaseOrderDTO {

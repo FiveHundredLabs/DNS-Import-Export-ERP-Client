@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
@@ -15,28 +15,23 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { Skeleton } from '../../components/ui/skeleton';
 import { StatCard } from '../../components/common/StatCard';
 import { PageHeader } from '../../components/common/PageHeader';
-import { useInventory } from '../../hooks/useInventory';
-import { useAuth } from '../../hooks/useAuth';
-import { orderService } from '../../services/OrderService';
-import { SalesOrder } from '../../types/order';
-import { useProducts } from '../../hooks/useProducts';
-import { calculateAvailableForSale } from '../../rules/inventoryRules';
-import { formatCurrency } from '../../utils/formatters';
+import { PaginationControls } from '../../components/common/PaginationControls';
+import { useStockBalances, useStockBalanceSummary } from '../../api/inventory/inventory.hooks';
+import type { StockBalanceApiItem } from '../../api/inventory/inventory.types';
+import { useCategories } from '../../api/categories/categories.hooks';
+import { useDebounce } from '../../hooks/useDebounce';
 import { InventoryStatusBadge } from './InventoryStatusBadge';
 import { exportToCSV } from '../../utils/exportUtils';
 import { toast } from 'sonner';
-import { DollarSign, AlertTriangle, Package, Boxes, TrendingDown, Truck, Layers, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, Boxes } from 'lucide-react';
 
 interface StockRow {
   id: string;
   productId: string;
-  locationId: string;
-  locationType: string;
   productName: string;
   sku: string;
   category: string;
-  warehouseQuantity: number;
-  showroomQuantity: number;
+  categoryId?: string;
   damagedQuantity: number;
   reservedQuantity: number;
   dispatchedQuantity: number;
@@ -44,123 +39,70 @@ interface StockRow {
   availableForSale: number;
   physicalStock: number;
   costPrice: number;
+  reorderLevel: number;
 }
 
 export function StockBalancePage() {
   const navigate = useNavigate();
-  const { stockBalances, loading } = useInventory();
-  const { products } = useProducts({ page: 1, pageSize: 200 });
-  const { user, role } = useAuth();
-  const isStockStaff =
-    role === 'STOCK_KEEPER' ||
-    role === 'STOCK_MANAGER' ||
-    user?.role === 'STOCK_KEEPER' ||
-    user?.role === 'STOCK_MANAGER';
-  const [orders, setOrders] = useState<SalesOrder[]>([]);
-
-  useEffect(() => {
-    orderService.getOrders().then(setOrders).catch(console.error);
-  }, []);
-
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const debouncedSearch = useDebounce(search, 300);
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const [locationFilter, setLocationFilter] = useState('All');
   const [lowStockOnly, setLowStockOnly] = useState(false);
-
-  // Map product sales orders
-  const productOrderStats = useMemo(() => {
-    const map: Record<string, { reserved: number; dispatched: number; delivered: number }> = {};
-    orders.forEach((ord) => {
-      ord.items?.forEach((it) => {
-        if (!map[it.productId]) {
-          map[it.productId] = { reserved: 0, dispatched: 0, delivered: 0 };
-        }
-        const qty = it.approvedQuantity || it.orderedQuantity || 0;
-        if (['APPROVED', 'PICKING', 'PARTIALLY_ISSUED', 'ISSUED', 'INVOICED'].includes(ord.status)) {
-          map[it.productId].reserved += qty;
-        } else if (ord.status === 'DISPATCHED') {
-          map[it.productId].dispatched += qty;
-        } else if (ord.status === 'DELIVERED') {
-          map[it.productId].delivered += qty;
-        }
-      });
-    });
-    return map;
-  }, [orders]);
+  const categoryQuery = useCategories({ status: 'ACTIVE' });
+  const params = { page, pageSize, search: debouncedSearch || undefined, categoryId: categoryFilter === 'All' ? undefined : categoryFilter, lowStockOnly };
+  const balancesQuery = useStockBalances(params);
+  const summaryQuery = useStockBalanceSummary({ search: debouncedSearch || undefined, categoryId: categoryFilter === 'All' ? undefined : categoryFilter });
+  const stockBalances = balancesQuery.data?.data ?? [];
+  const meta = balancesQuery.data?.meta;
+  const loading = balancesQuery.isPending;
 
   const enrichedBalances: StockRow[] = useMemo(() => {
-    return (stockBalances ?? []).map((b: any, idx: number) => {
-      const product = b.product || products.find(p => p.id === b.productId);
-      const availRaw = typeof b.availableQuantity === 'number' ? b.availableQuantity : 0;
-      const resRaw = typeof b.reservedQuantity === 'number' ? b.reservedQuantity : 0;
-      const stats = productOrderStats[b.productId] || { reserved: 0, dispatched: 0, delivered: 0 };
-      const reservedQty = Math.max(resRaw, stats.reserved);
-      const calculatedAvail = Math.max(0, availRaw - reservedQty);
-      const availableForSale = isNaN(calculatedAvail) ? 0 : calculatedAvail;
-
+    return stockBalances.map((b: StockBalanceApiItem) => {
+      const availRaw = b.stages.available;
+      const reservedQty = b.stages.reserved;
+      const dispatchedQty = b.stages.dispatch;
+      const deliveredQty = b.stages.delivered;
+      const damagedQty = b.stages.damaged;
       return {
-        id: b.id || `${b.productId}-${b.locationId || idx}-${idx}`,
+        id: b.id,
         productId: b.productId,
-        locationId: b.locationId,
-        locationType: b.locationType,
-        productName: product?.name ?? b.productName ?? b.productId,
-        sku: product?.sku ?? b.sku ?? 'N/A',
-        category: product?.categoryName ?? b.category ?? 'N/A',
-        warehouseQuantity: b.locationType === 'WAREHOUSE' ? availRaw : 0,
-        showroomQuantity: b.locationType === 'SHOWROOM' ? availRaw : 0,
-        damagedQuantity: b.damagedQuantity ?? 0,
+        productName: b.name,
+        sku: b.sku,
+        category: b.category ?? 'Uncategorized',
+        categoryId: b.categoryId,
+        damagedQuantity: damagedQty,
         reservedQuantity: reservedQty,
-        dispatchedQuantity: stats.dispatched,
-        deliveredQuantity: stats.delivered,
-        availableForSale,
-        physicalStock: availRaw,
-        costPrice: product?.pricing?.costPrice ?? b.costPrice ?? 0,
+        dispatchedQuantity: dispatchedQty,
+        deliveredQuantity: deliveredQty,
+        availableForSale: availRaw,
+        physicalStock: availRaw + reservedQty,
+        costPrice: b.costPrice,
+        reorderLevel: b.reorderLevel,
       } as StockRow;
     });
-  }, [stockBalances, productOrderStats, products]);
+  }, [stockBalances]);
 
-  const categories = useMemo(() => {
-    const cats = new Set(enrichedBalances.map(b => b.category));
-    return ['All', ...Array.from(cats)];
-  }, [enrichedBalances]);
+  const categories = categoryQuery.data ?? [];
 
-  const filteredBalances = useMemo(() => {
-    return enrichedBalances.filter(b => {
-      if (lowStockOnly && b.availableForSale >= 10) return false;
-      if (categoryFilter !== 'All' && b.category !== categoryFilter) return false;
-      if (locationFilter !== 'All' && b.locationType !== locationFilter) return false;
-      if (search) {
-        const s = search.toLowerCase();
-        if (!b.sku.toLowerCase().includes(s) && !b.productName.toLowerCase().includes(s)) return false;
-      }
-      return true;
-    });
-  }, [enrichedBalances, search, categoryFilter, locationFilter, lowStockOnly]);
+  const filteredBalances = enrichedBalances;
 
   // Summary KPIs
-  const totalValue = useMemo(() =>
-    filteredBalances.reduce((sum, b) => sum + b.availableForSale * b.costPrice, 0),
-    [filteredBalances]
-  );
-  const outCount   = filteredBalances.filter(b => b.availableForSale <= 0).length;
-  const lowCount   = filteredBalances.filter(b => b.availableForSale > 0 && b.availableForSale < 10).length;
-  const totalDmg   = filteredBalances.reduce((s, b) => s + b.damagedQuantity, 0);
+  const outCount = summaryQuery.data?.outOfStockCount ?? 0;
+  const lowCount = summaryQuery.data?.lowStockCount ?? 0;
+  const totalAvailable = summaryQuery.data?.stages.available ?? 0;
+  const totalDmg = summaryQuery.data?.stages.damaged ?? 0;
 
-  const handleOpenAdjust = (row: StockRow) => {
-    navigate('/inventory/stock-adjustments', { state: { productId: row.productId, balanceId: row.id } });
-  };
-
-  const getStatusInfo = (avail: number) => {
+  const getStatusInfo = (avail: number, reorderLevel: number) => {
     if (avail <= 0) return { label: 'Out of Stock', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
-    if (avail < 10) return { label: 'Low Stock', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+    if (avail <= reorderLevel) return { label: 'Low Stock', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
     return { label: 'In Stock', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
   };
 
   const handleExportCSV = () => {
-    const headers = isStockStaff
-      ? ['SKU', 'Product Name', 'Category', 'Available Stock', 'Reserved (Allocated)', 'Dispatched', 'Delivered', 'Rejected (Damage)', 'Est. Value']
-      : ['SKU', 'Product Name', 'Category', 'Location', 'Available Stock', 'Reserved (Allocated)', 'Dispatched', 'Delivered', 'Rejected (Damage)', 'Est. Value'];
-    const rows = filteredBalances.map(b => isStockStaff ? [
+    const headers = ['SKU', 'Product Name', 'Category', 'Available Stock', 'Reserved', 'Dispatched', 'Delivered', 'Damaged'];
+    const rows = filteredBalances.map(b => [
       b.sku,
       b.productName,
       b.category,
@@ -169,21 +111,9 @@ export function StockBalancePage() {
       b.dispatchedQuantity,
       b.deliveredQuantity,
       b.damagedQuantity,
-      (b.availableForSale * b.costPrice).toFixed(2),
-    ] : [
-      b.sku,
-      b.productName,
-      b.category,
-      b.locationType,
-      b.availableForSale,
-      b.reservedQuantity,
-      b.dispatchedQuantity,
-      b.deliveredQuantity,
-      b.damagedQuantity,
-      (b.availableForSale * b.costPrice).toFixed(2),
     ]);
-    exportToCSV('stock-balance-export', headers, rows);
-    toast.success('CSV exported successfully');
+    exportToCSV('stock-balance-current-page-export', headers, rows);
+    toast.success('Current page exported successfully');
   };
 
   return (
@@ -197,7 +127,7 @@ export function StockBalancePage() {
         actions={
           <div className="flex items-center gap-3">
             <div className="text-xs text-muted-foreground">
-              Showing <span className="font-semibold text-foreground">{filteredBalances.length}</span> of {enrichedBalances.length} stock lines
+              Showing <span className="font-semibold text-foreground">{filteredBalances.length}</span> rows · {meta?.total ?? 0} products match the filters
             </div>
             <Button variant="outline" size="sm" onClick={handleExportCSV}>
               Export CSV
@@ -246,71 +176,49 @@ export function StockBalancePage() {
       {/* ── Summary Strips (Global Cards) ── */}
       {!loading && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard
-            title="Est. Stock Value"
-            value={formatCurrency(totalValue)}
-            icon={DollarSign}
-            variant="blue"
-            badge="Valuation"
-          />
+          <StatCard title="Available Units" value={summaryQuery.data ? totalAvailable.toLocaleString() : '—'} icon={Boxes} variant="blue" badge="All matching stock" />
           <StatCard
             title="Out of Stock"
-            value={outCount}
+            value={summaryQuery.data ? outCount : '—'}
             icon={AlertTriangle}
             variant={outCount > 0 ? 'rose' : 'emerald'}
             badge={outCount > 0 ? 'Stockout Alert' : 'Healthy'}
           />
           <StatCard
             title="Low Stock Lines"
-            value={lowCount}
+            value={summaryQuery.data ? lowCount : '—'}
             icon={AlertTriangle}
             variant={lowCount > 0 ? 'amber' : 'emerald'}
             badge={lowCount > 0 ? 'Low Buffer' : 'Balanced'}
           />
           <StatCard
             title="Damaged Units"
-            value={totalDmg}
+            value={summaryQuery.data ? totalDmg.toLocaleString() : '—'}
             icon={Boxes}
             variant={totalDmg > 0 ? 'rose' : 'emerald'}
             badge={totalDmg > 0 ? 'Quarantined' : 'Zero Defect'}
           />
         </div>
       )}
+      {summaryQuery.isError && <div role="alert" className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">Stock totals could not be loaded. The product list remains available; totals are hidden until refresh succeeds.</div>}
 
       <Card>
         <CardHeader className="pb-4">
           <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between flex-wrap">
             <div className="flex gap-2 flex-wrap">
-              {/* Location Filter */}
-              {!isStockStaff && (
-                <Select
-                  value={locationFilter}
-                  onValueChange={(val) => setLocationFilter(val)}
-                >
-                  <SelectTrigger className="h-9 rounded-md border border-input bg-background px-3 text-sm min-w-36">
-                    <SelectValue placeholder="Location" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="All">All Locations</SelectItem>
-                    <SelectItem value="WAREHOUSE">Warehouse</SelectItem>
-                    <SelectItem value="SHOWROOM">Showroom</SelectItem>
-                    <SelectItem value="TRANSIT">Transit</SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-
-              {/* Category Filter */}
+{/* Category Filter */}
               <Select
                 value={categoryFilter}
-                onValueChange={(val) => setCategoryFilter(val)}
+                    onValueChange={(val) => { setCategoryFilter(val); setPage(1); }}
               >
                 <SelectTrigger className="h-9 rounded-md border border-input bg-background px-3 text-sm min-w-36">
                   <SelectValue placeholder="Category" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="All">All categories</SelectItem>
                   {categories.map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {c}
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -321,7 +229,7 @@ export function StockBalancePage() {
                 <input
                   type="checkbox"
                   checked={lowStockOnly}
-                  onChange={e => setLowStockOnly(e.target.checked)}
+                  onChange={e => { setLowStockOnly(e.target.checked); setPage(1); }}
                   className="w-4 h-4 accent-primary"
                 />
                 Low Stock Only
@@ -333,7 +241,7 @@ export function StockBalancePage() {
               <Input
                 placeholder="Search SKU or product name..."
                 value={search}
-                onChange={e => setSearch(e.target.value)}
+                onChange={e => { setSearch(e.target.value); setPage(1); }}
               />
             </div>
           </div>
@@ -344,6 +252,8 @@ export function StockBalancePage() {
             <div className="space-y-2">
               {[1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-12 w-full" />)}
             </div>
+          ) : balancesQuery.isError ? (
+            <div role="alert" className="rounded border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800">Stock balances could not be loaded. Refresh and try again.</div>
           ) : filteredBalances.length === 0 ? (
             <div className="text-center py-14 text-muted-foreground">
               <p className="text-lg font-medium">No stock lines found</p>
@@ -354,8 +264,7 @@ export function StockBalancePage() {
               {/* Mobile Card View (< md) */}
               <div className="block md:hidden divide-y divide-border/60">
                 {filteredBalances.map((b) => {
-                  const { label } = getStatusInfo(b.availableForSale);
-                  const estValue = b.availableForSale * b.costPrice;
+                  const { label } = getStatusInfo(b.availableForSale, b.reorderLevel);
                   return (
                     <div key={b.id} className="p-4 space-y-3 bg-card hover:bg-muted/10 transition-colors">
                       <div className="flex items-start justify-between gap-2">
@@ -391,26 +300,6 @@ export function StockBalancePage() {
                           <span className="text-[10px] text-muted-foreground block font-medium uppercase">Damaged</span>
                           <span className="text-xs font-semibold text-rose-600 font-mono">{b.damagedQuantity}</span>
                         </div>
-                        <div className="mt-1">
-                          <span className="text-[10px] text-muted-foreground block font-medium uppercase">Est. Value</span>
-                          <span className="text-xs font-bold text-foreground font-mono">{formatCurrency(estValue)}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1">
-                        {!isStockStaff ? (
-                          <Badge variant="outline" className="text-[11px] font-normal">
-                            Loc: {b.locationType}
-                          </Badge>
-                        ) : <span />}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-xs h-7 px-3"
-                          onClick={() => handleOpenAdjust(b)}
-                        >
-                          Request Adjustment
-                        </Button>
                       </div>
                     </div>
                   );
@@ -425,22 +314,18 @@ export function StockBalancePage() {
                       <TableHead className="w-24">SKU</TableHead>
                       <TableHead className="min-w-[180px]">Product Name</TableHead>
                       <TableHead className="w-28">Category</TableHead>
-                      {!isStockStaff && <TableHead className="w-24 text-center">Location</TableHead>}
-                      <TableHead className="w-20 text-right font-medium text-slate-700">Physical Stock</TableHead>
+                      <TableHead className="w-20 text-right font-medium text-slate-700">In-house stock</TableHead>
                       <TableHead className="w-24 text-right font-semibold text-blue-700">Reserved</TableHead>
                       <TableHead className="w-24 text-right font-bold text-emerald-700">Available Stock</TableHead>
                       <TableHead className="w-24 text-right font-semibold text-indigo-700">Dispatched</TableHead>
                       <TableHead className="w-24 text-right font-semibold text-teal-700">Delivered</TableHead>
                       <TableHead className="w-24 text-right font-semibold text-rose-600">Damaged</TableHead>
-                      <TableHead className="w-28 text-right font-semibold">Est. Value</TableHead>
                       <TableHead className="w-24 text-center">Status</TableHead>
-                      <TableHead className="w-20 text-center">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredBalances.map(b => {
-                      const { label, cls } = getStatusInfo(b.availableForSale);
-                      const estValue = b.availableForSale * b.costPrice;
+                      const { label } = getStatusInfo(b.availableForSale, b.reorderLevel);
                       return (
                         <TableRow key={b.id} className="hover:bg-muted/30">
                           <TableCell className="font-mono text-xs font-semibold">{b.sku}</TableCell>
@@ -448,11 +333,6 @@ export function StockBalancePage() {
                             <p className="truncate max-w-[220px] font-semibold text-foreground">{b.productName}</p>
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground truncate max-w-[120px]">{b.category}</TableCell>
-                          {!isStockStaff && (
-                            <TableCell className="text-center">
-                              <Badge variant="outline" className="text-[11px] px-1.5 py-0">{b.locationType}</Badge>
-                            </TableCell>
-                          )}
                           <TableCell className="text-right font-mono font-medium text-slate-700 text-xs">{b.physicalStock}</TableCell>
                           <TableCell className="text-right font-mono">
                             {b.reservedQuantity > 0 ? (
@@ -492,19 +372,8 @@ export function StockBalancePage() {
                               <span className="text-muted-foreground text-xs">0</span>
                             )}
                           </TableCell>
-                          <TableCell className="text-right text-xs font-mono font-medium">{formatCurrency(estValue)}</TableCell>
                           <TableCell className="text-center">
                             <InventoryStatusBadge status={label} />
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="text-xs h-7 px-2"
-                              onClick={() => handleOpenAdjust(b)}
-                            >
-                              Request Adjustment
-                            </Button>
                           </TableCell>
                         </TableRow>
                       );
@@ -512,6 +381,22 @@ export function StockBalancePage() {
                   </TableBody>
                 </Table>
               </div>
+              {meta && meta.total > 0 && (
+                <div className="mt-4 pt-3 border-t border-slate-100">
+                  <PaginationControls
+                    currentPage={meta.page}
+                    totalItems={meta.total}
+                    pageSize={meta.pageSize}
+                    onPageChange={setPage}
+                    onPageSizeChange={(newSize) => {
+                      setPageSize(newSize);
+                      setPage(1);
+                    }}
+                    pageSizeOptions={[10, 20, 50, 100]}
+                    label="products"
+                  />
+                </div>
+              )}
             </>
           )}
         </CardContent>

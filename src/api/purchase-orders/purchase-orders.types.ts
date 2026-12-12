@@ -1,4 +1,5 @@
 import type { PurchaseOrder, PurchaseOrderStatus } from '../../types/purchasing';
+import type { GRNStatus } from '../../types/inventory';
 import type { DiscountType } from './purchase-orders.constants';
 
 export type ApiPurchaseOrderStatus =
@@ -90,6 +91,7 @@ export interface PurchaseOrderApiRecord {
   revisedFromPoId?: string | null;
   createdAt: string;
   updatedAt: string;
+  grn?: { id: string; grnNumber: string; status: GRNStatus } | null;
   items: PurchaseOrderItemRecord[];
   records?: PurchaseOrderRecord[];
   _count?: { items: number; grns: number; revisions: number };
@@ -247,5 +249,6 @@ export function mapPurchaseOrder(record: PurchaseOrderApiRecord): PurchaseOrder 
     approvedAt: record.approvedAt ?? undefined,
     rejectionReason: record.rejectionReason ?? undefined,
     sentAt: record.issueAt ?? undefined,
+    grn: record.grn ?? undefined,
   };
 }

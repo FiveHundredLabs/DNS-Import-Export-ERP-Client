@@ -68,6 +68,30 @@ function mapUser(user: BackendUser): User {
   };
 }
 
+const SESSION_HINT_KEY = 'dns_erp_session_hint';
+
+function setSessionHint(active: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (active) {
+      window.localStorage.setItem(SESSION_HINT_KEY, '1');
+    } else {
+      window.localStorage.removeItem(SESSION_HINT_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+function hasSessionHint(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SESSION_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export class AuthService {
   private currentUser: User | null = null;
   private listeners: Set<AuthListener> = new Set();
@@ -107,6 +131,16 @@ export class AuthService {
       return this.restorePromise;
     }
 
+    // Avoid firing an unnecessary /auth/refresh (guaranteed 401) on fresh /login visits with no session hint
+    if (
+      typeof window !== 'undefined' &&
+      window.location.pathname === '/login' &&
+      !hasSessionHint()
+    ) {
+      this.initialized = true;
+      return null;
+    }
+
     this.restorePromise = (async () => {
       try {
         await refreshAccessToken();
@@ -141,6 +175,21 @@ export class AuthService {
     this.initialized = true;
     this.setCurrentUser(user);
     return user;
+  }
+
+  async refreshCurrentUser(): Promise<User | null> {
+    if (!this.currentUser) return null;
+    try {
+      const response = await apiClient.get<ApiSuccessResponse<BackendUser>>('/auth/me', {
+        suppressErrorToast: true,
+        suppressErrorRedirect: true,
+      });
+      const fresh = mapUser(response.data.data);
+      this.setCurrentUser(fresh);
+      return fresh;
+    } catch {
+      return this.currentUser;
+    }
   }
 
   async logout(): Promise<void> {
@@ -184,14 +233,81 @@ export class AuthService {
     this.clearSession();
   }
 
-  updateProfile(updates: Partial<User>): User {
+  async updateProfile(updates: {
+    fullName?: string;
+    displayName?: string;
+    profileImage?: string;
+    birthday?: string;
+  }): Promise<User> {
     if (!this.currentUser) {
       throw new Error('Not authenticated');
     }
 
-    const updatedUser = { ...this.currentUser, ...updates };
-    this.setCurrentUser(updatedUser);
-    return updatedUser;
+    const response = await apiClient.patch<ApiSuccessResponse<BackendUser>>('/auth/me', updates);
+    const mapped = mapUser(response.data.data);
+    this.setCurrentUser(mapped);
+    return mapped;
+  }
+
+  async getMyActivity(
+    params: { page?: number; limit?: number; category?: string; search?: string } = {},
+    signal?: AbortSignal,
+  ): Promise<{
+    data: Array<{
+      id: string;
+      action: string;
+      entityType: string;
+      entityId: string | null;
+      createdAt: string;
+      title: string;
+      description: string;
+      category: 'ORDER' | 'PAYMENT' | 'QUOTATION' | 'ACCOUNT';
+      entityLabel: string;
+    }>;
+    meta: {
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+      fromDate: string;
+      toDate: string;
+    };
+  }> {
+    const response = await apiClient.get<
+      ApiSuccessResponse<
+        Array<{
+          id: string;
+          action: string;
+          entityType: string;
+          entityId: string | null;
+          createdAt: string;
+          title: string;
+          description: string;
+          category: 'ORDER' | 'PAYMENT' | 'QUOTATION' | 'ACCOUNT';
+          entityLabel: string;
+        }>
+      >
+    >('/auth/me/activity', { params, signal });
+    const rows = Array.isArray(response.data.data) ? response.data.data : [];
+    const rawMeta = (response.data.meta ?? {}) as {
+      total?: number;
+      page?: number;
+      limit?: number;
+      totalPages?: number;
+      fromDate?: string;
+      toDate?: string;
+    };
+    return {
+      data: rows,
+      meta: {
+        total: rawMeta.total ?? rows.length,
+        page: rawMeta.page ?? 1,
+        limit: rawMeta.limit ?? 10,
+        totalPages: rawMeta.totalPages ?? 1,
+        fromDate: rawMeta.fromDate ?? '',
+        toDate: rawMeta.toDate ?? '',
+      },
+    };
   }
 
   switchRole(role: UserRole): User {
@@ -216,11 +332,13 @@ export class AuthService {
   }
 
   private setCurrentUser(user: User): void {
+    setSessionHint(true);
     this.currentUser = user;
     this.notify();
   }
 
   private clearSession(): void {
+    setSessionHint(false);
     clearAccessToken();
     clearAppCache();
     this.currentUser = null;

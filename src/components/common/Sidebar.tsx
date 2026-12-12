@@ -30,7 +30,6 @@ import {
   LucideIcon,
   Landmark,
   Zap,
-  Coins,
   Undo2,
   RotateCcw,
   Clock,
@@ -39,7 +38,6 @@ import {
   CheckCircle2,
   Percent,
   Layers,
-  Barcode,
   ArrowLeftRight,
   CheckSquare,
   ClipboardCheck,
@@ -54,6 +52,7 @@ import { useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useFavorites } from '../../hooks/useFavorites';
 import { cn } from '../../utils/cn';
+import { getOriginalReturnTo } from '../../utils/navigationContext';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -98,10 +97,39 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const [activeCategory, setActiveCategory] = useState<RailCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Automatically activate category when navigating within modules
+  // Preserve original navigation context for sidebar category & active item highlighting
+  const preservedReturnTo = getOriginalReturnTo(location.state, location.pathname);
+  const currentUrl = `${location.pathname}${location.search}`;
+  const effectiveFullUrl = location.pathname.startsWith('/finance') ? currentUrl : preservedReturnTo || currentUrl;
+  const [effectivePath, effectiveSearch = ''] = effectiveFullUrl.split('?');
+
+  // Automatically activate category when navigating within modules (respecting preserved returnTo context)
   useEffect(() => {
+    const p = effectivePath || location.pathname;
+    if (p.startsWith('/finance/') && !isDirector) {
+      if (p === '/finance/my-approvals' || p === '/finance/commissions') {
+        setActiveCategory('approvals');
+        return;
+      }
+      if (p === '/finance/reports' || p.startsWith('/finance/reports/')) {
+        setActiveCategory('reports');
+        return;
+      }
+      if (['/finance/notes', '/finance/ar/credit-notes', '/finance/ap/debit-notes'].includes(p)) {
+        setActiveCategory('finance');
+        return;
+      }
+      if (p.startsWith('/finance/ap/') || ['/finance/expense', '/finance/suppliers'].includes(p)) {
+        setActiveCategory('purchasing');
+        return;
+      }
+      if (p.startsWith('/finance/ar/') || p.startsWith('/finance/collections') ||
+          ['/finance/income', '/finance/receipts/new'].includes(p)) {
+        setActiveCategory('sales');
+        return;
+      }
+    }
     if (isDirector) {
-      const p = location.pathname;
       if (
         p.startsWith('/purchasing/orders') ||
         p.startsWith('/purchasing/grn') ||
@@ -127,29 +155,51 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         setActiveCategory('inventory');
       } else if (p.startsWith('/finance')) {
         setActiveCategory('finance');
-      } else if (p.startsWith('/approvals') || p.startsWith('/warranty')) {
+      } else if (
+        p.startsWith('/approvals') ||
+        p.startsWith('/my-approvals') ||
+        p.startsWith('/admin/approval-engine') ||
+        p.startsWith('/warranty')
+      ) {
         setActiveCategory('approvals');
       } else if (p.startsWith('/reports')) {
         setActiveCategory('reports');
-      } else if (p.startsWith('/commissions') || location.search.includes('tab=settings')) {
+      } else if (p.startsWith('/commissions') || effectiveSearch.includes('tab=settings')) {
         setActiveCategory('admin');
-      } else if (p === '/' && !location.search.includes('tab=settings')) {
+      } else if (p === '/' && !effectiveSearch.includes('tab=settings')) {
         setActiveCategory('all');
       }
     } else {
-      if (location.pathname.startsWith('/purchasing') && (canAccessRoute('/purchasing') || canAccessRoute('/purchasing/orders'))) {
+      if (
+        p.startsWith('/approvals') ||
+        p.startsWith('/my-approvals') ||
+        p.startsWith('/admin/approval-engine') ||
+        p.startsWith('/warranty')
+      ) {
+        setActiveCategory('approvals');
+      } else if (p.startsWith('/purchasing') && (canAccessRoute('/purchasing') || canAccessRoute('/purchasing/orders'))) {
         setActiveCategory('purchasing');
-      } else if (location.pathname.startsWith('/finance') && canAccessRoute('/finance')) {
+      } else if (
+        p.startsWith('/quotations') ||
+        p.startsWith('/orders') ||
+        p.startsWith('/invoices') ||
+        p.startsWith('/payments') ||
+        p.startsWith('/pos')
+      ) {
+        setActiveCategory('sales');
+      } else if (p.startsWith('/finance') && canAccessRoute('/finance')) {
         setActiveCategory('finance');
-      } else if (location.pathname.startsWith('/customers')) {
+      } else if (p.startsWith('/customers')) {
         setActiveCategory('customers');
-      } else if (location.pathname.startsWith('/inventory') || location.pathname.startsWith('/products')) {
+      } else if (p.startsWith('/inventory') || p.startsWith('/products')) {
         setActiveCategory('inventory');
-      } else if (location.pathname.startsWith('/reports')) {
+      } else if (p.startsWith('/reports')) {
         setActiveCategory('reports');
+      } else if (p === '/') {
+        setActiveCategory('all');
       }
     }
-  }, [location.pathname, location.search, canAccessRoute, isDirector]);
+  }, [effectivePath, effectiveSearch, location.pathname, canAccessRoute, isDirector]);
 
   // =========================================================================
   // DIRECTOR SPECIFICATION: 9 DEDICATED SECTIONS (Strict role isolation)
@@ -166,7 +216,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'orders', name: 'Sales Orders', path: '/orders', icon: ShoppingCart, category: 'sales' },
     { id: 'invoices', name: 'Invoices', path: '/invoices', icon: Receipt, category: 'sales' },
     { id: 'customer-collections', name: 'Customer Collections', path: '/payments/collect', icon: Banknote, category: 'sales' },
-    { id: 'sales-collection-tracking', name: 'Collection Tracking', path: '/reports/sales/collections', icon: Banknote, category: 'sales' },
+    { id: 'sales-collection-tracking', name: 'Collection Tracking', path: '/payments/collection-tracking', icon: Banknote, category: 'sales' },
     { id: 'cash-in-hand', name: 'Cash in Hand (Wallet)', path: '/payments', icon: Wallet, category: 'sales' },
     { id: 'pos', name: 'Showroom POS', path: '/pos', icon: Store, category: 'sales' },
   ];
@@ -181,19 +231,19 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   const directorInventoryItems: SidebarItem[] = [
     { id: 'inventory', name: 'Inventory Hub', path: '/inventory', icon: Boxes, category: 'inventory', exact: true },
-    { id: 'stock-adjustments', name: 'Stock Adjustments', path: '/inventory/stock-adjustments', icon: ClipboardCheck, category: 'inventory' },
     { id: 'delivery-notes', name: 'Delivery Notes (Read Only)', path: '/inventory/delivery-notes', icon: Truck, category: 'inventory' },
     { id: 'grn', name: 'GRN (Read Only)', path: '/inventory/grn', icon: Receipt, category: 'inventory' },
     { id: 'products', name: 'Product Master', path: '/products', icon: Package, category: 'inventory' },
-    { id: 'damaged-stock', name: 'Damaged Stock & RMA', path: '/inventory/damaged-stock', icon: ShieldAlert, category: 'inventory' },
+    { id: 'damaged-stock', name: 'Damaged Stock & RMA', path: '/inventory/damaged-stock', icon: ShieldAlert, category: 'inventory', allowedRoles: ['STOCK_MANAGER', 'MANAGER', 'DIRECTOR'] },
   ];
 
   const directorFinanceItems: SidebarItem[] = [];
 
   const directorApprovalItems: SidebarItem[] = [
-    { id: 'approvals', name: 'Approval Engine', path: '/approvals', icon: CheckCircle, category: 'approvals' },
-    { id: 'warranty', name: 'Warranty Hub', path: '/warranty', icon: ShieldCheck, category: 'approvals' },
+    { id: 'approvals-engine', name: 'Approval Engine', path: '/admin/approval-engine', icon: ShieldCheck, category: 'approvals', allowedRoles: ['DIRECTOR', 'MANAGER'] },
     { id: 'my-approvals', name: 'My Approvals', path: '/approvals/my-approvals', icon: CheckSquare, category: 'approvals', badge: 'Assigned' },
+    { id: 'audit-logs', name: 'Audit Log', path: '/approvals/audit-logs', icon: FileText, category: 'approvals', allowedRoles: ['DIRECTOR'] },
+    { id: 'warranty', name: 'Warranty Hub', path: '/warranty', icon: ShieldCheck, category: 'approvals' },
   ];
 
   const directorReportItems: SidebarItem[] = [
@@ -243,7 +293,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'purchasing-dashboard', name: 'Purchasing Dashboard', path: '/purchasing', icon: LayoutGrid, category: 'purchasing', exact: true, excludedRoles: ['MANAGER', 'PURCHASING_OFFICER', 'PURCHASING_MANAGER'] },
     { id: 'purchasing-suppliers', name: 'Supplier Management', path: '/purchasing/suppliers', icon: Store, category: 'purchasing' },
     { id: 'purchasing-orders', name: 'Purchase Orders', path: '/purchasing/orders', icon: ShoppingCart, category: 'purchasing' },
-    { id: 'purchasing-approvals', name: 'PO Approvals', path: '/approvals', icon: ShieldCheck, category: 'purchasing', excludedRoles: ['PURCHASING_OFFICER'] },
+    { id: 'purchasing-approvals', name: 'PO Approvals', path: '/approvals', icon: ShieldCheck, category: 'purchasing', excludedRoles: ['PURCHASING_OFFICER', 'PURCHASING_MANAGER'] },
     { id: 'purchasing-payments', name: 'Supplier Payments (View Only)', path: '/purchasing/payments', icon: CreditCard, category: 'purchasing' },
     { id: 'purchasing-grn', name: 'Goods Received Notes (View Only)', path: '/purchasing/grn', icon: Boxes, category: 'purchasing' },
     { id: 'purchasing-reports', name: 'Purchase Reports', path: '/purchasing/reports', icon: BarChart3, category: 'purchasing', excludedRoles: ['MANAGER', 'PURCHASING_OFFICER', 'PURCHASING_MANAGER'] },
@@ -255,21 +305,12 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'quotations', name: 'Quotations', path: '/quotations', icon: FileSpreadsheet, category: 'sales' },
     { id: 'orders', name: 'Sales Orders', path: '/orders', icon: ShoppingCart, category: 'sales' },
     {
-      id: 'approvals',
-      name:
-        role === 'STOCK_MANAGER'
-          ? 'Stock Manager Approvals'
-          : role === 'PURCHASING_MANAGER'
-          ? 'Purchasing Approvals'
-          : role === 'AREA_MANAGER'
-          ? 'Order Approvals'
-          : role === 'SALES_MANAGER'
-          ? 'My Approvals'
-          : 'Approvals Engine',
-      path: '/approvals',
-      icon: role === 'STOCK_MANAGER' || role === 'PURCHASING_MANAGER' ? ShieldCheck : CheckCircle,
+      id: 'approval-engine',
+      name: 'Approval Engine',
+      path: '/admin/approval-engine',
+      icon: ShieldCheck,
       category: 'approvals',
-      excludedRoles: ['SHOWROOM_MANAGER', 'SALES_REP', 'STOCK_KEEPER', 'CASHIER', 'PURCHASING_OFFICER'],
+      allowedRoles: ['DIRECTOR', 'MANAGER'],
     },
     {
       id: 'my-approvals',
@@ -278,10 +319,18 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       icon: CheckSquare,
       category: 'approvals',
       badge: 'Assigned',
-      allowedRoles: ['DIRECTOR', 'MANAGER'],
+      allowedRoles: [
+        'DIRECTOR',
+        'MANAGER',
+        'STOCK_MANAGER',
+        'SALES_MANAGER',
+        'PURCHASING_MANAGER',
+        'PURCHASING_OFFICER',
+        'AREA_MANAGER',
+        'ACCOUNTS_EXECUTIVE',
+      ],
     },
     { id: 'warranty', name: 'Warranty Hub', path: '/warranty', icon: ShieldCheck, category: 'approvals' },
-    { id: 'warranty-verification', name: 'Warranty Verification', path: '/warranty/verification', icon: Barcode, category: 'sales', allowedRoles: ['SALES_REP', 'AREA_MANAGER'] },
   ];
 
   // 2. Customers, Invoices, Cash in Hand & POS
@@ -289,38 +338,42 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'customer-collections', name: 'Customer Collections', path: '/payments/collect', icon: Banknote, category: 'sales', excludedRoles: ['CASHIER', 'SHOWROOM_MANAGER'] },
     { id: 'cash-in-hand', name: 'Cash in Hand (Wallet)', path: '/payments', icon: Wallet, category: 'sales', excludedRoles: ['CASHIER', 'SHOWROOM_MANAGER', 'STOCK_KEEPER', 'STOCK_MANAGER'] },
     { id: 'customers', name: 'Customer Master', path: '/customers', icon: Users2, category: 'customers', excludedRoles: ['CASHIER', 'SHOWROOM_MANAGER'] },
-    { id: 'customer-onboarding', name: 'Customer Onboarding', path: '/customers/onboarding', icon: UserPlus, category: 'customers', excludedRoles: ['CASHIER', 'SHOWROOM_MANAGER', 'STOCK_KEEPER', 'FINANCE_MANAGER', 'PURCHASING_OFFICER'] },
-    { id: 'invoices', name: 'Invoices', path: '/invoices', icon: Receipt, category: 'sales', excludedRoles: ['CASHIER', 'SHOWROOM_MANAGER'] },
-    { id: 'sales-collection-tracking', name: 'Collection Tracking', path: '/reports/sales/collections', icon: Banknote, category: 'sales', allowedRoles: ['SALES_REP', 'AREA_MANAGER', 'SALES_MANAGER', 'MANAGER', 'DIRECTOR'] },
-    { id: 'my-performance', name: 'Performance & Incentives', path: '/my-performance', icon: Award, category: 'sales', allowedRoles: ['SALES_REP', 'AREA_MANAGER'] },
+    { id: 'customer-onboarding', name: 'Customer Onboarding', path: '/customers/onboarding', icon: UserPlus, category: 'customers', excludedRoles: ['CASHIER', 'SHOWROOM_MANAGER', 'STOCK_KEEPER', 'FINANCE_MANAGER', 'PURCHASING_OFFICER', 'SALES_REP'] },
+    { id: 'invoices', name: 'Invoices', path: '/invoices', icon: Receipt, category: 'sales', excludedRoles: ['CASHIER', 'SHOWROOM_MANAGER', 'SALES_REP', 'AREA_MANAGER'] },
+    { id: 'sales-collection-tracking', name: 'Collection Tracking', path: '/payments/collection-tracking', icon: Banknote, category: 'sales', allowedRoles: ['SALES_REP', 'AREA_MANAGER', 'SALES_MANAGER', 'MANAGER', 'DIRECTOR'] },
+    { id: 'my-performance', name: 'Performance & Incentives', path: '/my-performance', icon: Award, category: 'sales', allowedRoles: ['SALES_REP', 'AREA_MANAGER', 'SALES_MANAGER', 'SHOWROOM_MANAGER'] },
     { id: 'pos', name: 'Showroom POS', path: '/pos', icon: Store, category: 'sales', excludedRoles: ['STOCK_KEEPER', 'STOCK_MANAGER', 'CASHIER'] },
   ];
 
   // 3. Products & Inventory
   const inventoryItems: SidebarItem[] = [
     { id: 'inventory', name: 'Inventory Hub', path: '/inventory', icon: Boxes, category: 'inventory', exact: true },
-    { id: 'stock-adjustments', name: 'Stock Adjustments', path: '/inventory/stock-adjustments', icon: ClipboardCheck, category: 'inventory', allowedRoles: ['STOCK_MANAGER', 'MANAGER'] },
     { id: 'inventory-reports-stock', name: 'Inventory Reports', path: '/reports/inventory', icon: BarChart3, category: 'inventory', allowedRoles: ['STOCK_MANAGER'] },
     { id: 'grn', name: 'GRN', path: '/inventory/grn', icon: Receipt, category: 'inventory' },
     { id: 'delivery-notes', name: 'Delivery Notes', path: '/inventory/delivery-notes', icon: Truck, category: 'inventory' },
     { id: 'products', name: 'Product Master', path: '/products', icon: Package, category: 'inventory', excludedRoles: ['STOCK_KEEPER'] },
-    { id: 'damaged-stock', name: 'Damaged Stock & RMA', path: '/inventory/damaged-stock', icon: ShieldAlert, category: 'inventory' },
+    { id: 'damaged-stock', name: 'Damaged Stock & RMA', path: '/inventory/damaged-stock', icon: ShieldAlert, category: 'inventory', allowedRoles: ['STOCK_MANAGER', 'MANAGER', 'DIRECTOR'] },
   ];
 
   // 4. Finance, Banking & Ledger Core (arranged in logical lifecycle order)
   const financeItems: SidebarItem[] = [
+    { id: 'finance-workspace', name: 'Finance Overview', path: '/finance', icon: LayoutDashboard, category: 'finance', exact: true, allowedRoles: ['FINANCE_MANAGER'] },
+    { id: 'finance-my-approvals', name: 'My Approvals', path: '/finance/my-approvals', icon: CheckSquare, category: 'approvals', allowedRoles: ['FINANCE_OFFICER', 'FINANCE_MANAGER'] },
     { id: 'accounts', name: 'Chart of Accounts', path: '/finance/accounts', icon: BookOpen, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'categories', name: 'Categories Registry', path: '/finance/categories', icon: FolderTree, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'income-desk', name: 'Income & Collections', path: '/finance/income', icon: Banknote, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'finance-collection-tracking', name: 'Sales Collection Tracking', path: '/reports/sales/collections', icon: Banknote, category: 'finance', allowedRoles: ['FINANCE_OFFICER', 'FINANCE_MANAGER'] },
-    { id: 'expense-desk', name: 'Expense & Payables', path: '/finance/expense', icon: CreditCard, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'ap-bills', name: 'Vendor Bill Costing (AP)', path: '/finance/ap/bills/new', icon: Receipt, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'commercial-notes', name: 'Credit & Debit Notes', path: '/finance/notes', icon: RotateCcw, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'income-desk', name: 'Income & Collections', path: '/finance/income', icon: Banknote, category: 'sales', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'finance-commission-approvals', name: 'Commission Approvals', path: '/finance/commissions', icon: Award, category: 'approvals', allowedRoles: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER'] },
+    { id: 'finance-collection-tracking', name: 'Sales Collection Tracking', path: '/finance/collections', icon: Banknote, category: 'sales', allowedRoles: ['FINANCE_OFFICER', 'FINANCE_MANAGER'] },
+    { id: 'expense-desk', name: 'Expense & Payables', path: '/finance/expense', icon: CreditCard, category: 'purchasing', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'cash-book', name: 'Cash Book & Vouchers', path: '/finance/cash-book', icon: Landmark, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'ap-bills', name: 'Vendor Bill Costing (AP)', path: '/finance/ap/bills', icon: Receipt, category: 'purchasing', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'commercial-notes', name: 'Credit & Debit Notes', path: '/finance/notes', icon: RotateCcw, category: 'finance', allowedRoles: ['FINANCE_MANAGER'] },
+    { id: 'finance-suppliers', name: 'Supplier Accounts', path: '/finance/suppliers', icon: Store, category: 'purchasing', allowedRoles: ['FINANCE_MANAGER'] },
     { id: 'journal', name: 'Journal Entry Voucher', path: '/finance/journal/new', icon: Zap, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'ar-pdc', name: 'PDC Vault (1018)', path: '/finance/ar/pdc-vault', icon: Clock, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'ar-pdc', name: 'PDC Vault (1018)', path: '/finance/ar/pdc-vault', icon: Clock, category: 'sales', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'reconciliation', name: 'Bank Reconciliation', path: '/finance/reconciliation', icon: Landmark, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'closing', name: 'Period Closing Lock', path: '/finance/settings/closing', icon: Lock, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'reports-hub', name: 'Financial Reports Hub', path: '/finance/reports', icon: BarChart3, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'reports-hub', name: 'Financial Reports Hub', path: '/finance/reports', icon: BarChart3, category: 'reports', excludedRoles: ['MANAGER', 'DIRECTOR'] },
   ];
 
   // 5. Administration, Field Management & Intelligence
@@ -329,7 +382,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'areas', name: 'Area Management', path: '/areas', icon: Compass, category: 'admin' },
     { id: 'reports', name: 'Enterprise Reports', path: '/reports', icon: BarChart3, category: 'reports', excludedRoles: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER', 'SALES_MANAGER', 'AREA_MANAGER', 'STOCK_MANAGER', 'STOCK_KEEPER', 'SHOWROOM_MANAGER'] },
     { id: 'credit-terms-settings', name: 'Default Credit Terms', path: '/?tab=settings&section=credit-terms', icon: CreditCard, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER'] },
-    { id: 'commissions-config', name: 'Commission Configuration', path: '/commissions', icon: Award, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER'] },
+    { id: 'commissions-config', name: 'Commission Configuration', path: '/commissions', icon: Award, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'FINANCE_MANAGER'] },
     { id: 'tax-settings', name: 'Global Tax Configuration', path: '/?tab=settings&section=tax', icon: Percent, category: 'admin', directorOnly: true },
     { id: 'theme', name: 'Theme & Appearance', path: '/?tab=settings&section=appearance', icon: Settings, category: 'admin', directorOnly: true },
     { id: 'role-portal', name: 'Role Switcher Portal', path: '/login', icon: Users, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER'] },
@@ -341,9 +394,9 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'showroom-sales-report', name: 'Showroom Sales Report', path: '/reports/sales/showroom', icon: Store, category: 'reports', allowedRoles: ['SHOWROOM_MANAGER'] },
     { id: 'purchase-reports', name: 'Purchase Reports', path: '/reports/purchasing', icon: ShoppingCart, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER'] },
     { id: 'sales-reports', name: 'Sales Reports', path: '/reports/sales', icon: BarChart3, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER', 'SALES_MANAGER'] },
-    { id: 'sales-collection-report', name: 'Sales Collection Tracking', path: '/reports/sales/collections', icon: Banknote, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'AREA_MANAGER', 'SALES_REP', 'FINANCE_MANAGER', 'FINANCE_OFFICER'] },
+    { id: 'sales-collection-report', name: 'Sales Collection Tracking', path: '/reports/sales/collections', icon: Banknote, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'AREA_MANAGER', 'SALES_REP'] },
     { id: 'inventory-reports', name: 'Inventory Reports', path: '/reports/inventory', icon: Boxes, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER'] },
-    { id: 'finance-reports', name: 'Finance Reports', path: '/reports/finance', icon: Landmark, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER'] },
+    { id: 'finance-reports', name: 'Finance Reports', path: '/reports/finance', icon: Landmark, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER'] },
   ];
 
   // Combined item list in canonical Quick Links order
@@ -379,7 +432,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       if (item.category === 'finance' && !canAccessRoute('/finance')) {
         return false;
       }
-      if (item.category === 'purchasing' && !canAccessRoute('/purchasing') && !canAccessRoute('/purchasing/orders')) {
+      if (item.category === 'purchasing' && !item.path.startsWith('/finance/') && !canAccessRoute('/purchasing') && !canAccessRoute('/purchasing/orders')) {
         return false;
       }
       if (item.category === 'inventory' && !canAccessRoute('/inventory')) {
@@ -501,28 +554,35 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     }
   }, [isDirector, activeCategory]);
 
-  const isDashboardActive = location.pathname === '/' && !location.search.includes('tab=settings');
+  const isDashboardActive = effectivePath === '/' && !effectiveSearch.includes('tab=settings');
 
-  // Check if a sidebar item's route is currently active
+  // Check if a sidebar item's route is currently active (respecting preserved returnTo context)
   const isItemActive = (item: SidebarItem) => {
+    if (item.path === '/finance/income' && ['/finance/receipts/new', '/finance/ar/allocate'].includes(effectivePath)) {
+      return true;
+    }
+    if (item.id === 'commercial-notes' && ['/finance/ar/credit-notes', '/finance/ap/debit-notes'].includes(effectivePath)) return true;
+    if (item.path === '/finance/expense' && ['/finance/ap/payments/new', '/finance/ap/advances'].includes(effectivePath)) {
+      return true;
+    }
     if (item.path.includes('?')) {
-      return location.pathname + location.search === item.path;
+      return effectiveFullUrl === item.path;
     }
     if (item.exact) {
-      return location.pathname === item.path;
+      return effectivePath === item.path;
     }
     if (item.path === '/') {
-      return location.pathname === '/' && !location.search.includes('tab=settings');
+      return effectivePath === '/' && !effectiveSearch.includes('tab=settings');
     }
     // Prevent Customer Master (/customers) from highlighting when on Customer Onboarding (/customers/onboarding)
-    if (item.path === '/customers' && location.pathname.startsWith('/customers/onboarding')) {
+    if (item.path === '/customers' && effectivePath.startsWith('/customers/onboarding')) {
       return false;
     }
     // Prevent Cash in Hand (/payments) from highlighting when on Customer Collections (/payments/collect) or customer ledger routes
-    if (item.path === '/payments' && (location.pathname.startsWith('/payments/collect') || location.pathname.startsWith('/payments/customer'))) {
+    if (item.path === '/payments' && (effectivePath.startsWith('/payments/collect') || effectivePath.startsWith('/payments/customer'))) {
       return false;
     }
-    return location.pathname === item.path || location.pathname.startsWith(item.path + '/');
+    return effectivePath === item.path || effectivePath.startsWith(item.path + '/');
   };
 
   // Reusable item row renderer with clean neutral content-page styling and enlarged icons
@@ -548,7 +608,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           to={item.path}
           end={item.exact || isCustomerMasterExempt || isCashInHandExempt}
           onClick={onClose}
-          className="flex items-center gap-2 min-w-0 flex-1 px-2 py-1.5 focus:outline-none"
+          className="flex min-h-9 items-center gap-2 min-w-0 flex-1 px-2 py-1.5 focus-visible:outline-primary"
         >
           <Icon className={cn('h-3.5 w-3.5 shrink-0 transition-colors text-slate-500 group-hover:text-slate-700', active && 'text-slate-900')} />
           <span className="truncate">{item.name}</span>
@@ -852,7 +912,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                       No modules available
                     </div>
                   ) : (
-                    displayedItems.map((item) => renderItemRow(item))
+                    displayedItems.map(renderItemRow)
                   )}
                 </div>
               </div>

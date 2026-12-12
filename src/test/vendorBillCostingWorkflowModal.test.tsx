@@ -14,22 +14,18 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
 
   it('1. Navigates seamlessly from Step 1 to Step 2 and posts bill without kicking user to dashboard', async () => {
     render(
-      <MemoryRouter initialEntries={['/finance/ap/bills/new']}>
+      <MemoryRouter initialEntries={['/finance/ap/bills']}>
         <Routes>
-          <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+          <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
           <Route path="/finance/dashboard" element={<div data-testid="finance-dashboard">Dashboard</div>} />
         </Routes>
       </MemoryRouter>
     );
 
     // Verify initial render on Step 1
-    expect(screen.getByText(/Vendor Bill Processing \(GRN Costing\)/i)).toBeDefined();
-    expect(screen.getByText(/Step 1: Invoice & Landed Costing/i)).toBeDefined();
-    expect(screen.getByText(/Step 2: Selling Price & Margin Setup/i)).toBeDefined();
-
-    // Fill in required vendor invoice number in persistent top header
-    const invInput = screen.getByPlaceholderText(/e\.g\. INV-SCH-90214/i);
-    fireEvent.change(invInput, { target: { value: 'INV-TEST-PRICE-01' } });
+    expect(screen.getByText(/Vendor Bill Processing/i)).toBeDefined();
+    expect(screen.getByText(/1\. Landed Costing/i)).toBeDefined();
+    expect(screen.getByText(/2\. Pricing & Margin/i)).toBeDefined();
 
     // Click Continue to Pricing (Step 2)
     const continueBtn = screen.getByRole('button', { name: /continue to pricing \(step 2\)/i });
@@ -48,7 +44,7 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
     // Verify bill is posted and audit lock is active
     await waitFor(() => {
       expect(screen.getByText(/Audit Lock Active/i)).toBeDefined();
-      expect(screen.getByText(/Bill Costed & Approved/i)).toBeDefined();
+      expect(screen.getByText(/Priced & Capitalized|Bill Costed & Approved/i)).toBeDefined();
     });
 
     // CRITICAL: Ensure user remains on page and was not prematurely redirected to dashboard
@@ -57,20 +53,24 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
 
   it('2. Switches rules between Incoming Batch Only (FIFO) and Standardize All Stock in Step 2', async () => {
     render(
-      <MemoryRouter initialEntries={['/finance/ap/bills/new']}>
+      <MemoryRouter initialEntries={['/finance/ap/bills']}>
         <Routes>
-          <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+          <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
         </Routes>
       </MemoryRouter>
     );
 
     // Click step 2 pill tab directly
-    const step2Tab = screen.getByRole('button', { name: /Step 2: Selling Price & Margin Setup/i });
+    const step2Tab = screen.getByRole('button', { name: /2\. Pricing & Margin/i });
     fireEvent.click(step2Tab);
 
     await waitFor(() => {
       expect(screen.getByText(/Commercial Price & Margin Assignment/i)).toBeDefined();
     });
+
+    // Open the pricing scope rule toggletip
+    const ruleTooltipBtn = screen.getByRole('button', { name: /pricing scope rule/i });
+    fireEvent.click(ruleTooltipBtn);
 
     // Toggle global rule to Standardize All Stock
     const standardizeBtn = screen.getByRole('button', { name: /standardize all stock/i });
@@ -91,9 +91,9 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
 
   it('3. Selects the GRN automatically when grnId query parameter is provided in URL', async () => {
     render(
-      <MemoryRouter initialEntries={['/finance/ap/bills/new?grnId=GRN-2025-002']}>
+      <MemoryRouter initialEntries={['/finance/ap/bills?grnId=GRN-2025-002']}>
         <Routes>
-          <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+          <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
         </Routes>
       </MemoryRouter>
     );
@@ -107,9 +107,9 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
 
   it('4. Allows user to navigate back and forth between Step 1 and Step 2 using the bottom buttons', async () => {
     render(
-      <MemoryRouter initialEntries={['/finance/ap/bills/new']}>
+      <MemoryRouter initialEntries={['/finance/ap/bills']}>
         <Routes>
-          <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+          <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
         </Routes>
       </MemoryRouter>
     );
@@ -122,8 +122,8 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
       expect(screen.getByText(/Commercial Price & Margin Assignment/i)).toBeDefined();
     });
 
-    // Click Back to Costing (Step 1)
-    const backBtn = screen.getByRole('button', { name: /back to costing \(step 1\)/i });
+    // Click Back to Costing
+    const backBtn = screen.getByRole('button', { name: /back to costing/i });
     fireEvent.click(backBtn);
 
     await waitFor(() => {
@@ -148,16 +148,12 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
     );
 
     render(
-      <MemoryRouter initialEntries={['/finance/ap/bills/new?grnId=GRN-2025-005']}>
+      <MemoryRouter initialEntries={['/finance/ap/bills?grnId=GRN-2025-005']}>
         <Routes>
-          <Route path="/finance/ap/bills/new" element={<VendorBillCostingPage />} />
+          <Route path="/finance/ap/bills" element={<VendorBillCostingPage />} />
         </Routes>
       </MemoryRouter>
     );
-
-    // Fill invoice number
-    const invInput = screen.getByPlaceholderText(/e\.g\. INV-SCH-90214/i);
-    fireEvent.change(invInput, { target: { value: 'INV-TEST-SYNC-05' } });
 
     // Navigate to Step 2
     const continueBtn = screen.getByRole('button', { name: /continue to pricing \(step 2\)/i });

@@ -1,3 +1,4 @@
+import { apiPost, extractErrorMessage } from '../../api/client';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -482,7 +483,7 @@ export function SupplierReturnsPage() {
 
       if (ret.status === 'APPROVED') {
         toast.success(
-          `Supplier Return ${ret.returnNumber} approved! Linked AP Debit Note ${ret.linkedDebitNoteNumber} created with GL Impact: Dr 2010 A/P, Cr 1100 Inventory.`
+          `Supplier Return ${ret.returnNumber} approved. Verify the Finance handoff after dispatch.`
         );
       } else {
         toast.success(
@@ -507,11 +508,33 @@ export function SupplierReturnsPage() {
     try {
       const updated = await supplierReturnService.approveReturn(returnId, currentUser);
       toast.success(
-        `Supplier Return ${updated.returnNumber} approved! Linked AP Debit Note ${updated.linkedDebitNoteNumber} generated in Finance.`
+        `Supplier Return ${updated.returnNumber} approved. Verify the Finance handoff after dispatch.`
       );
       await loadReturns();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to approve return');
+    }
+  };
+
+  const [financeMatches, setFinanceMatches] = useState<Record<string, Array<{
+    id: string; returnNumber: string; noteNumber: string; financeStatus: string;
+  }>>>({});
+  const [checkingFinance, setCheckingFinance] = useState<string | null>(null);
+
+  const checkFinanceHandoff = async (record: SupplierReturn) => {
+    setCheckingFinance(record.id);
+    try {
+      const barcodes = [...new Set(record.items.flatMap((item) => item.selectedBarcodes ?? (item.barcode ? [item.barcode] : [])))];
+      const matches = await apiPost<Array<{
+        id: string; returnNumber: string; noteNumber: string; financeStatus: string;
+      }>>('/purchasing/supplier-return-finance/lookup', {
+        supplierId: record.supplierId, grnId: record.grnId, barcodes,
+      }, { suppressErrorToast: true });
+      setFinanceMatches((previous) => ({ ...previous, [record.id]: matches }));
+    } catch (error) {
+      toast.error(extractErrorMessage(error) || 'Could not verify the dispatched return.');
+    } finally {
+      setCheckingFinance(null);
     }
   };
 
@@ -542,7 +565,7 @@ export function SupplierReturnsPage() {
           activeTab === 'CREATE'
             ? [
                 { label: 'Purchasing', href: '/purchasing' },
-                { label: 'Supplier Returns', onClick: () => setActiveTab('REGISTRY') },
+                { label: 'Supplier Returns', href: '/purchasing/returns' },
                 { label: 'New Return' },
               ]
             : [
@@ -587,10 +610,10 @@ export function SupplierReturnsPage() {
           <ShieldCheck className="h-5 w-5 text-blue-700 shrink-0 mt-0.5" />
           <div>
             <h3 className="font-bold text-blue-950 uppercase tracking-wide">
-              Automated AP Debit Note &amp; GL Ledger Linkage (BR-08)
+              Supplier Return Finance Handoff
             </h3>
             <p className="text-blue-800 leading-relaxed mt-0.5">
-              Approving a Supplier Return automatically posts an Accounts Payable Debit Note in Finance, debits A/P (2010), credits Inventory (1100), and records unit serial numbers.
+              Finance reviews the debit note generated when the physical return is recorded in Damaged Stock. Verify the handoff using the same GRN and scanned barcodes.
             </p>
           </div>
         </div>
@@ -1123,18 +1146,10 @@ export function SupplierReturnsPage() {
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-emerald-600" />
                   <span className="text-xs font-bold text-slate-800">
-                    Accounts Payable &amp; General Ledger Impact (BR-08):
+                    Finance review
                   </span>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge variant="outline" className="font-mono text-[10.5px] bg-white text-slate-700">
-                    Dr 2010 Accounts Payable (Reduces Liability)
-                  </Badge>
-                  <span className="text-slate-400">•</span>
-                  <Badge variant="outline" className="font-mono text-[10.5px] bg-white text-slate-700">
-                    Cr 1100 / 1030 Inventory (Removes Stock)
-                  </Badge>
-                </div>
+                <p className="text-xs text-slate-600">A debit note becomes available after the physical return is recorded.</p>
               </div>
 
               <div className="flex items-center gap-4 self-end sm:self-auto border-t sm:border-t-0 pt-3 sm:pt-0">
@@ -1184,7 +1199,7 @@ export function SupplierReturnsPage() {
                   className="bg-primary hover:bg-primary-hover text-primary-foreground font-semibold gap-1.5 shadow-xs"
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  <span>Approve &amp; Generate AP Debit Note</span>
+                  <span>Approve Supplier Return</span>
                 </Button>
               )}
             </div>
@@ -1214,7 +1229,7 @@ export function SupplierReturnsPage() {
               >
                 <option value="ALL">All Statuses</option>
                 <option value="PENDING_APPROVAL">Pending Approval</option>
-                <option value="APPROVED">Approved (Debit Note Linked)</option>
+                <option value="APPROVED">Approved</option>
                 <option value="REJECTED">Rejected</option>
               </select>
             </div>
@@ -1320,23 +1335,19 @@ export function SupplierReturnsPage() {
                           </Badge>
                         </td>
                         <td className="py-3 px-3">
-                          {ret.linkedDebitNoteNumber ? (
-                            isPurchasingRole ? (
-                              <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200">
-                                {ret.linkedDebitNoteNumber}
-                              </span>
-                            ) : (
-                              <Link
-                                to={`/finance/ap/debit-notes`}
-                                className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200 hover:bg-emerald-100 transition-colors"
-                              >
-                                <span>{ret.linkedDebitNoteNumber}</span>
-                                <ExternalLink className="h-3 w-3" />
-                              </Link>
-                            )
-                          ) : (
-                            <span className="text-[11px] text-slate-400 italic">Pending approval</span>
-                          )}
+                          {ret.status === 'APPROVED' ? (
+                            <div className="space-y-1">
+                              {financeMatches[ret.id]?.map((match) => (
+                                <div key={match.id} className="text-xs">
+                                  {match.noteNumber} · {match.financeStatus === 'POSTED' ? 'Posted' : 'Awaiting Finance review'}
+                                </div>
+                              ))}
+                              <Button size="sm" variant="outline" disabled={checkingFinance !== null}
+                                onClick={() => void checkFinanceHandoff(ret)}>
+                                {checkingFinance === ret.id ? 'Checking…' : 'Verify Finance handoff'}
+                              </Button>
+                            </div>
+                          ) : <span className="text-xs text-slate-500">—</span>}
                         </td>
                         <td className="py-3 px-3 text-center">
                           {ret.status === 'PENDING_APPROVAL' && canApprove ? (
@@ -1344,7 +1355,7 @@ export function SupplierReturnsPage() {
                               size="sm"
                               confirmVariant="success"
                               confirmTitle="Approve Supplier Return"
-                              confirmMessage={`Approve supplier return ${ret.returnNumber}? This will authorize returning goods to supplier and generate AP Debit Note.`}
+                              confirmMessage={`Approve supplier return ${ret.returnNumber}? Finance can review the debit note once the warehouse records the dispatch.`}
                               confirmText="Approve Return"
                               onConfirm={() => handleApproveReturn(ret.id)}
                               className="h-7 px-2.5 text-xs font-bold bg-primary hover:bg-primary-hover text-primary-foreground rounded-lg"

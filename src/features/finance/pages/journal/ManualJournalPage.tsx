@@ -1,9 +1,16 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../../hooks/useAuth';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
-import { financeRepository } from '../../api';
+import { journalsApi } from '../../../../api/finance';
 import { periodLockService } from '../../services/periodLockService';
+import {
+  usePostDirectJournal,
+  usePostDraftJournal,
+  useCreateDraftJournal,
+  useReverseJournal,
+} from '../../../../api/finance';
 import { JournalEntry, JournalEntryStatus } from '../../api/types';
 import { CurrencyInput } from '../../components/CurrencyInput';
 import { DoubleEntryHoverBadge } from '../../components/DoubleEntryHoverBadge';
@@ -14,6 +21,7 @@ import { Input } from '../../../../components/ui/input';
 import { Select } from '../../../../components/ui/select';
 import { Badge } from '../../../../components/ui/badge';
 import { Card } from '../../../../components/ui/card';
+import { PageHeader } from '../../../../components/common/PageHeader';
 import { formatCurrency, formatDate } from '../../../../utils/formatters';
 import { useCustomers } from '../../../../hooks/useCustomers';
 import Decimal from 'decimal.js';
@@ -204,7 +212,7 @@ export function ManualJournalPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { currentUser } = useAuth();
-  const { customers } = useCustomers();
+  const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const {
     accounts,
     suppliers,
@@ -219,6 +227,11 @@ export function ManualJournalPage() {
 
   const journalIdParam = searchParams.get('id');
   const [loadedJournal, setLoadedJournal] = useState<JournalEntry | null>(null);
+
+  const postDirectMutation = usePostDirectJournal();
+  const createDraftMutation = useCreateDraftJournal();
+  const postDraftMutation = usePostDraftJournal();
+  const reverseMutation = useReverseJournal();
 
   // Re-correction & Reissue Dialog State
   const [reissueDialogOpen, setReissueDialogOpen] = useState(false);
@@ -284,14 +297,36 @@ export function ManualJournalPage() {
   // Load existing journal if ID is passed
   useEffect(() => {
     if (journalIdParam) {
-      financeRepository.getJournalEntryById(journalIdParam).then((je) => {
+      journalsApi.getById(journalIdParam).then((je) => {
         if (je) {
-          setLoadedJournal(je);
-          setJournalDate(je.date);
-          setReferenceNumber(je.reference || '');
-          setMemo(je.description);
+          const mapped: JournalEntry = {
+            id: je.id,
+            entryNumber: je.entryNumber,
+            date: je.transactionDate.slice(0, 10),
+            reference: je.sourceId || undefined,
+            description: je.description || '',
+            source: (je.sourceType || 'MANUAL') as JournalEntry['source'],
+            status: je.status as JournalEntryStatus,
+            lines: (je.lines || []).map((l) => ({
+              id: l.id,
+              accountId: l.accountId,
+              accountCode: l.account?.code,
+              accountName: l.account?.name,
+              description: l.description || undefined,
+              debit: Number(l.debit ?? 0),
+              credit: Number(l.credit ?? 0),
+            })),
+            totalDebit: (je.lines || []).reduce((s, l) => s + Number(l.debit ?? 0), 0),
+            totalCredit: (je.lines || []).reduce((s, l) => s + Number(l.credit ?? 0), 0),
+            createdBy: 'system',
+            createdAt: je.createdAt,
+          };
+          setLoadedJournal(mapped);
+          setJournalDate(mapped.date);
+          setReferenceNumber(mapped.reference || '');
+          setMemo(mapped.description);
           setLines(
-            je.lines.map((l) => ({
+            mapped.lines.map((l) => ({
               id: l.id,
               accountId: l.accountId,
               description: l.description || '',
@@ -304,6 +339,8 @@ export function ManualJournalPage() {
             }))
           );
         }
+      }).catch(() => {
+        // Handled by global interceptor
       });
     }
   }, [journalIdParam]);
@@ -786,30 +823,24 @@ export function ManualJournalPage() {
 
     try {
       setSubmitting(true);
-      const entry = await postJournalEntry({
-        date: journalDate,
-        reference: referenceNumber.trim() || undefined,
+      const payload = {
+        transactionDate: journalDate,
         description: memo.trim(),
-        source: 'MANUAL',
-        status,
         lines: lines.map((l) => ({
           accountId: l.accountId,
           debit: Number(new Decimal(l.debit || 0).toFixed(2)),
           credit: Number(new Decimal(l.credit || 0).toFixed(2)),
           description: l.description.trim() || undefined,
-          customerId: l.customerId,
-          customerName: l.customerName,
-          supplierId: l.supplierId,
-          supplierName: l.supplierName,
         })),
-      });
+        idempotencyKey: referenceNumber.trim() || undefined,
+      };
 
       if (status === 'POSTED') {
-        toast.success(`Journal Voucher ${entry.entryNumber} successfully committed to the General Ledger!`);
-      } else if (status === 'PENDING_APPROVAL') {
-        toast.success(`Journal Voucher ${entry.entryNumber} submitted for Finance Manager review!`);
+        const res = await postDirectMutation.mutateAsync(payload);
+        toast.success(`Journal Voucher ${res.entryNumber} successfully committed to the General Ledger!`);
       } else {
-        toast.success(`Draft Voucher ${entry.entryNumber} saved.`);
+        const res = await createDraftMutation.mutateAsync(payload);
+        toast.success(`Draft Voucher ${res.entryNumber} saved.`);
       }
 
       handleResetForm();
@@ -825,7 +856,7 @@ export function ManualJournalPage() {
     if (!loadedJournal) return;
     try {
       setSubmitting(true);
-      await approveJournalEntry(loadedJournal.id, currentUser?.name || 'Finance Manager');
+      await postDraftMutation.mutateAsync(loadedJournal.id);
       setLoadedJournal((prev) => (prev ? { ...prev, status: 'POSTED' } : null));
       toast.success(`Journal Entry ${loadedJournal.entryNumber} approved and posted to General Ledger!`);
     } catch (err: unknown) {
@@ -840,8 +871,13 @@ export function ManualJournalPage() {
     if (!loadedJournal) return;
     try {
       setSubmitting(true);
-      periodLockService.assertCanEditOrVoid(loadedJournal.date, currentUser?.role);
-      await voidJournalEntry(loadedJournal.id);
+      await reverseMutation.mutateAsync({
+        id: loadedJournal.id,
+        payload: {
+          reversalReason: reissueReason || 'Reversal requested by user',
+          reversalDate: journalDate,
+        },
+      });
       handleResetForm();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to void journal entry');
@@ -982,14 +1018,17 @@ export function ManualJournalPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Manual Journal Entry
-            </h1>
-            <Badge variant="outline" className="bg-primary-light text-primary-text border-primary-border text-xs">
+      {/* Canonical Page Header */}
+      <PageHeader
+        title="Manual Journal Entry"
+        breadcrumbs={[
+          { label: 'Finance', href: '/finance' },
+          { label: 'Journal Entry Voucher' },
+        ]}
+        onBack={() => navigate('/finance')}
+        badge={
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs">
               Universal Journal Desk
             </Badge>
             {isAuditLocked && (
@@ -1006,47 +1045,45 @@ export function ManualJournalPage() {
               </Badge>
             )}
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Manual adjustments, accruals, overheads, and Maker-Checker double-entry postings.
-          </p>
-        </div>
-
-        {!isAuditLocked && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => handleOpenCreateTemplate(true)}
-              className="text-xs gap-1.5 border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs"
-              title="Save currently configured lines as a template"
-            >
-              <BookmarkPlus className="h-3.5 w-3.5 text-primary" />
-              <span>Save as Template</span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => handleOpenCreateTemplate(false)}
-              className="text-xs gap-1.5 border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs"
-            >
-              <Plus className="h-3.5 w-3.5 text-primary" />
-              <span>New Template</span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsTemplatesOpen(!isTemplatesOpen)}
-              className="text-xs gap-1.5 shadow-2xs"
-            >
-              <Bookmark className="h-3.5 w-3.5 text-primary" />
-              <span>{isTemplatesOpen ? 'Hide Templates' : 'Templates Library'}</span>
-            </Button>
-          </div>
-        )}
-      </div>
+        }
+        actions={
+          !isAuditLocked ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleOpenCreateTemplate(true)}
+                className="text-xs gap-1.5 border-border bg-white hover:bg-slate-50 text-slate-700 shadow-2xs h-8"
+                title="Save currently configured lines as a template"
+              >
+                <BookmarkPlus className="h-3.5 w-3.5 text-primary" />
+                <span>Save as Template</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleOpenCreateTemplate(false)}
+                className="text-xs gap-1.5 border-border bg-white hover:bg-slate-50 text-slate-700 shadow-2xs h-8"
+              >
+                <Plus className="h-3.5 w-3.5 text-primary" />
+                <span>New Template</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsTemplatesOpen(!isTemplatesOpen)}
+                className="text-xs gap-1.5 shadow-2xs h-8"
+              >
+                <Bookmark className="h-3.5 w-3.5 text-primary" />
+                <span>{isTemplatesOpen ? 'Hide Templates' : 'Templates Library'}</span>
+              </Button>
+            </div>
+          ) : undefined
+        }
+      />
 
       {/* Quick Journal Presets Bar (Merged from The Finance Desk) */}
       {!isAuditLocked && (
@@ -1091,7 +1128,7 @@ export function ManualJournalPage() {
               {/* Quick Template Dropdown Selector */}
               <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200">
                 <Bookmark className="h-3.5 w-3.5 text-primary shrink-0" />
-                <select
+                <Select
                   aria-label="Quick Select Template"
                   value=""
                   onChange={(e) => {
@@ -1106,7 +1143,7 @@ export function ManualJournalPage() {
                       {t.name} {t.isCustom ? '(Custom)' : ''}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             </div>
           </div>
@@ -1240,15 +1277,20 @@ export function ManualJournalPage() {
             </div>
           </div>
           {isFinanceManager && (
-            <Button
+            <ConfirmButton
               size="sm"
-              onClick={handleApprovePending}
+              confirmTitle="Approve Journal Voucher?"
+              confirmMessage="Are you sure you want to approve this pending journal entry? This will commit the double-entry postings to the General Ledger."
+              confirmLabel="Approve & Post to GL"
+              variant="success"
+              dialogVariant="success"
+              onConfirm={handleApprovePending}
               disabled={submitting}
-              className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shrink-0"
+              className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shrink-0 cursor-pointer"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>Approve & Post to GL</span>
-            </Button>
+            </ConfirmButton>
           )}
         </div>
       )}
@@ -1268,9 +1310,9 @@ export function ManualJournalPage() {
         </div>
       )}
 
-      <div className="flex flex-col lg:flex-row gap-6 items-start">
+      <div className="finance-journal-layout flex flex-col gap-5 items-start">
         {/* Main Journal Form */}
-        <div className="flex-1 w-full space-y-6">
+        <div className="finance-journal-entry min-w-0 flex-1 w-full space-y-6">
           {/* Header Inputs: Journal Date, Reference Number, Memo/Description */}
           <Card className="p-5 border-slate-200 shadow-xs bg-white space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1419,7 +1461,7 @@ export function ManualJournalPage() {
                             <div className="mt-1.5 flex items-center gap-1.5 px-2 py-1 rounded-md bg-blue-50 border border-blue-200/90 text-blue-800 text-[11px] shadow-2xs">
                               <Building2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                               <span className="font-bold text-[10px] uppercase shrink-0">Subledger Customer *:</span>
-                              <select
+                              <Select
                                 value={line.customerId || ''}
                                 onChange={(e) => {
                                   const cId = e.target.value;
@@ -1436,7 +1478,7 @@ export function ManualJournalPage() {
                                     {c.code} - {c.name}
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
                             </div>
                           )}
 
@@ -1444,7 +1486,7 @@ export function ManualJournalPage() {
                             <div className="mt-1.5 flex items-center gap-1.5 px-2 py-1 rounded-md bg-amber-50 border border-amber-200/90 text-amber-900 text-[11px] shadow-2xs">
                               <Receipt className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                               <span className="font-bold text-[10px] uppercase shrink-0">Subledger Supplier *:</span>
-                              <select
+                              <Select
                                 value={line.supplierId || ''}
                                 onChange={(e) => {
                                   const sId = e.target.value;
@@ -1461,7 +1503,7 @@ export function ManualJournalPage() {
                                     {s.code} - {s.name}
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
                             </div>
                           )}
                         </td>
@@ -1694,15 +1736,18 @@ export function ManualJournalPage() {
                   )
                 ) : (
                   <>
-                    <Button
+                    <ConfirmButton
                       variant="outline"
                       size="sm"
-                      onClick={() => handleSaveEntry('DRAFT')}
+                      confirmTitle="Save Journal Draft?"
+                      confirmMessage="Save this journal entry as an unposted draft? Draft entries do not affect General Ledger account balances."
+                      confirmLabel="Save Draft"
+                      onConfirm={() => handleSaveEntry('DRAFT')}
                       disabled={submitting || !memo.trim()}
-                      className="text-xs text-slate-700"
+                      className="text-xs text-slate-700 cursor-pointer"
                     >
                       Save Draft
-                    </Button>
+                    </ConfirmButton>
 
                     {!isFinanceManager ? (
                       <ConfirmButton
@@ -1710,7 +1755,7 @@ export function ManualJournalPage() {
                         confirmTitle="Submit Journal for Approval?"
                         confirmMessage="This manual journal voucher will be submitted to the Finance Manager for ledger review and posting."
                         confirmLabel="Submit for Approval"
-                        variant="warning"
+                        dialogVariant="warning"
                         onConfirm={() => handleSaveEntry('PENDING_APPROVAL')}
                         disabled={!isFormValid || submitting}
                         className="bg-amber-600 hover:bg-amber-700 text-white shadow-xs font-semibold gap-1.5 text-xs"
@@ -1798,7 +1843,7 @@ export function ManualJournalPage() {
             </button>
           </aside>
         ) : (
-          <div className="w-full lg:w-88 space-y-3 shrink-0">
+          <div className="finance-journal-library w-full min-w-0 space-y-3 shrink-0">
             <Card className="p-4 border-slate-200 bg-slate-50/90 shadow-xs space-y-3">
               {/* Header with Title and "New Template" */}
               <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
@@ -1904,10 +1949,7 @@ export function ManualJournalPage() {
                 {filteredTemplates.length === 0 ? (
                   <div className="p-4 text-center rounded-lg border border-dashed border-slate-300 bg-white space-y-2">
                     <Bookmark className="h-6 w-6 text-slate-300 mx-auto" />
-                    <p className="text-xs font-semibold text-slate-600">No templates found</p>
-                    <p className="text-[11px] text-slate-400">
-                      No matching template for "{templateSearch}".
-                    </p>
+                    <FinanceEmptyState title="No matching templates" compact>Try another template name.</FinanceEmptyState>
                     <Button
                       type="button"
                       size="sm"
@@ -1956,18 +1998,20 @@ export function ManualJournalPage() {
 
                         <div className="flex items-center gap-1 shrink-0">
                           {tmpl.isCustom && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteTemplate(tmpl.id, tmpl.name);
-                              }}
-                              className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors"
+                            <ConfirmButton
+                              variant="ghost"
+                              size="sm"
+                              confirmTitle="Delete Journal Template?"
+                              confirmMessage={`Are you sure you want to delete template "${tmpl.name}"?`}
+                              confirmLabel="Delete Template"
+                              dialogVariant="destructive"
+                              onConfirm={() => handleDeleteTemplate(tmpl.id, tmpl.name)}
+                              className="h-7 w-7 p-0 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors cursor-pointer"
                               title="Delete template"
                               aria-label={`Delete ${tmpl.name}`}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            </ConfirmButton>
                           )}
                           <button
                             type="button"
@@ -2037,9 +2081,7 @@ export function ManualJournalPage() {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {journals.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-slate-400">
-                      No journals recorded.
-                    </td>
+                    <td colSpan={7} className="p-6 text-center text-slate-400"><FinanceEmptyState title="No journals recorded" compact /></td>
                   </tr>
                 ) : (
                   journals.slice(0, 8).map((je) => (
@@ -2152,7 +2194,7 @@ export function ManualJournalPage() {
               <label className="text-xs font-semibold text-slate-700 block mb-1">
                 Category
               </label>
-              <select
+              <Select
                 value={newTemplateCategory}
                 onChange={(e) => setNewTemplateCategory(e.target.value)}
                 className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
@@ -2164,7 +2206,7 @@ export function ManualJournalPage() {
                 <option value="Intercompany & Allocations">Intercompany & Allocations</option>
                 <option value="Taxes & Levies">Taxes & Levies</option>
                 <option value="General Adjustments">General Adjustments</option>
-              </select>
+              </Select>
             </div>
           </div>
 
@@ -2237,7 +2279,7 @@ export function ManualJournalPage() {
 
                   {/* Account selector */}
                   <div className="flex-1 min-w-[200px] w-full sm:w-auto">
-                    <select
+                    <Select
                       data-testid="template-line-account-select"
                       value={line.accountId}
                       onChange={(e) => handleLineAccountChange(line.id, e.target.value)}
@@ -2249,7 +2291,7 @@ export function ManualJournalPage() {
                           {acc.code} - {acc.name} ({acc.accountType})
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
 
                   {/* Line Description */}
@@ -2418,7 +2460,7 @@ export function ManualJournalPage() {
               <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-1">
                 Target Reclassification Account <span className="text-rose-500">*</span>
               </label>
-              <select
+              <Select
                 value={reclassifyTargetAccountId}
                 onChange={(e) => setReclassifyTargetAccountId(e.target.value)}
                 className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus:outline-hidden focus:ring-1 focus:ring-primary"
@@ -2431,7 +2473,7 @@ export function ManualJournalPage() {
                       {a.code} - {a.name} ({a.accountClass})
                     </option>
                   ))}
-              </select>
+              </Select>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

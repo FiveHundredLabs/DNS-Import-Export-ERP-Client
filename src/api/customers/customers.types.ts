@@ -87,6 +87,164 @@ export interface CompleteCustomerStep2Payload {
   status: 'ACTIVE' | 'INACTIVE' | 'REJECT';
 }
 
+export interface UpdateCustomerPayload {
+  contactPerson?: string;
+  companyName?: string;
+  displayName?: string;
+  email?: string;
+  whatsappNumber?: string;
+  primaryContactNumber?: string;
+  secondaryContactNumber?: string;
+  registrationAddress?: string;
+  areaId?: string;
+  areaManagerId?: string;
+  salesRepId?: string;
+  loyaltyLevel?: CustomerLoyaltyLevel;
+  customerType?: CustomerType;
+  tinNumber?: string;
+  vatNumber?: string;
+  creditPeriod?: number;
+  creditLimit?: number;
+  paymentTermNotes?: string;
+}
+
+export type InvoiceCollectionStatus =
+  | 'PENDING'
+  | 'NEARBY_DUE'
+  | 'OVERDUE'
+  | 'PARTIALLY_COLLECTED'
+  | 'COLLECTED'
+  | 'PARTIALLY_PAID'
+  | 'PAID';
+
+export interface CustomerFinancialsResponse {
+  totalInvoiced: number;
+  totalCollected: number;
+  pendingApprovalAmount: number;
+  approvedPaidAmount: number;
+  totalOutstanding: number;
+  uncollectedBalance: number;
+  currentDue: number;
+  nearDue: number;
+  overdue: number;
+  partiallyCollectedBalance: number;
+  availableCredit: number;
+  lastPaymentDate?: string | null;
+  lastPaymentAmount?: number | null;
+}
+
+export type CustomerCollectionStatusFilter =
+  | 'ALL'
+  | 'OVERDUE'
+  | 'NEAR_DUE'
+  | 'PENDING'
+  | 'PARTIALLY_PAID'
+  | 'FULLY_PAID';
+
+export interface CustomerCollectionsOverviewItem {
+  id: string;
+  customerCode: string | null;
+  companyName: string;
+  displayName: string;
+  contactPerson: string;
+  whatsappNumber: string | null;
+  primaryContactNumber: string;
+  creditLimit: number;
+  creditPeriod: number | null;
+  area?: { id: string; areaName: string } | null;
+  salesRep?: { id: string; fullName: string; displayName: string } | null;
+  outstandingInvoiceCount: number;
+  overdueInvoiceCount?: number;
+  nearDueInvoiceCount?: number;
+  pendingDueInvoiceCount?: number;
+  partiallyPaidInvoiceCount?: number;
+  fullyPaidInvoiceCount?: number;
+  collectionStatuses?: string[];
+  totalInvoiced: number;
+  totalCollected: number;
+  pendingApprovalAmount: number;
+  approvedPaidAmount: number;
+  totalOutstanding: number;
+  uncollectedBalance: number;
+  overdue: number;
+  nearDue: number;
+  pendingDue?: number;
+  partiallyCollectedBalance: number;
+}
+
+export interface CustomerCollectionsStatusCounts {
+  all: number;
+  overdue: number;
+  nearDue: number;
+  pending: number;
+  partiallyPaid: number;
+  fullyPaid: number;
+}
+
+export interface CustomerCollectionsOverviewResponse {
+  data: CustomerCollectionsOverviewItem[];
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  };
+  kpi: {
+    totalInvoiced: number;
+    totalCollected: number;
+    pendingApprovalAmount: number;
+    approvedPaidAmount: number;
+    totalOutstanding: number;
+    uncollectedBalance: number;
+    overdue: number;
+    nearDue: number;
+    pendingDue: number;
+  };
+  statusCounts: CustomerCollectionsStatusCounts;
+  permissions: {
+    canCollect: boolean;
+  };
+}
+
+export interface CustomerCollectionsOverviewQuery {
+  page?: number;
+  limit?: number;
+  search?: string;
+  areaId?: string;
+  salesRepId?: string;
+  onlyWithOutstanding?: boolean;
+  collectionStatus?: CustomerCollectionStatusFilter;
+}
+
+export interface CustomerOutstandingItem {
+  customer: {
+    id: string;
+    customerCode: string | null;
+    companyName: string;
+    displayName: string;
+    whatsappNumber: string | null;
+    primaryContactNumber: string;
+    salesRepId: string | null;
+    areaManagerId: string | null;
+  };
+  outstandingInvoices: Array<{
+    id: string;
+    invoiceNumber: string;
+    invoiceDate: string;
+    dueDate: string;
+    status: string;
+    collectionStatus: InvoiceCollectionStatus | null;
+    totalAmount: string;
+    paidAmount: string;
+    pendingPaymentAmount: string;
+    balanceAmount: string;
+    uncollectedAmount: string;
+  }>;
+  totalOutstanding: string;
+  pendingApprovalAmount: string;
+  uncollectedBalance: string;
+}
+
 export interface UpdateCommercialTermsPayload {
   creditPeriod?: number;
   creditLimit?: number;
@@ -113,6 +271,7 @@ export interface ListCustomersParams {
   salesRepId?: string;
   areaManagerId?: string;
   approvalStage?: CustomerApprovalStage;
+  approvalStages?: CustomerApprovalStage[];
   loyaltyLevel?: CustomerLoyaltyLevel;
   sortBy?: 'companyName' | 'displayName' | 'customerCode' | 'createdAt' | 'updatedAt';
   sortOrder?: 'asc' | 'desc';

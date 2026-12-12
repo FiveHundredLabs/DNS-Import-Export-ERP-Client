@@ -5,7 +5,7 @@ import { Invoice } from '../../types/invoice';
 import { PaymentMethod, PaymentAllocation, Payment } from '../../types/payment';
 import { customerService } from '../../services/CustomerService';
 import { invoiceService } from '../../services/InvoiceService';
-import { paymentService } from '../../services/PaymentService';
+import { invoicePaymentsApi, mapInvoicePaymentToUiPayment } from '../../api/invoice-payments';
 import { autoAllocatePayment } from '../../rules/paymentRules';
 import { InvoiceStatusBadge } from '../invoices/InvoiceStatusBadge';
 import { CustomerSelector } from '../../components/selectors/CustomerSelector';
@@ -28,7 +28,7 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import { toast } from 'sonner';
 import { arService } from '../finance/services/arService';
-import { financeRepository } from '../finance/api';
+import { coaApi } from '../../api/finance';
 import { Account } from '../finance/api/types';
 import {
   CreditCard,
@@ -59,6 +59,20 @@ export function PaymentCollectionPage() {
     return searchParams.get('type') === 'other' ? 'other' : 'sales';
   });
 
+  useEffect(() => {
+    if (!isFinance && receiptType === 'sales') {
+      const custId = searchParams.get('customerId');
+      const invId = searchParams.get('invoiceId');
+      if (custId) {
+        navigate(`/payments/collect/${custId}${invId ? `?invoiceId=${invId}` : ''}`, {
+          replace: true,
+        });
+      } else {
+        navigate('/payments/collect', { replace: true });
+      }
+    }
+  }, [isFinance, receiptType, searchParams, navigate]);
+
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [customerInvoices, setCustomerInvoices] = useState<Invoice[]>([]);
   const [invoicesLoading, setInvoicesLoading] = useState(false);
@@ -69,6 +83,8 @@ export function PaymentCollectionPage() {
   const [chequeNumber, setChequeNumber] = useState('');
   const [chequeDate, setChequeDate] = useState('');
   const [bankName, setBankName] = useState('');
+  const [transferReference, setTransferReference] = useState('');
+  const [transferDate, setTransferDate] = useState('');
   const [notes, setNotes] = useState('');
   const [allocations, setAllocations] = useState<Record<string, number>>({});
 
@@ -229,14 +245,36 @@ export function PaymentCollectionPage() {
   // Load Chart of Accounts for journal entries selection
   useEffect(() => {
     let mounted = true;
-    financeRepository.getAccounts().then((accs) => {
+    coaApi.getAccounts({ limit: 100 }).then((apiAccs) => {
       if (mounted) {
+        const accs: Account[] = (apiAccs || []).map((a) => {
+          const rootClass = (a.category?.rootClass || 'ASSET') as Account['accountClass'];
+          return {
+            id: a.id,
+            code: a.code,
+            name: a.name,
+            classification: rootClass,
+            accountClass: rootClass,
+            accountType: a.category?.name || rootClass,
+            accountSubClass: rootClass === 'INCOME' ? 'REVENUE' : 'CURRENT_ASSET',
+            accountSubType: a.category?.name || '',
+            isSystem: a.isSystem,
+            isActive: a.isActive,
+            parentId: a.categoryId,
+            currentBalance: Number(a.currentBalance ?? 0),
+            currency: a.currency || 'LKR',
+            createdAt: a.createdAt,
+            updatedAt: a.updatedAt,
+          };
+        });
         setAllAccounts(accs);
         const cashAcc = accs.find((a) => a.code === '1040') || accs.find((a) => a.code === '1010');
         if (cashAcc) setDebitAccountId(cashAcc.id);
         const revAcc = accs.find((a) => a.code === '4010') || accs.find((a) => a.accountClass === 'INCOME');
         if (revAcc) setCreditAccountId(revAcc.id);
       }
+    }).catch(() => {
+      // Handled by global interceptor
     });
     return () => {
       mounted = false;
@@ -344,24 +382,44 @@ export function PaymentCollectionPage() {
       return;
     }
 
+    if (allocArray.length === 0) {
+      setErrorMessage('Please allocate the payment amount to at least one invoice.');
+      return;
+    }
+
+    if (paymentMethod === 'CHEQUE' && Math.abs(totalAllocated - payAmount) > 0.001) {
+      setErrorMessage('Allocate the full cheque amount to the selected invoices.');
+      return;
+    }
+
     try {
       setSubmitting(true);
-      const created = await paymentService.recordPayment(
-        {
-          customerId: selectedCustomer.id,
-          amount: payAmount,
+      const result = await invoicePaymentsApi.recordBulk({
+        customerId: selectedCustomer.id,
+        items: allocArray.map((allocation) => ({
+          invoiceId: allocation.invoiceId,
+          amount: allocation.allocatedAmount,
           paymentMethod,
+          referenceNumber: paymentMethod === 'BANK_TRANSFER' ? transferReference.trim() : undefined,
+          transferDate: paymentMethod === 'BANK_TRANSFER' ? transferDate : undefined,
           chequeNumber: paymentMethod === 'CHEQUE' ? chequeNumber : undefined,
           chequeDate: paymentMethod === 'CHEQUE' ? chequeDate : undefined,
           bankName: paymentMethod === 'CHEQUE' ? bankName : undefined,
-          invoiceAllocations: allocArray,
           notes: notes.trim() || undefined,
-        },
-        currentUser
-      );
+        })),
+      });
 
-      setCreatedPayment(created);
-      setReceiptModalOpen(true);
+      const first = result.payments[0];
+      if (first) {
+        const receipt = mapInvoicePaymentToUiPayment(first);
+        setCreatedPayment({
+          ...receipt,
+          amount: result.totalCollected,
+          receiptNumber: result.batchReceiptNumber || receipt.receiptNumber,
+          invoiceAllocations: allocArray,
+        });
+        setReceiptModalOpen(true);
+      }
     } catch (err: any) {
       setErrorMessage(err.message || 'Failed to record payment.');
     } finally {
@@ -444,7 +502,7 @@ export function PaymentCollectionPage() {
   };
 
   return (
-    <div className="w-full space-y-5 pb-12">
+    <div className="w-full space-y-5 pb-28">
       {/* Top Header */}
       <div className="flex items-center justify-between">
         <Link to={isFinance ? '/finance/income?tab=receipts' : '/payments'}>
@@ -455,12 +513,7 @@ export function PaymentCollectionPage() {
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Record Payment Collection</h1>
-          <p className="text-xs text-slate-500 hidden sm:block">
-            Issue customer collection receipts or record direct cash/bank receipts with double-entry journal postings.
-          </p>
-        </div>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900">Record Payment Collection</h1>
 
         {/* Receipt Type Toggle */}
         <div className="inline-flex p-1 bg-slate-100 border border-slate-200 rounded-xl self-start sm:self-auto">
@@ -587,6 +640,19 @@ export function PaymentCollectionPage() {
               </div>
             </div>
 
+            {paymentMethod === 'BANK_TRANSFER' && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold">
+                  Transfer reference
+                  <Input value={transferReference} onChange={(event) => setTransferReference(event.target.value)} required />
+                </label>
+                <label className="text-xs font-semibold">
+                  Transfer date
+                  <Input type="date" value={transferDate} onChange={(event) => setTransferDate(event.target.value)} required />
+                </label>
+              </div>
+            )}
+
             {/* Cheque Specific Fields */}
             {paymentMethod === 'CHEQUE' && (
               <div className="p-4 bg-amber-50/70 rounded-lg border border-amber-200/80 space-y-3">
@@ -613,9 +679,6 @@ export function PaymentCollectionPage() {
                       className="text-xs h-8 bg-white"
                       required={paymentMethod === 'CHEQUE'}
                     />
-                    <p className="text-[10px] text-slate-500 mt-1">
-                      Must not be older than 90 days.
-                    </p>
                   </div>
                   <div>
                     <label className="font-medium text-slate-700 block mb-1">Drawee Bank Name *</label>
@@ -646,12 +709,7 @@ export function PaymentCollectionPage() {
         {/* 3. Invoice Allocation Ledger */}
         <Card className="border-slate-200">
           <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <CardTitle className="text-sm">3. Open Invoice Settlement Allocation</CardTitle>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Allocate collected funds across open invoices. Balances will update once approved by Finance.
-              </p>
-            </div>
+            <CardTitle className="text-sm">3. Open Invoice Settlement Allocation</CardTitle>
             {customerInvoices.length > 0 && Number(amount) > 0 && (
               <Button
                 type="button"
@@ -907,28 +965,55 @@ export function PaymentCollectionPage() {
           </div>
         )}
 
-        {/* Submit Actions */}
-        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2 pb-6 md:pb-0">
-          <Link to={isFinance ? '/finance/income?tab=receipts' : '/payments'} className="w-full sm:w-auto">
-            <Button variant="outline" size="sm" type="button" className="w-full sm:w-auto text-xs h-10 sm:h-9 cursor-pointer">
-              Cancel
-            </Button>
-          </Link>
-          <Button
-            type="submit"
-            disabled={submitting}
-            className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shadow-sm px-6 h-11 sm:h-9 cursor-pointer font-semibold"
-          >
-            <CheckCircle className="h-4 w-4" />
-            {submitting ? 'Recording Collection...' : 'Issue Receipt (Submit for Approval)'}
-          </Button>
+        {/* Sticky Bottom Summary Bar */}
+        <div className="sticky bottom-4 z-20 rounded-xl border border-border bg-card/95 backdrop-blur-md p-4 shadow-lg">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-6 text-xs">
+              <div>
+                <span className="text-muted-foreground block text-[11px] font-semibold uppercase">Total Amount</span>
+                <span className="text-base font-bold font-mono text-foreground tabular-nums">
+                  {formatCurrency(Number(amount) || 0)}
+                </span>
+              </div>
+              <div className="h-8 w-px bg-border" />
+              <div>
+                <span className="text-muted-foreground block text-[11px] font-semibold uppercase">Allocated</span>
+                <span className="text-base font-bold font-mono text-primary tabular-nums">
+                  {formatCurrency(totalAllocated)}
+                </span>
+              </div>
+              <div className="h-8 w-px bg-border" />
+              <div>
+                <span className="text-muted-foreground block text-[11px] font-semibold uppercase">Unallocated</span>
+                <span className="text-base font-bold font-mono text-foreground tabular-nums">
+                  {formatCurrency(unallocatedAmount)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 justify-end">
+              <Link to={isFinance ? '/finance/income?tab=receipts' : '/payments'}>
+                <Button variant="outline" size="sm" type="button" className="text-xs h-9 px-4 cursor-pointer">
+                  Cancel
+                </Button>
+              </Link>
+              <Button
+                type="submit"
+                disabled={submitting}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shadow-sm px-5 h-9 cursor-pointer font-semibold"
+              >
+                <CheckCircle className="h-4 w-4" />
+                {submitting ? 'Recording Collection...' : 'Save & Post'}
+              </Button>
+            </div>
+          </div>
         </div>
       </form>
       )}
 
-      {/* OTHER RECEIPT VIEW (Direct Cash / Bank Receipts & Journal Entries) */}
+      {/* OTHER RECEIPT VIEW (Standardized 2-Column Top Layout) */}
       {receiptType === 'other' && (
-        <form onSubmit={handleOtherSubmit} className="space-y-6">
+        <form onSubmit={handleOtherSubmit} className="space-y-4">
           {errorMessage && (
             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
@@ -936,64 +1021,118 @@ export function PaymentCollectionPage() {
             </div>
           )}
 
-          {/* 1. Receipt & Payer Information */}
-          <Card className="border-slate-200">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <CardTitle className="text-sm">1. Receipt &amp; Payer Information</CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="font-semibold text-slate-700 block mb-1">
-                    Received From / Payer *
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* LEFT CARD: LEDGER ACCOUNTS */}
+            <Card className="p-4 border-border shadow-xs bg-card space-y-3">
+              <div className="flex items-center gap-2 pb-1 border-b border-border/60">
+                <Landmark className="h-4 w-4 text-primary" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  LEDGER ACCOUNTS
+                </h3>
+              </div>
+
+              <div className="space-y-3 pt-1">
+                <div>
+                  <label className="block text-xs font-semibold text-foreground mb-1">
+                    Debit Account <span className="text-rose-500">*</span>
                   </label>
-                  <Input
-                    placeholder="e.g. Walk-in Customer, Scrap Metal Buyer, Tenant, Bank Interest..."
-                    value={payerName}
-                    onChange={(e) => setPayerName(e.target.value)}
-                    className="text-xs h-9 bg-white"
-                    required
-                  />
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    Name of the person, vendor, or entity making this payment.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Receipt Date *</label>
-                  <Input
-                    type="date"
-                    value={otherDate}
-                    onChange={(e) => setOtherDate(e.target.value)}
-                    className="text-xs h-9 bg-white"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Payment Method *</label>
-                  <Select
-                    value={otherPaymentMethod}
-                    onValueChange={(val) => setOtherPaymentMethod(val as PaymentMethod)}
-                  >
+                  <Select value={debitAccountId} onValueChange={setDebitAccountId}>
                     <SelectTrigger className="w-full text-xs h-9 px-3 rounded-md border border-slate-300 bg-white">
-                      <SelectValue placeholder="Select Payment Method" />
+                      <SelectValue placeholder="Select Debit Account" />
                     </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="CASH">Cash in Hand</SelectItem>
-                      <SelectItem value="CHEQUE">Cheque / PDC</SelectItem>
-                      <SelectItem value="BANK_TRANSFER">Direct Bank Transfer</SelectItem>
+                    <SelectContent className="max-h-60">
+                      {(debitAccounts.length > 0 ? debitAccounts : allAccounts).map((acc) => (
+                        <SelectItem key={acc.id} value={acc.id}>
+                          <span className="font-mono font-bold mr-2 text-primary">{acc.code}</span>
+                          <span>{acc.name}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-foreground mb-1">
+                    Credit Account <span className="text-rose-500">*</span>
+                  </label>
+                  <Select value={creditAccountId} onValueChange={setCreditAccountId}>
+                    <SelectTrigger className="w-full text-xs h-9 px-3 rounded-md border border-slate-300 bg-white">
+                      <SelectValue placeholder="Select Credit Account" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-60">
+                      {(creditAccounts.length > 0 ? creditAccounts : allAccounts).map((acc) => (
+                        <SelectItem key={acc.id} value={acc.id}>
+                          <span className="font-mono font-bold mr-2 text-emerald-700">{acc.code}</span>
+                          <span>{acc.name}</span>
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
+            </Card>
 
-              {/* Amount Field */}
-              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+            {/* RIGHT CARD: RECEIPT DETAILS */}
+            <Card className="p-4 border-border shadow-xs bg-card space-y-3">
+              <div className="flex items-center gap-2 pb-1 border-b border-border/60">
+                <Receipt className="h-4 w-4 text-primary" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  RECEIPT DETAILS
+                </h3>
+              </div>
+
+              <div className="space-y-3 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
-                    <label className="font-bold text-slate-900 block mb-1 text-sm">
-                      Receipt Amount (LKR) *
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Date <span className="text-rose-500">*</span>
+                    </label>
+                    <Input
+                      type="date"
+                      value={otherDate}
+                      onChange={(e) => setOtherDate(e.target.value)}
+                      className="text-xs h-9 bg-white"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Party / Payer <span className="text-rose-500">*</span>
+                    </label>
+                    <Input
+                      placeholder="e.g. Walk-in Customer, Tenant"
+                      value={payerName}
+                      onChange={(e) => setPayerName(e.target.value)}
+                      className="text-xs h-9 bg-white"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Payment Method <span className="text-rose-500">*</span>
+                    </label>
+                    <Select
+                      value={otherPaymentMethod}
+                      onValueChange={(val) => setOtherPaymentMethod(val as PaymentMethod)}
+                    >
+                      <SelectTrigger className="w-full text-xs h-9 px-3 rounded-md border border-slate-300 bg-white">
+                        <SelectValue placeholder="Select Method" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="CASH">Cash in Hand</SelectItem>
+                        <SelectItem value="CHEQUE">Cheque / PDC</SelectItem>
+                        <SelectItem value="BANK_TRANSFER">Direct Bank Transfer</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Amount (LKR) <span className="text-rose-500">*</span>
                     </label>
                     <Input
                       type="number"
@@ -1006,187 +1145,104 @@ export function PaymentCollectionPage() {
                         setOtherAmount(val);
                         setErrorMessage(null);
                       }}
-                      className="font-mono text-base font-bold h-10 bg-white"
+                      className="font-mono text-xs font-bold h-9 bg-white"
                       required
                     />
                   </div>
+
                   <div>
-                    <span className="text-[11px] text-slate-500 block mb-0.5">Amount in Words / Preview</span>
-                    <span className="text-xs font-mono font-bold text-slate-800">
-                      {otherAmount && Number(otherAmount) > 0
-                        ? `LKR ${Number(otherAmount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                        : 'LKR 0.00'}
-                    </span>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Remarks
+                    </label>
+                    <Input
+                      placeholder="e.g. Direct receipt narration or deposit ref"
+                      value={otherRemarks}
+                      onChange={(e) => setOtherRemarks(e.target.value)}
+                      className="text-xs h-9 bg-white"
+                    />
                   </div>
                 </div>
-              </div>
 
-              {/* Cheque Specific Fields */}
-              {otherPaymentMethod === 'CHEQUE' && (
-                <div className="p-4 bg-amber-50/70 rounded-lg border border-amber-200/80 space-y-3">
-                  <div className="font-semibold text-amber-900 text-xs flex items-center gap-1.5">
-                    <CreditCard className="h-4 w-4 text-amber-700" /> Cheque Verification Details
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {otherPaymentMethod === 'CHEQUE' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                     <div>
-                      <label className="font-medium text-slate-700 block mb-1">Cheque Number *</label>
+                      <label className="block text-xs font-semibold text-foreground mb-1">Cheque # *</label>
                       <Input
                         placeholder="e.g. CHQ-890211"
                         value={otherChequeNo}
                         onChange={(e) => setOtherChequeNo(e.target.value)}
-                        className="font-mono text-xs h-8 bg-white"
+                        className="font-mono text-xs h-9 bg-white"
                         required={otherPaymentMethod === 'CHEQUE'}
                       />
                     </div>
                     <div>
-                      <label className="font-medium text-slate-700 block mb-1">Cheque Date *</label>
+                      <label className="block text-xs font-semibold text-foreground mb-1">Cheque Date *</label>
                       <Input
                         type="date"
                         value={otherChequeDate}
                         onChange={(e) => setOtherChequeDate(e.target.value)}
-                        className="text-xs h-8 bg-white"
+                        className="text-xs h-9 bg-white"
                         required={otherPaymentMethod === 'CHEQUE'}
                       />
                     </div>
                     <div>
-                      <label className="font-medium text-slate-700 block mb-1">Drawee Bank Name *</label>
+                      <label className="block text-xs font-semibold text-foreground mb-1">Drawee Bank *</label>
                       <Input
-                        placeholder="e.g. Commercial Bank / HNB / Sampath"
+                        placeholder="e.g. Commercial Bank"
                         value={otherDrawerBank}
                         onChange={(e) => setOtherDrawerBank(e.target.value)}
-                        className="text-xs h-8 bg-white"
+                        className="text-xs h-9 bg-white"
                         required={otherPaymentMethod === 'CHEQUE'}
                       />
                     </div>
                   </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* 2. Selecting Journal Entries */}
-          <Card className="border-slate-200">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <CardTitle className="text-sm">2. Selecting Journal Entries (Double-Entry Ledger)</CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 space-y-4 text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Debit Account */}
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
-                    Debit Account (Receiving Asset: Cash / Bank) *
-                  </label>
-                  <Select value={debitAccountId} onValueChange={setDebitAccountId}>
-                    <SelectTrigger className="w-full text-xs h-9 px-3 rounded-md border border-slate-300 bg-white">
-                      <SelectValue placeholder="Select Debit Account" />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-60">
-                      {(debitAccounts.length > 0 ? debitAccounts : allAccounts).map((acc) => (
-                        <SelectItem key={acc.id} value={acc.id}>
-                          <span className="font-mono font-bold mr-2 text-primary">{acc.code}</span>
-                          <span>{acc.name}</span>
-                          <span className="text-[10px] text-muted-foreground ml-2">({acc.accountType || acc.classification})</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    Receiving ledger asset account (e.g. 1040 Cash in Hand, 1010 Bank Account).
-                  </p>
-                </div>
-
-                {/* Credit Account */}
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
-                    Credit Account (Revenue / Income / Ledger Account) *
-                  </label>
-                  <Select value={creditAccountId} onValueChange={setCreditAccountId}>
-                    <SelectTrigger className="w-full text-xs h-9 px-3 rounded-md border border-slate-300 bg-white">
-                      <SelectValue placeholder="Select Credit Account" />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-60">
-                      {(creditAccounts.length > 0 ? creditAccounts : allAccounts).map((acc) => (
-                        <SelectItem key={acc.id} value={acc.id}>
-                          <span className="font-mono font-bold mr-2 text-emerald-700">{acc.code}</span>
-                          <span>{acc.name}</span>
-                          <span className="text-[10px] text-muted-foreground ml-2">({acc.accountType || acc.classification})</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    Classification / revenue ledger account recognized as source of funds.
-                  </p>
-                </div>
+                )}
               </div>
+            </Card>
+          </div>
 
-              {/* Live Double-Entry Balancing Preview Card */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-800 flex items-center gap-1.5">
-                    <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                    <span>Double-Entry Voucher Balancing</span>
+          {/* Sticky Bottom Summary Bar */}
+          <div className="sticky bottom-4 z-20 rounded-xl border border-border bg-card/95 backdrop-blur-md p-4 shadow-lg">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-6 text-xs">
+                <div>
+                  <span className="text-muted-foreground block text-[11px] font-semibold uppercase">Total Amount</span>
+                  <span className="text-base font-bold font-mono text-foreground tabular-nums">
+                    {formatCurrency(Number(otherAmount) || 0)}
                   </span>
-                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 font-mono text-[10px]">
-                    Balanced (Net Difference: LKR 0.00)
-                  </Badge>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-500 block">Debit (Receiving)</span>
-                      <span className="font-semibold text-slate-800 font-mono">
-                        {selectedDebitAcc ? `${selectedDebitAcc.code} - ${selectedDebitAcc.name}` : '1040 - Cash in Hand'}
-                      </span>
-                    </div>
-                    <span className="font-mono font-bold text-primary">
-                      {formatCurrency(Number(otherAmount) || 0)}
-                    </span>
-                  </div>
-
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-500 block">Credit (Recognizing)</span>
-                      <span className="font-semibold text-slate-800 font-mono">
-                        {selectedCreditAcc ? `${selectedCreditAcc.code} - ${selectedCreditAcc.name}` : '4010 - Sales Revenue'}
-                      </span>
-                    </div>
-                    <span className="font-mono font-bold text-emerald-700">
-                      {formatCurrency(Number(otherAmount) || 0)}
-                    </span>
-                  </div>
+                <div className="h-8 w-px bg-border" />
+                <div>
+                  <span className="text-muted-foreground block text-[11px] font-semibold uppercase">Allocated</span>
+                  <span className="text-base font-bold font-mono text-primary tabular-nums">
+                    {formatCurrency(Number(otherAmount) || 0)}
+                  </span>
+                </div>
+                <div className="h-8 w-px bg-border" />
+                <div>
+                  <span className="text-muted-foreground block text-[11px] font-semibold uppercase">Unallocated</span>
+                  <span className="text-base font-bold font-mono text-emerald-600 tabular-nums">
+                    {formatCurrency(0)}
+                  </span>
                 </div>
               </div>
 
-              {/* Remarks */}
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Remarks / Reference Narration</label>
-                <Input
-                  placeholder="e.g. Counter direct payment receipt, scrap disposal sales, deposit slip #..."
-                  value={otherRemarks}
-                  onChange={(e) => setOtherRemarks(e.target.value)}
-                  className="text-xs h-9 bg-white"
-                />
+              <div className="flex items-center gap-2.5 justify-end">
+                <Link to={isFinance ? '/finance/income?tab=receipts' : '/payments'}>
+                  <Button variant="outline" size="sm" type="button" className="text-xs h-9 px-4 cursor-pointer">
+                    Cancel
+                  </Button>
+                </Link>
+                <Button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shadow-sm px-5 h-9 cursor-pointer font-semibold"
+                >
+                  <Printer className="h-4 w-4" />
+                  {submitting ? 'Generating Receipt...' : 'Save & Post'}
+                </Button>
               </div>
-            </CardContent>
-          </Card>
-
-          {/* Action Buttons */}
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2 pb-6 md:pb-0">
-            <Link to={isFinance ? '/finance/income?tab=receipts' : '/payments'} className="w-full sm:w-auto">
-              <Button variant="outline" size="sm" type="button" className="w-full sm:w-auto text-xs h-10 sm:h-9 cursor-pointer">
-                Cancel
-              </Button>
-            </Link>
-            <Button
-              type="submit"
-              disabled={submitting}
-              className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 shadow-sm px-6 h-11 sm:h-9 cursor-pointer font-semibold"
-            >
-              <Printer className="h-4 w-4" />
-              {submitting ? 'Generating Receipt...' : 'Save & Generate Cash Receipt'}
-            </Button>
+            </div>
           </div>
         </form>
       )}
@@ -1204,7 +1260,7 @@ export function PaymentCollectionPage() {
         }}
         payment={createdPayment}
         customerBalance={
-          selectedCustomer && receiptType === 'sales'
+          selectedCustomer?.financials && receiptType === 'sales'
             ? Math.max(0, selectedCustomer.financials.totalOutstanding - (createdPayment?.amount || 0))
             : undefined
         }

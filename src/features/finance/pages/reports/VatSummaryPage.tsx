@@ -1,12 +1,12 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useEffect, useCallback } from 'react';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
 import { VatReport } from '../../api/types';
 import { ReportDateFilterBar, DateFilterState } from './ReportDateFilterBar';
 import { ReportHeaderNav } from './ReportHeaderNav';
 import { CorporateReportHeader } from '../../components/CorporateReportHeader';
-import { CorporateSignatureBlock } from '../../components/CorporateSignatureBlock';
 import { ramisExportService } from '../../services/ramisExportService';
-import { reportPdfService } from '../../services/reportPdfService';
+import { vatDocument } from '../../services/financeExportDocuments';
 import { formatCurrency, formatDate } from '../../../../utils/formatters';
 import {
   Receipt,
@@ -15,8 +15,6 @@ import {
   Building,
   FileSpreadsheet,
   FileCode,
-  Printer,
-  FileDown,
   Layers,
   ShoppingBag,
 } from 'lucide-react';
@@ -32,10 +30,16 @@ export function VatSummaryPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<'SCHEDULE_01' | 'SCHEDULE_02'>('SCHEDULE_01');
 
-  const [dateFilter, setDateFilter] = useState<DateFilterState>({
-    preset: 'THIS_MONTH',
-    startDate: '2026-09-01',
-    endDate: '2026-09-30',
+  const [dateFilter, setDateFilter] = useState<DateFilterState>(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+    return {
+      preset: 'THIS_MONTH',
+      startDate: `${y}-${m}-01`,
+      endDate: `${y}-${m}-${String(lastDay).padStart(2, '0')}`,
+    };
   });
 
   const loadReport = useCallback(async () => {
@@ -106,15 +110,6 @@ export function VatSummaryPage() {
     toast.success('RAMIS Schedule 02 (Purchases XML) exported successfully');
   };
 
-  const handlePrint = () => {
-    if (!report) {
-      reportPdfService.triggerPrint(`DNS_VAT_Summary_Report_${dateFilter.startDate}_to_${dateFilter.endDate}`);
-      return;
-    }
-    const html = reportPdfService.generateVatReportHtml(report);
-    reportPdfService.printReportHtml(html, `DNS_VAT_Summary_Report_${dateFilter.startDate}_to_${dateFilter.endDate}`);
-  };
-
   const salesList = report?.transactions || [];
   const purchasesList = report?.purchaseTransactions || [];
 
@@ -140,7 +135,6 @@ export function VatSummaryPage() {
         </div>
       </div>
 
-      {/* Corporate Report Header (Statutory Legal Header - Active in Print / PDF view) */}
       <CorporateReportHeader
         showInWebPreview={false}
         title="Statutory VAT Return & RAMIS Tax Filing Statement"
@@ -213,15 +207,7 @@ export function VatSummaryPage() {
             </Button>
           </div>
 
-          <Button
-            type="button"
-            size="sm"
-            onClick={handlePrint}
-            className="h-8 gap-1 text-xs bg-primary hover:bg-primary-hover text-white font-semibold"
-          >
-            <FileDown className="h-3.5 w-3.5" />
-            <span>PDF Print</span>
-          </Button>
+
         </div>
       </div>
 
@@ -229,8 +215,8 @@ export function VatSummaryPage() {
       <ReportDateFilterBar
         filter={dateFilter}
         onChange={setDateFilter}
-        onPrint={handlePrint}
-        reportTitle="VAT_Summary_Report"
+        exportDisabled={loading || !report || report.dateRange.start !== dateFilter.startDate || report.dateRange.end !== dateFilter.endDate}
+        exportDocument={() => vatDocument(report!)}
       />
 
       {loading ? (
@@ -357,9 +343,7 @@ export function VatSummaryPage() {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {salesList.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="p-8 text-center text-slate-400">
-                      No taxable sales invoices recorded in the selected tax period.
-                    </td>
+                    <td colSpan={9} className="p-8 text-center text-slate-400"><FinanceEmptyState title="No taxable sales invoices recorded in the selected tax period" compact /></td>
                   </tr>
                 ) : (
                   salesList.map((tx, idx) => {
@@ -449,9 +433,7 @@ export function VatSummaryPage() {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {purchasesList.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="p-8 text-center text-slate-400">
-                      No taxable purchase bills recorded in the selected period.
-                    </td>
+                    <td colSpan={9} className="p-8 text-center text-slate-400"><FinanceEmptyState title="No taxable purchase bills recorded in the selected period" compact /></td>
                   </tr>
                 ) : (
                   purchasesList.map((tx, idx) => {
@@ -517,7 +499,6 @@ export function VatSummaryPage() {
       )}
 
       {/* Corporate Sign-Off Block */}
-      <CorporateSignatureBlock date={dateFilter.endDate} />
     </div>
   );
 }

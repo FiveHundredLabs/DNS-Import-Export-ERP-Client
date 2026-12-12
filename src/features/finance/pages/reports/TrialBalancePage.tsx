@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
-import { TrialBalanceReport } from '../../api/types';
+import { useTrialBalanceReport } from '../../../../api/finance';
+import { TrialBalanceReport, TrialBalanceItem, AccountClass, AccountSubClass } from '../../api/types';
 import { ReportHeaderNav } from './ReportHeaderNav';
 import { ReportDateFilterBar, DateFilterState } from './ReportDateFilterBar';
-import { reportPdfService } from '../../services/reportPdfService';
+import { trialBalanceDocument } from '../../services/financeExportDocuments';
 import { formatCurrency } from '../../../../utils/formatters';
 import { CheckCircle2, AlertTriangle } from 'lucide-react';
 import { Card } from '../../../../components/ui/card';
@@ -12,23 +14,67 @@ import { TableLoadingSkeleton } from '../../../../components/common/LoadingSkele
 
 export function TrialBalancePage() {
   const { getTrialBalance } = useFinanceLedger();
-  const [report, setReport] = useState<TrialBalanceReport | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [localReport, setLocalReport] = useState<TrialBalanceReport | null>(null);
+  const [isLocalLoading, setIsLocalLoading] = useState(false);
   const [dateFilter, setDateFilter] = useState<DateFilterState>({
     preset: 'THIS_MONTH',
     startDate: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`,
     endDate: new Date().toISOString().slice(0, 10),
   });
 
+  // TanStack Query Hook for Trial Balance API
+  const { data: apiTrialBalance, isLoading: isApiLoading } = useTrialBalanceReport({
+    asAtDate: dateFilter.endDate,
+  });
+
+  const loading = (isApiLoading && !localReport) || isLocalLoading;
+
+  const activeReport: TrialBalanceReport | null = useMemo(() => {
+    if (apiTrialBalance) {
+      const items: TrialBalanceItem[] = (apiTrialBalance.accounts ?? []).map((r) => {
+        const rootClass = (r.rootClass || 'ASSET') as AccountClass;
+        return {
+          accountId: r.accountId,
+          code: r.accountCode,
+          name: r.accountName,
+          accountClass: rootClass,
+          accountSubClass: (rootClass === 'ASSET'
+            ? 'CURRENT_ASSET'
+            : rootClass === 'LIABILITY'
+            ? 'CURRENT_LIABILITY'
+            : rootClass === 'EQUITY'
+            ? 'EQUITY'
+            : rootClass === 'INCOME'
+            ? 'REVENUE'
+            : 'OPERATING_EXPENSE') as AccountSubClass,
+          debit: parseFloat(r.netDebit) || 0,
+          credit: parseFloat(r.netCredit) || 0,
+        };
+      });
+
+      return {
+        asOfDate: apiTrialBalance.asAtDate,
+        items,
+        totalDebit: parseFloat(apiTrialBalance.summary?.netDebit ?? apiTrialBalance.summary?.totalDebit ?? '0') || 0,
+        totalCredit: parseFloat(apiTrialBalance.summary?.netCredit ?? apiTrialBalance.summary?.totalCredit ?? '0') || 0,
+        isBalanced: apiTrialBalance.summary?.isBalanced ?? true,
+        discrepancy: parseFloat(apiTrialBalance.summary?.difference ?? '0') || 0,
+      };
+    }
+    return localReport;
+  }, [apiTrialBalance, localReport]);
+
+  const report = activeReport;
+
   const loadReport = useCallback(async () => {
-    setLoading(true);
+    setIsLocalLoading(true);
     try {
       const data = await getTrialBalance(dateFilter.endDate);
-      setReport(data);
+      setLocalReport(data);
     } catch {
       // Handled
     } finally {
-      setLoading(false);
+      setIsLocalLoading(false);
     }
   }, [getTrialBalance, dateFilter.endDate]);
 
@@ -36,41 +82,7 @@ export function TrialBalancePage() {
     loadReport();
   }, [loadReport]);
 
-  const handleExportCsv = () => {
-    if (!report || !report.items) return;
-    const headers = ['Account Code', 'Account Name', 'Classification', 'Debit (LKR)', 'Credit (LKR)'];
-    const rows = report.items.map((i) => [
-      `"${i.code}"`,
-      `"${i.name.replace(/"/g, '""')}"`,
-      `"${i.accountSubClass}"`,
-      i.debit.toFixed(2),
-      i.credit.toFixed(2),
-    ]);
-    const summaryRow = [
-      '"TOTAL"',
-      '""',
-      '""',
-      report.totalDebit.toFixed(2),
-      report.totalCredit.toFixed(2),
-    ];
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(',')), summaryRow.join(',')].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Trial_Balance_${dateFilter.endDate}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
 
-  const handlePrint = () => {
-    if (!report) {
-      reportPdfService.triggerPrint(`Trial_Balance_${dateFilter.endDate}`);
-      return;
-    }
-    const html = reportPdfService.generateTrialBalanceHtml(report);
-    reportPdfService.printReportHtml(html, `Trial_Balance_${dateFilter.endDate}`);
-  };
 
   return (
     <div className="space-y-6">
@@ -96,13 +108,14 @@ export function TrialBalancePage() {
       <ReportDateFilterBar
         filter={dateFilter}
         onChange={setDateFilter}
-        onExportCsv={handleExportCsv}
-        onPrint={handlePrint}
-        reportTitle="Trial_Balance_Statement"
+        exportDisabled={loading || report?.asOfDate.slice(0, 10) !== dateFilter.endDate}
+        exportDocument={() => trialBalanceDocument(report!)}
       />
 
       {loading ? (
         <TableLoadingSkeleton rows={10} cols={5} />
+      ) : report && report.items.length === 0 ? (
+        <FinanceEmptyState title="No trial balance accounts">Choose a different reporting date to review posted balances.</FinanceEmptyState>
       ) : (
         <>
           {/* Balancing Status Badge */}

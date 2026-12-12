@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { usePurchaseOrders } from '../../hooks/usePurchaseOrders';
-import { useFinanceLedger } from '../finance/hooks/useFinanceLedger';
+import { useSuppliers } from '../../api/suppliers/suppliers.hooks';
 import { useGRN } from '../../hooks/useGRN';
 import { PurchaseOrderStatusBadge } from './components/PurchaseOrderStatusBadge';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -39,7 +39,8 @@ export function PurchasingReportsPage() {
   const { currentUser } = useAuth();
 
   const { purchaseOrders, loading } = usePurchaseOrders();
-  const { suppliers } = useFinanceLedger();
+  const { data: suppliersData } = useSuppliers({ limit: 100 });
+  const suppliers = suppliersData?.data ?? [];
   const { grns } = useGRN();
 
   const [activeReport, setActiveReport] = useState<ReportType>('PO_SUMMARY');

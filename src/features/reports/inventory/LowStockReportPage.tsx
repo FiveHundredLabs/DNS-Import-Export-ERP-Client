@@ -1,41 +1,31 @@
+import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { useStockBalances } from '../../../api/inventory/inventory.hooks';
+import { useStockBalanceSummary } from '../../../api/inventory/inventory.hooks';
+import type { StockBalanceApiItem } from '../../../api/inventory/inventory.types';
 import { ReportPageShell, KpiCard, SortableTable, StatusPill, type TableCol } from '../shared/ReportSharedUI';
-import { MOCK_LOW_STOCK, LOW_STOCK_KPIS, type LowStockRow } from '../shared/reportMockData';
-
-const statusVariant = (s: string) => {
-  const m: Record<string, any> = { CRITICAL: 'red', LOW: 'amber' };
-  return m[s] ?? 'slate';
-};
-
-const COLS: TableCol<LowStockRow>[] = [
-  { key: 'sku', label: 'SKU' },
-  { key: 'name', label: 'Product', sortable: true },
-  { key: 'category', label: 'Category' },
-  { key: 'currentQty', label: 'Current Qty', align: 'right', sortable: true, render: (r) => <span className={r.status === 'CRITICAL' ? 'text-red-600 font-bold' : 'text-amber-600 font-semibold'}>{r.currentQty}</span> },
-  { key: 'reorderLevel', label: 'Reorder Level', align: 'right' },
-  { key: 'reorderQty', label: 'Reorder Qty', align: 'right' },
-  { key: 'supplier', label: 'Preferred Supplier' },
-  { key: 'avgLeadDays', label: 'Lead Days', align: 'center' },
-  { key: 'status', label: 'Status', align: 'center', render: (r) => <StatusPill label={r.status} variant={statusVariant(r.status)} /> },
+type Row = { sku: string; name: string; category: string; currentQty: number; reorderLevel: number; status: string };
+const columns: TableCol<Row>[] = [
+  { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Product', sortable: true },
+  { key: 'category', label: 'Category' }, { key: 'currentQty', label: 'Available', align: 'right', sortable: true },
+  { key: 'reorderLevel', label: 'Reorder level', align: 'right' },
+  { key: 'status', label: 'Status', align: 'center', render: row => <StatusPill label={row.status} variant={row.status === 'Critical' ? 'red' : 'amber'} /> },
 ];
-
 export function LowStockReportPage() {
-  return (
-    <ReportPageShell backPath="/reports/inventory" backLabel="Back to Inventory Reports" title="Low Stock & Reorder Report" subtitle="Products below minimum stock levels, configured reorder levels, and required reorder quantities." badge="Reorder Alert" badgeColor="bg-red-50 text-red-700 border-red-200">
-      {LOW_STOCK_KPIS.requireImmediate > 0 && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
-          <span className="font-semibold">⚠ Action Required:</span> {LOW_STOCK_KPIS.requireImmediate} product(s) are critically low and require immediate purchase orders.
-        </div>
-      )}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard label="Critical Stock" value={LOW_STOCK_KPIS.critical.toString()} sub="Immediate action needed" color="red" />
-        <KpiCard label="Low Stock" value={LOW_STOCK_KPIS.low.toString()} sub="Below reorder level" color="amber" />
-        <KpiCard label="Total Items" value={LOW_STOCK_KPIS.totalItems.toString()} sub="Requiring replenishment" color="default" />
-        <KpiCard label="Immediate PO" value={LOW_STOCK_KPIS.requireImmediate.toString()} sub="CRITICAL items" color="red" />
-      </div>
-      <div className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-red-500" /><span className="text-sm font-semibold text-slate-700">Low Stock Products — Action Required</span></div>
-      <SortableTable columns={COLS} data={MOCK_LOW_STOCK as unknown as Record<string, unknown>[]} />
-    </ReportPageShell>
-  );
+  const [page, setPage] = useState(1);
+  const query = useStockBalances({ page, pageSize: 25, lowStockOnly: true });
+  const summary = useStockBalanceSummary();
+  const rows = (query.data?.data ?? []).map((row: StockBalanceApiItem) => ({
+    sku: row.sku, name: row.name, category: row.category ?? 'Uncategorized', currentQty: row.stages.available,
+    reorderLevel: row.reorderLevel, status: row.stages.available === 0 ? 'Critical' : 'Low',
+  }));
+  const critical = summary.data?.outOfStockCount ?? 0;
+  const totalLow = critical + (summary.data?.lowStockCount ?? 0);
+  const meta = query.data?.meta;
+  return <ReportPageShell backPath="/reports/inventory" backLabel="Back to Inventory Reports" title="Low Stock & Reorder Report" subtitle="Products at or below their configured reorder level." badge="Live Stock" badgeColor="bg-amber-50 text-amber-700 border-amber-200">
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-3"><KpiCard label="Low or critical" value={totalLow.toLocaleString()} sub="All products in scope" color="amber" /><KpiCard label="Out of stock" value={critical.toLocaleString()} sub="Available quantity is zero" color="red" /><KpiCard label="Products monitored" value={(summary.data?.productCount ?? 0).toLocaleString()} sub="All active products" color="default" /></div>
+    {critical > 0 && <div role="alert" className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><AlertTriangle className="h-4 w-4" />{critical.toLocaleString()} product(s) have no available units.</div>}
+    {query.isError ? <div role="alert">Stock availability could not be loaded.</div> : query.isPending ? <p role="status">Loading stock levels?</p> : <SortableTable columns={columns} data={rows as unknown as Record<string, unknown>[]} />}
+    <div className="flex items-center justify-between gap-3"><span className="text-sm text-slate-500">Page {meta?.page ?? 1} of {meta?.totalPages ?? 1} · {meta?.total ?? 0} matching products</span><div className="flex gap-2"><button className="rounded border px-3 py-2 disabled:opacity-50" disabled={page <= 1 || query.isFetching} onClick={() => setPage(value => value - 1)}>Previous</button><button className="rounded border px-3 py-2 disabled:opacity-50" disabled={query.isFetching || page >= (meta?.totalPages ?? 1)} onClick={() => setPage(value => value + 1)}>Next</button></div></div>
+  </ReportPageShell>;
 }
-

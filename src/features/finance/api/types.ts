@@ -126,7 +126,8 @@ export interface PostDatedCheque {
   receivedDate: string; // Date received
   amount: number;
   status: 'IN_HAND' | 'CLEARED' | 'BOUNCED' | 'RETURNED' | 'VOIDED';
-  holdingAccountCode: string; // '1018'
+  holdingAccountCode: string;
+  receivableAccountCode?: string;
   clearedAccountCode?: string; // '1010'
   clearedAt?: string;
   clearanceDate?: string;

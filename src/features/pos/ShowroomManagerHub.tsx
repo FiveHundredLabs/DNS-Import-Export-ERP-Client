@@ -1,1465 +1,1178 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useAuth } from '../../hooks/useAuth';
-import { usePOS } from '../../hooks/usePOS';
-import { useProducts } from '../../hooks/useProducts';
-import { posService } from '../../services/POSService';
+import { useState } from 'react';
 import {
-  POSTerminal,
-  POSManagerToken,
-  POSManagerTokenType,
-  ShowroomOffer,
-  POSRefundCondition,
-  POSTransaction,
-  DayEndClosingSummary,
-} from '../../types/pos';
-import { DayEndPOSReportContent } from './DayEndPOSReport';
-import { formatCurrency, formatDateTime } from '../../utils/formatters';
-import { cn } from '../../utils/cn';
-
-import {
-  Monitor,
-  Key,
-  Tag,
-  DollarSign,
-  RotateCcw,
-  Ban,
-  FileText,
-  Plus,
-  Search,
-  CheckCircle2,
-  XCircle,
-  Clock,
   AlertTriangle,
-  RefreshCw,
-  Printer,
-  ChevronRight,
-  TrendingUp,
-  ShieldCheck,
-  Percent,
-  Warehouse,
   ArrowDownRight,
   ArrowUpRight,
-  SlidersHorizontal,
-  Copy,
+  Ban,
   Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  FileText,
+  Key,
+  Monitor,
+  RefreshCw,
+  ShieldCheck,
+  XCircle,
 } from 'lucide-react';
-import { Button } from '../../components/ui/button';
-import { ConfirmButton } from '../../components/ui/confirm-button';
-import { Input } from '../../components/ui/input';
+import { toast } from 'sonner';
+import { extractErrorMessage } from '../../api/client';
+import {
+  useApproveCashMovement,
+  useApproveDayStart,
+  useCurrentDailyToken,
+  useCurrentPosSession,
+  useDecidePosVariance,
+  useGenerateDailyToken,
+  usePosCashMovements,
+  usePosReconciliation,
+  usePosSessions,
+  usePosTerminals,
+  useReconcilePosSession,
+  useRejectCashMovement,
+  useRejectDayStart,
+  useRevokeDailyToken,
+} from '../../api/pos/pos.hooks';
+import type {
+  CashDenominationInput,
+  PosCashMovementItem,
+  PosDailyTokenIssuedResponse,
+  PosSessionItem,
+  PosSessionStatus,
+} from '../../api/pos/pos.types';
 import { Badge } from '../../components/ui/badge';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
-  DialogDescription,
 } from '../../components/ui/dialog';
-import { toast } from 'sonner';
+import { Input } from '../../components/ui/input';
+import { useAuth } from '../../hooks/useAuth';
+import { cn } from '../../utils/cn';
+import { formatCurrency, formatDateTime } from '../../utils/formatters';
+import {
+  CashDenominationCounter,
+  EMPTY_DENOMINATIONS,
+  computeDenominationTotals,
+} from './components/CashDenominationCounter';
 
-type ManagerTab = 'TERMINALS' | 'TOKENS' | 'OFFERS' | 'RECONCILIATION' | 'REPORTS';
+type ManagerTab = 'TERMINALS' | 'TOKENS' | 'RECONCILIATION' | 'REPORTS';
+
+function getSessionStatusBadge(status: PosSessionStatus) {
+  switch (status) {
+    case 'OPEN':
+      return <Badge className="bg-emerald-100 text-emerald-800">OPEN</Badge>;
+    case 'PENDING_DAY_START_APPROVAL':
+      return <Badge className="bg-amber-100 text-amber-800">PENDING DAY START</Badge>;
+    case 'PENDING_RECONCILIATION':
+      return <Badge className="bg-blue-100 text-blue-800">PENDING RECONCILIATION</Badge>;
+    case 'PENDING_VARIANCE_APPROVAL':
+      return <Badge className="bg-rose-100 text-rose-800">VARIANCE APPROVAL</Badge>;
+    case 'CLOSED':
+      return <Badge className="bg-slate-100 text-slate-700">CLOSED</Badge>;
+    case 'DAY_START_REJECTED':
+      return <Badge className="bg-rose-100 text-rose-700">REJECTED</Badge>;
+    default:
+      return <Badge variant="secondary">{status}</Badge>;
+  }
+}
 
 export function ShowroomManagerHub() {
-  const { currentUser, role } = useAuth();
-  const isShowroomManager = role === 'SHOWROOM_MANAGER';
-  const {
-    terminals,
-    sessions,
-    transactions,
-    tokens,
-    offers,
-    loading,
-    refresh,
-    generateManagerToken,
-    approveReconciliation,
-    refundWithCondition,
-    voidTransaction,
-    getDayEndReport,
-  } = usePOS();
-
-  const { products } = useProducts({ pageSize: 100, status: 'ACTIVE' });
+  const { role } = useAuth();
+  const isShowroomManager = role === 'SHOWROOM_MANAGER' || role === 'MANAGER';
+  const canApproveVariance = role === 'SALES_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
 
   const [activeTab, setActiveTab] = useState<ManagerTab>(
-    role === 'SHOWROOM_MANAGER' ? 'TERMINALS' : 'REPORTS'
-  );
-  const [copiedToken, setCopiedToken] = useState<string | null>(null);
-
-  // -------------------------------------------------------------
-  // Token Generation State
-  // -------------------------------------------------------------
-  const [isTokenModalOpen, setIsTokenModalOpen] = useState(false);
-  const [tokenOpType, setTokenOpType] = useState<POSManagerTokenType>('DISCOUNT');
-  const tokenDiscountPct = 10;
-  const [tokenValidityMins, setTokenValidityMins] = useState<number>(15);
-  const [generatedTokenResult, setGeneratedTokenResult] = useState<POSManagerToken | null>(null);
-
-  // -------------------------------------------------------------
-  // Offer Creation State
-  // -------------------------------------------------------------
-  const [isOfferModalOpen, setIsOfferModalOpen] = useState(false);
-  const [offerName, setOfferName] = useState('');
-  const [offerDesc, setOfferDesc] = useState('');
-  const [offerProductId, setOfferProductId] = useState('');
-  const [offerPrice, setOfferPrice] = useState<number>(0);
-  const [offerStartDate, setOfferStartDate] = useState(new Date().toISOString().slice(0, 10));
-  const [offerEndDate, setOfferEndDate] = useState(
-    new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-  );
-  const [offerMaxQty, setOfferMaxQty] = useState<number>(10);
-  const [offerReason, setOfferReason] = useState<'STOCK_CLEARANCE' | 'PROMOTIONAL' | 'SEASONAL' | 'DAMAGED_BOX'>('STOCK_CLEARANCE');
-  const [offerNotes, setOfferNotes] = useState('');
-
-  // -------------------------------------------------------------
-  // Refund / Void State
-  // -------------------------------------------------------------
-  const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
-  const [isVoidModalOpen, setIsVoidModalOpen] = useState(false);
-  const [selectedTxForAction, setSelectedTxForAction] = useState<POSTransaction | null>(null);
-  const [refundItemsCondition, setRefundItemsCondition] = useState<
-    Record<string, { qty: number; condition: POSRefundCondition }>
-  >({});
-  const [refundReasonInput, setRefundReasonInput] = useState('');
-  const [voidReasonInput, setVoidReasonInput] = useState('');
-
-  // -------------------------------------------------------------
-  // Reconciliation Action State
-  // -------------------------------------------------------------
-  const [selectedSessionForReview, setSelectedSessionForReview] = useState<string | null>(null);
-  const [reviewNotes, setReviewNotes] = useState('');
-
-  // -------------------------------------------------------------
-  // Reports State
-  // -------------------------------------------------------------
-  const [reportDate, setReportDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [dayEndSummary, setDayEndSummary] = useState<DayEndClosingSummary | null>(null);
-
-  useEffect(() => {
-    if (!isShowroomManager) setActiveTab('REPORTS');
-  }, [isShowroomManager]);
-
-  // Selected product details for offer modal
-  const selectedOfferProduct = useMemo(
-    () => products.find((p) => p.id === offerProductId),
-    [products, offerProductId]
+    isShowroomManager ? 'TERMINALS' : canApproveVariance ? 'RECONCILIATION' : 'REPORTS',
   );
 
-  const calculatedOfferDiscountPct = useMemo(() => {
-    if (!selectedOfferProduct || offerPrice <= 0) return 0;
-    const orig = selectedOfferProduct.pricing.currentSellingPrice;
-    if (offerPrice >= orig) return 0;
-    return Number((((orig - offerPrice) / orig) * 100).toFixed(1));
-  }, [selectedOfferProduct, offerPrice]);
+  // Live Queries
+  const { data: terminals = [], isLoading: loadingTerminals, refetch: refetchTerminals } =
+    usePosTerminals();
+  const { data: currentSessionRes, refetch: refetchCurrent } = useCurrentPosSession();
+  const { data: sessionsPage, isLoading: loadingSessions, refetch: refetchSessions } =
+    usePosSessions({ page: 1, limit: 30 });
+  const { data: dailyTokenRes, refetch: refetchToken } = useCurrentDailyToken(isShowroomManager);
+  const { data: cashMovements = [], refetch: refetchMovements } = usePosCashMovements();
 
-  // Load Day-End Summary when report tab or date changes
-  useEffect(() => {
-    let isMounted = true;
-    async function loadDayEnd() {
-      try {
-        const summary = await getDayEndReport(reportDate);
-        if (isMounted) setDayEndSummary(summary);
-      } catch (err) {
-        console.error('Failed to load day-end summary:', err);
-      }
+  const sessions = sessionsPage?.data ?? [];
+  const pendingDayStarts = sessions.filter((s) => s.status === 'PENDING_DAY_START_APPROVAL');
+  const pendingCashMovements = cashMovements.filter((m) => m.status === 'PENDING_APPROVAL');
+  const reconciliationQueue = sessions.filter(
+    (s) => s.status === 'PENDING_RECONCILIATION' || s.status === 'PENDING_VARIANCE_APPROVAL',
+  );
+
+  // Mutations
+  const approveDayStart = useApproveDayStart();
+  const rejectDayStart = useRejectDayStart();
+  const generateToken = useGenerateDailyToken();
+  const revokeToken = useRevokeDailyToken();
+  const approveMovement = useApproveCashMovement();
+  const rejectMovement = useRejectCashMovement();
+  const reconcileSession = useReconcilePosSession();
+  const decideVariance = useDecidePosVariance();
+
+  // Day Start Modal State
+  const [dayStartModalSession, setDayStartModalSession] = useState<PosSessionItem | null>(null);
+  const [dayStartDenoms, setDayStartDenoms] = useState<CashDenominationInput>({
+    ...EMPTY_DENOMINATIONS,
+  });
+  const [dayStartNotes, setDayStartNotes] = useState('');
+  const [confirmZeroFloat, setConfirmZeroFloat] = useState(false);
+
+  const [rejectDayStartSession, setRejectDayStartSession] = useState<PosSessionItem | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  // Token Desk State
+  const [tokenReason, setTokenReason] = useState('');
+  const [issuedTokenOnce, setIssuedTokenOnce] = useState<PosDailyTokenIssuedResponse | null>(null);
+  const [copiedToken, setCopiedToken] = useState(false);
+  const [isRevokeModalOpen, setIsRevokeModalOpen] = useState(false);
+  const [revokeReason, setRevokeReason] = useState('');
+
+  // Cash Movement Modal State
+  const [movementModalItem, setMovementModalItem] = useState<PosCashMovementItem | null>(null);
+  const [movementDenoms, setMovementDenoms] = useState<CashDenominationInput>({
+    ...EMPTY_DENOMINATIONS,
+  });
+  const [movementNotes, setMovementNotes] = useState('');
+  const [rejectMovementItem, setRejectMovementItem] = useState<PosCashMovementItem | null>(null);
+  const [rejectMovementReason, setRejectMovementReason] = useState('');
+
+  // Day Close Reconciliation Modal State
+  const [reconcileSessionId, setReconcileSessionId] = useState<string | null>(null);
+  const { data: reconciliationDetail, isLoading: loadingReconciliation } =
+    usePosReconciliation(reconcileSessionId);
+  const [closingDenoms, setClosingDenoms] = useState<CashDenominationInput>({
+    ...EMPTY_DENOMINATIONS,
+  });
+  const [varianceReason, setVarianceReason] = useState('');
+  const [varianceDecisionNotes, setVarianceDecisionNotes] = useState('');
+
+  const handleRefreshAll = () => {
+    void refetchTerminals();
+    void refetchCurrent();
+    void refetchSessions();
+    if (isShowroomManager) void refetchToken();
+    void refetchMovements();
+    toast.success('POS dashboard refreshed');
+  };
+
+  const handleApproveDayStart = async () => {
+    if (!dayStartModalSession) return;
+    const { totalAmount } = computeDenominationTotals(dayStartDenoms);
+    if (totalAmount === 0 && !confirmZeroFloat) {
+      toast.error('Opening float is LKR 0.00. Check "Confirm zero float" to proceed.');
+      return;
     }
-    loadDayEnd();
-    return () => {
-      isMounted = false;
-    };
-  }, [reportDate, transactions]);
+    try {
+      await approveDayStart.mutateAsync({
+        sessionId: dayStartModalSession.id,
+        denominations: dayStartDenoms,
+        clientCalculatedTotal: totalAmount.toFixed(4),
+        confirmZeroFloat,
+        approvalNotes: dayStartNotes.trim() || undefined,
+      });
+      toast.success(`Day Start approved (${formatCurrency(totalAmount)})`);
+      setDayStartModalSession(null);
+      setDayStartDenoms({ ...EMPTY_DENOMINATIONS });
+      setDayStartNotes('');
+      setConfirmZeroFloat(false);
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
 
-  // Calculate high-level Showroom KPIs
-  const totalSalesToday = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    return transactions
-      .filter((t) => t.createdAt.startsWith(today) && t.status === 'COMPLETED')
-      .reduce((sum, t) => sum + t.totalAmount, 0);
-  }, [transactions]);
-
-  const activeTerminalsCount = useMemo(
-    () => terminals.filter((t) => t.status === 'ACTIVE').length,
-    [terminals]
-  );
-
-  const activeTokensCount = useMemo(() => {
-    const now = new Date();
-    return tokens.filter((t) => !t.isUsed && !t.isRevoked && new Date(t.expiresAt) > now).length;
-  }, [tokens]);
-
-  const pendingOffersCount = useMemo(
-    () => offers.filter((o) => o.status === 'PENDING_APPROVAL').length,
-    [offers]
-  );
-
-  const handleCopyToken = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedToken(text);
-    toast.success(`Copied authorization token: ${text}`);
-    setTimeout(() => setCopiedToken(null), 3000);
+  const handleRejectDayStart = async () => {
+    if (!rejectDayStartSession || rejectReason.trim().length < 5) {
+      toast.error('Please enter a rejection reason (min 5 characters).');
+      return;
+    }
+    try {
+      await rejectDayStart.mutateAsync({
+        sessionId: rejectDayStartSession.id,
+        rejectionReason: rejectReason.trim(),
+      });
+      toast.success('Day Start request rejected');
+      setRejectDayStartSession(null);
+      setRejectReason('');
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
   };
 
   const handleGenerateToken = async () => {
     try {
-      const result = await generateManagerToken({
-        operationType: tokenOpType,
-        targetReference: undefined,
-        approvedDiscountPercentage: tokenOpType === 'DISCOUNT' ? tokenDiscountPct : undefined,
-        reason: `Showroom Manager authorized ${tokenOpType.toLowerCase()} operation`,
-        validityMinutes: tokenValidityMins,
+      const res = await generateToken.mutateAsync(tokenReason.trim() || undefined);
+      setIssuedTokenOnce(res);
+      setTokenReason('');
+      setCopiedToken(false);
+      toast.success('New Daily Authorization Token issued. Previous active token invalidated.');
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
+
+  const handleRevokeToken = async () => {
+    if (revokeReason.trim().length < 5) {
+      toast.error('Please enter a revocation reason (min 5 characters).');
+      return;
+    }
+    try {
+      await revokeToken.mutateAsync(revokeReason.trim());
+      setIssuedTokenOnce(null);
+      setIsRevokeModalOpen(false);
+      setRevokeReason('');
+      toast.success('Daily Authorization Token revoked immediately.');
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
+
+  const handleApproveMovement = async () => {
+    if (!movementModalItem) return;
+    const { totalAmount } = computeDenominationTotals(movementDenoms);
+    if (totalAmount <= 0) {
+      toast.error('Counted cash amount must be greater than LKR 0.00.');
+      return;
+    }
+    try {
+      await approveMovement.mutateAsync({
+        movementId: movementModalItem.id,
+        denominations: movementDenoms,
+        clientCalculatedTotal: totalAmount.toFixed(4),
+        approvalNotes: movementNotes.trim() || undefined,
       });
-      setGeneratedTokenResult(result);
-      toast.success(`Manager Token generated: ${result.token}`);
-      refresh();
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to generate token');
+      toast.success(`${movementModalItem.type} approved (${formatCurrency(totalAmount)})`);
+      setMovementModalItem(null);
+      setMovementDenoms({ ...EMPTY_DENOMINATIONS });
+      setMovementNotes('');
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
     }
   };
 
-  const handleCreateOffer = async () => {
-    if (!selectedOfferProduct) {
-      toast.error('Please select a product.');
-      return;
-    }
-    if (offerPrice <= 0 || offerPrice >= selectedOfferProduct.pricing.currentSellingPrice) {
-      toast.error('Offer price must be greater than 0 and less than current selling price.');
+  const handleRejectMovement = async () => {
+    if (!rejectMovementItem || rejectMovementReason.trim().length < 5) {
+      toast.error('Please enter a rejection reason (min 5 characters).');
       return;
     }
     try {
-      await posService.createShowroomOffer(
-        {
-          offerName: offerName.trim() || `${selectedOfferProduct.name} Clearance`,
-          description: offerDesc.trim(),
-          productId: selectedOfferProduct.id,
-          productSku: selectedOfferProduct.sku,
-          productName: selectedOfferProduct.name,
-          originalPrice: selectedOfferProduct.pricing.currentSellingPrice,
-          offerPrice,
-          startDate: offerStartDate,
-          endDate: offerEndDate,
-          maxQuantity: offerMaxQty > 0 ? offerMaxQty : undefined,
-          reason: offerReason,
-          internalNotes: offerNotes.trim(),
-        },
-        { id: currentUser.id, name: currentUser.name }
+      await rejectMovement.mutateAsync({
+        movementId: rejectMovementItem.id,
+        rejectionReason: rejectMovementReason.trim(),
+      });
+      toast.success('Cash movement request rejected');
+      setRejectMovementItem(null);
+      setRejectMovementReason('');
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
+
+  const handleSubmitReconciliation = async () => {
+    if (!reconcileSessionId || !reconciliationDetail) return;
+    const { totalAmount } = computeDenominationTotals(closingDenoms);
+    const expected = Number(reconciliationDetail.ledgerSummary.expectedDrawerCash);
+    const variance = totalAmount - expected;
+
+    if (variance !== 0 && varianceReason.trim().length < 10) {
+      toast.error('Variance reason (min 10 characters) is mandatory whenever there is a cash surplus or shortage.');
+      return;
+    }
+
+    try {
+      const res = await reconcileSession.mutateAsync({
+        sessionId: reconcileSessionId,
+        denominations: closingDenoms,
+        clientCalculatedTotal: totalAmount.toFixed(4),
+        varianceReason: variance !== 0 ? varianceReason.trim() : undefined,
+      });
+      if ((res as { escalatedToSalesManager?: boolean }).escalatedToSalesManager) {
+        toast.warning('Day Close submitted with variance and escalated to Sales Manager for approval.');
+      } else {
+        toast.success('Day Close balanced and completed.');
+      }
+      setReconcileSessionId(null);
+      setClosingDenoms({ ...EMPTY_DENOMINATIONS });
+      setVarianceReason('');
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
+
+  const handleDecideVariance = async (decision: 'APPROVE' | 'REJECT_RECOUNT') => {
+    if (!reconcileSessionId) return;
+    const minLen = decision === 'REJECT_RECOUNT' ? 10 : 3;
+    if (varianceDecisionNotes.trim().length < minLen) {
+      toast.error(`Please enter decision notes (min ${minLen} characters).`);
+      return;
+    }
+    try {
+      await decideVariance.mutateAsync({
+        sessionId: reconcileSessionId,
+        decision,
+        decisionNotes: varianceDecisionNotes.trim(),
+      });
+      toast.success(
+        decision === 'APPROVE'
+          ? 'Cash variance approved and POS session closed.'
+          : 'Recount requested from Showroom Manager.',
       );
-      toast.success('Showroom offer submitted for Sales Manager approval!');
-      setIsOfferModalOpen(false);
-      // Reset form
-      setOfferName('');
-      setOfferDesc('');
-      setOfferProductId('');
-      setOfferPrice(0);
-      setOfferNotes('');
-      refresh();
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to create showroom offer');
+      setReconcileSessionId(null);
+      setVarianceDecisionNotes('');
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
     }
   };
 
-  const handleOpenRefundModal = (tx: POSTransaction) => {
-    setSelectedTxForAction(tx);
-    const initialConditions: Record<string, { qty: number; condition: POSRefundCondition }> = {};
-    tx.items.forEach((it) => {
-      initialConditions[it.productId] = { qty: it.quantity, condition: 'RESTOCKABLE' };
-    });
-    setRefundItemsCondition(initialConditions);
-    setRefundReasonInput('');
-    setIsRefundModalOpen(true);
-  };
-
-  const handleExecuteRefund = async () => {
-    if (!selectedTxForAction) return;
-    if (!refundReasonInput.trim()) {
-      toast.error('Refund reason is required.');
-      return;
-    }
-    const refundItemsList = Object.entries(refundItemsCondition)
-      .filter(([_, val]) => val.qty > 0)
-      .map(([productId, val]) => ({
-        productId,
-        quantity: val.qty,
-        condition: val.condition,
-      }));
-
-    if (refundItemsList.length === 0) {
-      toast.error('Please select at least one item quantity to refund.');
-      return;
-    }
-
-    try {
-      await refundWithCondition(
-        selectedTxForAction.id,
-        refundItemsList,
-        refundReasonInput.trim()
-      );
-      toast.success(`Refund processed for ${selectedTxForAction.receiptNumber}`);
-      setIsRefundModalOpen(false);
-      setSelectedTxForAction(null);
-      refresh();
-    } catch (err: any) {
-      toast.error(err.message || 'Refund processing failed');
-    }
-  };
-
-  const handleOpenVoidModal = (tx: POSTransaction) => {
-    setSelectedTxForAction(tx);
-    setVoidReasonInput('');
-    setIsVoidModalOpen(true);
-  };
-
-  const handleExecuteVoid = async () => {
-    if (!selectedTxForAction) return;
-    if (!voidReasonInput.trim()) {
-      toast.error('Void reason is required.');
-      return;
-    }
-    try {
-      await voidTransaction(selectedTxForAction.id, voidReasonInput.trim());
-      toast.success(`Transaction ${selectedTxForAction.receiptNumber} voided successfully`);
-      setIsVoidModalOpen(false);
-      setSelectedTxForAction(null);
-      refresh();
-    } catch (err: any) {
-      toast.error(err.message || 'Void transaction failed');
-    }
-  };
-
-  const handleReviewReconciliation = async (sessionId: string, approved: boolean) => {
-    try {
-      await approveReconciliation(sessionId, approved, reviewNotes.trim() || undefined);
-      toast.success(approved ? 'Cash reconciliation approved.' : 'Recount requested from cashier.');
-      setSelectedSessionForReview(null);
-      setReviewNotes('');
-      refresh();
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to update reconciliation');
-    }
-  };
+  const liveSession = currentSessionRes?.session ?? null;
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 overflow-y-auto">
-      {/* Top Banner / Showroom Manager Header */}
-      <div className="bg-white border-b border-slate-200 px-6 py-4 shrink-0 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <div className="h-9 w-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold shadow-xs">
-                <Warehouse className="h-5 w-5" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-                  Power Tools Showroom POS Command Center
-                </h1>
-                <p className="text-xs text-slate-500 font-medium">
-                  Colombo Central Showroom &bull; Terminal Monitoring, Manager Tokens, Clearance Offers & Cash Reconciliation
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {isShowroomManager && <div className="flex items-center gap-2.5 flex-wrap">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => refresh()}
-              className="gap-1.5 text-xs text-slate-700 bg-white hover:bg-slate-50"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Refresh</span>
-            </Button>
-
-            <Button
-              size="sm"
-              onClick={() => {
-                setGeneratedTokenResult(null);
-                setIsTokenModalOpen(true);
-              }}
-              className="gap-1.5 text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-xs font-semibold"
-            >
-              <Key className="h-3.5 w-3.5" />
-              <span>Generate Auth Token</span>
-            </Button>
-
-            <Button
-              size="sm"
-              onClick={() => setIsOfferModalOpen(true)}
-              className="gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs font-semibold"
-            >
-              <Tag className="h-3.5 w-3.5" />
-              <span>Create Clearance Offer</span>
-            </Button>
-
-          </div>}
+    <div className="space-y-6 p-4 md:p-6">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Showroom POS Management Hub
+          </h1>
+          <p className="text-sm text-slate-500">
+            Day Start 11-denomination float approval, Daily Auth Tokens, Cash In/Out, and Day Close Reconciliation.
+          </p>
         </div>
-
-        {/* High-Level Summary KPI Strip */}
-        {isShowroomManager && <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4 pt-3 border-t border-slate-100">
-          <div className="bg-slate-50/80 rounded-lg p-2.5 border border-slate-200/60">
-            <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-              Today's Total Sales
-            </div>
-            <div className="text-lg font-bold text-slate-900 mt-0.5">
-              {formatCurrency(totalSalesToday)}
-            </div>
-            <div className="text-[10px] text-emerald-600 font-medium flex items-center gap-1 mt-0.5">
-              <TrendingUp className="h-3 w-3" /> Central Showroom Floor
-            </div>
-          </div>
-
-          <div className="bg-slate-50/80 rounded-lg p-2.5 border border-slate-200/60">
-            <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-              Cash In & Cash Out
-            </div>
-            <div className="flex items-center gap-1.5 mt-1 text-xs font-mono font-bold flex-wrap">
-              <span className="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200" title="Total Cash In">
-                +{formatCurrency(dayEndSummary?.cashInTotal || 0)}
-              </span>
-              <span className="text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200" title="Total Cash Out">
-                -{formatCurrency(dayEndSummary?.cashOutTotal || 0)}
-              </span>
-            </div>
-            <div className="text-[10px] text-slate-500 font-medium mt-1">
-              Net: {formatCurrency((dayEndSummary?.cashInTotal || 0) - (dayEndSummary?.cashOutTotal || 0))}
-            </div>
-          </div>
-
-          <div className="bg-slate-50/80 rounded-lg p-2.5 border border-slate-200/60">
-            <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-              Active Terminals
-            </div>
-            <div className="text-lg font-bold text-slate-900 mt-0.5">
-              {activeTerminalsCount} / {terminals.length} Online
-            </div>
-            <div className="text-[10px] text-slate-500 font-medium mt-0.5">
-              {terminals.filter((t) => t.currentSessionId).length} Active Shifts Running
-            </div>
-          </div>
-
-          <div className="bg-slate-50/80 rounded-lg p-2.5 border border-slate-200/60">
-            <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-              Active Auth Tokens
-            </div>
-            <div className="text-lg font-bold text-amber-600 mt-0.5">
-              {activeTokensCount} Valid Tokens
-            </div>
-            <div className="text-[10px] text-slate-500 font-medium mt-0.5">
-              Single-use manager overrides
-            </div>
-          </div>
-
-          <div className="bg-slate-50/80 rounded-lg p-2.5 border border-slate-200/60">
-            <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-              Showroom Offers
-            </div>
-            <div className="text-lg font-bold text-indigo-600 mt-0.5">
-              {offers.filter((o) => o.status === 'APPROVED').length} Active Approved
-            </div>
-            <div className="text-[10px] text-amber-600 font-medium mt-0.5">
-              {pendingOffersCount} Pending Sales Mgr Review
-            </div>
-          </div>
-        </div>}
-
-        {/* Navigation Tabs */}
-        <div className="flex items-center gap-1 mt-4 border-b border-slate-200 -mb-4 overflow-x-auto">
-          {[
-            { id: 'TERMINALS', label: 'POS Terminals', icon: Monitor, badge: terminals.length },
-            { id: 'TOKENS', label: 'Manager Tokens Desk', icon: Key, badge: activeTokensCount },
-            { id: 'OFFERS', label: 'Clearance Offers', icon: Tag, badge: offers.length },
-            { id: 'RECONCILIATION', label: 'Shifts & Cash Reconciliation', icon: DollarSign },
-            { id: 'REPORTS', label: 'Day-End & POS Reports', icon: FileText },
-          ].filter((tab) => isShowroomManager || tab.id === 'REPORTS').map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as ManagerTab)}
-                className={cn(
-                  'flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap',
-                  isActive
-                    ? 'border-indigo-600 text-indigo-600 bg-indigo-50/30'
-                    : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
-                )}
-              >
-                <Icon className={cn('h-4 w-4', isActive ? 'text-indigo-600' : 'text-slate-400')} />
-                <span>{tab.label}</span>
-                {tab.badge !== undefined && (
-                  <span
-                    className={cn(
-                      'ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold',
-                      isActive ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-600'
-                    )}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <Button variant="outline" size="sm" onClick={handleRefreshAll}>
+          <RefreshCw className="mr-2 h-4 w-4" />
+          Refresh
+        </Button>
       </div>
 
-      {/* Main Tab Content */}
-      <div className="p-6 flex-1">
-        {/* ========================================================= */}
-        {/* TAB 1: POS TERMINALS MANAGEMENT */}
-        {/* ========================================================= */}
-        {activeTab === 'TERMINALS' && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Showroom POS Terminals</h2>
-                <p className="text-xs text-slate-500">
-                  Real-time status, active cashiers, drawer floats and full-screen terminal launching.
-                </p>
-              </div>
-            </div>
+      {/* Navigation Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {(
+          [
+            {
+              id: 'TERMINALS',
+              label: 'Terminal & Shift Desk',
+              icon: Monitor,
+              badge: pendingDayStarts.length + pendingCashMovements.length,
+            },
+            ...(isShowroomManager
+              ? [{ id: 'TOKENS' as const, label: 'Manager Auth Token', icon: Key, badge: 0 }]
+              : []),
+            {
+              id: 'RECONCILIATION' as const,
+              label: 'Day Close & Reconciliation',
+              icon: ShieldCheck,
+              badge: reconciliationQueue.length,
+            },
+            { id: 'REPORTS' as const, label: 'Shift History', icon: FileText, badge: 0 },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                'inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors',
+                active
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {tab.label}
+              {tab.badge > 0 && (
+                <span className="ml-1 rounded-full bg-amber-500 px-1.5 py-0.5 text-xs font-bold text-white">
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {terminals.map((term) => {
-                const isShiftOpen = !!term.currentSessionId;
-                return (
-                  <Card key={term.id} className="border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-                    <CardHeader className="p-4 border-b border-slate-100 bg-slate-50/50">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <div
-                            className={cn(
-                              'h-8 w-8 rounded-lg flex items-center justify-center font-bold text-xs',
-                              term.status === 'ACTIVE'
-                                ? 'bg-indigo-100 text-indigo-700'
-                                : 'bg-slate-200 text-slate-600'
-                            )}
-                          >
-                            <Monitor className="h-4 w-4" />
-                          </div>
-                          <div>
-                            <div className="text-xs font-bold text-slate-900">{term.terminalCode}</div>
-                            <div className="text-[11px] text-slate-500 truncate max-w-[170px]">
-                              {term.name}
-                            </div>
-                          </div>
-                        </div>
-
-                        <Badge
-                          variant={
-                            term.status === 'ACTIVE'
-                              ? isShiftOpen
-                                ? 'default'
-                                : 'outline'
-                              : 'destructive'
-                          }
-                          className="text-[10px] font-semibold"
-                        >
-                          {term.status === 'ACTIVE'
-                            ? isShiftOpen
-                              ? 'Shift Open'
-                              : 'Shift Closed'
-                            : term.status}
-                        </Badge>
-                      </div>
-                    </CardHeader>
-
-                    <CardContent className="p-4 space-y-3 text-xs">
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Assigned Cashier:</span>
-                        <span className="font-semibold text-slate-800">
-                          {term.currentCashierName || 'None (Idle)'}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Drawer Cash:</span>
-                        <span className="font-bold text-emerald-700">
-                          {formatCurrency(term.cashDrawerBalance)}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Today's Sales:</span>
-                        <span className="font-semibold text-slate-800">
-                          {formatCurrency(term.totalSalesToday)}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between py-1 text-[11px] text-slate-400">
-                        <span>IP / Node:</span>
-                        <span>{term.ipAddress || '127.0.0.1'}</span>
-                      </div>
-
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================= */}
-        {/* TAB 2: MANAGER AUTHORIZATION DESK */}
-        {/* ========================================================= */}
-        {activeTab === 'TOKENS' && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Manager Authorization Desk</h2>
-                <p className="text-xs text-slate-500">
-                  Generate secure, temporary, single-use verification tokens for exceptional POS operations.
-                </p>
-              </div>
-
-              <Button
-                onClick={() => {
-                  setGeneratedTokenResult(null);
-                  setIsTokenModalOpen(true);
-                }}
-                className="gap-1.5 text-xs bg-amber-600 hover:bg-amber-700 text-white font-semibold"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Generate Authorization Token</span>
-              </Button>
-            </div>
-
-            {/* Active Tokens Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {tokens
-                .filter((tok) => !tok.isUsed && !tok.isRevoked && new Date(tok.expiresAt) > new Date())
-                .slice(0, 6)
-                .map((tok) => {
-                const isExpired = new Date(tok.expiresAt) < new Date();
-                const isUsable = !tok.isUsed && !tok.isRevoked && !isExpired;
-                return (
-                  <Card
-                    key={tok.id}
-                    className={cn(
-                      'border shadow-xs transition-all',
-                      isUsable ? 'border-amber-300 bg-amber-50/20' : 'border-slate-200 bg-white opacity-80'
-                    )}
-                  >
-                    <CardContent className="p-4 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            'text-[10px] font-bold uppercase',
-                            tok.operationType === 'DISCOUNT' && 'border-amber-400 text-amber-800 bg-amber-50',
-                            tok.operationType === 'REFUND' && 'border-blue-400 text-blue-800 bg-blue-50',
-                            tok.operationType === 'VOID' && 'border-rose-400 text-rose-800 bg-rose-50'
-                          )}
-                        >
-                          {tok.operationType} AUTH
-                        </Badge>
-
-                        <Badge
-                          variant={isUsable ? 'default' : 'outline'}
-                          className={cn(
-                            'text-[10px]',
-                            isUsable
-                              ? 'bg-emerald-600 text-white'
-                              : tok.isUsed
-                              ? 'text-slate-500 border-slate-300'
-                              : 'text-rose-600 border-rose-300'
-                          )}
-                        >
-                          {tok.isUsed ? 'USED' : tok.isRevoked ? 'REVOKED' : isExpired ? 'EXPIRED' : 'ACTIVE'}
-                        </Badge>
-                      </div>
-
-                      <div className="flex items-center justify-between bg-slate-900 text-amber-400 px-3 py-2 rounded-lg font-mono font-bold text-sm tracking-wider">
-                        <span>{tok.token}</span>
-                        <button
-                          onClick={() => handleCopyToken(tok.token)}
-                          className="hover:text-white transition-colors"
-                          title="Copy Token"
-                        >
-                          {copiedToken === tok.token ? (
-                            <Check className="h-4 w-4 text-emerald-400" />
-                          ) : (
-                            <Copy className="h-4 w-4" />
-                          )}
-                        </button>
-                      </div>
-
-                      <div className="text-xs space-y-1 text-slate-600">
-                        {tok.approvedDiscountPercentage !== undefined && (
-                          <div className="flex justify-between">
-                            <span className="text-slate-400">Approved Discount:</span>
-                            <span className="font-bold text-slate-900">{tok.approvedDiscountPercentage}%</span>
-                          </div>
-                        )}
-                        {tok.targetReference && (
-                          <div className="flex justify-between">
-                            <span className="text-slate-400">Target Ref:</span>
-                            <span className="font-medium text-slate-800">{tok.targetReference}</span>
-                          </div>
-                        )}
-                        <div className="text-[11px] text-slate-500 italic">"{tok.reason}"</div>
-                      </div>
-
-                      <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-100 flex items-center justify-between">
-                        <span>Expires: {new Date(tok.expiresAt).toLocaleTimeString()}</span>
-                        <span>By {tok.managerName}</span>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-                })}
-            </div>
-
-            {/* Token Audit Table */}
-            <Card className="border-slate-200">
-              <CardHeader className="p-4 border-b border-slate-100 bg-slate-50/50">
-                <CardTitle className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Manager Authorization Token Audit Trail
+      {/* TAB 1: TERMINAL & SHIFT DESK */}
+      {activeTab === 'TERMINALS' && (
+        <div className="space-y-6">
+          {/* Active Terminal & Session Summary */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-slate-500">
+                  Registered POS Terminal
                 </CardTitle>
               </CardHeader>
-              <CardContent className="p-0">
-                <table className="w-full text-xs text-left text-slate-600">
-                  <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 border-b border-slate-200">
+              <CardContent>
+                {loadingTerminals ? (
+                  <p className="text-sm text-slate-400">Loading terminals...</p>
+                ) : terminals.length === 0 ? (
+                  <p className="text-sm text-slate-500">No active POS terminals configured.</p>
+                ) : (
+                  terminals.map((t) => (
+                    <div key={t.id} className="flex items-center justify-between">
+                      <div>
+                        <p className="font-semibold text-slate-900">{t.name}</p>
+                        <p className="text-xs font-mono text-slate-500">{t.terminalCode}</p>
+                      </div>
+                      <Badge className="bg-emerald-100 text-emerald-800">{t.status}</Badge>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="lg:col-span-2">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center justify-between text-sm font-medium text-slate-500">
+                  <span>Current Active / Pending Shift</span>
+                  {liveSession && getSessionStatusBadge(liveSession.status)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {!liveSession ? (
+                  <p className="text-sm text-slate-500">
+                    No active or pending POS shift right now. Waiting for Cashier Day Start request.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div>
+                      <p className="text-xs text-slate-500">Session / Cashier</p>
+                      <p className="font-mono text-sm font-semibold">{liveSession.sessionNumber}</p>
+                      <p className="text-xs text-slate-600">{liveSession.cashier.fullName}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Opening Float</p>
+                      <p className="font-mono text-sm font-semibold">
+                        {formatCurrency(Number(liveSession.openingFloat))}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Cash Sales / Refunds</p>
+                      <p className="font-mono text-sm font-semibold text-emerald-700">
+                        +{formatCurrency(Number(liveSession.cashSalesTotal))}
+                      </p>
+                      <p className="font-mono text-xs text-rose-600">
+                        -{formatCurrency(Number(liveSession.cashRefundsTotal))}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Expected Drawer Cash</p>
+                      <p className="font-mono text-base font-bold text-slate-900">
+                        {formatCurrency(Number(liveSession.expectedDrawerCash))}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Card: {formatCurrency(Number(liveSession.cardSalesTotal))} • Warranty:{' '}
+                        {liveSession.warrantyIssuedCount}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Pending Day Start Requests */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Clock className="h-4 w-4 text-amber-600" />
+                Pending Day Start Requests ({pendingDayStarts.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {pendingDayStarts.length === 0 ? (
+                <p className="text-sm text-slate-500">No pending Day Start requests.</p>
+              ) : (
+                <div className="space-y-3">
+                  {pendingDayStarts.map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex flex-col justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/60 p-4 sm:flex-row sm:items-center"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-semibold text-slate-900">
+                            {s.sessionNumber}
+                          </span>
+                          <Badge variant="outline">{s.terminal.terminalCode}</Badge>
+                          {getSessionStatusBadge(s.status)}
+                        </div>
+                        <p className="text-sm text-slate-700">
+                          Cashier: <span className="font-medium">{s.cashier.fullName}</span> (
+                          {s.cashier.email})
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Requested at {formatDateTime(s.requestedAt)}
+                        </p>
+                      </div>
+                      {isShowroomManager && (
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setRejectDayStartSession(s);
+                              setRejectReason('');
+                            }}
+                          >
+                            <XCircle className="mr-1.5 h-4 w-4 text-rose-600" />
+                            Reject
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setDayStartModalSession(s);
+                              setDayStartDenoms({ ...EMPTY_DENOMINATIONS });
+                              setDayStartNotes('');
+                              setConfirmZeroFloat(false);
+                            }}
+                          >
+                            <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                            Count Float & Approve
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Pending Midday Cash In / Cash Out Requests */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <ArrowUpRight className="h-4 w-4 text-blue-600" />
+                Pending Midday Cash In / Cash Out Requests ({pendingCashMovements.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {pendingCashMovements.length === 0 ? (
+                <p className="text-sm text-slate-500">No pending Cash In / Cash Out requests.</p>
+              ) : (
+                <div className="space-y-3">
+                  {pendingCashMovements.map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:flex-row sm:items-center"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            className={
+                              m.type === 'CASH_IN'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-blue-100 text-blue-800'
+                            }
+                          >
+                            {m.type === 'CASH_IN' ? (
+                              <ArrowDownRight className="mr-1 h-3.5 w-3.5" />
+                            ) : (
+                              <ArrowUpRight className="mr-1 h-3.5 w-3.5" />
+                            )}
+                            {m.type}
+                          </Badge>
+                          <span className="font-mono text-sm font-semibold">{m.movementNumber}</span>
+                          <span className="font-mono text-sm font-bold text-slate-900">
+                            {formatCurrency(Number(m.requestedAmount))}
+                          </span>
+                        </div>
+                        <p className="text-sm text-slate-700">
+                          Requested by {m.requestedBy.fullName} • {m.reason}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {m.session.sessionNumber} • {formatDateTime(m.requestedAt)}
+                        </p>
+                      </div>
+                      {isShowroomManager && (
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setRejectMovementItem(m);
+                              setRejectMovementReason('');
+                            }}
+                          >
+                            Reject
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setMovementModalItem(m);
+                              setMovementDenoms({ ...EMPTY_DENOMINATIONS });
+                              setMovementNotes('');
+                            }}
+                          >
+                            Count & Approve
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* TAB 2: MANAGER AUTH TOKEN DESK */}
+      {activeTab === 'TOKENS' && isShowroomManager && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Key className="h-4 w-4 text-slate-700" />
+                Active Daily Authorization Token
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-xs text-slate-500">
+                Required on the Standalone POS terminal strictly for <strong>Refunds</strong>,{' '}
+                <strong>Midday Cash In</strong>, and <strong>Midday Cash Out</strong>. Normal sales
+                and Warranty Claim replacements do not require this token.
+              </p>
+
+              {dailyTokenRes?.active && dailyTokenRes.token ? (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Badge className="bg-emerald-100 text-emerald-800">ACTIVE TODAY</Badge>
+                    <span className="font-mono text-xs text-slate-600">
+                      Ends with ••••{dailyTokenRes.token.tokenHint}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700">
+                    Issued by <strong>{dailyTokenRes.token.issuedBy.fullName}</strong> at{' '}
+                    {formatDateTime(dailyTokenRes.token.issuedAt)}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Expires at {formatDateTime(dailyTokenRes.token.expiresAt)}
+                  </p>
+                  <div className="pt-2">
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => {
+                        setIsRevokeModalOpen(true);
+                        setRevokeReason('');
+                      }}
+                    >
+                      <Ban className="mr-1.5 h-4 w-4" />
+                      Revoke Active Token
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-500">
+                  No active Daily Authorization Token for today ({dailyTokenRes?.businessDate}).
+                </div>
+              )}
+
+              <div className="space-y-2 border-t border-slate-200 pt-4">
+                <label className="text-xs font-medium text-slate-700">
+                  Issue / Replace Daily Token Reason (Optional)
+                </label>
+                <div className="flex gap-2">
+                  <Input
+                    value={tokenReason}
+                    onChange={(e) => setTokenReason(e.target.value)}
+                    placeholder="e.g., Morning opening authorization key"
+                  />
+                  <Button onClick={handleGenerateToken} disabled={generateToken.isPending}>
+                    {dailyTokenRes?.active ? 'Replace Token' : 'Generate Token'}
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">One-Time Token Display</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {issuedTokenOnce ? (
+                <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
+                    <AlertTriangle className="h-4 w-4" />
+                    Copy or note this token now. It is hashed on the server and will not be shown again.
+                  </div>
+                  <div className="flex items-center justify-between rounded border border-amber-200 bg-white px-3 py-2">
+                    <code className="font-mono text-sm font-bold text-slate-900">
+                      {issuedTokenOnce.rawToken}
+                    </code>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(issuedTokenOnce.rawToken);
+                        setCopiedToken(true);
+                        toast.success('Token copied to clipboard');
+                      }}
+                    >
+                      {copiedToken ? (
+                        <Check className="h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    Expires: {formatDateTime(issuedTokenOnce.expiresAt)}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500">
+                  When you generate or replace today&apos;s Daily Authorization Token, the plaintext
+                  token appears here once. Generating a replacement immediately invalidates any prior
+                  token.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* TAB 3: DAY CLOSE & RECONCILIATION */}
+      {activeTab === 'RECONCILIATION' && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Pending Day Close & Variance Approvals ({reconciliationQueue.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {reconciliationQueue.length === 0 ? (
+              <p className="text-sm text-slate-500">
+                No POS sessions currently awaiting Day Close reconciliation or variance approval.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {reconciliationQueue.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-semibold text-slate-900">
+                          {s.sessionNumber}
+                        </span>
+                        {getSessionStatusBadge(s.status)}
+                      </div>
+                      <p className="text-sm text-slate-700">
+                        Cashier: {s.cashier.fullName} • Expected Drawer Cash:{' '}
+                        <strong>{formatCurrency(Number(s.expectedDrawerCash))}</strong>
+                      </p>
+                      {s.varianceAmount !== null && (
+                        <p className="text-xs font-medium text-rose-700">
+                          Submitted Closing: {formatCurrency(Number(s.actualClosingCash ?? 0))} •
+                          Variance: {formatCurrency(Number(s.varianceAmount))}
+                        </p>
+                      )}
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setReconcileSessionId(s.id);
+                        setClosingDenoms({ ...EMPTY_DENOMINATIONS });
+                        setVarianceReason('');
+                        setVarianceDecisionNotes('');
+                      }}
+                    >
+                      {s.status === 'PENDING_RECONCILIATION'
+                        ? 'Count & Reconcile'
+                        : 'Review Variance'}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* TAB 4: SHIFT HISTORY */}
+      {activeTab === 'REPORTS' && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">POS Shift History</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {loadingSessions ? (
+              <p className="text-sm text-slate-400">Loading shift history...</p>
+            ) : sessions.length === 0 ? (
+              <p className="text-sm text-slate-500">No POS sessions recorded yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                     <tr>
-                      <th className="px-4 py-2.5">Token Code</th>
-                      <th className="px-4 py-2.5">Operation</th>
-                      <th className="px-4 py-2.5">Target / Parameter</th>
-                      <th className="px-4 py-2.5">Reason</th>
-                      <th className="px-4 py-2.5">Status</th>
-                      <th className="px-4 py-2.5">Used By Cashier</th>
-                      <th className="px-4 py-2.5">Timestamp</th>
+                      <th className="py-2 pr-3">Session</th>
+                      <th className="py-2 pr-3">Date</th>
+                      <th className="py-2 pr-3">Cashier</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 pr-3 text-right">Opening</th>
+                      <th className="py-2 pr-3 text-right">Cash Sales</th>
+                      <th className="py-2 pr-3 text-right">Expected</th>
+                      <th className="py-2 text-right">Variance</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {tokens.map((t) => (
-                      <tr key={t.id} className="hover:bg-slate-50/60">
-                        <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">{t.token}</td>
-                        <td className="px-4 py-2.5 font-semibold text-slate-800">{t.operationType}</td>
-                        <td className="px-4 py-2.5">
-                          {t.approvedDiscountPercentage ? `${t.approvedDiscountPercentage}% max` : t.targetReference || '—'}
+                    {sessions.map((s) => (
+                      <tr key={s.id} className="hover:bg-slate-50">
+                        <td className="py-2.5 pr-3 font-mono font-medium">{s.sessionNumber}</td>
+                        <td className="py-2.5 pr-3">{s.businessDate}</td>
+                        <td className="py-2.5 pr-3">{s.cashier.fullName}</td>
+                        <td className="py-2.5 pr-3">{getSessionStatusBadge(s.status)}</td>
+                        <td className="py-2.5 pr-3 text-right font-mono">
+                          {formatCurrency(Number(s.openingFloat))}
                         </td>
-                        <td className="px-4 py-2.5 max-w-[200px] truncate" title={t.reason}>
-                          {t.reason}
+                        <td className="py-2.5 pr-3 text-right font-mono">
+                          {formatCurrency(Number(s.cashSalesTotal))}
                         </td>
-                        <td className="px-4 py-2.5">
-                          <span
-                            className={cn(
-                              'px-2 py-0.5 rounded-full text-[10px] font-bold',
-                              t.isUsed
-                                ? 'bg-slate-100 text-slate-700'
-                                : t.isRevoked
-                                ? 'bg-rose-100 text-rose-700'
-                                : new Date(t.expiresAt) < new Date()
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-emerald-100 text-emerald-800'
-                            )}
-                          >
-                            {t.isUsed ? 'USED' : t.isRevoked ? 'REVOKED' : new Date(t.expiresAt) < new Date() ? 'EXPIRED' : 'ACTIVE'}
-                          </span>
+                        <td className="py-2.5 pr-3 text-right font-mono">
+                          {formatCurrency(Number(s.expectedDrawerCash))}
                         </td>
-                        <td className="px-4 py-2.5">{t.usedByCashierName || '—'}</td>
-                        <td className="px-4 py-2.5 text-slate-400">{formatDateTime(t.createdAt)}</td>
+                        <td className="py-2.5 text-right font-mono">
+                          {s.varianceAmount !== null ? formatCurrency(Number(s.varianceAmount)) : '—'}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {/* ========================================================= */}
-        {/* TAB 3: SHOWROOM OFFERS MANAGEMENT */}
-        {/* ========================================================= */}
-        {activeTab === 'OFFERS' && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Showroom Clearance Offers</h2>
-                <p className="text-xs text-slate-500">
-                  Product-specific stock clearance offers. Submitted to Sales Manager for authorization.
-                </p>
-              </div>
-
-              <Button
-                onClick={() => setIsOfferModalOpen(true)}
-                className="gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Create Stock Clearance Offer</span>
-              </Button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {offers.map((offer) => {
-                return (
-                  <Card key={offer.id} className="border-slate-200 shadow-xs flex flex-col justify-between">
-                    <CardHeader className="p-4 border-b border-slate-100 bg-slate-50/50">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono font-bold text-slate-500 uppercase">
-                          {offer.offerCode}
-                        </span>
-                        <Badge
-                          variant={
-                            offer.status === 'APPROVED'
-                              ? 'default'
-                              : offer.status === 'PENDING_APPROVAL'
-                              ? 'outline'
-                              : 'destructive'
-                          }
-                          className={cn(
-                            'text-[10px] font-bold',
-                            offer.status === 'APPROVED' && 'bg-emerald-600 text-white',
-                            offer.status === 'PENDING_APPROVAL' && 'bg-amber-50 text-amber-700 border-amber-300'
-                          )}
-                        >
-                          {offer.status.replace('_', ' ')}
-                        </Badge>
-                      </div>
-                      <CardTitle className="text-xs font-bold text-slate-900 mt-1 line-clamp-1">
-                        {offer.offerName}
-                      </CardTitle>
-                    </CardHeader>
-
-                    <CardContent className="p-4 space-y-2.5 text-xs flex-1">
-                      <div>
-                        <div className="text-[11px] font-semibold text-slate-800 line-clamp-1">
-                          {offer.productName}
-                        </div>
-                        <div className="text-[10px] font-mono text-slate-400">SKU: {offer.productSku}</div>
-                      </div>
-
-                      <div className="flex items-center justify-between bg-slate-50 p-2 rounded-lg border border-slate-100">
-                        <div>
-                          <div className="text-[10px] text-slate-400 line-through">
-                            {formatCurrency(offer.originalPrice)}
-                          </div>
-                          <div className="text-sm font-bold text-emerald-700">
-                            {formatCurrency(offer.offerPrice)}
-                          </div>
-                        </div>
-                        <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 font-bold">
-                          {offer.discountPercentage}% OFF
-                        </Badge>
-                      </div>
-
-                      <div className="flex items-center justify-between text-[11px] text-slate-500">
-                        <span>Duration:</span>
-                        <span className="font-medium text-slate-700">
-                          {offer.startDate} to {offer.endDate}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between text-[11px] text-slate-500">
-                        <span>Sold / Cap:</span>
-                        <span className="font-semibold text-slate-800">
-                          {offer.soldQuantity} {offer.maxQuantity ? `/ ${offer.maxQuantity}` : 'units (unlimited)'}
-                        </span>
-                      </div>
-
-                      {offer.rejectionReason && (
-                        <div className="p-2 bg-rose-50 border border-rose-200 rounded-md text-[11px] text-rose-700">
-                          <span className="font-bold">Sales Mgr Rejection Reason:</span> {offer.rejectionReason}
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================= */}
-        {/* TAB 4: SHIFT MANAGEMENT & CASH RECONCILIATION */}
-        {/* ========================================================= */}
-        {activeTab === 'RECONCILIATION' && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Shift & Cash Reconciliation</h2>
-                <p className="text-xs text-slate-500">
-                  Enforces mathematical formula: Opening Cash + Cash Sales + Cash In - Cash Out - Cash Refunds - Cash Handover
-                </p>
-              </div>
-            </div>
-
-            {/* Formula Explanation Card */}
-            <Card className="border-indigo-200 bg-indigo-50/40">
-              <CardContent className="p-4 text-xs space-y-1">
-                <div className="font-bold text-indigo-950 flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-indigo-600" />
-                  <span>Authoritative Expected Cash Equation</span>
-                </div>
-                <div className="font-mono text-[11px] text-indigo-900 bg-white/80 p-2 rounded border border-indigo-200">
-                  Expected Closing Cash = Opening Float + Total Cash Sales + Cash In - Cash Out - Cash Refunds - Cash Handover
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  Card payments, cheques, and bank transfers are segregated and excluded from physical drawer balance calculations.
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Sessions Table */}
-            <Card className="border-slate-200">
-              <CardHeader className="p-4 border-b border-slate-100 bg-slate-50/50">
-                <CardTitle className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Showroom Cashier Shifts & Reconciliation Audits
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-0">
-                <table className="w-full text-xs text-left text-slate-600">
-                  <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 border-b border-slate-200">
-                    <tr>
-                      <th className="px-4 py-2.5">Session / Terminal</th>
-                      <th className="px-4 py-2.5">Cashier</th>
-                      <th className="px-4 py-2.5 text-right">Opening</th>
-                      <th className="px-4 py-2.5 text-right">Cash In / Out</th>
-                      <th className="px-4 py-2.5 text-right">Cash Sales</th>
-                      <th className="px-4 py-2.5 text-right">Expected</th>
-                      <th className="px-4 py-2.5 text-right">Counted Actual</th>
-                      <th className="px-4 py-2.5 text-right">Discrepancy</th>
-                      <th className="px-4 py-2.5 text-center">Status</th>
-                      <th className="px-4 py-2.5 text-right">Manager Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {sessions.map((sess) => {
-                      const diff = sess.cashDifference ?? 0;
-                      return (
-                        <tr key={sess.id} className="hover:bg-slate-50/60">
-                          <td className="px-4 py-3">
-                            <div className="font-mono font-semibold text-slate-900">{sess.sessionNumber}</div>
-                            <div className="text-[10px] text-slate-400">{sess.terminalCode || 'TERM-SR-01'}</div>
-                          </td>
-                          <td className="px-4 py-3 font-medium text-slate-800">{sess.cashierName}</td>
-                          <td className="px-4 py-3 text-right">{formatCurrency(sess.openingBalance)}</td>
-                          <td className="px-4 py-3 text-right">
-                            <span className="text-emerald-700">+{formatCurrency(sess.cashInTotal)}</span> /{' '}
-                            <span className="text-rose-700">-{formatCurrency(sess.cashOutTotal)}</span>
-                          </td>
-                          <td className="px-4 py-3 text-right font-semibold text-slate-900">
-                            {formatCurrency(sess.totalSales)}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono font-semibold text-indigo-900">
-                            {sess.expectedCash !== undefined ? formatCurrency(sess.expectedCash) : '—'}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900">
-                            {sess.actualCash !== undefined ? formatCurrency(sess.actualCash) : '—'}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono font-bold">
-                            {diff === 0 ? (
-                              <span className="text-emerald-600">Balanced (0.00)</span>
-                            ) : diff > 0 ? (
-                              <span className="text-blue-600">+{formatCurrency(diff)} (Over)</span>
-                            ) : (
-                              <span className="text-rose-600">{formatCurrency(diff)} (Short)</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <Badge
-                              variant={sess.status === 'OPEN' ? 'default' : 'outline'}
-                              className={cn(
-                                'text-[10px]',
-                                sess.status === 'OPEN' && 'bg-emerald-600 text-white',
-                                sess.reconciliationStatus === 'APPROVED' && 'border-emerald-500 text-emerald-800 bg-emerald-50'
-                              )}
-                            >
-                              {sess.reconciliationStatus || sess.status}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            {sess.status === 'CLOSED' && sess.reconciliationStatus !== 'APPROVED' ? (
-                              <div className="flex items-center justify-end gap-1.5">
-                                <ConfirmButton
-                                  size="sm"
-                                  confirmTitle="Approve Cash Reconciliation?"
-                                  confirmMessage="Are you sure you want to approve this shift reconciliation? Any cash shortage or surplus will be finalized."
-                                  confirmLabel="Approve Reconciliation"
-                                  variant="success"
-                                  onConfirm={() => handleReviewReconciliation(sess.id, true)}
-                                  className="h-7 px-2 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white"
-                                >
-                                  Approve
-                                </ConfirmButton>
-                                <ConfirmButton
-                                  size="sm"
-                                  variant="outline"
-                                  confirmTitle="Request Shift Cash Recount?"
-                                  confirmMessage="Are you sure you want to reject this reconciliation and request a physical recount from the cashier?"
-                                  confirmLabel="Request Recount"
-                                  confirmVariant="destructive"
-                                  onConfirm={() => handleReviewReconciliation(sess.id, false)}
-                                  className="h-7 px-2 text-[11px] text-rose-700 border-rose-300 hover:bg-rose-50"
-                                >
-                                  Recount
-                                </ConfirmButton>
-                              </div>
-                            ) : (
-                              <span className="text-[10px] text-slate-400">
-                                {sess.reconciliationApprovedByName ? `Approved by ${sess.reconciliationApprovedByName}` : '—'}
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {/* ========================================================= */}
-        {/* TAB 6: DAY-END & COMPREHENSIVE POS REPORTS */}
-        {/* ========================================================= */}
-        {activeTab === 'REPORTS' && (
-          <DayEndPOSReportContent
-            reportDate={reportDate}
-            onReportDateChange={setReportDate}
-            summary={dayEndSummary}
-          />
-        )}
-      </div>
-
-      {/* ========================================================= */}
-      {/* MODAL 1: TOKEN GENERATION DIALOG */}
-      {/* ========================================================= */}
-      <Dialog open={isTokenModalOpen} onOpenChange={setIsTokenModalOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-sm font-bold flex items-center gap-2 text-slate-900">
-              <Key className="h-4 w-4 text-amber-600" />
-              <span>Issue Manager Authorization Token</span>
-            </DialogTitle>
-          </DialogHeader>
-
-          {generatedTokenResult ? (
-            <div className="space-y-4 py-2">
-              <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <div className="flex items-center justify-between gap-3 text-xs">
-                  <span className="font-semibold text-slate-600">Authorization Type</span>
-                  <span className="font-bold text-slate-900">{generatedTokenResult.operationType} Auth</span>
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-600">Authorization Token</label>
-                  <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-900 p-3 font-mono text-lg font-extrabold tracking-widest text-amber-400">
-                    <span>{generatedTokenResult.token}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyToken(generatedTokenResult.token)}
-                      className="text-slate-400 hover:text-white"
-                      aria-label="Copy authorization token"
-                    >
-                      <Copy className="h-5 w-5" />
-                    </button>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-3 text-xs">
-                  <span className="font-semibold text-slate-600">Token Validity Duration</span>
-                  <span className="font-bold text-slate-900">{tokenValidityMins} minutes</span>
-                </div>
-              </div>
-
-              <DialogFooter>
-                <Button
-                  onClick={() => setIsTokenModalOpen(false)}
-                  className="w-full text-xs bg-slate-800 hover:bg-slate-900 text-white"
-                >
-                  Done
-                </Button>
-              </DialogFooter>
-            </div>
-          ) : (
-            <div className="space-y-3.5 py-2">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Token Type <span className="text-rose-500">*</span>
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['DISCOUNT'] as POSManagerTokenType[]).map((op) => (
-                    <button
-                      key={op}
-                      type="button"
-                      onClick={() => setTokenOpType(op)}
-                      className={cn(
-                        'px-2 py-2 text-xs font-bold rounded-lg border transition-colors',
-                        tokenOpType === op
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      )}
-                    >
-                      {op} AUTH
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Token Validity Duration
-                </label>
-                <select
-                  value={tokenValidityMins}
-                  onChange={(e) => setTokenValidityMins(Number(e.target.value))}
-                  className="w-full text-xs h-9 rounded-md border border-slate-300 bg-white px-3"
-                >
-                  <option value={10}>10 Minutes</option>
-                  <option value={15}>15 Minutes (Standard)</option>
-                  <option value={30}>30 Minutes</option>
-                  <option value={60}>1 Hour</option>
-                </select>
-              </div>
-
-              <DialogFooter className="pt-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsTokenModalOpen(false)}
-                  className="text-xs"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleGenerateToken}
-                  className="text-xs bg-amber-600 hover:bg-amber-700 text-white font-semibold"
-                >
-                  Generate Token
-                </Button>
-              </DialogFooter>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* ========================================================= */}
-      {/* MODAL 2: CREATE SHOWROOM CLEARANCE OFFER */}
-      {/* ========================================================= */}
-      <Dialog open={isOfferModalOpen} onOpenChange={setIsOfferModalOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-sm font-bold flex items-center gap-2 text-slate-900">
-              <Tag className="h-4 w-4 text-indigo-600" />
-              <span>Create Product Stock Clearance Offer</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Propose special clearance pricing. This request will be routed to the Sales Manager for approval.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-3 py-2 text-xs">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Select Power Tool / Product <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={offerProductId}
-                onChange={(e) => {
-                  setOfferProductId(e.target.value);
-                  const prod = products.find((p) => p.id === e.target.value);
-                  if (prod) {
-                    setOfferPrice(Math.round(prod.pricing.currentSellingPrice * 0.85));
-                  }
-                }}
-                className="w-full h-9 rounded-md border border-slate-300 bg-white px-3 text-xs"
-              >
-                <option value="">-- Choose from Product Master --</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.sku}) - Current: LKR {p.pricing.currentSellingPrice.toLocaleString()}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {selectedOfferProduct && (
-              <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 grid grid-cols-2 gap-2 text-slate-600">
-                <div>
-                  <span className="text-[10px] text-slate-400 block">Catalog Price</span>
-                  <span className="font-bold text-slate-800">
-                    {formatCurrency(selectedOfferProduct.pricing.currentSellingPrice)}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-400 block">Min Floor Limit</span>
-                  <span className="font-semibold text-slate-600">
-                    {formatCurrency(selectedOfferProduct.pricing.minimumSellingPrice)}
-                  </span>
-                </div>
               </div>
             )}
+          </CardContent>
+        </Card>
+      )}
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Proposed Clearance Price (LKR) <span className="text-rose-500">*</span>
-                </label>
-                <Input
-                  type="number"
-                  value={offerPrice || ''}
-                  onChange={(e) => setOfferPrice(Number(e.target.value))}
-                  className="h-9 text-xs font-semibold"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Computed Discount (%)
-                </label>
-                <div className="h-9 px-3 bg-emerald-50 border border-emerald-200 rounded-md flex items-center font-bold text-emerald-800">
-                  {calculatedOfferDiscountPct}% OFF
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Offer Display Name</label>
-              <Input
-                value={offerName}
-                onChange={(e) => setOfferName(e.target.value)}
-                placeholder="e.g. 2026 Q1 Floor Clearance Sale"
-                className="h-9 text-xs"
+      {/* MODAL: Approve Day Start with 11-Denomination Float */}
+      <Dialog
+        open={Boolean(dayStartModalSession)}
+        onOpenChange={(open) => !open && setDayStartModalSession(null)}
+      >
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Approve Day Start & Count Opening Float</DialogTitle>
+            <DialogDescription>
+              Session {dayStartModalSession?.sessionNumber} • Cashier:{' '}
+              {dayStartModalSession?.cashier.fullName}
+            </DialogDescription>
+          </DialogHeader>
+          <CashDenominationCounter value={dayStartDenoms} onChange={setDayStartDenoms} />
+          <div className="space-y-3 pt-2">
+            <label className="flex items-center gap-2 text-xs text-slate-600">
+              <input
+                type="checkbox"
+                checked={confirmZeroFloat}
+                onChange={(e) => setConfirmZeroFloat(e.target.checked)}
               />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Start Date</label>
-                <Input
-                  type="date"
-                  value={offerStartDate}
-                  onChange={(e) => setOfferStartDate(e.target.value)}
-                  className="h-9 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">End Date</label>
-                <Input
-                  type="date"
-                  value={offerEndDate}
-                  onChange={(e) => setOfferEndDate(e.target.value)}
-                  className="h-9 text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Max Units Cap (Optional)
-                </label>
-                <Input
-                  type="number"
-                  value={offerMaxQty}
-                  onChange={(e) => setOfferMaxQty(Number(e.target.value))}
-                  placeholder="e.g. 10"
-                  className="h-9 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Clearance Reason</label>
-                <select
-                  value={offerReason}
-                  onChange={(e) => setOfferReason(e.target.value as any)}
-                  className="w-full h-9 rounded-md border border-slate-300 bg-white px-3 text-xs"
-                >
-                  <option value="STOCK_CLEARANCE">Stock Clearance (Slow Moving)</option>
-                  <option value="PROMOTIONAL">Showroom Floor Promo</option>
-                  <option value="DAMAGED_BOX">Damaged Box / Display Unit</option>
-                  <option value="SEASONAL">Seasonal Campaign</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Internal Notes for Sales Manager
-              </label>
-              <Input
-                value={offerNotes}
-                onChange={(e) => setOfferNotes(e.target.value)}
-                placeholder="e.g. Freeing shelf space for incoming shipment"
-                className="h-9 text-xs"
-              />
-            </div>
+              Confirm zero opening float (only if drawer starts with LKR 0.00)
+            </label>
+            <Input
+              value={dayStartNotes}
+              onChange={(e) => setDayStartNotes(e.target.value)}
+              placeholder="Optional handover notes"
+            />
           </div>
-
-          <DialogFooter className="pt-2">
-            <Button variant="outline" size="sm" onClick={() => setIsOfferModalOpen(false)}>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDayStartModalSession(null)}>
               Cancel
             </Button>
-            <Button
-              size="sm"
-              onClick={handleCreateOffer}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
-            >
-              Submit for Approval
+            <Button onClick={handleApproveDayStart} disabled={approveDayStart.isPending}>
+              Confirm Opening Float & Open Shift
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ========================================================= */}
-      {/* MODAL 3: AUDITED REFUND WITH RETURN CONDITIONS */}
-      {/* ========================================================= */}
-      <Dialog open={isRefundModalOpen} onOpenChange={setIsRefundModalOpen}>
-        <DialogContent className="max-w-lg">
+      {/* MODAL: Reject Day Start */}
+      <Dialog
+        open={Boolean(rejectDayStartSession)}
+        onOpenChange={(open) => !open && setRejectDayStartSession(null)}
+      >
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-sm font-bold flex items-center gap-2 text-slate-900">
-              <RotateCcw className="h-4 w-4 text-blue-600" />
-              <span>Process POS Transaction Refund</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Select return condition for each item. Available stock is updated according to condition.
-            </DialogDescription>
+            <DialogTitle>Reject Day Start Request</DialogTitle>
+            <DialogDescription>{rejectDayStartSession?.sessionNumber}</DialogDescription>
           </DialogHeader>
-
-          {selectedTxForAction && (
-            <div className="space-y-4 py-2 text-xs">
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                <div className="flex justify-between font-bold text-slate-900">
-                  <span>Receipt: {selectedTxForAction.receiptNumber}</span>
-                  <span>Total: {formatCurrency(selectedTxForAction.totalAmount)}</span>
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  Customer: {selectedTxForAction.customerName} &bull; Payment: {selectedTxForAction.paymentMethod}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="font-semibold text-slate-700 block">Items & Return Condition</label>
-                {selectedTxForAction.items.map((it) => (
-                  <div key={it.productId} className="p-2.5 border border-slate-200 rounded-lg space-y-2">
-                    <div className="flex justify-between font-semibold text-slate-800">
-                      <span>{it.productNameSnapshot}</span>
-                      <span>{it.quantity} purchased</span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Qty to Refund</span>
-                        <Input
-                          type="number"
-                          min={0}
-                          max={it.quantity}
-                          value={refundItemsCondition[it.productId]?.qty ?? it.quantity}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setRefundItemsCondition((prev) => ({
-                              ...prev,
-                              [it.productId]: {
-                                qty: val,
-                                condition: prev[it.productId]?.condition || 'RESTOCKABLE',
-                              },
-                            }));
-                          }}
-                          className="h-8 text-xs"
-                        />
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Inventory Condition</span>
-                        <select
-                          value={refundItemsCondition[it.productId]?.condition || 'RESTOCKABLE'}
-                          onChange={(e) => {
-                            const cond = e.target.value as POSRefundCondition;
-                            setRefundItemsCondition((prev) => ({
-                              ...prev,
-                              [it.productId]: {
-                                qty: prev[it.productId]?.qty ?? it.quantity,
-                                condition: cond,
-                              },
-                            }));
-                          }}
-                          className="w-full h-8 rounded border border-slate-300 text-xs px-2 bg-white"
-                        >
-                          <option value="RESTOCKABLE">Restockable (Back to Available)</option>
-                          <option value="DAMAGED">Damaged (To Damaged Stock)</option>
-                          <option value="REQUIRES_INSPECTION">Inspection Holding</option>
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Refund Reason <span className="text-rose-500">*</span>
-                </label>
-                <Input
-                  value={refundReasonInput}
-                  onChange={(e) => setRefundReasonInput(e.target.value)}
-                  placeholder="e.g. Customer returned sealed unit with original receipt"
-                  className="h-9 text-xs"
-                />
-              </div>
-
-              <DialogFooter className="pt-2">
-                <Button variant="outline" size="sm" onClick={() => setIsRefundModalOpen(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleExecuteRefund}
-                  className="bg-blue-600 hover:bg-blue-700 text-white font-semibold"
-                >
-                  Confirm Refund
-                </Button>
-              </DialogFooter>
-            </div>
-          )}
+          <Input
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="Reason for rejecting Day Start request"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectDayStartSession(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleRejectDayStart}
+              disabled={rejectDayStart.isPending}
+            >
+              Reject Request
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ========================================================= */}
-      {/* MODAL 4: AUDITED TRANSACTION VOID */}
-      {/* ========================================================= */}
-      <Dialog open={isVoidModalOpen} onOpenChange={setIsVoidModalOpen}>
-        <DialogContent className="max-w-md">
+      {/* MODAL: Revoke Daily Token */}
+      <Dialog open={isRevokeModalOpen} onOpenChange={setIsRevokeModalOpen}>
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-sm font-bold flex items-center gap-2 text-rose-600">
-              <Ban className="h-4 w-4" />
-              <span>Void POS Transaction</span>
+            <DialogTitle>Revoke Active Daily Authorization Token</DialogTitle>
+            <DialogDescription>
+              This immediately blocks Refunds and Cash In/Out authorizations until a new token is generated.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            value={revokeReason}
+            onChange={(e) => setRevokeReason(e.target.value)}
+            placeholder="Reason for revoking token"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsRevokeModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={handleRevokeToken} disabled={revokeToken.isPending}>
+              Revoke Token
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL: Approve Midday Cash In / Cash Out with 11-Denomination Count */}
+      <Dialog
+        open={Boolean(movementModalItem)}
+        onOpenChange={(open) => !open && setMovementModalItem(null)}
+      >
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Approve {movementModalItem?.type} ({movementModalItem?.movementNumber})
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Voids an unsettled transaction. Completely cancels payment and reverses Showroom stock reservations.
+            <DialogDescription>
+              Requested Amount: {formatCurrency(Number(movementModalItem?.requestedAmount ?? 0))} •{' '}
+              {movementModalItem?.reason}
+            </DialogDescription>
+          </DialogHeader>
+          <CashDenominationCounter value={movementDenoms} onChange={setMovementDenoms} />
+          <Input
+            value={movementNotes}
+            onChange={(e) => setMovementNotes(e.target.value)}
+            placeholder="Optional approval remarks"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMovementModalItem(null)}>
+              Cancel
+            </Button>
+            <Button onClick={handleApproveMovement} disabled={approveMovement.isPending}>
+              Confirm Count & Approve
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL: Reject Cash Movement */}
+      <Dialog
+        open={Boolean(rejectMovementItem)}
+        onOpenChange={(open) => !open && setRejectMovementItem(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reject {rejectMovementItem?.movementNumber}</DialogTitle>
+          </DialogHeader>
+          <Input
+            value={rejectMovementReason}
+            onChange={(e) => setRejectMovementReason(e.target.value)}
+            placeholder="Reason for rejecting cash movement"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectMovementItem(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleRejectMovement}
+              disabled={rejectMovement.isPending}
+            >
+              Reject Request
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL: Day Close Reconciliation & Sales Manager Variance Decision */}
+      <Dialog
+        open={Boolean(reconcileSessionId)}
+        onOpenChange={(open) => !open && setReconcileSessionId(null)}
+      >
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Day Close Reconciliation — {reconciliationDetail?.sessionNumber ?? '...'}
+            </DialogTitle>
+            <DialogDescription>
+              Authoritative backend cash summary and 11-denomination physical count.
             </DialogDescription>
           </DialogHeader>
 
-          {selectedTxForAction && (
-            <div className="space-y-3 py-2 text-xs">
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-900">
-                <div className="font-bold">Receipt: {selectedTxForAction.receiptNumber}</div>
-                <div>Amount: {formatCurrency(selectedTxForAction.totalAmount)}</div>
-                <div className="text-[11px] text-rose-700 mt-1">
-                  Warning: Voids cancel unfinalized transactions. For finalized sales, use Refund.
+          {loadingReconciliation || !reconciliationDetail ? (
+            <p className="text-sm text-slate-500">Loading reconciliation summary...</p>
+          ) : (
+            <div className="space-y-5">
+              {/* Ledger Breakdown */}
+              <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
+                <div>
+                  <p className="text-xs text-slate-500">Opening Float</p>
+                  <p className="font-mono text-sm font-semibold">
+                    {formatCurrency(Number(reconciliationDetail.ledgerSummary.openingFloat))}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Approved Cash In</p>
+                  <p className="font-mono text-sm font-semibold text-emerald-700">
+                    +{formatCurrency(Number(reconciliationDetail.ledgerSummary.totalApprovedCashIn))}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Cash Sales</p>
+                  <p className="font-mono text-sm font-semibold text-emerald-700">
+                    +{formatCurrency(Number(reconciliationDetail.ledgerSummary.totalCashSales))}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Cash Refunds</p>
+                  <p className="font-mono text-sm font-semibold text-rose-700">
+                    -{formatCurrency(Number(reconciliationDetail.ledgerSummary.totalCashRefunds))}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Approved Cash Out</p>
+                  <p className="font-mono text-sm font-semibold text-rose-700">
+                    -{formatCurrency(Number(reconciliationDetail.ledgerSummary.totalApprovedCashOut))}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Expected Drawer Cash</p>
+                  <p className="font-mono text-base font-bold text-slate-900">
+                    {formatCurrency(Number(reconciliationDetail.ledgerSummary.expectedDrawerCash))}
+                  </p>
                 </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Void Reason <span className="text-rose-500">*</span>
-                </label>
-                <Input
-                  value={voidReasonInput}
-                  onChange={(e) => setVoidReasonInput(e.target.value)}
-                  placeholder="e.g. Cashier scanned duplicate item right before checkout"
-                  className="h-9 text-xs"
-                />
-              </div>
+              {/* Prior Attempts History */}
+              {reconciliationDetail.reconciliationAttempts.length > 0 && (
+                <div className="space-y-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Reconciliation Attempt History
+                  </h4>
+                  {reconciliationDetail.reconciliationAttempts.map((a) => (
+                    <div
+                      key={a.id}
+                      className="rounded border border-slate-200 bg-white p-3 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between font-semibold">
+                        <span>
+                          Attempt #{a.attemptNumber} by {a.submittedBy.fullName}
+                        </span>
+                        <Badge variant="outline">{a.decision}</Badge>
+                      </div>
+                      <p>
+                        Expected: {formatCurrency(Number(a.expectedDrawerCash))} • Actual:{' '}
+                        {formatCurrency(Number(a.actualClosingCash))} • Variance:{' '}
+                        <strong>{formatCurrency(Number(a.varianceAmount))}</strong> ({a.varianceType})
+                      </p>
+                      {a.varianceReason && <p className="text-slate-600">Reason: {a.varianceReason}</p>}
+                      {a.decisionNotes && (
+                        <p className="text-slate-600">Manager Note: {a.decisionNotes}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
 
-              <DialogFooter className="pt-2">
-                <Button variant="outline" size="sm" onClick={() => setIsVoidModalOpen(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleExecuteVoid}
-                  className="bg-rose-600 hover:bg-rose-700 text-white font-semibold"
-                >
-                  Confirm Void
-                </Button>
-              </DialogFooter>
+              {/* Showroom Manager Closing Count Form */}
+              {reconciliationDetail.status === 'PENDING_RECONCILIATION' && isShowroomManager && (
+                <div className="space-y-3 border-t border-slate-200 pt-4">
+                  <CashDenominationCounter
+                    value={closingDenoms}
+                    onChange={setClosingDenoms}
+                    expectedAmount={Number(reconciliationDetail.ledgerSummary.expectedDrawerCash)}
+                  />
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-slate-700">
+                      Variance Reason (Mandatory if Actual ≠ Expected)
+                    </label>
+                    <Input
+                      value={varianceReason}
+                      onChange={(e) => setVarianceReason(e.target.value)}
+                      placeholder="Explain any cash shortage or surplus (min 10 characters)"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button variant="outline" onClick={() => setReconcileSessionId(null)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      onClick={handleSubmitReconciliation}
+                      disabled={reconcileSession.isPending}
+                    >
+                      Submit Closing Count
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Variance Decision Form (Manager / Director / Sales Manager) */}
+              {reconciliationDetail.status === 'PENDING_VARIANCE_APPROVAL' && canApproveVariance && (
+                <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-800">
+                      Variance Decision Notes
+                    </label>
+                    <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px]">
+                      Authorized Decision
+                    </Badge>
+                  </div>
+                  <Input
+                    value={varianceDecisionNotes}
+                    onChange={(e) => setVarianceDecisionNotes(e.target.value)}
+                    placeholder="Enter approval notes or recount instructions"
+                    className="bg-white"
+                  />
+                  <div className="flex flex-wrap justify-end gap-2 pt-1">
+                    <Button
+                      variant="outline"
+                      onClick={() => handleDecideVariance('REJECT_RECOUNT')}
+                      disabled={decideVariance.isPending}
+                      className="border-rose-300 text-rose-700 hover:bg-rose-50 font-semibold gap-1.5"
+                    >
+                      <XCircle className="h-4 w-4" />
+                      <span>Request Recount</span>
+                    </Button>
+                    <Button
+                      onClick={() => handleDecideVariance('APPROVE')}
+                      disabled={decideVariance.isPending}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm gap-1.5 px-5"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>Approve Variance &amp; Close Shift</span>
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </DialogContent>
@@ -1467,4 +1180,3 @@ export function ShowroomManagerHub() {
     </div>
   );
 }
-

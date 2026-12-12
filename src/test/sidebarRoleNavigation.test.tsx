@@ -96,7 +96,7 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.queryByTitle('Administration')).not.toBeInTheDocument();
     });
 
-    it('FINANCE_MANAGER cannot see Inventory or Administration categories', () => {
+    it('FINANCE_MANAGER sees finance menus and only commission configuration in Administration', () => {
       setupSidebarForRole('FINANCE_MANAGER');
 
       expect(screen.getByTitle('Dashboard & Quick Links')).toBeInTheDocument();
@@ -104,9 +104,12 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.getByTitle('Enterprise Reports')).toBeInTheDocument();
       expect(screen.getByTitle('Approvals & Warranty')).toBeInTheDocument();
 
-      // Unauthorized categories hidden
       expect(screen.queryByTitle('Inventory & Products')).not.toBeInTheDocument();
-      expect(screen.queryByTitle('Administration')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Administration'));
+      expect(screen.getByRole('link', { name: 'Commission Configuration' })).toHaveAttribute('href', '/commissions');
+      for (const name of ['User Management', 'Area Management', 'Default Credit Terms', 'Global Tax Configuration', 'Theme & Appearance']) {
+        expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
+      }
     });
 
     it('DIRECTOR sees all categories including Administration', () => {
@@ -180,10 +183,46 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.getByTitle('Purchasing & Procurement')).toBeInTheDocument();
     });
 
-    it('removes Warranty Verification from MANAGER side and restricts to sales reps / area managers', () => {
-      expect(canAccessRoute('MANAGER', '/warranty/verification')).toBe(false);
-      expect(canAccessRoute('SALES_REP', '/warranty/verification')).toBe(true);
-      expect(canAccessRoute('AREA_MANAGER', '/warranty/verification')).toBe(true);
+    it('removes Warranty Verification from sidebar for SALES_REP and AREA_MANAGER while keeping Warranty Hub', () => {
+      const { unmount } = setupSidebarForRole('SALES_REP');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.queryByText('Warranty Verification')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Approvals & Controls'));
+      expect(screen.getByText('Warranty Hub')).toBeInTheDocument();
+      unmount();
+
+      setupSidebarForRole('AREA_MANAGER');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.queryByText('Warranty Verification')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Approvals & Controls'));
+      expect(screen.getByText('Warranty Hub')).toBeInTheDocument();
+    });
+
+    it('removes Invoices and Customer Onboarding from SALES_REP and removes Invoices from AREA_MANAGER', () => {
+      expect(canAccessRoute('SALES_REP', '/invoices')).toBe(false);
+      expect(canAccessRoute('SALES_REP', '/customers/onboarding')).toBe(false);
+      expect(canAccessRoute('SALES_REP', '/customers')).toBe(true);
+      expect(canAccessRoute('SALES_REP', '/payments/collect')).toBe(true);
+
+      expect(canAccessRoute('AREA_MANAGER', '/invoices')).toBe(false);
+      expect(canAccessRoute('AREA_MANAGER', '/customers/onboarding')).toBe(true);
+      expect(canAccessRoute('AREA_MANAGER', '/payments/collect')).toBe(true);
+
+      const { unmount } = setupSidebarForRole('SALES_REP');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.queryByText('Invoices')).not.toBeInTheDocument();
+      expect(screen.getByText('Customer Collections')).toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Customers & CRM'));
+      expect(screen.queryByText('Customer Onboarding')).not.toBeInTheDocument();
+      expect(screen.getByText('Customer Master')).toBeInTheDocument();
+      unmount();
+
+      setupSidebarForRole('AREA_MANAGER');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.queryByText('Invoices')).not.toBeInTheDocument();
+      expect(screen.getByText('Customer Collections')).toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Customers & CRM'));
+      expect(screen.getByText('Customer Onboarding')).toBeInTheDocument();
     });
 
     it('DIRECTOR sidebar includes Cash in Hand under Sales and removes Stock Manager Approvals from Inventory', () => {
@@ -324,7 +363,25 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.getByText('Finance Reports')).toBeInTheDocument();
     });
 
-    it('for FINANCE_MANAGER all 10 finance navigation items remain visible', () => {
+    it('shows Finance Officers the Finance actions allowed by the existing backend permissions', () => {
+      setupSidebarForRole('FINANCE_OFFICER');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.getByText('Income & Collections')).toBeInTheDocument();
+      expect(screen.getByText('Sales Collection Tracking')).toBeInTheDocument();
+      expect(screen.queryByText('Customer Credit Notes')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Purchasing & Procurement'));
+      expect(screen.getByText('Vendor Bill Costing (AP)')).toBeInTheDocument();
+      for (const name of ['Cash Book & Vouchers', 'Journal Entry Voucher', 'Bank Reconciliation', 'Period Closing Lock']) {
+        expect(screen.queryByText(name)).not.toBeInTheDocument();
+      }
+      fireEvent.click(screen.getByTitle('Approvals & Warranty'));
+      expect(screen.getByRole('link', { name: 'My Approvals' })).toHaveAttribute('href', '/finance/my-approvals');
+      expect(canAccessRoute('FINANCE_OFFICER', '/finance/receipts/new')).toBe(true);
+      expect(canAccessRoute('FINANCE_OFFICER', '/finance/ar/credit-notes')).toBe(false);
+      expect(canAccessRoute('FINANCE_OFFICER', '/finance/reconciliation')).toBe(false);
+    });
+
+    it('places Finance Manager links in the main sidebar menus', () => {
       setupSidebarForRole('FINANCE_MANAGER');
 
       // Click on Finance & Payments rail category
@@ -332,16 +389,25 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(financeRailBtn).toBeInTheDocument();
       fireEvent.click(financeRailBtn);
 
-      // All 10 finance navigation items must be visible
       expect(screen.getByText('Chart of Accounts')).toBeInTheDocument();
-      expect(screen.getByText('Income & Collections')).toBeInTheDocument();
-      expect(screen.getByText('Expense & Payables')).toBeInTheDocument();
-      expect(screen.getByText('Vendor Bill Costing (AP)')).toBeInTheDocument();
-      expect(screen.getByText('Credit & Debit Notes')).toBeInTheDocument();
       expect(screen.getByText('Journal Entry Voucher')).toBeInTheDocument();
-      expect(screen.getByText('PDC Vault (1018)')).toBeInTheDocument();
       expect(screen.getByText('Bank Reconciliation')).toBeInTheDocument();
       expect(screen.getByText('Period Closing Lock')).toBeInTheDocument();
+      expect(screen.queryByText('Income & Collections')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Credit & Debit Notes' })).toHaveAttribute('href', '/finance/notes');
+      fireEvent.click(screen.getByTitle('Sales & Orders'));
+      expect(screen.getByText('Income & Collections')).toBeInTheDocument();
+      expect(screen.queryByText('Customer Credit Notes')).not.toBeInTheDocument();
+      expect(screen.getByText('PDC Vault (1018)')).toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Purchasing & Procurement'));
+      expect(screen.getByText('Expense & Payables')).toBeInTheDocument();
+      expect(screen.getByText('Vendor Bill Costing (AP)')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Supplier Debit Notes' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Supplier Advances' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Approvals & Warranty'));
+      expect(screen.getByRole('link', { name: 'My Approvals' })).toHaveAttribute('href', '/finance/my-approvals');
+      expect(screen.getByText('Commission Approvals')).toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Enterprise Reports'));
       expect(screen.getByText('Financial Reports Hub')).toBeInTheDocument();
     });
   });

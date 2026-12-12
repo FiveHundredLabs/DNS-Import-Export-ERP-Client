@@ -1,6 +1,5 @@
 import { SupplierReturn, CreateSupplierReturnDTO, SupplierReturnStatus } from '../types/purchasing';
 import { User } from '../types/auth';
-import { apService } from '../features/finance/services/apService';
 import { hasPermission } from '../rules/permissions';
 
 class SupplierReturnService {
@@ -138,32 +137,11 @@ class SupplierReturnService {
       return ret;
     }
 
-    // BR-08 / Feature 9: Automatically post and link Accounts Payable Debit Note in Finance
-    const debitNote = await apService.postSupplierDebitNote({
-      supplierId: ret.supplierId,
-      supplierName: ret.supplierName,
-      grnId: ret.grnId,
-      grnNumber: ret.grnNumber,
-      date: ret.returnDate || new Date().toISOString().slice(0, 10),
-      reason: `Supplier Return ${ret.returnNumber}: ${ret.reasonDescription}`,
-      lineItems: ret.items.map((it) => ({
-        productId: it.productId,
-        productName: it.productName,
-        sku: it.productCode,
-        damagedQuantity: it.returnedQuantity,
-        unitCost: it.unitCost,
-        lineTotal: it.lineTotal,
-        reason: it.reason || ret.reasonDescription,
-      })),
-    });
-
     ret.status = 'APPROVED';
     ret.approvedBy = currentUser.id;
     ret.approvedByName = currentUser.name;
     ret.approvedAt = new Date().toISOString();
     ret.updatedAt = new Date().toISOString();
-    ret.linkedDebitNoteId = debitNote.id;
-    ret.linkedDebitNoteNumber = debitNote.debitNoteNumber;
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('supplier-return-approved', { detail: ret }));

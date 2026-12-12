@@ -1,10 +1,30 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { useFinanceLedger } from '../hooks/useFinanceLedger';
+import { FinanceEmptyState } from '../components/FinanceEmptyState';
+import { Select } from '../../../components/ui/select';
+import React, { useState, useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { PageHeader } from '../../../components/common/PageHeader';
+import {
+  useAccounts,
+  useCategories,
+  useCreateAccount,
+  useUpdateAccount,
+  useDeleteAccount,
+  useCreateCategory,
+  useUpdateCategory,
+  useDeleteCategory,
+  useJournals,
+  useOpeningBalanceBatches,
+  openingBalancesApi,
+  useCreateOpeningBalanceBatch,
+  usePostOpeningBalanceBatch,
+  FinanceAccount,
+} from '../../../api/finance';
+import { OPENING_BALANCE_DESCRIPTION } from '../openingBalanceSetup';
 import { Account, AccountClass, AccountSubClass } from '../api/types';
 import { AccountModal } from '../components/AccountModal';
 import { CategoryModal } from '../components/CategoryModal';
 import { OpeningBalanceWizard } from '../components/OpeningBalanceWizard';
-import { categoryService, FinanceCategory } from '../services/categoryService';
+import type { FinanceCategory } from '../services/categoryService';
 import { formatCurrency } from '../../../utils/formatters';
 import { cn } from '../../../utils/cn';
 import {
@@ -27,11 +47,58 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { Button } from '../../../components/ui/button';
+import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Input } from '../../../components/ui/input';
 import { Badge } from '../../../components/ui/badge';
 import { Card } from '../../../components/ui/card';
 import { toast } from 'sonner';
 import { TableLoadingSkeleton } from '../../../components/common/LoadingSkeleton';
+
+function toUiAccount(acc: FinanceAccount): Account {
+  const rootClass = (acc.category?.rootClass || 'ASSET') as AccountClass;
+  const subClassMap: Record<string, AccountSubClass> = {
+    '1000': 'CURRENT_ASSET',
+    '1001': 'CURRENT_ASSET',
+    '1500': 'NON_CURRENT_ASSET',
+    '2000': 'CURRENT_LIABILITY',
+    '2001': 'CURRENT_LIABILITY',
+    '2500': 'NON_CURRENT_LIABILITY',
+    '3000': 'EQUITY',
+    '4000': 'REVENUE',
+    '5000': 'OPERATING_EXPENSE',
+  };
+  const categoryCode = acc.category?.code || '';
+  const subClass =
+    subClassMap[categoryCode] ||
+    (rootClass === 'ASSET'
+      ? 'CURRENT_ASSET'
+      : rootClass === 'LIABILITY'
+      ? 'CURRENT_LIABILITY'
+      : rootClass === 'EQUITY'
+      ? 'EQUITY'
+      : rootClass === 'INCOME'
+      ? 'REVENUE'
+      : 'OPERATING_EXPENSE');
+
+  return {
+    id: acc.id,
+    code: acc.code,
+    name: acc.name,
+    classification: rootClass,
+    accountClass: rootClass,
+    accountType: acc.category?.name || rootClass,
+    accountSubClass: subClass,
+    accountSubType: acc.category?.name || '',
+    description: acc.description || undefined,
+    isSystem: acc.isSystem,
+    isActive: acc.isActive,
+    parentId: acc.categoryId,
+    currentBalance: Number(acc.currentBalance ?? 0),
+    currency: acc.currency || 'LKR',
+    createdAt: acc.createdAt,
+    updatedAt: acc.updatedAt,
+  };
+}
 
 interface ClassificationGroup {
   id: string;
@@ -73,53 +140,55 @@ const CLASSIFICATION_GROUPS: ClassificationGroup[] = [
   },
 ];
 
-const OPENING_BALANCE_STORAGE_KEY = 'dns_finance_opening_balances_completed';
+
 
 interface ChartOfAccountsPageProps {
   defaultView?: 'ACCOUNTS' | 'CATEGORIES';
 }
 
 export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccountsPageProps) {
-  const {
-    accounts,
-    createAccount,
-    updateAccount,
-    deleteAccount,
-    postJournalEntry,
-    loading,
-  } = useFinanceLedger();
+  const navigate = useNavigate();
+  const { data: rawAccounts = [], isLoading: accountsLoading, refetch: refetchAccounts } = useAccounts({ limit: 100 });
+  const { data: apiCategories = [], isLoading: categoriesLoading, refetch: refetchCategories } = useCategories();
+  const setupBatches = useOpeningBalanceBatches({ search: OPENING_BALANCE_DESCRIPTION });
+  const legacySetup = useJournals({ search: OPENING_BALANCE_DESCRIPTION, status: 'POSTED' });
+  const legacyReference = useJournals({ search: 'SETUP-OB-INIT', status: 'POSTED' });
 
-  const [activeMainView, setActiveMainView] = useState<'ACCOUNTS' | 'CATEGORIES'>(() => {
-    if (defaultView === 'CATEGORIES') return 'CATEGORIES';
-    if (typeof window !== 'undefined' && window.location?.pathname?.includes('/finance/categories')) return 'CATEGORIES';
-    if (typeof window !== 'undefined' && window.location?.search) {
-      const q = new URLSearchParams(window.location.search).get('tab');
-      if (q === 'categories') return 'CATEGORIES';
-      if (q === 'accounts') return 'ACCOUNTS';
+  const loading = accountsLoading || categoriesLoading;
+
+  const createAccountMutation = useCreateAccount();
+  const updateAccountMutation = useUpdateAccount();
+  const deleteAccountMutation = useDeleteAccount();
+  const createCategoryMutation = useCreateCategory();
+  const updateCategoryMutation = useUpdateCategory();
+  const deleteCategoryMutation = useDeleteCategory();
+  const createOpeningBatchMutation = useCreateOpeningBalanceBatch();
+  const postOpeningBatchMutation = usePostOpeningBalanceBatch();
+
+  const categories: FinanceCategory[] = useMemo(() => apiCategories.map((c) => ({
+    id: c.id,
+    code: c.code,
+    name: c.name,
+    accountClass: c.rootClass as AccountClass,
+    parentId: c.parentId,
+    isSystem: c.isSystem,
+    order: c.sortOrder,
+  })), [apiCategories]);
+
+  const accounts: Account[] = useMemo(() => {
+    if (rawAccounts && rawAccounts.length > 0) {
+      return rawAccounts.map(toUiAccount);
     }
-    return defaultView;
-  });
+    return [];
+  }, [rawAccounts]);
 
-  useEffect(() => {
-    if (defaultView) {
-      setActiveMainView(defaultView);
-    }
-  }, [defaultView]);
-
+  const location = useLocation();
+  const requestedTab = new URLSearchParams(location.search).get('tab');
+  const activeMainView = requestedTab === 'categories' ? 'CATEGORIES' : requestedTab === 'accounts' ? 'ACCOUNTS' : defaultView;
   const handleViewChange = (view: 'ACCOUNTS' | 'CATEGORIES') => {
-    setActiveMainView(view);
-    if (typeof window !== 'undefined' && window.history?.pushState && window.location?.href) {
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.set('tab', view.toLowerCase());
-        window.history.pushState({}, '', url.toString());
-      } catch {
-        // ignore in mock environments
-      }
-    }
+    if (view !== activeMainView) navigate(view === 'CATEGORIES' ? '/finance/categories' : '/finance/accounts', { state: location.state });
   };
 
-  const [categories, setCategories] = useState<FinanceCategory[]>(() => categoryService.getCategories());
   const [search, setSearch] = useState('');
 
   // Helper to accurately map accounts to categories without cross-bleeding
@@ -175,21 +244,14 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
 
   // Opening Balance Wizard State & Permanent Lock Check
   const [showWizard, setShowWizard] = useState(false);
-  const [openingBalancesCompleted, setOpeningBalancesCompleted] = useState(() => {
-    try {
-      return localStorage.getItem(OPENING_BALANCE_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-
-  const { journals } = useFinanceLedger();
-  const isObInitLocked = useMemo(() => {
-    return openingBalancesCompleted || journals.some((j) => j.reference?.trim().toUpperCase() === 'SETUP-OB-INIT');
-  }, [openingBalancesCompleted, journals]);
+  const [openingBatchId, setOpeningBatchId] = useState<string>();
+  const setupVerified = setupBatches.isSuccess && legacySetup.isSuccess && legacyReference.isSuccess;
+  const isObInitLocked = setupBatches.data?.some((batch) => batch.status === 'POSTED') ||
+    Boolean(legacySetup.data?.length || legacyReference.data?.length);
+  const validatedSetup = setupBatches.data?.find((batch) => batch.status === 'VALIDATED');
 
   const refreshCategories = () => {
-    setCategories(categoryService.getCategories());
+    refetchCategories();
   };
 
   const toggleGroup = (groupId: string) => {
@@ -246,26 +308,96 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
     setCategoryModalOpen(true);
   };
 
-  const handleDeleteCategory = (cat: FinanceCategory) => {
+  const handleSaveCategory = async (catData: any) => {
+    if (categoryToEdit) {
+      await updateCategoryMutation.mutateAsync({
+        id: categoryToEdit.id,
+        payload: {
+          name: catData.name,
+          parentId: catData.parentId || undefined,
+          sortOrder: catData.sortOrder || catData.order,
+        },
+      });
+      toast.success(`Category "${catData.code} - ${catData.name}" updated successfully.`);
+    } else {
+      let parentId = catData.parentId;
+      if (!parentId) {
+        const rootCat = categories.find(
+          (c) => (c.accountClass === catData.accountClass || (c as any).rootClass === catData.accountClass) && !c.parentId
+        );
+        parentId = rootCat?.id;
+      }
+      await createCategoryMutation.mutateAsync({
+        code: catData.code,
+        name: catData.name,
+        parentId: parentId!,
+        sortOrder: catData.sortOrder || catData.order,
+      });
+      toast.success(`Category "${catData.code} - ${catData.name}" created successfully.`);
+    }
+    refetchCategories();
+  };
+
+  const handleDeleteCategory = async (cat: FinanceCategory) => {
     if (cat.isSystem && !cat.parentId) {
       toast.error('Default system master categories cannot be deleted.');
       return;
     }
 
-    // Check if any accounts are using this category
     const linkedAccs = getAccountsForSubCategory(cat);
-
     if (linkedAccs.length > 0) {
       toast.error(`Cannot delete category "${cat.name}". ${linkedAccs.length} account(s) are attached to it.`);
       return;
     }
 
     try {
-      categoryService.deleteCategory(cat.id);
-      refreshCategories();
+      await deleteCategoryMutation.mutateAsync(cat.id);
+      refetchCategories();
       toast.success(`Category "${cat.code} - ${cat.name}" deleted.`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to delete category');
+    }
+  };
+
+  const handleCreateAccount = async (dto: any) => {
+    let catId = dto.categoryId || selectedHeaderCategoryForNewAccount;
+    if (!catId) {
+      const match = categories.find(
+        (c) => c.accountClass === dto.accountClass || (c as any).rootClass === dto.accountClass
+      );
+      catId = match?.id;
+    }
+    const res = await createAccountMutation.mutateAsync({
+      code: dto.code,
+      name: dto.name,
+      categoryId: catId!,
+      description: dto.description,
+    });
+    refetchAccounts();
+    return toUiAccount(res);
+  };
+
+  const handleUpdateAccount = async (id: string, dto: any) => {
+    const res = await updateAccountMutation.mutateAsync({
+      id,
+      payload: {
+        name: dto.name,
+        categoryId: dto.categoryId,
+        description: dto.description,
+        isActive: dto.isActive,
+      },
+    });
+    refetchAccounts();
+    return toUiAccount(res);
+  };
+
+  const handleDeleteAccount = async (id: string) => {
+    try {
+      await deleteAccountMutation.mutateAsync(id);
+      refetchAccounts();
+      toast.success('Account deleted successfully.');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete account');
     }
   };
 
@@ -284,7 +416,11 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
 
     try {
       const nextState = !account.isActive;
-      await updateAccount(account.id, { isActive: nextState });
+      await updateAccountMutation.mutateAsync({
+        id: account.id,
+        payload: { isActive: nextState },
+      });
+      refetchAccounts();
       toast.success(
         `Account ${account.code} marked as ${nextState ? 'ACTIVE' : 'INACTIVE'}`
       );
@@ -317,21 +453,23 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
   const handleSaveOpeningBalances = async (
     lines: { accountId: string; debit: number; credit: number; description?: string }[]
   ) => {
-    await postJournalEntry({
-      date: new Date().toISOString().slice(0, 10),
-      description: 'System Setup: Opening Balances Ledger Initiation',
-      reference: 'SETUP-OB-INIT',
-      source: 'SYSTEM',
-      lines,
-    });
-
-    try {
-      localStorage.setItem(OPENING_BALANCE_STORAGE_KEY, 'true');
-    } catch {
-      // ignore
+    const items = lines.map(({ accountId, debit, credit, description }) => ({ accountId, debit, credit, description }));
+    const draftId = openingBatchId ?? setupBatches.data?.find((batch) => batch.status === 'DRAFT')?.id;
+    const draft = draftId ? await openingBalancesApi.getById(draftId) : undefined;
+    if (draft?.status !== 'POSTED') {
+      const batch = draft
+        ? await openingBalancesApi.update(draft.id, { items })
+        : await createOpeningBatchMutation.mutateAsync({
+            asOfDate: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Colombo' }).format(new Date()),
+            description: OPENING_BALANCE_DESCRIPTION,
+            items,
+          });
+      setOpeningBatchId(batch.id);
+      await postOpeningBatchMutation.mutateAsync(batch.id);
     }
-    setOpeningBalancesCompleted(true);
+    await setupBatches.refetch();
     setShowWizard(false);
+    refetchAccounts();
   };
 
   if (showWizard) {
@@ -353,61 +491,69 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
   }, [masterCategories, categoryTreeFilter]);
 
   return (
-    <div className="space-y-4">
-      {/* Top Header Section — Al Akleel Aesthetic */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-3">
-        <div>
-          <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-            <span>Finance</span>
-            <span>/</span>
-            <span className="font-semibold text-slate-700">General Ledger</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            {activeMainView === 'ACCOUNTS' ? 'Chart of Accounts' : 'Finance Registry (Categories)'}
-          </h1>
+    <div className="space-y-6">
+      {/* Canonical Page Header */}
+      <PageHeader
+        title={activeMainView === 'ACCOUNTS' ? 'Chart of Accounts' : 'Finance Registry (Categories)'}
+        breadcrumbs={[
+          { label: 'Finance', href: '/finance' },
+          { label: 'General Ledger', href: '/finance' },
+          { label: activeMainView === 'ACCOUNTS' ? 'Chart of Accounts' : 'Categories Registry' },
+        ]}
+        onBack={() => navigate('/finance')}
+        badge={
+          <Badge variant="outline" className="text-xs font-medium bg-primary/5 text-primary border-primary/20">
+            Double-Entry General Ledger
+          </Badge>
+        }
+      />
+
+      {/* Uniform Segmented Inner Tabs & Primary Action Row */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-1 border-b border-border/60">
+        <div className="finance-segmented w-fit">
+          <button
+            type="button"
+            onClick={() => handleViewChange('ACCOUNTS')}
+            className={cn(
+              'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap',
+              activeMainView === 'ACCOUNTS'
+                ? 'bg-background text-foreground shadow-xs border border-border/50'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <BookOpen className="h-3.5 w-3.5 text-primary" />
+            <span>Accounts Registry</span>
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-muted text-muted-foreground font-mono">
+              {accounts.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleViewChange('CATEGORIES')}
+            className={cn(
+              'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap',
+              activeMainView === 'CATEGORIES'
+                ? 'bg-background text-foreground shadow-xs border border-border/50'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <FolderOpen className="h-3.5 w-3.5 text-amber-600" />
+            <span>Categories Tree</span>
+          </button>
         </div>
 
+        {/* Action Buttons: Uniform top-right positioning */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* View Toggle: Accounts Table vs Categories Tree */}
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => handleViewChange('ACCOUNTS')}
-              className={cn(
-                'rounded-md px-3 py-1.5 transition-all',
-                activeMainView === 'ACCOUNTS'
-                  ? 'bg-white text-slate-900 shadow-xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              Accounts Registry
-            </button>
-            <button
-              type="button"
-              onClick={() => handleViewChange('CATEGORIES')}
-              className={cn(
-                'rounded-md px-3 py-1.5 transition-all',
-                activeMainView === 'CATEGORIES'
-                  ? 'bg-white text-slate-900 shadow-xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              Categories Tree
-            </button>
-          </div>
-
-          {/* + Add Category Button */}
           <Button
             size="sm"
             variant="outline"
             onClick={() => openAddCategory(null)}
-            className="gap-1.5 border-emerald-600/30 text-emerald-700 hover:bg-emerald-50 font-semibold text-xs h-9 px-3"
+            className="gap-1.5 font-semibold text-xs h-8 px-3 border-border hover:bg-muted"
           >
-            <FolderPlus className="h-4 w-4 text-emerald-600" />
+            <FolderPlus className="h-3.5 w-3.5 text-emerald-600" />
             <span>+ Add Category</span>
           </Button>
 
-          {/* + Add Account Button */}
           <Button
             size="sm"
             onClick={() => {
@@ -417,17 +563,28 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
               setSelectedHeaderCategoryForNewAccount(undefined);
               setModalOpen(true);
             }}
-            className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 font-semibold text-white shadow-xs text-xs h-9 px-3.5"
+            className="gap-1.5 bg-primary hover:bg-primary-hover font-semibold text-white shadow-xs text-xs h-8 px-3.5 cursor-pointer"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3.5 w-3.5" />
             <span>Add Account</span>
           </Button>
         </div>
       </div>
 
       {/* Opening Balance Banner - Required for System Setup & Invariant Tests */}
-      {!isObInitLocked && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 bg-sky-50 border border-sky-200 rounded-xl text-xs">
+      {(setupBatches.isError || legacySetup.isError || legacyReference.isError) && (
+        <p role="alert" className="text-sm text-destructive">Opening balance setup status is unavailable. Reload before posting opening balances.</p>
+      )}
+      {setupVerified && !isObInitLocked && validatedSetup && (
+        <ConfirmButton
+          disabled={postOpeningBatchMutation.isPending}
+          confirmTitle="Post validated opening balances?"
+          confirmMessage={`Post the existing validated batch ${validatedSetup.batchNumber} to the general ledger.`}
+          onConfirm={async () => { await postOpeningBatchMutation.mutateAsync(validatedSetup.id); }}
+        >Post validated opening balances</ConfirmButton>
+      )}
+      {setupVerified && !isObInitLocked && !validatedSetup && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 bg-white border border-border rounded-xl text-xs">
           <div className="flex items-center gap-2.5">
             <Sparkles className="h-4 w-4 text-sky-600 shrink-0" />
             <div>
@@ -463,7 +620,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                 Hierarchical category and sub-category tree. Select header accounts when creating accounts.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 size="sm"
@@ -477,8 +634,8 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
           </div>
 
           {/* Al Akleel --All Categories-- Filter (Image 1) */}
-          <div className="flex items-center gap-3 py-1">
-            <select
+          <div className="flex min-w-0 flex-wrap items-center gap-2 py-1">
+            <Select
               aria-label="Filter Categories"
               value={categoryTreeFilter}
               onChange={(e) => setCategoryTreeFilter(e.target.value)}
@@ -490,7 +647,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                   {m.code} {m.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div className="space-y-3">
@@ -505,8 +662,8 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
               return (
                 <div key={master.id} className="rounded-lg border border-slate-200/90 bg-slate-50/70 overflow-hidden">
                   {/* Master Category Row (Image 1) */}
-                  <div className="flex items-center justify-between p-3.5 bg-white border-b border-slate-200/70 hover:bg-slate-50/50 transition-colors">
-                    <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 bg-white border-b border-slate-200/70 hover:bg-slate-50/50 transition-colors">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => toggleCategoryNode(master.id)}
@@ -519,7 +676,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                         )}
                       </button>
                       <FolderOpen className="h-4 w-4 text-primary" />
-                      <div className="flex items-center gap-2 font-semibold text-slate-900 text-sm">
+                      <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-900 text-sm">
                         <span className="font-mono text-primary font-bold">{master.code}</span>
                         <span>{master.name}</span>
                         <Badge variant="outline" className="text-[10px] bg-slate-100 text-slate-600 font-mono py-0">
@@ -531,7 +688,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="text-xs font-mono font-bold text-slate-800">
                         {formatCurrency(masterBalance)}
                       </span>
@@ -561,16 +718,20 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                         </Button>
 
                         {!master.isSystem && (
-                          <Button
+                          <ConfirmButton
                             type="button"
                             variant="ghost"
                             size="sm"
-                            onClick={() => handleDeleteCategory(master)}
-                            className="h-7 w-7 p-0 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            confirmTitle="Delete Account Category?"
+                            confirmMessage={`Are you sure you want to delete category "${master.code} - ${master.name}"?`}
+                            confirmText="Delete Category"
+                            dialogVariant="destructive"
+                            onConfirm={() => handleDeleteCategory(master)}
+                            className="h-7 w-7 p-0 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                             title="Delete Category"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                          </ConfirmButton>
                         )}
                       </div>
                     </div>
@@ -580,9 +741,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                   {!isMasterCollapsed && (
                     <div className="p-3 pl-6 sm:pl-9 space-y-2 border-t border-slate-100">
                       {subCats.length === 0 ? (
-                        <div className="py-2 text-xs text-slate-400 italic">
-                          No sub-categories created yet under {master.name}. Click "+" to add one.
-                        </div>
+                        <FinanceEmptyState title={`No sub-categories under ${master.name}`} compact>Use Add Category to create one.</FinanceEmptyState>
                       ) : (
                         subCats.map((sub) => {
                           const subAccs = getAccountsForSubCategory(sub);
@@ -593,8 +752,8 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                               key={sub.id}
                               className="rounded-lg border border-slate-200/80 bg-white p-3 hover:border-slate-300 transition-colors"
                             >
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-800">
                                   <span className="text-slate-400 font-mono">↳</span>
                                   <span className="font-semibold text-slate-900">{sub.code} {sub.name}</span>
                                   <Badge variant="outline" className="text-[10px] bg-slate-100 text-slate-600 font-mono py-0">
@@ -602,7 +761,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                                   </Badge>
                                 </div>
 
-                                <div className="flex items-center gap-3">
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
                                   <span className="text-xs font-mono font-semibold text-slate-700">
                                     {formatCurrency(subBalance)}
                                   </span>
@@ -647,16 +806,20 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
 
                                     {/* Delete Subcategory (if not system) */}
                                     {!sub.isSystem && (
-                                      <Button
+                                      <ConfirmButton
                                         type="button"
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => handleDeleteCategory(sub)}
-                                        className="h-7 w-7 p-0 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                        confirmTitle="Delete Sub-Category?"
+                                        confirmMessage={`Are you sure you want to delete sub-category "${sub.code} - ${sub.name}"?`}
+                                        confirmText="Delete Sub-Category"
+                                        dialogVariant="destructive"
+                                        onConfirm={() => handleDeleteCategory(sub)}
+                                        className="h-7 w-7 p-0 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                                         title="Delete Sub-Category"
                                       >
                                         <Trash2 className="h-3.5 w-3.5" />
-                                      </Button>
+                                      </ConfirmButton>
                                     )}
                                   </div>
                                 </div>
@@ -697,8 +860,8 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
         <>
           {/* Al Akleel-Style Single-Line Filter Strip */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-white p-3 shadow-xs">
-            <div className="flex flex-wrap items-center gap-2 flex-1 max-w-xl">
-              <div className="relative flex-1 min-w-[200px]">
+            <div className="finance-filter-row flex-1 max-w-2xl">
+              <div className="relative min-w-0">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <Input
                   value={search}
@@ -708,7 +871,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                 />
               </div>
 
-              <select
+              <Select
                 aria-label="Filter by Classification"
                 value={selectedTreeCategory}
                 onChange={(e) => setSelectedTreeCategory(e.target.value)}
@@ -720,7 +883,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                 <option value="EQUITY">Equity Ledgers</option>
                 <option value="INCOME">Income Ledgers</option>
                 <option value="EXPENSE">Expense Ledgers</option>
-              </select>
+              </Select>
 
               <Button
                 type="button"
@@ -733,7 +896,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                 }}
                 className="h-9 text-xs text-slate-600 gap-1.5"
               >
-                <span>Refresh</span>
+                <span>Reset</span>
               </Button>
             </div>
 
@@ -763,7 +926,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                     onClick={() => toggleGroup(group.id)}
                     className="flex cursor-pointer items-center justify-between bg-slate-50/80 px-4 py-3 hover:bg-slate-100/80 transition-colors border-b border-slate-200"
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       {isCollapsed ? (
                         <ChevronRight className="h-4 w-4 text-slate-500" />
                       ) : (
@@ -819,9 +982,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                         <tbody className="divide-y divide-slate-100">
                           {groupAccounts.length === 0 ? (
                             <tr>
-                              <td colSpan={7} className="p-4 text-center text-xs text-slate-400">
-                                No accounts configured in this classification.
-                              </td>
+                              <td colSpan={7} className="p-4 text-center text-xs text-slate-400"><FinanceEmptyState title="No accounts configured in this classification" compact /></td>
                             </tr>
                           ) : (
                             (() => {
@@ -860,7 +1021,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
 
                                     {/* Name */}
                                     <td className="px-4 py-3">
-                                      <div className="flex items-center gap-2">
+                                      <div className="flex flex-wrap items-center gap-2">
                                         {hasChildren && (
                                           <button
                                             type="button"
@@ -943,11 +1104,19 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                                         </Button>
 
                                         {!account.isSystem && (
-                                          <Button
+                                          <ConfirmButton
                                             variant="ghost"
                                             size="sm"
-                                            onClick={() => handleToggleInactive(account)}
-                                            className={`h-7 px-2 text-xs ${
+                                            confirmTitle={account.isActive !== false ? 'Deactivate Account?' : 'Activate Account?'}
+                                            confirmMessage={
+                                              account.isActive !== false
+                                                ? `Are you sure you want to mark account "${account.code} - ${account.name}" as inactive? Inactive accounts will be hidden from new journal entries.`
+                                                : `Are you sure you want to reactivate account "${account.code} - ${account.name}"?`
+                                            }
+                                            confirmText={account.isActive !== false ? 'Mark Inactive' : 'Mark Active'}
+                                            dialogVariant={account.isActive !== false ? 'warning' : 'default'}
+                                            onConfirm={() => handleToggleInactive(account)}
+                                            className={`h-7 px-2 text-xs cursor-pointer ${
                                               account.isActive !== false
                                                 ? 'text-slate-400 hover:text-amber-600'
                                                 : 'text-emerald-600 hover:text-emerald-700'
@@ -955,19 +1124,23 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                                             title={account.isActive !== false ? 'Mark Inactive' : 'Mark Active'}
                                           >
                                             <Power className="h-3.5 w-3.5" />
-                                          </Button>
+                                          </ConfirmButton>
                                         )}
 
                                         {!account.isSystem && (
-                                          <Button
+                                          <ConfirmButton
                                             variant="ghost"
                                             size="sm"
-                                            onClick={() => deleteAccount(account.id)}
-                                            className="h-7 px-2 text-xs text-slate-400 hover:text-rose-600"
+                                            confirmTitle="Delete Account?"
+                                            confirmMessage={`Are you sure you want to delete account "${account.code} - ${account.name}"? This action cannot be undone.`}
+                                            confirmText="Delete Account"
+                                            dialogVariant="destructive"
+                                            onConfirm={() => handleDeleteAccount(account.id)}
+                                            className="h-7 px-2 text-xs text-slate-400 hover:text-rose-600 cursor-pointer"
                                             title="Delete Custom Sub-Account"
                                           >
                                             <Trash2 className="h-3.5 w-3.5" />
-                                          </Button>
+                                          </ConfirmButton>
                                         )}
                                       </div>
                                     </td>
@@ -1006,13 +1179,14 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
       <AccountModal
         open={modalOpen}
         onOpenChange={setModalOpen}
-        onCreate={createAccount}
-        onUpdate={updateAccount}
+        onCreate={handleCreateAccount}
+        onUpdate={handleUpdateAccount}
         accountToEdit={accountToEdit}
         existingAccounts={accounts}
         defaultClass={targetClass}
         defaultSubClass={targetSubClass}
         defaultHeaderCategoryId={selectedHeaderCategoryForNewAccount}
+        categoriesList={categories}
       />
 
       {/* Category Creation / Edit Modal */}
@@ -1021,9 +1195,10 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
         onOpenChange={setCategoryModalOpen}
         categoryToEdit={categoryToEdit}
         defaultParentId={categoryParentId}
+        onSave={handleSaveCategory}
+        categoriesList={categories}
         onSuccess={() => {
           refreshCategories();
-          toast.success('Category updated successfully');
         }}
       />
     </div>

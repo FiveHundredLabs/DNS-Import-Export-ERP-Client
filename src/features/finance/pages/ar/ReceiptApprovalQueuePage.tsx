@@ -1,3 +1,7 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { DocumentExportActions } from '../../../../components/common/DocumentExportActions';
+import { receiptApprovalDocument } from '../../services/financeExportDocuments';
+import { Select } from '../../../../components/ui/select';
 import { useState, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { arService, ARReceiptItem, AROpenInvoice } from '../../services/arService';
@@ -13,8 +17,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Textarea } from '../../../../components/ui/textarea';
 import { formatCurrency, formatDate, formatDateTime } from '../../../../utils/formatters';
 import { cn } from '../../../../utils/cn';
-import { printerService } from '../../../../services/PrinterService';
-import { pdfService } from '../../../../services/PdfService';
 import { whatsAppService } from '../../../../services/WhatsAppService';
 import {
   Search,
@@ -31,8 +33,6 @@ import {
   FileText,
   AlertCircle,
   Clock,
-  Printer,
-  Download,
   Send,
   Building,
   User,
@@ -40,6 +40,7 @@ import {
   RotateCcw,
   Receipt,
   Banknote,
+  Plus,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -212,7 +213,7 @@ export function ReceiptApprovalQueuePage() {
     }
   };
 
-  // Convert ARReceiptItem to Payment-like structure for thermal print / PDF
+  // Convert ARReceiptItem to Payment-like structure for WhatsApp sharing
   const asPaymentRecord = (r: ARReceiptItem) => ({
     id: r.id,
     receiptNumber: r.receiptNumber,
@@ -322,10 +323,26 @@ export function ReceiptApprovalQueuePage() {
           </button>
         </div>
 
-        {/* Clean Protocol Hint */}
-        <div className="text-xs text-muted-foreground hidden lg:flex items-center gap-1.5">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-          <span>Workflow: Sales Rep Field Collection → Physical Handover → Finance Approval</span>
+        {/* Action Button: Visible in BOTH tabs (Uniform with Income Desk) */}
+        <div className="flex items-center gap-3">
+          <div className="text-xs text-muted-foreground hidden xl:flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+            <span>Workflow: Field Collection → Physical Handover → Finance Approval</span>
+          </div>
+          <Button
+            size="sm"
+            onClick={() =>
+              navigate(
+                deskTab === 'CUSTOMER_RECEIPTS'
+                  ? '/finance/receipts/new?type=other'
+                  : '/finance/receipts/new?type=sales'
+              )
+            }
+            className="h-8 px-3 text-xs bg-primary hover:bg-primary-dark text-white font-semibold gap-1.5 shadow-2xs cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>New Receipt</span>
+          </Button>
         </div>
       </div>
       {/* TAB 1: SALES REP HANDOVERS & APPROVALS QUEUE */}
@@ -386,9 +403,7 @@ export function ReceiptApprovalQueuePage() {
                 <tbody className="divide-y divide-slate-100">
                   {filteredReceipts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-xs text-slate-400">
-                        No receipts found matching your criteria.
-                      </td>
+                      <td colSpan={7} className="py-12 text-center text-xs text-slate-400"><FinanceEmptyState title="No receipts found matching your criteria" compact /></td>
                     </tr>
                   ) : (
                     filteredReceipts.map((receipt) => {
@@ -601,9 +616,9 @@ export function ReceiptApprovalQueuePage() {
                       {settlementOpenInvoices.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
-                            {activeSettlementReceipt
-                              ? 'No unpaid invoices found for this customer. All invoices are settled.'
-                              : 'Select a receipt on the left to inspect customer unpaid invoices.'}
+                            <FinanceEmptyState compact title={activeSettlementReceipt ? 'No unpaid invoices' : 'Choose a receipt'}>
+                              {activeSettlementReceipt ? 'This customer has no open invoice balance.' : 'Select a receipt to see the customer’s unpaid invoices.'}
+                            </FinanceEmptyState>
                           </td>
                         </tr>
                       ) : (
@@ -716,24 +731,7 @@ export function ReceiptApprovalQueuePage() {
             <div className="flex items-center justify-between bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-xs">
               <span className="text-slate-500 font-medium">Receipt Output Options:</span>
               <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => printerService.printPaymentReceipt(asPaymentRecord(selectedReceipt))}
-                  className="h-7 text-xs gap-1.5"
-                >
-                  <Printer className="h-3.5 w-3.5 text-slate-600" />
-                  Thermal ESC/POS
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => pdfService.downloadReceiptPdf(asPaymentRecord(selectedReceipt))}
-                  className="h-7 text-xs gap-1.5"
-                >
-                  <Download className="h-3.5 w-3.5 text-slate-600" />
-                  Download PDF
-                </Button>
+                <DocumentExportActions load={() => receiptApprovalDocument(selectedReceipt)} />
                 <Button
                   variant="outline"
                   size="sm"
@@ -821,9 +819,7 @@ export function ReceiptApprovalQueuePage() {
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-400">
-                  No physical image attached to this collection.
-                </div>
+                <FinanceEmptyState title="No payment slip attached" compact />
               )}
             </div>
 
@@ -946,7 +942,7 @@ export function ReceiptApprovalQueuePage() {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Destination Deposit Account
                 </label>
-                <select
+                <Select
                   value={depositAccountId}
                   onChange={(e) => setDepositAccountId(e.target.value)}
                   className="w-full text-xs h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-medium"
@@ -954,7 +950,7 @@ export function ReceiptApprovalQueuePage() {
                   <option value="acc-1010">1010 - Commercial Bank Operating Account</option>
                   <option value="acc-1040">1040 - Cash in Hand (Petty Float)</option>
                   <option value="acc-1018">1018 - Cheques in Hand (PDC Vault)</option>
-                </select>
+                </Select>
               </div>
 
               {approvingItem.paymentMethod === 'CHEQUE' && (
@@ -1040,9 +1036,7 @@ export function ReceiptApprovalQueuePage() {
                   <tbody className="divide-y divide-slate-100">
                     {customerOpenInvoices.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-6 text-center text-slate-400">
-                          No open unpaid invoices found for this customer. Total collection will be credited to customer account float.
-                        </td>
+                        <td colSpan={5} className="py-6 text-center text-slate-400"><FinanceEmptyState title="No open unpaid invoices found for this customer. Total collection will be credited to customer account float" compact /></td>
                       </tr>
                     ) : (
                       customerOpenInvoices.map((inv) => {

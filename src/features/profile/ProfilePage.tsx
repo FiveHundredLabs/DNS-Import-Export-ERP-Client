@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSmartBack } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
+import { useDebounce } from '../../hooks/useDebounce';
 import { authService } from '../../services/AuthService';
-import { orderActivityService, UserActivityItem } from '../../services/OrderActivityService';
-import { formatCurrency, formatDateTime } from '../../utils/formatters';
+import { PaginationControls } from '../../components/common/PaginationControls';
+import { formatDate, formatDateTime } from '../../utils/formatters';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -50,58 +52,52 @@ export function ProfilePage() {
   const [name, setName] = useState(currentUser?.name || '');
   const [email, setEmail] = useState(currentUser?.email || '');
   const [phone, setPhone] = useState(currentUser?.phone || '');
-  const [birthDate, setBirthDate] = useState(currentUser?.birthDate || '1992-06-15');
-  const [nationalId, setNationalId] = useState(currentUser?.nationalId || '199216702981');
-  const [address, setAddress] = useState(currentUser?.address || 'No. 45, Temple Road, Colombo 03');
+  const [birthDate, setBirthDate] = useState(currentUser?.birthDate || '');
+  const [nationalId, setNationalId] = useState(currentUser?.nationalId || '');
+  const [address, setAddress] = useState(currentUser?.address || '');
   const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl || '');
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [customAvatarInput, setCustomAvatarInput] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  // Activity Log State
-  const [activities, setActivities] = useState<UserActivityItem[]>([]);
-  const [loadingActivities, setLoadingActivities] = useState(true);
-  const [activityCategory, setActivityCategory] = useState<'ALL' | 'ORDER' | 'PAYMENT' | 'QUOTATION'>('ALL');
+  // Activity Log State (Server-side paginated, 1-month rolling window)
+  const [activityPage, setActivityPage] = useState(1);
+  const [activityPageSize, setActivityPageSize] = useState(10);
+  const [activityCategory, setActivityCategory] = useState<'ALL' | 'ORDER' | 'PAYMENT' | 'QUOTATION' | 'ACCOUNT'>('ALL');
   const [activitySearch, setActivitySearch] = useState('');
+  const debouncedActivitySearch = useDebounce(activitySearch, 300);
 
-  // Load activity log
-  useEffect(() => {
-    let isMounted = true;
-    async function loadActivities() {
-      if (!currentUser?.id) return;
-      try {
-        setLoadingActivities(true);
-        const data = await orderActivityService.getUserActivityLog(currentUser.id, role);
-        if (isMounted) {
-          setActivities(data);
-        }
-      } catch (err) {
-        console.error('Failed to load user activity log', err);
-      } finally {
-        if (isMounted) setLoadingActivities(false);
-      }
-    }
-    loadActivities();
-    return () => {
-      isMounted = false;
-    };
-  }, [currentUser?.id, role]);
+  const { data: activityResponse, isLoading: loadingActivities } = useQuery({
+    queryKey: [
+      'auth',
+      'my-activity',
+      currentUser?.id,
+      activityPage,
+      activityPageSize,
+      activityCategory,
+      debouncedActivitySearch,
+    ],
+    queryFn: ({ signal }) =>
+      authService.getMyActivity(
+        {
+          page: activityPage,
+          limit: activityPageSize,
+          category: activityCategory,
+          search: debouncedActivitySearch.trim() || undefined,
+        },
+        signal,
+      ),
+    enabled: Boolean(currentUser?.id),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
 
-  // Filter activities
-  const filteredActivities = useMemo(() => {
-    return activities.filter((act) => {
-      const matchesCategory = activityCategory === 'ALL' || act.category === activityCategory;
-      const matchesSearch =
-        !activitySearch.trim() ||
-        act.title.toLowerCase().includes(activitySearch.toLowerCase()) ||
-        act.referenceNumber.toLowerCase().includes(activitySearch.toLowerCase()) ||
-        act.customerName.toLowerCase().includes(activitySearch.toLowerCase()) ||
-        act.description.toLowerCase().includes(activitySearch.toLowerCase());
-      return matchesCategory && matchesSearch;
-    });
-  }, [activities, activityCategory, activitySearch]);
+  const activities = activityResponse?.data ?? [];
+  const activityTotal = activityResponse?.meta?.total ?? 0;
+  const activityFromDate = activityResponse?.meta?.fromDate;
+  const activityToDate = activityResponse?.meta?.toDate;
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
       toast.error('Full name cannot be empty');
@@ -109,14 +105,11 @@ export function ProfilePage() {
     }
     setIsSaving(true);
     try {
-      authService.updateProfile({
-        name: name.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        birthDate,
-        nationalId: nationalId.trim(),
-        address: address.trim(),
-        avatarUrl: avatarUrl.trim() || undefined,
+      await authService.updateProfile({
+        fullName: name.trim(),
+        displayName: name.trim(),
+        birthday: birthDate || undefined,
+        profileImage: avatarUrl.trim() || undefined,
       });
       toast.success('Profile details updated successfully!');
     } catch (err: any) {
@@ -475,22 +468,22 @@ export function ProfilePage() {
         <CardHeader className="pb-3 border-b border-slate-100">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <CardTitle className="text-sm font-semibold text-slate-900 flex items-center gap-2 flex-wrap">
                 <Activity className="h-4 w-4 text-emerald-600" />
                 <span>My Activity Log &amp; Audit Trail</span>
                 <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
-                  {filteredActivities.length}
+                  {activityTotal}
                 </span>
+                {activityFromDate && activityToDate && (
+                  <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                    {formatDate(activityFromDate)} – {formatDate(activityToDate)}
+                  </span>
+                )}
               </CardTitle>
               <p className="text-xs text-slate-500 mt-0.5">
-                History of your field orders, customer collections, and workflow submissions.
+                Showing your recent activity over the past 1 month.
               </p>
             </div>
-            <Link to="/orders/activity-log">
-              <Button variant="ghost" size="sm" className="text-xs text-primary gap-1 font-semibold hover:bg-primary-light">
-                Full Log View <ExternalLink className="h-3 w-3" />
-              </Button>
-            </Link>
           </div>
         </CardHeader>
 
@@ -504,12 +497,16 @@ export function ProfilePage() {
                   { label: 'Orders', value: 'ORDER' },
                   { label: 'Payments', value: 'PAYMENT' },
                   { label: 'Quotations', value: 'QUOTATION' },
+                  { label: 'Account', value: 'ACCOUNT' },
                 ] as const
               ).map((chip) => (
                 <button
                   key={chip.value}
                   type="button"
-                  onClick={() => setActivityCategory(chip.value)}
+                  onClick={() => {
+                    setActivityCategory(chip.value);
+                    setActivityPage(1);
+                  }}
                   className={`px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap text-xs ${
                     activityCategory === chip.value
                       ? 'bg-slate-900 text-white shadow-xs'
@@ -526,7 +523,10 @@ export function ProfilePage() {
               <Input
                 placeholder="Search activity records..."
                 value={activitySearch}
-                onChange={(e) => setActivitySearch(e.target.value)}
+                onChange={(e) => {
+                  setActivitySearch(e.target.value);
+                  setActivityPage(1);
+                }}
                 className="pl-8 text-xs h-8"
               />
             </div>
@@ -535,92 +535,90 @@ export function ProfilePage() {
           {/* Activity Cards List */}
           {loadingActivities ? (
             <div className="p-8 text-center text-xs text-slate-400">Loading activity records...</div>
-          ) : filteredActivities.length === 0 ? (
+          ) : activities.length === 0 ? (
             <div className="p-8 text-center rounded-2xl bg-slate-50 border border-slate-100">
               <Activity className="h-8 w-8 text-slate-300 mx-auto mb-2" />
               <div className="text-xs font-semibold text-slate-700">No activity records found</div>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 {activitySearch || activityCategory !== 'ALL'
                   ? 'Try adjusting your search query or filter.'
-                  : 'Your field submissions and activities will appear here.'}
+                  : 'No activities recorded in the last 1 month.'}
               </p>
             </div>
           ) : (
-            <div className="space-y-2.5">
-              {filteredActivities.slice(0, 15).map((act) => {
-                const getCategoryIcon = () => {
-                  switch (act.category) {
-                    case 'ORDER':
-                      return <ShoppingCart className="h-4 w-4 text-primary" />;
-                    case 'PAYMENT':
-                      return <CreditCard className="h-4 w-4 text-blue-600" />;
-                    case 'QUOTATION':
-                      return <FileSpreadsheet className="h-4 w-4 text-amber-600" />;
-                    default:
-                      return <CheckCircle2 className="h-4 w-4 text-emerald-600" />;
-                  }
-                };
+            <div className="space-y-3">
+              <div className="space-y-2.5">
+                {activities.map((act) => {
+                  const link =
+                    act.category === 'ORDER' && act.entityId ? `/orders/${act.entityId}` : undefined;
+                  const getCategoryIcon = () => {
+                    switch (act.category) {
+                      case 'ORDER':
+                        return <ShoppingCart className="h-4 w-4 text-primary" />;
+                      case 'PAYMENT':
+                        return <CreditCard className="h-4 w-4 text-blue-600" />;
+                      case 'QUOTATION':
+                        return <FileSpreadsheet className="h-4 w-4 text-amber-600" />;
+                      default:
+                        return <CheckCircle2 className="h-4 w-4 text-emerald-600" />;
+                    }
+                  };
 
-                const getCategoryBg = () => {
-                  switch (act.category) {
-                    case 'ORDER':
-                      return 'bg-primary-light';
-                    case 'PAYMENT':
-                      return 'bg-blue-50';
-                    case 'QUOTATION':
-                      return 'bg-amber-50';
-                    default:
-                      return 'bg-emerald-50';
-                  }
-                };
+                  const getCategoryBg = () => {
+                    switch (act.category) {
+                      case 'ORDER':
+                        return 'bg-primary-light';
+                      case 'PAYMENT':
+                        return 'bg-blue-50';
+                      case 'QUOTATION':
+                        return 'bg-amber-50';
+                      default:
+                        return 'bg-emerald-50';
+                    }
+                  };
 
-                return (
-                  <div
-                    key={act.id}
-                    onClick={() => act.link && navigate(act.link)}
-                    className="p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50/70 transition-all shadow-2xs hover:shadow-xs cursor-pointer flex items-start gap-3"
-                  >
-                    {/* Category Icon Badge */}
-                    <div className={`h-9 w-9 rounded-xl ${getCategoryBg()} flex items-center justify-center shrink-0 mt-0.5 shadow-2xs`}>
-                      {getCategoryIcon()}
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-slate-900">
-                            {act.referenceNumber}
-                          </span>
-                          <span className="text-xs font-bold text-slate-800">•</span>
-                          <span className="text-xs font-semibold text-slate-700 truncate">
-                            {act.customerName}
-                          </span>
-                        </div>
-                        <Badge
-                          variant={act.statusBadge.variant as any}
-                          className="text-[10px] px-2 py-0.5 rounded-full font-semibold"
-                        >
-                          {act.statusBadge.label}
-                        </Badge>
+                  return (
+                    <div
+                      key={act.id}
+                      onClick={() => link && navigate(link)}
+                      className={`p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 bg-white transition-all shadow-2xs flex items-start gap-3 ${
+                        link ? 'hover:bg-slate-50/70 hover:shadow-xs cursor-pointer' : ''
+                      }`}
+                    >
+                      <div className={`h-9 w-9 rounded-xl ${getCategoryBg()} flex items-center justify-center shrink-0 mt-0.5 shadow-2xs`}>
+                        {getCategoryIcon()}
                       </div>
 
-                      <p className="text-xs text-slate-600 mt-1 line-clamp-1">{act.description}</p>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-xs font-bold text-slate-900">{act.title}</span>
+                          <Badge variant="outline" className="text-[10px] px-2 py-0.5 rounded-full font-semibold text-slate-600">
+                            {act.entityLabel}
+                          </Badge>
+                        </div>
 
-                      <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-slate-100 text-[11px] text-slate-400">
-                        <div className="flex items-center gap-1 text-slate-400">
+                        <p className="text-xs text-slate-600 mt-1">{act.description}</p>
+
+                        <div className="flex items-center gap-1 mt-2 pt-1.5 border-t border-slate-100 text-[11px] text-slate-400">
                           <Clock className="h-3 w-3" />
-                          <span>{formatDateTime(act.timestamp)}</span>
+                          <span>{formatDateTime(act.createdAt)}</span>
                         </div>
-                        {act.amount !== undefined && (
-                          <div className="font-mono font-bold text-slate-900 text-xs tabular-nums">
-                            {formatCurrency(act.amount)}
-                          </div>
-                        )}
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+
+              <PaginationControls
+                currentPage={activityPage}
+                totalItems={activityTotal}
+                pageSize={activityPageSize}
+                onPageChange={setActivityPage}
+                onPageSizeChange={(size) => {
+                  setActivityPageSize(size);
+                  setActivityPage(1);
+                }}
+              />
             </div>
           )}
         </CardContent>

@@ -23,6 +23,9 @@ export interface ProductPricing {
   maxDiscountPercentage: number;
   showroomDiscountPercentage: number;
   taxRatePercentage: number;
+  discountLevel1?: number;
+  discountLevel2?: number;
+  discountLevel3?: number;
   discountLevels: number[];
   latestBatchCostPrice?: number | null;
   latestBatchSellingPrice?: number | null;
@@ -61,13 +64,50 @@ export interface BatchPricingSummary {
   eligibleForPriceUpdate: number;
 }
 
+export interface ProductPriceHistoryItem {
+  id: string;
+  batchId?: string;
+  batchNumber?: string;
+  oldPrice: number;
+  newPrice: number;
+  strategy: 'STANDARDIZE_UNIFORM' | 'PRESERVE_BATCH';
+  changeReason: string;
+  changedBy: string;
+  changedAt: string;
+  affectedBatchCount?: number;
+}
+
 export interface ProductBatchPricingResponse {
   productId: string;
   productName: string;
   sku: string;
   barcode: string;
   batches: StockBatchItem[];
+  priceHistory?: ProductPriceHistoryItem[];
   summary: BatchPricingSummary;
+}
+
+export interface OrderableBatchesResponse {
+  product: {
+    id: string;
+    sku: string;
+    name: string;
+    unitOfMeasure: string;
+    minimumSellingPrice: number;
+    totalAvailableQuantity: number;
+  };
+  batches: Array<{
+    id: string;
+    batchNumber: string;
+    status: 'ACTIVE';
+    availableQuantity: number;
+    initialQuantity: number;
+    receivedDate: string;
+    unitCost: number;
+    sellingPrice: number;
+    minFloorPricePercentage: number;
+    grn: { grnNumber: string };
+  }>;
 }
 
 export interface EligibleBatchPreviewItem {
@@ -80,6 +120,8 @@ export interface EligibleBatchPreviewItem {
   unitCost: number;
   currentSellingPrice: number;
   minFloorPricePercentage: number;
+  profitMarginPercentage?: number;
+  currentMinFloorPrice?: number;
 }
 
 export interface BatchPricePreviewResponse {
@@ -92,6 +134,7 @@ export interface BatchPricePreviewResponse {
 
 export interface UpdateBatchPricePayload {
   newSellingPrice: number;
+  minFloorPricePercentage?: number;
   reason?: string;
   batchIds?: string[];
 }
@@ -101,11 +144,13 @@ export interface UpdateBatchPriceResponse {
   productId: string;
   updatedCount: number;
   newSellingPrice: number;
+  minFloorPricePercentage?: number;
   updatedBatches: Array<{
     id: string;
     batchNumber: string;
     previousPrice: number;
     newPrice: number;
+    minFloorPricePercentage?: number;
     status: string;
     availableQuantity: number;
   }>;
@@ -161,7 +206,11 @@ export interface Product {
   barcode: string;
   pricing: ProductPricing;
   minFloorPricePercentage?: number;
+  discountLevel1?: number;
+  discountLevel2?: number;
+  discountLevel3?: number;
   discountLevels: number[];
+  hasWarranty?: boolean;
   warrantyPeriodMonths: number;
   status: ProductStatus;
   approvalStatus?: string;
@@ -208,6 +257,7 @@ export interface CreateProductPayload {
   brandId?: string;
   categoryId: string;
   unitOfMeasure: ProductUnitOfMeasure;
+  hasWarranty?: boolean;
   warrantyPeriod?: number;
   costPrice?: number;
   sellingPrice?: number;
@@ -225,6 +275,7 @@ export interface UpdateProductPayload {
   brandId?: string;
   categoryId?: string;
   unitOfMeasure?: ProductUnitOfMeasure;
+  hasWarranty?: boolean;
   warrantyPeriod?: number;
   costPrice?: number;
   sellingPrice?: number;

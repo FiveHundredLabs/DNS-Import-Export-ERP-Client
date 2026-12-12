@@ -1,11 +1,11 @@
 import React from 'react';
 import {
   Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
-  DrawerDescription,
-  DrawerContent,
-  DrawerFooter,
 } from '../../components/ui/drawer';
 import { Button } from '../../components/ui/button';
 import { RepPersonalPerformanceView } from './RepPersonalPerformanceView';
@@ -16,7 +16,7 @@ interface PerformanceAuditDrawerProps {
   onClose: () => void;
   repId: string | null;
   repName?: string;
-  month: string;
+  periodId: string;
 }
 
 export function PerformanceAuditDrawer({
@@ -24,7 +24,7 @@ export function PerformanceAuditDrawer({
   onClose,
   repId,
   repName,
-  month,
+  periodId,
 }: PerformanceAuditDrawerProps) {
   if (!repId) return null;
 
@@ -40,14 +40,14 @@ export function PerformanceAuditDrawer({
               {repName ? `Representative Ledger: ${repName}` : 'Representative Performance Ledger'}
             </DrawerTitle>
             <DrawerDescription className="text-xs text-slate-500">
-              Invoice sales breakdown, cash collections, and earned cash incentives for {month}.
+              Verified qualifying sales, cleared collections, and earned commission statement.
             </DrawerDescription>
           </div>
         </div>
       </DrawerHeader>
 
       <DrawerContent>
-        <RepPersonalPerformanceView repId={repId} month={month} isDrawer={true} />
+        <RepPersonalPerformanceView repId={repId} periodId={periodId} isDrawer={true} />
       </DrawerContent>
 
       <DrawerFooter>
