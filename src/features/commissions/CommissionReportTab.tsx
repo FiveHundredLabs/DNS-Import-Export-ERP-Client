@@ -1,3 +1,7 @@
+import { commissionsApi } from '../../api/commissions/commissions.api';
+import { DocumentExportActions } from '../../components/common/DocumentExportActions';
+import { documentTable } from '../../services/documentExport';
+import { collectPages } from '../../utils/collectPages';
 import { extractErrorMessage } from '../../api/client';
 import React, { useState } from 'react';
 import {
@@ -39,15 +43,12 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Download,
   Eye,
   Info,
-  Printer,
   Search,
   Send,
   Sparkles,
 } from 'lucide-react';
-import { toast } from 'sonner';
 
 interface CommissionReportTabProps {
   periods: CommissionPeriodRecord[];
@@ -91,44 +92,44 @@ export function CommissionReportTab({
   const reportSummary = report?.summary;
   const reportMeta = report?.meta;
 
-  const handleExportCSV = () => {
-    if (!report || reportItems.length === 0) {
-      toast.error('No report data to export.');
-      return;
-    }
-    const headers = [
-      'Employee',
-      'Role',
-      'Scope',
-      'Scenario',
-      'Effective Start',
-      'Qualifying Sales (LKR)',
-      'Qualifying Collections (LKR)',
-      'Target (LKR)',
-      'Rate / Tier',
-      'Commission Earned (LKR)',
-    ];
-    const rows = reportItems.map((item) => [
-      `"${item.userName}"`,
-      `"${COMMISSION_ROLE_LABELS[item.roleCode] || item.roleCode}"`,
-      item.scopeType,
-      item.scenarioUsed,
-      item.effectiveStartDate,
-      item.qualifyingSales,
-      item.qualifyingCollections,
-      item.targetAmount,
-      `"${item.applicableRateOrTier}"`,
-      item.commissionEarned,
-    ]);
-    const csvContent =
-      'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const link = document.createElement('a');
-    link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute('download', `Commission_Report_${activePeriod?.startDate ?? 'period'}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Commission report CSV downloaded.');
+  const loadExport = async () => {
+    const fetchReport = (page: number) => commissionsApi.getPeriodReport({
+      periodId: selectedPeriodId,
+      roleCode: roleFilter === 'ALL' ? undefined : roleFilter,
+      search: search.trim() || undefined,
+      page,
+      limit: 100,
+    });
+    const toPage = (data: Awaited<ReturnType<typeof fetchReport>>) => ({
+      data: data.items,
+      meta: { page: data.meta.page, total: data.meta.total, pageSize: data.meta.limit },
+    });
+    const first = await fetchReport(1);
+    const items = await collectPages(toPage(first), async (page) => toPage(await fetchReport(page)), (item) => item.userId);
+    const start = first.period.startDate.slice(0, 10);
+    const end = first.period.endDate.slice(0, 10);
+    return {
+      title: 'Commission Report',
+      filename: `Commission_Report_${start}_to_${end}`,
+      details: [
+        ['Period', `${start} to ${end}`],
+        ['Status', `${first.period.status.replace(/_/g, ' ')} / ${first.isSnapshot ? 'Frozen snapshot' : 'Live calculation'}`],
+        ['Role', roleFilter === 'ALL' ? null : COMMISSION_ROLE_LABELS[roleFilter]],
+        ['Search', search.trim()],
+      ] as const,
+      tables: [documentTable('Employee Commissions', items, [
+        { label: 'Employee', value: (row) => row.userName, width: 1.55 },
+        { label: 'Role', value: (row) => COMMISSION_ROLE_LABELS[row.roleCode] || row.roleCode, width: 1.25 },
+        { label: 'Scope', value: (row) => row.areaName || row.scopeType },
+        { label: 'Scenario', value: (row) => row.scenarioUsed.replace(/_/g, ' ') },
+        { label: 'Effective start', value: (row) => row.effectiveStartDate.slice(0, 10) },
+        { label: 'Sales (LKR)', value: (row) => row.qualifyingSales, format: 'amount', width: 1.2 },
+        { label: 'Collections (LKR)', value: (row) => row.qualifyingCollections, format: 'amount', width: 1.25 },
+        { label: 'Target (LKR)', value: (row) => row.targetAmount, format: 'amount', width: 1.2 },
+        { label: 'Rate / tier', value: (row) => row.applicableRateOrTier },
+        { label: 'Commission (LKR)', value: (row) => row.commissionEarned, format: 'amount', width: 1.25 },
+      ])],
+    };
   };
 
   return (
@@ -216,26 +217,7 @@ export function CommissionReportTab({
             </ConfirmButton>
           )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => window.print()}
-            className="text-xs h-8 gap-1.5 text-slate-700"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            Print
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleExportCSV}
-            className="text-xs h-8 gap-1.5 text-slate-700"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </Button>
+          <DocumentExportActions disabled={!report || isLoading || Boolean(error)} load={loadExport} />
         </div>
       </div>
 
