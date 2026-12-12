@@ -262,8 +262,8 @@ export function LoginPage() {
             </p>
             <div className="mt-5 flex items-center gap-1.5" aria-hidden="true">
               <span className="h-1 w-12 rounded-full bg-[#263183]" />
-              <span className="h-1 w-8 rounded-full bg-red-600" />
-              <span className="h-1 w-8 rounded-full bg-orange-500" />
+              <span className="h-1 w-12 rounded-full bg-red-600" />
+              <span className="h-1 w-12 rounded-full bg-orange-500" />
             </div>
           </div>
 

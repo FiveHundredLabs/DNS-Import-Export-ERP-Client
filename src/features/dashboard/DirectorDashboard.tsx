@@ -2,9 +2,6 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ResponsiveContainer,
-  ComposedChart,
-  Bar,
-  Line,
   CartesianGrid,
   XAxis,
   YAxis,
@@ -55,7 +52,7 @@ import {
   useExecutiveChartPalette,
 } from './components/executive/dashboardChartPalette';
 
-type RevenueSeriesTab = 'total' | 'b2b' | 'pos';
+import { CommercialRevenueChart } from './components/executive/CommercialRevenueChart';
 
 export function DirectorDashboard() {
   const { currentUser } = useAuth();
@@ -65,7 +62,6 @@ export function DirectorDashboard() {
 
   const [range, setRange] = useState<DashboardRange>('30d');
   const [selectedAreaId, setSelectedAreaId] = useState<string>('ALL');
-  const [activeRevenueTab, setActiveRevenueTab] = useState<RevenueSeriesTab>('total');
 
   const {
     data: dashboard,
@@ -248,145 +244,7 @@ export function DirectorDashboard() {
 
       {/* Row 2: Commercial Revenue Trend (8 cols) + Territory Revenue Share (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <ExecutiveChartCard
-          className="lg:col-span-8"
-          title="Commercial Revenue & Channel Velocity"
-          subtitle="VAT-free net invoiced B2B sales combined with net Showroom POS sales"
-          headerRight={
-            <div className="inline-flex max-w-full flex-wrap items-center rounded-xl border border-slate-200/80 bg-slate-50 p-1 gap-0.5">
-              {(
-                [
-                  { id: 'total', label: 'Combined' },
-                  { id: 'b2b', label: 'B2B Field' },
-                  { id: 'pos', label: 'Showroom POS' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveRevenueTab(tab.id)}
-                  className={cn(
-                    'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer',
-                    activeRevenueTab === tab.id
-                      ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200/70'
-                      : 'text-slate-500 hover:text-slate-800',
-                  )}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          }
-          footer={
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-4 text-[11.5px] font-medium">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: palette.primary }} />
-                  B2B Field Sales
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: palette.teal }} />
-                  Showroom POS
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-0.5 w-4 border-t-2 border-dashed border-amber-500" />
-                  Order Volume
-                </span>
-              </div>
-              <span className="font-mono font-semibold text-slate-700 tabular-nums">
-                Total: {formatCurrency(kpis.totalNetRevenue.value)}
-              </span>
-            </div>
-          }
-        >
-          <div className="h-[320px] w-full min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={revenueTrend} margin={{ top: 12, right: 8, left: 4, bottom: 4 }}>
-                <defs>
-                  <linearGradient id="dirB2bGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={palette.primaryGradStart} stopOpacity={0.95} />
-                    <stop offset="100%" stopColor={palette.primaryGradEnd} stopOpacity={0.82} />
-                  </linearGradient>
-                  <linearGradient id="dirPosGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={palette.tealGradStart} stopOpacity={0.95} />
-                    <stop offset="100%" stopColor={palette.tealGradEnd} stopOpacity={0.82} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid vertical={false} stroke={palette.gridLine} strokeDasharray="4 4" />
-                <XAxis
-                  dataKey="label"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#64748B', fontSize: 11 }}
-                  minTickGap={activeRevenueTab === 'pos' ? 18 : 12}
-                  dy={6}
-                />
-                <YAxis
-                  yAxisId="rev"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#94A3B8', fontSize: 11 }}
-                  tickFormatter={formatCompactLkr}
-                  width={68}
-                  label={{ value: 'Revenue (LKR)', angle: -90, position: 'insideLeft', fill: '#64748B', fontSize: 10 }}
-                />
-                <YAxis
-                  yAxisId="ord"
-                  orientation="right"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#D97706', fontSize: 11 }}
-                  allowDecimals={false}
-                  domain={[0, 'dataMax']}
-                  width={42}
-                  label={{ value: 'Orders', angle: 90, position: 'insideRight', fill: '#B45309', fontSize: 10 }}
-                />
-                <Tooltip
-                  content={
-                    <ExecutiveTooltip
-                      valueFormatter={(val, name) =>
-                        name === 'Order Volume' ? `${val} orders` : formatCurrency(val)
-                      }
-                    />
-                  }
-                />
-                {(activeRevenueTab === 'total' || activeRevenueTab === 'b2b') && (
-                  <Bar
-                    yAxisId="rev"
-                    dataKey="b2b"
-                    name="B2B Field Sales"
-                    stackId={activeRevenueTab === 'total' ? 'rev' : undefined}
-                    fill="url(#dirB2bGrad)"
-                    radius={activeRevenueTab === 'b2b' ? [6, 6, 0, 0] : [0, 0, 0, 0]}
-                    maxBarSize={28}
-                  />
-                )}
-                {(activeRevenueTab === 'total' || activeRevenueTab === 'pos') && (
-                  <Bar
-                    yAxisId="rev"
-                    dataKey="pos"
-                    name="Showroom POS"
-                    stackId={activeRevenueTab === 'total' ? 'rev' : undefined}
-                    fill="url(#dirPosGrad)"
-                    radius={[6, 6, 0, 0]}
-                    maxBarSize={28}
-                  />
-                )}
-                <Line
-                  yAxisId="ord"
-                  type="linear"
-                  dataKey={activeRevenueTab === 'pos' ? 'posOrders' : activeRevenueTab === 'b2b' ? 'b2bOrders' : 'orders'}
-                  name="Order Volume"
-                  stroke={palette.amber}
-                  strokeWidth={2}
-                  strokeDasharray="4 4"
-                  dot={{ r: 3, fill: palette.amber, stroke: '#fff', strokeWidth: 1 }}
-                  activeDot={{ r: 5, fill: palette.amber, stroke: '#fff', strokeWidth: 2 }}
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </ExecutiveChartCard>
+        <CommercialRevenueChart className="lg:col-span-8" points={revenueTrend} revenue={kpis.totalNetRevenue} />
 
         {/* Territory Performance Breakdown */}
         <ExecutiveChartCard
