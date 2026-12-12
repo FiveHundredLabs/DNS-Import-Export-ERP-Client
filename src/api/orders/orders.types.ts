@@ -61,6 +61,8 @@ export interface OrderItemApiRecord {
   unitPrice: string | number;
   discount: string | number;
   totalPrice: string | number;
+  stockBatchId?: string | null;
+  batchNumberSnapshot?: string | null;
   product?: OrderProductApi;
 }
 
@@ -116,6 +118,9 @@ export interface OrderApiRecord {
   totalAmount: string | number;
   createdBy: string;
   version: number;
+  commercialRevision?: number;
+  requiresPriceConfirmation?: boolean;
+  confirmedCommercialRevision?: number | null;
   submittedAt?: string | null;
   areaReviewedAt?: string | null;
   areaReviewedById?: string | null;
@@ -133,6 +138,7 @@ export interface OrderApiRecord {
   currentApprover?: { id: string; fullName?: string | null; email?: string | null } | null;
   currentApproverRole?: { id: string; code: string; name: string } | null;
   items?: OrderItemApiRecord[];
+  replacementPendingCount?: number;
   approvalSteps?: OrderApprovalStepApiRecord[];
   records?: OrderRecordApi[];
 }
@@ -163,7 +169,8 @@ export interface CreateOrderItemPayload {
   productId: string;
   qty: number;
   discount?: number;
-  batchId?: string;
+  batchId: string;
+  sourceQuotationItemId?: string;
 }
 
 export interface CreateOrderPayload {
@@ -178,6 +185,7 @@ export interface CreateOrderPayload {
 }
 
 export interface UpdateOrderPayload {
+  expectedVersion?: number;
   creditDays?: number;
   deliveryDate?: string;
   poId?: string;
@@ -311,6 +319,8 @@ export function mapOrder(record: OrderApiRecord): SalesOrder & {
       taxPercentage: 0,
       taxAmount: 0,
       lineTotal: totalPrice,
+      stockBatchId: item.stockBatchId ?? undefined,
+      batchNumberSnapshot: item.batchNumberSnapshot ?? undefined,
       orderedQuantity: item.qty,
       approvedQuantity: record.status === 'APPROVED' ? item.qty : 0,
       issuedQuantity: invoicedQuantity,
@@ -348,6 +358,9 @@ export function mapOrder(record: OrderApiRecord): SalesOrder & {
     updatedAt: record.updatedAt,
     orderNumber: record.orderNumber,
     quotationId: record.quotationId ?? undefined,
+    commercialRevision: record.commercialRevision ?? 1,
+    requiresPriceConfirmation: record.requiresPriceConfirmation ?? false,
+    confirmedCommercialRevision: record.confirmedCommercialRevision ?? undefined,
     customerId: record.customerId,
     customerCodeSnapshot: record.customer?.customerCode || '',
     customerNameSnapshot:
@@ -384,6 +397,7 @@ export function mapOrder(record: OrderApiRecord): SalesOrder & {
     currentApprovalOwnerName: record.currentApprover?.fullName || undefined,
     approvalHistory,
     activityLog: (record.records ?? []).map(mapOrderRecordToActivityEvent),
+    replacementPendingCount: record.replacementPendingCount ?? 0,
     approvedById: record.approvedBy ?? undefined,
     approvedByName: record.approver?.fullName || record.approver?.email || undefined,
     approvedAt: record.approvedAt ?? undefined,

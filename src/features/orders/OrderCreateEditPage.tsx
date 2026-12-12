@@ -74,6 +74,7 @@ interface LocalItem {
   selectedBatchId?: string;
   selectedBatchNumber?: string;
   selectedUnitPrice?: number;
+  sourceQuotationItemId?: string;
 }
 
 
@@ -100,17 +101,15 @@ export function OrderCreateEditPage() {
 
   const loadActiveBatchesForProduct = async (product: Product): Promise<StockBatch[]> => {
     try {
-      const res = await productsApi.getBatchPricing(product.id);
-      const activeOnly: StockBatch[] = (res.batches ?? [])
-        .filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0)
-        .map((b) => ({
+      const res = await productsApi.getOrderableBatches(product.id);
+      const activeOnly: StockBatch[] = (res.batches ?? []).map((b) => ({
           id: b.id,
           batchNumber: b.batchNumber,
           productId: product.id,
           productName: product.name,
           sku: product.sku,
-          grnId: b.grnId,
-          grnNumber: b.grnNumber,
+          grnId: '',
+          grnNumber: b.grn.grnNumber,
           warehouseId: 'WH-MAIN',
           receivedDate: b.receivedDate,
           initialQuantity: b.initialQuantity,
@@ -218,8 +217,8 @@ export function OrderCreateEditPage() {
                 quantity: it.orderedQuantity,
                 discountPercentage: it.discountPercentage,
                 selectedUnitPrice: it.unitPriceSnapshot,
-                selectedBatchId: it.batchId,
-                selectedBatchNumber: it.batchNumber,
+                selectedBatchId: it.stockBatchId,
+                selectedBatchNumber: it.batchNumberSnapshot,
               });
             }
           }
@@ -242,12 +241,18 @@ export function OrderCreateEditPage() {
             for (const it of quote.items) {
               const prod = await productService.getProduct(it.productId);
               if (prod) {
-                await loadActiveBatchesForProduct(prod);
+                const availableBatches = await loadActiveBatchesForProduct(prod);
+                const originalBatch = quote.items.find((quoteItem) => quoteItem.id === it.id)?.stockBatchId;
+                const originalBatchIsAvailable = Boolean(originalBatch && availableBatches.some((batch) => batch.id === originalBatch));
                 localItems.push({
                   id: `it-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
                   product: prod,
                   quantity: it.quantity,
                   discountPercentage: it.discountPercentage,
+                  sourceQuotationItemId: it.id,
+                  selectedBatchId: originalBatchIsAvailable ? originalBatch ?? undefined : undefined,
+                  selectedBatchNumber: originalBatchIsAvailable ? it.batchNumberSnapshot ?? undefined : undefined,
+                  selectedUnitPrice: it.unitPriceSnapshot,
                 });
               }
             }
@@ -301,46 +306,24 @@ export function OrderCreateEditPage() {
   };
 
   const handleAddProduct = async (product: Product) => {
-    const available = Math.max(0, (product.stockOnHand ?? 0) - (product.damagedStock ?? 0));
-    if (available <= 0) {
-      toast.error(`"${product.name}" has 0 available stock and cannot be added.`);
+    const activeBatches = await loadActiveBatchesForProduct(product);
+    if (activeBatches.length === 0) {
+      toast.error(`"${product.name}" has no eligible stock batches available.`);
       return;
     }
 
-    const activeBatches = await loadActiveBatchesForProduct(product);
-
-    const existingIdx = items.findIndex((i) => i.product.id === product.id);
-    if (existingIdx >= 0) {
-      const next = [...items];
-      const cur = next[existingIdx];
-      const selectedBatch = cur.selectedBatchId
-        ? activeBatches.find((b) => b.id === cur.selectedBatchId) ?? null
-        : null;
-      const maxAllowed = selectedBatch
-        ? selectedBatch.availableQuantity
-        : Math.max(0, (product.stockOnHand ?? 0) - (product.damagedStock ?? 0));
-
-      if (maxAllowed > 0 && cur.quantity + 1 > maxAllowed) {
-        toast.warning(`Cannot exceed available quantity (${maxAllowed}) for "${product.name}".`);
-        return;
-      }
-      next[existingIdx].quantity += 1;
-      setItems(next);
-    } else {
-      const defaultBatch = activeBatches[0];
-      setItems([
-        ...items,
-        {
-          id: `line-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-          product,
-          quantity: 1,
-          discountPercentage: 0,
-          selectedBatchId: defaultBatch?.id,
-          selectedBatchNumber: defaultBatch?.batchNumber,
-          selectedUnitPrice: defaultBatch ? defaultBatch.sellingPrice : product.pricing.currentSellingPrice,
-        },
-      ]);
-    }
+    setItems([
+      ...items,
+      {
+        id: `line-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        product,
+        quantity: 1,
+        discountPercentage: 0,
+        selectedBatchId: undefined,
+        selectedBatchNumber: undefined,
+        selectedUnitPrice: undefined,
+      },
+    ]);
   };
 
   const handleSelectBatch = (index: number, batchId: string) => {
@@ -412,7 +395,7 @@ export function OrderCreateEditPage() {
       items: items.map((i) => ({
         productId: i.product.id,
         productNameSnapshot: i.product.name,
-        unitPriceSnapshot: i.selectedUnitPrice ?? i.product.pricing.currentSellingPrice,
+        unitPriceSnapshot: i.selectedUnitPrice ?? 0,
         orderedQuantity: i.quantity,
         discountPercentage: i.discountPercentage,
         taxPercentage: taxEnabled ? taxRate : 0,
@@ -473,7 +456,7 @@ export function OrderCreateEditPage() {
     const safeOrderDisc = Math.max(0, Math.min(100, Number(additionalDiscountPercentage) || 0));
     return items
       .map((it) => {
-        const unitPrice = it.selectedUnitPrice ?? it.product.pricing.currentSellingPrice;
+        const unitPrice = it.selectedUnitPrice ?? 0;
         const netUnitPrice = Number(
           (unitPrice * (1 - it.discountPercentage / 100) * (1 - safeOrderDisc / 100)).toFixed(2),
         );
@@ -503,6 +486,16 @@ export function OrderCreateEditPage() {
 
       if (items.length === 0) {
         setFormError('Order must contain at least one product item.');
+        return;
+      }
+
+      if (!isEdit && items.some((item) => !item.selectedBatchId)) {
+        setFormError('Select an eligible stock batch for every order line.');
+        return;
+      }
+      const productBatchKeys = items.map((item) => `${item.product.id}:${item.selectedBatchId}`);
+      if (!isEdit && new Set(productBatchKeys).size !== productBatchKeys.length) {
+        setFormError('Each product and batch combination can appear once. Combine quantities on that line or choose another batch.');
         return;
       }
 
@@ -541,16 +534,19 @@ export function OrderCreateEditPage() {
       setIsSubmitting(true);
 
       const itemsPayload = items.map((i) => ({
+        id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(i.id) ? i.id : undefined,
         productId: i.product.id,
         orderedQuantity: i.quantity,
         requestedDiscountPercentage: i.discountPercentage,
         batchId: i.selectedBatchId,
+        sourceQuotationItemId: i.sourceQuotationItemId,
         batchNumber: i.selectedBatchNumber,
         unitPrice: i.selectedUnitPrice,
       }));
 
       if (isEdit && id) {
         await updateOrder(id, {
+          expectedVersion: existingOrder?.version,
           customerId: selectedCustomer.id,
           items: itemsPayload,
           requestedCreditDays,
@@ -917,7 +913,7 @@ export function OrderCreateEditPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {items.map((it, idx) => {
-                    const price = it.selectedUnitPrice ?? it.product.pricing.currentSellingPrice;
+                    const price = it.selectedUnitPrice ?? 0;
                     const sub = price * it.quantity;
                     const disc = (sub * it.discountPercentage) / 100;
                     const effectiveRate = taxEnabled ? taxRate : 0;
@@ -970,29 +966,27 @@ export function OrderCreateEditPage() {
                             <div className="mt-1 flex items-center gap-1">
                               <Boxes className="h-3 w-3 text-primary shrink-0" />
                               <select
-                                value={it.selectedBatchId || 'DEFAULT'}
+                                value={it.selectedBatchId || ''}
                                 onChange={(e) => handleSelectBatch(idx, e.target.value)}
                                 className="text-[11px] h-6 px-1.5 py-0 bg-white border border-slate-200 rounded font-mono text-slate-800 focus:ring-1 focus:ring-primary max-w-[220px]"
                                 title="Select stock batch lot (Strategy 1: batch-specific pricing)"
                               >
+                                {!it.selectedBatchId && <option value="" disabled>Select batch</option>}
                                 {productBatches.map((b) => (
                                   <option key={b.id} value={b.id}>
-                                    {b.batchNumber} ({b.warehouseId} • {b.availableQuantity} avail • {formatCurrency(b.sellingPrice)})
+                                    {b.batchNumber} ({b.availableQuantity} avail • {formatCurrency(b.sellingPrice)})
                                   </option>
                                 ))}
-                                <option value="DEFAULT">
-                                  Default Catalog ({formatCurrency(it.product.pricing.currentSellingPrice)})
-                                </option>
                               </select>
                             </div>
                           ) : (
                             <span className="text-[10px] text-slate-400 font-mono mt-0.5 block">
-                              General Inventory
+                              No eligible batch is currently available.
                             </span>
                           )}
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-slate-700 tabular-nums">
-                          <div>{formatCurrency(price)}</div>
+                          <div>{it.selectedBatchId ? formatCurrency(price) : <span className="text-xs text-slate-400">Select batch</span>}</div>
                           {it.selectedBatchNumber && (
                             <span className="text-[10px] font-mono text-primary block">
                               {it.selectedBatchNumber}

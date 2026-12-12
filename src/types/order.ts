@@ -27,6 +27,8 @@ export type OrderStatus =
 export interface SalesOrderItem {
   id: string;
   productId: string;
+  stockBatchId?: string;
+  batchNumberSnapshot?: string;
   skuSnapshot: string;
   productNameSnapshot: string;
   uomSnapshot?: string;
@@ -242,6 +244,10 @@ export interface SalesOrder extends BaseEntity {
   // Quotation linkage (if converted from quotation)
   quotationId?: string;
   quotationNumber?: string;
+  version?: number;
+  commercialRevision?: number;
+  requiresPriceConfirmation?: boolean;
+  confirmedCommercialRevision?: number;
 
   // Customer snapshot
   customerId: string;
@@ -292,6 +298,7 @@ export interface SalesOrder extends BaseEntity {
   activityLog?: OrderActivityEvent[];
 
   deliveryNoteNumber?: string;
+  replacementPendingCount?: number;
   invoiceNumber?: string;
   invoiceId?: string;
 
@@ -327,12 +334,14 @@ export interface SalesOrder extends BaseEntity {
 }
 
 export interface CreateOrderItemInput {
+  id?: string;
   productId: string;
   orderedQuantity: number;
   requestedDiscountPercentage?: number;
   batchId?: string;
   batchNumber?: string;
   unitPrice?: number;
+  sourceQuotationItemId?: string;
 }
 
 export interface CreateOrderInput {
@@ -352,6 +361,7 @@ export interface CreateOrderInput {
 }
 
 export interface UpdateOrderInput {
+  expectedVersion?: number;
   customerId?: string;
   items?: CreateOrderItemInput[];
   requestedCreditDays?: number;

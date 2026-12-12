@@ -11,6 +11,7 @@ export type DeliveryNoteStatus =
 
 export type DeliveryNoteUnitStatus = 'DISPATCHED' | 'DELIVERED' | 'REJECTED';
 export type UnitReturnCondition = 'REUSABLE' | 'DAMAGED';
+export type DeliveryReplacementStatus = 'AWAITING_RESERVATION' | 'RESERVED' | 'DISPATCHED' | 'CLOSED_UNFULFILLED';
 
 export interface DeliveryNoteQuery {
   page?: number;
@@ -32,6 +33,10 @@ export interface DeliveryNoteUnitApi {
   id: string;
   unitId: string;
   status: DeliveryNoteUnitStatus;
+  orderProductId?: string | null;
+  replacementStatus?: DeliveryReplacementStatus | null;
+  replacementBatchId?: string | null;
+  replacesReturnUnitId?: string | null;
   returnCondition?: UnitReturnCondition | null;
   rejectionReason?: string | null;
   inspectionResult?: string | null;
@@ -41,6 +46,7 @@ export interface DeliveryNoteUnitApi {
     barcode: string;
     serialNumber?: string | null;
     status: string;
+    stockBatchId?: string | null;
     product: { id: string; name: string; sku: string; unitOfMeasure?: string | null };
   };
 }
@@ -86,6 +92,7 @@ export interface DeliveryNoteApi {
     items?: Array<{
       id: string;
       productId: string;
+      stockBatchId?: string | null;
       qty: number;
       unitPrice: string | number;
       discount: string | number;
@@ -102,7 +109,8 @@ export interface DeliveryNoteUnitsResult {
   data: DeliveryNoteUnitApi[];
   meta: { total: number; page: number; limit: number; totalPages: number };
   summary: Partial<Record<DeliveryNoteUnitStatus, number>>;
-  unitSummary: Array<{ productId: string; status: DeliveryNoteUnitStatus; quantity: number }>;
+  unitSummary: Array<{ productId: string; orderProductId?: string | null; status: DeliveryNoteUnitStatus; quantity: number }>;
+  replacementSummary?: Partial<Record<DeliveryReplacementStatus, number>>;
 }
 
 export interface EligibleDispatchOrder {
@@ -124,6 +132,9 @@ export interface EligibleDispatchOrder {
     items: Array<{
       id: string;
       productId: string;
+      batchId?: string | null;
+      batchNumber?: string | null;
+      reservations?: Array<{ stockBatchId: string; quantity: number; stockBatch?: { batchNumber: string; status: string } }>;
       productName: string;
       productCode: string;
       uom?: string | null;
@@ -151,6 +162,7 @@ export interface CreateDeliveryNoteRequest {
 export interface SubmitDeliveryOutcomeRequest {
   outcomeGroups?: Array<{
     productId: string;
+    orderProductId?: string;
     deliveredQuantity?: number;
     reusableQuantity?: number;
     damagedQuantity?: number;
@@ -167,6 +179,24 @@ export interface SubmitDeliveryOutcomeRequest {
 
 export interface ReviewRejectionRequest {
   remarks: string;
+}
+
+export interface DeliveryReplacementDecisionRequest {
+  returnUnitIds: string[];
+  remarks?: string;
+}
+
+export interface ReserveDeliveryReplacementRequest extends DeliveryReplacementDecisionRequest {
+  batchId: string;
+}
+
+export interface DeliveryReplacementDecisionResponse {
+  deliveryNoteId: string;
+  orderId: string;
+  batchId?: string;
+  batchNumber?: string;
+  quantity?: number;
+  remainingPending: number;
 }
 
 export interface PaginatedApiResult<T> {

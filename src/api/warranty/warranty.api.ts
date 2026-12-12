@@ -213,11 +213,12 @@ export const warrantyApi = {
   reissueClaim: async (
     id: string,
     replacementProductId?: string,
+    replacementBatchId?: string,
     signal?: AbortSignal,
   ): Promise<WarrantyClaimRecord> => {
     return apiPost<WarrantyClaimRecord>(
       `/warranty/claims/${encodeURIComponent(id)}/reissue`,
-      replacementProductId ? { replacementProductId } : {},
+      replacementProductId || replacementBatchId ? { replacementProductId, replacementBatchId } : {},
       { signal, successMessage: 'New 14-day Claim Code issued successfully' },
     );
   },

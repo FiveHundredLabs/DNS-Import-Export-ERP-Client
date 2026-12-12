@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiGetPaginated, apiPatch, apiPost } from '../client';
+import { apiDelete, apiGet, apiGetPaginated, apiPatch, apiPost, apiPut } from '../client';
 import type { InvoiceDocumentData } from '../invoices/invoices.types';
 import type {
   CreateOrderItemPayload,
@@ -63,6 +63,12 @@ export const ordersApi = {
       suppressErrorToast: true,
     }),
 
+  confirmCustomerPrice: async (id: string, commercialRevision: number, communicationReference?: string) =>
+    mapOrder(await apiPost<OrderApiRecord>(`/orders/${encodeURIComponent(id)}/customer-price-confirmation`, {
+      commercialRevision,
+      communicationReference,
+    }, { suppressErrorToast: true })),
+
   getActivity: (id: string, signal?: AbortSignal): Promise<OrderRecordApi[]> =>
     apiGet<OrderRecordApi[]>(`/orders/${encodeURIComponent(id)}/activity`, {
       signal,
@@ -80,6 +86,9 @@ export const ordersApi = {
         suppressErrorToast: true,
       }),
     ),
+
+  replaceItems: async (id: string, payload: { expectedVersion: number; items: Array<{ id?: string; productId: string; batchId?: string; qty: number; discount?: number }> }) =>
+    mapOrder(await apiPut<OrderApiRecord>(`/orders/${encodeURIComponent(id)}/items`, payload, { suppressErrorToast: true })),
 
   addItem: async (id: string, payload: CreateOrderItemPayload) =>
     mapOrder(

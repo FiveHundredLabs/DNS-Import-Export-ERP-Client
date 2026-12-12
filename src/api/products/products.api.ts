@@ -7,6 +7,7 @@ import {
   SkuPreviewResponse,
   UpdateProductPayload,
   ProductBatchPricingResponse,
+  OrderableBatchesResponse,
   BatchPricePreviewResponse,
   UpdateBatchPricePayload,
   UpdateBatchPriceResponse,
@@ -80,6 +81,9 @@ export const productsApi = {
   getBatchPricing: async (productId: string, signal?: AbortSignal): Promise<ProductBatchPricingResponse> => {
     return apiGet<ProductBatchPricingResponse>(`/products/${productId}/batch-pricing`, { signal });
   },
+
+  getOrderableBatches: async (productId: string, signal?: AbortSignal): Promise<OrderableBatchesResponse> =>
+    apiGet<OrderableBatchesResponse>(`/products/${productId}/orderable-batches`, { signal }),
 
   previewBatchPriceUpdate: async (productId: string, signal?: AbortSignal): Promise<BatchPricePreviewResponse> => {
     return apiGet<BatchPricePreviewResponse>(`/products/${productId}/batch-pricing/update-preview`, { signal });
