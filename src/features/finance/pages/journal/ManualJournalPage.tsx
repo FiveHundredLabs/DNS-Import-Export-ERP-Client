@@ -1127,7 +1127,7 @@ export function ManualJournalPage() {
               {/* Quick Template Dropdown Selector */}
               <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200">
                 <Bookmark className="h-3.5 w-3.5 text-primary shrink-0" />
-                <select
+                <Select
                   aria-label="Quick Select Template"
                   value=""
                   onChange={(e) => {
@@ -1142,7 +1142,7 @@ export function ManualJournalPage() {
                       {t.name} {t.isCustom ? '(Custom)' : ''}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             </div>
           </div>
@@ -1309,9 +1309,9 @@ export function ManualJournalPage() {
         </div>
       )}
 
-      <div className="flex flex-col lg:flex-row gap-6 items-start">
+      <div className="finance-journal-layout flex flex-col gap-5 items-start">
         {/* Main Journal Form */}
-        <div className="flex-1 w-full space-y-6">
+        <div className="finance-journal-entry min-w-0 flex-1 w-full space-y-6">
           {/* Header Inputs: Journal Date, Reference Number, Memo/Description */}
           <Card className="p-5 border-slate-200 shadow-xs bg-white space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1460,7 +1460,7 @@ export function ManualJournalPage() {
                             <div className="mt-1.5 flex items-center gap-1.5 px-2 py-1 rounded-md bg-blue-50 border border-blue-200/90 text-blue-800 text-[11px] shadow-2xs">
                               <Building2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                               <span className="font-bold text-[10px] uppercase shrink-0">Subledger Customer *:</span>
-                              <select
+                              <Select
                                 value={line.customerId || ''}
                                 onChange={(e) => {
                                   const cId = e.target.value;
@@ -1477,7 +1477,7 @@ export function ManualJournalPage() {
                                     {c.code} - {c.name}
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
                             </div>
                           )}
 
@@ -1485,7 +1485,7 @@ export function ManualJournalPage() {
                             <div className="mt-1.5 flex items-center gap-1.5 px-2 py-1 rounded-md bg-amber-50 border border-amber-200/90 text-amber-900 text-[11px] shadow-2xs">
                               <Receipt className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                               <span className="font-bold text-[10px] uppercase shrink-0">Subledger Supplier *:</span>
-                              <select
+                              <Select
                                 value={line.supplierId || ''}
                                 onChange={(e) => {
                                   const sId = e.target.value;
@@ -1502,7 +1502,7 @@ export function ManualJournalPage() {
                                     {s.code} - {s.name}
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
                             </div>
                           )}
                         </td>
@@ -1842,7 +1842,7 @@ export function ManualJournalPage() {
             </button>
           </aside>
         ) : (
-          <div className="w-full lg:w-88 space-y-3 shrink-0">
+          <div className="finance-journal-library w-full min-w-0 space-y-3 shrink-0">
             <Card className="p-4 border-slate-200 bg-slate-50/90 shadow-xs space-y-3">
               {/* Header with Title and "New Template" */}
               <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
@@ -2198,7 +2198,7 @@ export function ManualJournalPage() {
               <label className="text-xs font-semibold text-slate-700 block mb-1">
                 Category
               </label>
-              <select
+              <Select
                 value={newTemplateCategory}
                 onChange={(e) => setNewTemplateCategory(e.target.value)}
                 className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
@@ -2210,7 +2210,7 @@ export function ManualJournalPage() {
                 <option value="Intercompany & Allocations">Intercompany & Allocations</option>
                 <option value="Taxes & Levies">Taxes & Levies</option>
                 <option value="General Adjustments">General Adjustments</option>
-              </select>
+              </Select>
             </div>
           </div>
 
@@ -2283,7 +2283,7 @@ export function ManualJournalPage() {
 
                   {/* Account selector */}
                   <div className="flex-1 min-w-[200px] w-full sm:w-auto">
-                    <select
+                    <Select
                       data-testid="template-line-account-select"
                       value={line.accountId}
                       onChange={(e) => handleLineAccountChange(line.id, e.target.value)}
@@ -2295,7 +2295,7 @@ export function ManualJournalPage() {
                           {acc.code} - {acc.name} ({acc.accountType})
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
 
                   {/* Line Description */}
@@ -2464,7 +2464,7 @@ export function ManualJournalPage() {
               <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-1">
                 Target Reclassification Account <span className="text-rose-500">*</span>
               </label>
-              <select
+              <Select
                 value={reclassifyTargetAccountId}
                 onChange={(e) => setReclassifyTargetAccountId(e.target.value)}
                 className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus:outline-hidden focus:ring-1 focus:ring-primary"
@@ -2477,7 +2477,7 @@ export function ManualJournalPage() {
                       {a.code} - {a.name} ({a.accountClass})
                     </option>
                   ))}
-              </select>
+              </Select>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

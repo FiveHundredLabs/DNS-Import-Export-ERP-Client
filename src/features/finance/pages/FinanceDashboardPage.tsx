@@ -1,4 +1,6 @@
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
+import { FinanceLink } from '../components/FinanceLink';
+import { useAuth } from '../../../hooks/useAuth';
 import { useBalanceSheetReport, useProfitLossReport } from '../../../api/finance';
 import { extractErrorMessage } from '../../../api/client';
 import { useFinanceLedger } from '../hooks/useFinanceLedger';
@@ -30,6 +32,13 @@ import { Button } from '../../../components/ui/button';
 import { DashboardSkeleton } from '../../../components/common/LoadingSkeleton';
 
 export function FinanceDashboardPage() {
+  const { role } = useAuth();
+  return role === 'FINANCE_OFFICER'
+    ? <Navigate to="/finance/income" replace />
+    : <FinanceManagerDashboard />;
+}
+
+function FinanceManagerDashboard() {
   const { accounts, journals, loading, error } = useFinanceLedger();
   const profitLoss = useProfitLossReport();
   const balanceSheet = useBalanceSheetReport();
@@ -169,11 +178,11 @@ export function FinanceDashboardPage() {
   if (loading || profitLoss.isPending || balanceSheet.isPending) {
     return (
       <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="erp-page-header flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Finance & Accounting Command Hub</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Finance Overview</h1>
             <p className="text-sm text-slate-500 mt-1">
-              Real-time double-entry general ledger, sub-ledger reconciliation, automated cash verification, and financial reporting.
+              Review cash, receivables, payables and ledger activity.
             </p>
           </div>
         </div>
@@ -195,20 +204,18 @@ export function FinanceDashboardPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="erp-page-header flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Finance & Accounting Command Hub</h1>
-            <Badge variant="outline" className="bg-primary-light text-primary-text border-primary-border text-xs">
-              Phase 1 Executive Master
-            </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Finance Overview</h1>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Real-time double-entry general ledger, sub-ledger reconciliation, automated cash verification, and financial reporting.
+            Review cash, receivables, payables and ledger activity.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <FinanceLink variant="outline" to="/finance/my-approvals">My Approvals</FinanceLink>
           <Link to="/finance/journal/new">
             <Button className="gap-2 bg-primary hover:bg-primary-hover font-medium">
               <Zap className="h-4 w-4" />
@@ -219,7 +226,7 @@ export function FinanceDashboardPage() {
       </div>
 
       {/* Primary KPI Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="finance-metrics gap-4">
         <Card className="p-4 border-slate-200 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between gap-1">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">Bank Float (1010)</span>

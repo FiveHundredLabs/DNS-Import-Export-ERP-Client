@@ -1,3 +1,4 @@
+import { Select } from '../../../../components/ui/select';
 import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
@@ -268,9 +269,9 @@ export function MonthlyTransactionsAuditPage() {
       <ReportHeaderNav />
 
       {/* Header */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold tracking-tight text-slate-900">Monthly Transactions & Double-Entry Audit</h1>
             <Badge variant="outline" className="bg-primary-light text-primary-text border-primary-border text-[11px]">
               Finance Manager Audit View
@@ -281,7 +282,7 @@ export function MonthlyTransactionsAuditPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"
@@ -370,12 +371,12 @@ export function MonthlyTransactionsAuditPage() {
       </div>
 
       {/* Filter Toolbar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-white">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Month Selector */}
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-semibold text-slate-600">Month:</span>
-            <select
+            <Select
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
               className="h-8 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:border-slate-300 focus:outline-hidden"
@@ -385,7 +386,7 @@ export function MonthlyTransactionsAuditPage() {
                   {opt.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           {/* Segmented Origin Filter */}
@@ -426,7 +427,7 @@ export function MonthlyTransactionsAuditPage() {
           </div>
 
           {/* Status Filter */}
-          <select
+          <Select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as any)}
             className="h-8 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:border-slate-300 focus:outline-hidden"
@@ -434,10 +435,10 @@ export function MonthlyTransactionsAuditPage() {
             <option value="ALL">All Statuses (Audit Trail)</option>
             <option value="ACTIVE_ONLY">Active Only (Posted)</option>
             <option value="VOIDED_ONLY">Voided Only</option>
-          </select>
+          </Select>
 
           {/* Workflow Sub-Filter */}
-          <select
+          <Select
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value)}
             className="h-8 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:border-slate-300 focus:outline-hidden"
@@ -448,7 +449,7 @@ export function MonthlyTransactionsAuditPage() {
             <option value="PAYMENT">PAYMENT</option>
             <option value="MANUAL">MANUAL</option>
             <option value="SYSTEM">SYSTEM</option>
-          </select>
+          </Select>
         </div>
 
         {/* Search Input */}
@@ -469,7 +470,7 @@ export function MonthlyTransactionsAuditPage() {
       ) : (
         <Card className="overflow-hidden border-slate-200 bg-white shadow-xs">
         <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-slate-800">
               Journal Transactions Log &bull; {formatMonthTitle(selectedMonth)}
             </span>

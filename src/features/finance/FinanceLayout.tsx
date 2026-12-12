@@ -1,13 +1,28 @@
-import { Suspense } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Suspense, useLayoutEffect, useRef } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import { PageLoadingFallback } from '../../components/common/PageLoadingFallback';
+import './financeWorkspace.css';
 
 export function FinanceLayout() {
+  const { pathname, search } = useLocation();
+  const params = new URLSearchParams(search);
+  const panel = [params.get('view'), params.get('grnId'), params.get('id')].join('/');
+  const workspace = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    if (workspace.current) {
+      workspace.current.scrollTop = 0;
+      workspace.current.scrollLeft = 0;
+    }
+  }, [pathname, panel]);
+
   return (
-    <main className="relative flex-1 h-full overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 lg:p-6 w-full pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-6">
-      <Suspense fallback={<PageLoadingFallback />}>
-        <Outlet />
-      </Suspense>
+    <main ref={workspace} className="finance-workspace relative h-full min-w-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5 lg:px-6">
+      <div className="finance-content mx-auto min-w-0 max-w-[96rem] pb-7">
+        <Suspense fallback={<PageLoadingFallback />}>
+          <Outlet />
+        </Suspense>
+      </div>
     </main>
   );
 }

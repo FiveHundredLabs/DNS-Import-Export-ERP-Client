@@ -1,3 +1,6 @@
+import { PaymentMethodChoices } from '../../components/PaymentMethodChoices';
+import { Select } from '../../../../components/ui/select';
+import { useAuth } from '../../../../hooks/useAuth';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -15,16 +18,18 @@ import { FinanceLink } from '../../components/FinanceLink';
 
 export function FinanceInvoiceReceiptPage() {
   const [params] = useSearchParams();
-  if (params.get('type') === 'other') return <Navigate to="/finance/cash-book?type=receipt&view=new" replace />;
-  return <InvoiceReceiptForm initialCustomerId={params.get('customerId') ?? ''} />;
+  const { role } = useAuth();
+  const canCreateVoucher = role !== 'FINANCE_OFFICER';
+  if (canCreateVoucher && params.get('type') === 'other') return <Navigate to="/finance/cash-book?type=receipt&view=new" replace />;
+  return <InvoiceReceiptForm initialCustomerId={params.get('customerId') ?? ''} initialMethod={params.get('method') === 'cheque' ? 'CHEQUE' : 'CASH'} canCreateVoucher={canCreateVoucher} />;
 }
 
-function InvoiceReceiptForm({ initialCustomerId }: { initialCustomerId: string }) {
+function InvoiceReceiptForm({ initialCustomerId, initialMethod, canCreateVoucher }: { initialCustomerId: string; initialMethod: ApiPaymentMethod; canCreateVoucher: boolean }) {
   const [customerId, setCustomerId] = useState(initialCustomerId);
   const [customerSearch, setCustomerSearch] = useState('');
   const [invoiceStatus, setInvoiceStatus] = useState<'ISSUED' | 'PARTIALLY_PAID'>('ISSUED');
   const [page, setPage] = useState(1);
-  const [method, setMethod] = useState<ApiPaymentMethod>('CASH');
+  const [method, setMethod] = useState<ApiPaymentMethod>(initialMethod);
   const [allocations, setAllocations] = useState<Record<string, { number: string; value: string; available: number }>>({});
   const [receipt, setReceipt] = useState<BulkPaymentResponse>();
   const customers = useCustomers({ pageSize: 20, search: customerSearch.trim() || undefined });
@@ -74,8 +79,10 @@ function InvoiceReceiptForm({ initialCustomerId }: { initialCustomerId: string }
     <div className="space-y-5">
       <PageHeader
         title="Record Invoice Collection"
+        backUrl="/finance/income"
+        backLabel="Income & Collections"
         breadcrumbs={[{ label: 'Finance', href: '/finance' }, { label: 'Income & Collections', href: '/finance/income' }, { label: 'Record invoice collection' }]}
-        actions={<FinanceLink variant="outline" to="/finance/cash-book?type=receipt&view=new">New receipt voucher</FinanceLink>}
+        actions={canCreateVoucher && <FinanceLink variant="outline" fromLabel="invoice collection" to="/finance/cash-book?type=receipt&view=new">New receipt voucher</FinanceLink>}
       />
       {receipt ? (
         <section className="space-y-3 rounded-lg border bg-card p-4" role="status">
@@ -85,10 +92,10 @@ function InvoiceReceiptForm({ initialCustomerId }: { initialCustomerId: string }
         </section>
       ) : (
         <form className="space-y-4" onSubmit={(event) => void submit(event)}>
-          <section className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2">
+          <section className="finance-entry-panel finance-entry-fields">
             <label className="grid gap-1 text-sm">Search for a customer<Input value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} placeholder="Company or customer code" /></label>
             <label className="grid gap-1 text-sm">Customer
-              <select value={customerId} required className="min-w-0 rounded-md border bg-background p-2" onChange={(event) => {
+              <Select value={customerId} required className="min-w-0 rounded-md border bg-background p-2" onChange={(event) => {
                 setCustomerId(event.target.value);
                 setAllocations({});
                 setPage(1);
@@ -99,19 +106,14 @@ function InvoiceReceiptForm({ initialCustomerId }: { initialCustomerId: string }
                   <option value={customer.data.id}>{customer.data.displayName || customer.data.companyName}</option>
                 )}
                 {customers.data?.data.map((item) => <option key={item.id} value={item.id}>{item.displayName || item.companyName} {item.customerCode && `· ${item.customerCode}`}</option>)}
-              </select>
+              </Select>
             </label>
             {customers.isPending && <p role="status" className="text-sm text-muted-foreground">Loading customers…</p>}
             {customers.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(customers.error)} <Button type="button" variant="outline" onClick={() => void customers.refetch()}>Retry</Button></p>}
             <label className="grid gap-1 text-sm">Collection date<Input name="collectionDate" type="date" defaultValue={today} required /></label>
-            <label className="grid gap-1 text-sm">Payment method
-              <select className="rounded-md border bg-background p-2" value={method} onChange={(event) => {
-                const next = event.target.value;
-                if (next === 'CASH' || next === 'CHEQUE' || next === 'BANK_TRANSFER') setMethod(next);
-              }}>
-                <option value="CASH">Cash</option><option value="BANK_TRANSFER">Bank transfer</option><option value="CHEQUE">Cheque</option>
-              </select>
-            </label>
+            <div className="col-span-full">
+              <PaymentMethodChoices value={method} onChange={setMethod} />
+            </div>
             {method === 'BANK_TRANSFER' && (
               <><label className="grid gap-1 text-sm">Bank reference<Input name="reference" required /></label><label className="grid gap-1 text-sm">Transfer date<Input name="transferDate" type="date" required /></label></>
             )}
@@ -125,12 +127,12 @@ function InvoiceReceiptForm({ initialCustomerId }: { initialCustomerId: string }
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-semibold">Allocate to invoices</h2>
                 <label className="flex items-center gap-2 text-sm">Invoice status
-                  <select className="rounded-md border bg-background p-2" value={invoiceStatus} onChange={(event) => {
+                  <Select className="rounded-md border bg-background p-2" value={invoiceStatus} onChange={(event) => {
                     setInvoiceStatus(event.target.value === 'PARTIALLY_PAID' ? 'PARTIALLY_PAID' : 'ISSUED');
                     setPage(1);
                   }}>
                     <option value="ISSUED">Issued</option><option value="PARTIALLY_PAID">Partially paid</option>
-                  </select>
+                  </Select>
                 </label>
               </div>
               {invoices.isPending && <p role="status" className="text-sm text-muted-foreground">Loading invoices…</p>}

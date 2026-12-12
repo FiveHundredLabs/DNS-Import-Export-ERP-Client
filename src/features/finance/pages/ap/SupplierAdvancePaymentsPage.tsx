@@ -1,3 +1,4 @@
+import { Select } from '../../../../components/ui/select';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apService, VendorBill } from '../../services/apService';
@@ -532,7 +533,7 @@ export function SupplierAdvancePaymentsPage() {
                 <label className="text-xs font-semibold text-slate-700">
                   Target Supplier <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Select
                   value={selectedSupplierId}
                   onChange={(e) => setSelectedSupplierId(e.target.value)}
                   className="flex h-9 w-full rounded-md border border-slate-200/90 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
@@ -542,7 +543,7 @@ export function SupplierAdvancePaymentsPage() {
                       {s.name} ({s.code})
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -562,7 +563,7 @@ export function SupplierAdvancePaymentsPage() {
                 <label className="text-xs font-semibold text-slate-700">
                   Disbursing Bank Account <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Select
                   value={bankAccountId}
                   onChange={(e) => setBankAccountId(e.target.value)}
                   className="flex h-9 w-full rounded-md border border-slate-200/90 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
@@ -572,7 +573,7 @@ export function SupplierAdvancePaymentsPage() {
                       {b.code} - {b.name} ({formatCurrency(b.currentBalance)})
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -706,7 +707,7 @@ export function SupplierAdvancePaymentsPage() {
                 />
               </div>
 
-              <select
+              <Select
                 value={filterSupplier}
                 onChange={(e) => setFilterSupplier(e.target.value)}
                 className="flex h-9 w-52 rounded-md border border-slate-200/90 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
@@ -717,7 +718,7 @@ export function SupplierAdvancePaymentsPage() {
                     {s.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <span className="text-xs text-slate-500">
@@ -872,7 +873,7 @@ export function SupplierAdvancePaymentsPage() {
                         No available approved GRNs found for this supplier.
                       </p>
                     ) : (
-                      <select
+                      <Select
                         value={targetGrnId}
                         onChange={(e) => setTargetGrnId(e.target.value)}
                         className="flex h-9 w-full rounded-md border border-slate-200/90 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
@@ -882,7 +883,7 @@ export function SupplierAdvancePaymentsPage() {
                             {g.grnNumber} - {g.warehouseId} ({g.status})
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     )}
                   </div>
                 ) : (
@@ -895,7 +896,7 @@ export function SupplierAdvancePaymentsPage() {
                         No open vendor bills found for this supplier.
                       </p>
                     ) : (
-                      <select
+                      <Select
                         value={targetBillId}
                         onChange={(e) => {
                           setTargetBillId(e.target.value);
@@ -911,7 +912,7 @@ export function SupplierAdvancePaymentsPage() {
                             {b.billNumber} (Inv #{b.vendorInvoiceNumber}) - Due: {formatCurrency(b.balanceDue)}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     )}
                   </div>
                 )}

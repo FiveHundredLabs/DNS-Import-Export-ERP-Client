@@ -112,7 +112,7 @@ export function FinanceReportsHubPage() {
       {/* Header */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Financial Reports & Statements</h1>
             <Badge variant="outline" className="bg-primary-light text-primary-text border-primary-border text-xs">
               Live Audit Suite
@@ -125,7 +125,7 @@ export function FinanceReportsHubPage() {
       </div>
 
       {/* Search Toolbar */}
-      <div className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <Input
@@ -148,7 +148,7 @@ export function FinanceReportsHubPage() {
             <Link key={report.id} to={report.path} className="group block">
               <Card className="h-full p-5 border-slate-200 transition-all hover:border-primary hover:shadow-md flex flex-col justify-between">
                 <div>
-                  <div className="flex items-start justify-between gap-3 mb-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
                     <div className="p-2.5 rounded-lg bg-primary-light text-primary border border-primary-border/40 group-hover:bg-primary group-hover:text-white transition-colors">
                       <Icon className="h-5 w-5" />
                     </div>

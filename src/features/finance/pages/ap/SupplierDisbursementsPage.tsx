@@ -1,3 +1,4 @@
+import { Select } from '../../../../components/ui/select';
 import { useRef, useState, type FormEvent } from "react";
 import Decimal from "decimal.js";
 import { useSearchParams } from "react-router-dom";
@@ -199,7 +200,7 @@ function BillWorkspace({
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm">
             Allocation type
-            <select
+            <Select
               className={selectClass}
               value={mode}
               onChange={(event) => {
@@ -221,12 +222,12 @@ function BillWorkspace({
               {canAllocate && (
                 <option value="EXISTING">Allocate an existing payment</option>
               )}
-            </select>
+            </Select>
           </label>
           {mode === "ADVANCE" && (
             <label className="grid gap-1 text-sm">
               Supplier advance
-              <select
+              <Select
                 className={selectClass}
                 value={paymentId}
                 onChange={(event) => setPaymentId(event.target.value)}
@@ -239,13 +240,13 @@ function BillWorkspace({
                     available
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
           {mode === "EXISTING" && (
             <label className="grid gap-1 text-sm">
               Previously recorded payment
-              <select
+              <Select
                 className={selectClass}
                 value={paymentId}
                 onChange={(event) => setPaymentId(event.target.value)}
@@ -257,7 +258,7 @@ function BillWorkspace({
                     {payment.paymentNumber} · {money(payment.amount)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
           {mode !== "EXISTING" && (
@@ -510,7 +511,7 @@ function NewAdvance({ supplierId }: { supplierId: string }) {
         amount: Number(get("amount")),
         disbursementAccountId: get("account"),
         paymentDate: get("date"),
-        purchaseOrderId: get("purchaseOrder") || undefined,
+        purchaseOrderId: get("purchaseOrder") === "GENERAL" ? undefined : get("purchaseOrder") || undefined,
         paymentMethod: get("method") as SupplierPaymentMethod,
         reference: get("reference") || undefined,
       };
@@ -571,14 +572,14 @@ function NewAdvance({ supplierId }: { supplierId: string }) {
           </label>
           <label className="grid gap-1 text-sm">
             Related purchase order
-            <select name="purchaseOrder" className={selectClass}>
-              <option value="">General supplier advance</option>
+            <Select name="purchaseOrder" className={selectClass} defaultValue="GENERAL">
+              <option value="GENERAL">General supplier advance</option>
               {purchaseOrders.data?.data.map((order) => (
                 <option key={order.id} value={order.id}>
                   {order.poNumber}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
         {purchaseOrders.isError && (
@@ -637,7 +638,7 @@ function SupplierPicker({
       </label>
       <label className="grid gap-1 text-sm">
         Supplier
-        <select
+        <Select
           value={supplierId}
           onChange={(event) => onChange(event.target.value)}
           className={selectClass}
@@ -652,7 +653,7 @@ function SupplierPicker({
               {supplier.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {suppliers.isError && (
         <p role="alert" className="text-sm text-destructive">
@@ -683,18 +684,17 @@ function PaymentFields() {
     <div className="grid gap-3 sm:grid-cols-3">
       <label className="grid gap-1 text-sm">
         Cash or bank account
-        <select className={selectClass} name="account" required>
-          <option value="">Select account</option>
+        <Select className={selectClass} name="account" placeholder="Select account" required>
           {banks?.map((account) => (
             <option key={account.id} value={account.id}>
               {account.code} · {account.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="grid gap-1 text-sm">
         Payment method
-        <select
+        <Select
           className={selectClass}
           name="method"
           defaultValue="BANK_TRANSFER"
@@ -702,7 +702,7 @@ function PaymentFields() {
           <option value="BANK_TRANSFER">Bank transfer</option>
           <option value="CASH">Cash</option>
           <option value="CHEQUE">Cheque</option>
-        </select>
+        </Select>
       </label>
       <label className="grid gap-1 text-sm">
         Reference

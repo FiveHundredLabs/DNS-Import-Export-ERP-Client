@@ -1,5 +1,6 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Select } from '../../../components/ui/select';
+import React, { useState, useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { PageHeader } from '../../../components/common/PageHeader';
 import {
   useAccounts,
@@ -17,6 +18,7 @@ import {
   usePostOpeningBalanceBatch,
   FinanceAccount,
 } from '../../../api/finance';
+import { OPENING_BALANCE_DESCRIPTION } from '../openingBalanceSetup';
 import { Account, AccountClass, AccountSubClass } from '../api/types';
 import { AccountModal } from '../components/AccountModal';
 import { CategoryModal } from '../components/CategoryModal';
@@ -137,7 +139,7 @@ const CLASSIFICATION_GROUPS: ClassificationGroup[] = [
   },
 ];
 
-const OPENING_BALANCE_DESCRIPTION = 'System Setup: Opening Balances Ledger Initiation';
+
 
 interface ChartOfAccountsPageProps {
   defaultView?: 'ACCOUNTS' | 'CATEGORIES';
@@ -179,34 +181,11 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
     return [];
   }, [rawAccounts]);
 
-  const [activeMainView, setActiveMainView] = useState<'ACCOUNTS' | 'CATEGORIES'>(() => {
-    if (defaultView === 'CATEGORIES') return 'CATEGORIES';
-    if (typeof window !== 'undefined' && window.location?.pathname?.includes('/finance/categories')) return 'CATEGORIES';
-    if (typeof window !== 'undefined' && window.location?.search) {
-      const q = new URLSearchParams(window.location.search).get('tab');
-      if (q === 'categories') return 'CATEGORIES';
-      if (q === 'accounts') return 'ACCOUNTS';
-    }
-    return defaultView;
-  });
-
-  useEffect(() => {
-    if (defaultView) {
-      setActiveMainView(defaultView);
-    }
-  }, [defaultView]);
-
+  const location = useLocation();
+  const requestedTab = new URLSearchParams(location.search).get('tab');
+  const activeMainView = requestedTab === 'categories' ? 'CATEGORIES' : requestedTab === 'accounts' ? 'ACCOUNTS' : defaultView;
   const handleViewChange = (view: 'ACCOUNTS' | 'CATEGORIES') => {
-    setActiveMainView(view);
-    if (typeof window !== 'undefined' && window.history?.pushState && window.location?.href) {
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.set('tab', view.toLowerCase());
-        window.history.pushState({}, '', url.toString());
-      } catch {
-        // ignore in mock environments
-      }
-    }
+    if (view !== activeMainView) navigate(view === 'CATEGORIES' ? '/finance/categories' : '/finance/accounts', { state: location.state });
   };
 
   const [search, setSearch] = useState('');
@@ -529,8 +508,8 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
       />
 
       {/* Uniform Segmented Inner Tabs & Primary Action Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-1 border-b border-border/60">
-        <div className="flex items-center p-1 bg-muted/60 rounded-xl border border-border/80 overflow-x-auto">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-1 border-b border-border/60">
+        <div className="finance-segmented w-fit">
           <button
             type="button"
             onClick={() => handleViewChange('ACCOUNTS')}
@@ -563,7 +542,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
         </div>
 
         {/* Action Buttons: Uniform top-right positioning */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="outline"
@@ -640,7 +619,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                 Hierarchical category and sub-category tree. Select header accounts when creating accounts.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 size="sm"
@@ -654,8 +633,8 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
           </div>
 
           {/* Al Akleel --All Categories-- Filter (Image 1) */}
-          <div className="flex items-center gap-3 py-1">
-            <select
+          <div className="flex min-w-0 flex-wrap items-center gap-2 py-1">
+            <Select
               aria-label="Filter Categories"
               value={categoryTreeFilter}
               onChange={(e) => setCategoryTreeFilter(e.target.value)}
@@ -667,7 +646,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                   {m.code} {m.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div className="space-y-3">
@@ -682,8 +661,8 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
               return (
                 <div key={master.id} className="rounded-lg border border-slate-200/90 bg-slate-50/70 overflow-hidden">
                   {/* Master Category Row (Image 1) */}
-                  <div className="flex items-center justify-between p-3.5 bg-white border-b border-slate-200/70 hover:bg-slate-50/50 transition-colors">
-                    <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 bg-white border-b border-slate-200/70 hover:bg-slate-50/50 transition-colors">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => toggleCategoryNode(master.id)}
@@ -696,7 +675,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                         )}
                       </button>
                       <FolderOpen className="h-4 w-4 text-primary" />
-                      <div className="flex items-center gap-2 font-semibold text-slate-900 text-sm">
+                      <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-900 text-sm">
                         <span className="font-mono text-primary font-bold">{master.code}</span>
                         <span>{master.name}</span>
                         <Badge variant="outline" className="text-[10px] bg-slate-100 text-slate-600 font-mono py-0">
@@ -708,7 +687,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="text-xs font-mono font-bold text-slate-800">
                         {formatCurrency(masterBalance)}
                       </span>
@@ -774,8 +753,8 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                               key={sub.id}
                               className="rounded-lg border border-slate-200/80 bg-white p-3 hover:border-slate-300 transition-colors"
                             >
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-800">
                                   <span className="text-slate-400 font-mono">↳</span>
                                   <span className="font-semibold text-slate-900">{sub.code} {sub.name}</span>
                                   <Badge variant="outline" className="text-[10px] bg-slate-100 text-slate-600 font-mono py-0">
@@ -783,7 +762,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                                   </Badge>
                                 </div>
 
-                                <div className="flex items-center gap-3">
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
                                   <span className="text-xs font-mono font-semibold text-slate-700">
                                     {formatCurrency(subBalance)}
                                   </span>
@@ -893,7 +872,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                 />
               </div>
 
-              <select
+              <Select
                 aria-label="Filter by Classification"
                 value={selectedTreeCategory}
                 onChange={(e) => setSelectedTreeCategory(e.target.value)}
@@ -905,7 +884,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                 <option value="EQUITY">Equity Ledgers</option>
                 <option value="INCOME">Income Ledgers</option>
                 <option value="EXPENSE">Expense Ledgers</option>
-              </select>
+              </Select>
 
               <Button
                 type="button"
@@ -948,7 +927,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                     onClick={() => toggleGroup(group.id)}
                     className="flex cursor-pointer items-center justify-between bg-slate-50/80 px-4 py-3 hover:bg-slate-100/80 transition-colors border-b border-slate-200"
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       {isCollapsed ? (
                         <ChevronRight className="h-4 w-4 text-slate-500" />
                       ) : (
@@ -1045,7 +1024,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
 
                                     {/* Name */}
                                     <td className="px-4 py-3">
-                                      <div className="flex items-center gap-2">
+                                      <div className="flex flex-wrap items-center gap-2">
                                         {hasChildren && (
                                           <button
                                             type="button"

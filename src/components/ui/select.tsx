@@ -244,6 +244,8 @@ const SelectSeparator = React.forwardRef<
 SelectSeparator.displayName = SelectPrimitive.Separator.displayName;
 
 export interface SelectProps extends Omit<React.ComponentPropsWithoutRef<typeof SelectPrimitive.Root>, 'onChange'> {
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
   className?: string;
   error?: string;
   placeholder?: string;
@@ -271,6 +273,8 @@ const Select = ({
   id,
   searchable = true,
   searchPlaceholder = 'Search options...',
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
   ...props
@@ -393,11 +397,11 @@ const Select = ({
 
   // Automatic translation of <option> and <optgroup> children into accessible Radix Select
   const safeValue =
-    value === '' || value === undefined
+    value === '' || (value === undefined && props.defaultValue === undefined)
       ? flatOptions.some((o) => o.value === '')
         ? '__empty_val__'
-        : undefined
-      : String(value);
+        : value
+      : value === undefined ? undefined : String(value);
 
   const selectedOption = flatOptions.find(
     (o) =>
@@ -424,7 +428,7 @@ const Select = ({
           }}
           {...props}
         >
-          <SelectTrigger className={className} error={error} id={id} data-testid={(props as any)['data-testid']}>
+          <SelectTrigger className={className} error={error} id={id} aria-label={ariaLabel} aria-labelledby={ariaLabelledBy} data-testid={(props as any)['data-testid']}>
             <SelectValue placeholder={placeholder || (selectedOption?.label ? undefined : 'Select option')}>
               {selectedOption?.label}
             </SelectValue>

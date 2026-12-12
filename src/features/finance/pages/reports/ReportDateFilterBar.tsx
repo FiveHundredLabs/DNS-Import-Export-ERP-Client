@@ -55,14 +55,14 @@ export function ReportDateFilterBar({
   };
 
   return (
-    <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white p-3 shadow-sm print:hidden">
+    <div className="flex flex-wrap items-start justify-between gap-4 rounded-lg border border-slate-200 bg-white p-3 shadow-sm print:hidden">
       {/* Presets */}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
           <Calendar className="h-3.5 w-3.5 text-primary" />
           Period:
         </span>
-        <div className="flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+        <div className="flex max-w-full flex-wrap rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
           {(['THIS_MONTH', 'THIS_QUARTER', 'THIS_YEAR', 'TODAY', 'CUSTOM'] as const).map((p) => (
             <button
               key={p}
@@ -90,14 +90,14 @@ export function ReportDateFilterBar({
 
       {/* Date Pickers & Actions */}
       <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-between lg:justify-end">
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs">
           <Input
             type="date"
             value={filter.startDate}
             onChange={(e) =>
               onChange({ ...filter, preset: 'CUSTOM', startDate: e.target.value })
             }
-            className="h-8 w-36 text-xs"
+            className="h-9 w-[8.25rem] text-xs"
           />
           <span className="text-slate-400 font-medium">to</span>
           <Input
@@ -106,7 +106,7 @@ export function ReportDateFilterBar({
             onChange={(e) =>
               onChange({ ...filter, preset: 'CUSTOM', endDate: e.target.value })
             }
-            className="h-8 w-36 text-xs"
+            className="h-9 w-[8.25rem] text-xs"
           />
         </div>
 

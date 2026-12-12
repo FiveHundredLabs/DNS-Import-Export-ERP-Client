@@ -34,7 +34,28 @@ const ROUTE_TITLES: Record<string, string> = {
   '/inventory': 'Inventory Hub',
   '/pos': 'Showroom POS Terminal',
   '/finance': 'Finance & Double-Entry Ledger',
-  '/finance/cash-book': 'Cash Book & Payment Vouchers',
+  '/finance/cash-book': 'Cash Book & Vouchers',
+  '/finance/my-approvals': 'My Approvals',
+  '/finance/income': 'Income & Collections',
+  '/finance/receipts/new': 'Record Invoice Collection',
+  '/finance/ar/pdc-vault': 'PDC Vault',
+  '/finance/notes': 'Customer Credit Notes',
+  '/finance/ar/credit-notes': 'Customer Credit Notes',
+  '/finance/ar/allocate': 'Allocate Existing Receipt',
+  '/finance/ap/debit-notes': 'Supplier Debit Notes',
+  '/finance/ap/advances': 'Supplier Advances',
+  '/finance/ap/payments/new': 'Supplier Bill Payments',
+  '/finance/suppliers': 'Supplier Accounts',
+  '/finance/collections': 'Sales Collection Tracking',
+  '/finance/journal/new': 'Journal Entry Voucher',
+  '/finance/accounts': 'Chart of Accounts',
+  '/finance/categories': 'Categories Registry',
+  '/finance/settings/closing': 'Period Closing Lock',
+  '/finance/expense': 'Expenses & Payables',
+  '/finance/ap/bills': 'GRN Costing',
+  '/finance/commissions': 'Commission Approvals',
+  '/finance/reports': 'Financial Reports',
+  '/finance/reconciliation': 'Bank Reconciliation',
   '/warranty': 'Warranty Claim Hub',
   '/my-performance': 'Performance & Incentives',
   '/commissions': 'Commission Configuration & Reports',
@@ -91,6 +112,13 @@ export function Header({ onToggleSidebar }: HeaderProps) {
   const getHeaderTitle = () => {
     const p = location.pathname;
     if (p === '/payments' && role === 'SALES_REP') return 'Wallet';
+    if (p === '/finance/cash-book' || p === '/finance/notes') {
+      const params = new URLSearchParams(location.search);
+      if (p === '/finance/cash-book' && params.get('view') === 'new') {
+        return params.get('type') === 'receipt' ? 'New Receipt Voucher' : 'New Payment Voucher';
+      }
+      if (p === '/finance/notes' && params.get('tab') === 'debit') return 'Supplier Debit Notes';
+    }
     if (ROUTE_TITLES[p]) return ROUTE_TITLES[p];
     if (p === '/quotations/new') return 'New Quotation';
     if (p.startsWith('/quotations/') && p.endsWith('/edit')) return 'Edit Quotation';
@@ -117,7 +145,8 @@ export function Header({ onToggleSidebar }: HeaderProps) {
 
   return (
     <header className={cn(
-      "sticky top-0 z-30 flex h-16 w-full items-center justify-between px-3 sm:px-6 transition-all shrink-0 text-primary-foreground",
+      "sticky top-0 z-30 flex w-full items-center justify-between px-3 sm:px-6 transition-all shrink-0 text-primary-foreground",
+      location.pathname.startsWith('/finance') ? "h-12" : "h-16",
       // Sales Rep mobile: dynamic theme gradient + radial glow + soft vignette seamlessly connecting with greeting card below
       role === 'SALES_REP'
         ? "sales-rep-mobile-header md:bg-primary"
@@ -128,6 +157,26 @@ export function Header({ onToggleSidebar }: HeaderProps) {
         {location.pathname !== '/' ? (
           <button
             onClick={() => {
+              if (location.pathname.startsWith('/finance')) {
+                const params = new URLSearchParams(location.search);
+                const path = location.pathname;
+                const returnState = location.state as { returnTo?: string; financeParentState?: unknown } | null;
+                const from = returnState?.returnTo;
+                if (from?.startsWith('/finance/') && from !== `${path}${location.search}`) {
+                  navigate(from, { state: returnState?.financeParentState });
+                } else if (window.history.state?.idx > 0) {
+                  navigate(-1);
+                } else if (path === '/finance/cash-book' && params.get('view') === 'new') {
+                  navigate(`/finance/cash-book?type=${params.get('type') === 'receipt' ? 'receipt' : 'payment'}`);
+                } else if (path.startsWith('/finance/reports/')) {
+                  navigate('/finance/reports');
+                } else if (path === '/finance/receipts/new' || path.startsWith('/finance/ar/')) {
+                  navigate('/finance/income');
+                } else {
+                  navigate(path === '/finance' ? '/' : '/finance');
+                }
+                return;
+              }
               const stateFrom = (location.state as { from?: string } | null)?.from;
               if (stateFrom && stateFrom !== location.pathname) {
                 navigate(stateFrom);
@@ -236,6 +285,13 @@ export function Header({ onToggleSidebar }: HeaderProps) {
           {/* Fullscreen Button */}
           <FullscreenButton />
         </div>
+
+        {location.pathname.startsWith('/finance') && !isMobileNavRole && (
+          <button type="button" onClick={onToggleSidebar} aria-label="Toggle navigation menu"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-white/15 md:hidden">
+            <Menu className="h-5 w-5" />
+          </button>
+        )}
 
         {/* Mobile Menu Button (Only control kept on mobile right side) */}
         <div className="relative md:hidden" ref={overflowRef}>

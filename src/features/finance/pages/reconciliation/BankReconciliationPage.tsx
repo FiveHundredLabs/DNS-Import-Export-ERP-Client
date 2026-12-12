@@ -354,16 +354,8 @@ export function BankReconciliationPage() {
           { label: 'Bank Reconciliation' },
         ]}
         onBack={() => navigate('/finance')}
-        badge={
-          <Badge
-            variant="outline"
-            className="bg-primary/10 text-primary border-primary/20 text-xs"
-          >
-            Phase 4 Treasury & Audit Control
-          </Badge>
-        }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -514,7 +506,7 @@ export function BankReconciliationPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge
                 variant="outline"
                 className="bg-emerald-50 text-emerald-800 border-emerald-200 text-xs py-1 px-2.5 flex items-center gap-1.5"
@@ -525,9 +517,9 @@ export function BankReconciliationPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             {/* Statement details */}
-            <div className="lg:col-span-7 space-y-5">
+            <div className="xl:col-span-7 space-y-5">
               {/* Bank Account dropdown */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -617,10 +609,10 @@ export function BankReconciliationPage() {
             </div>
 
             {/* Right Column (5 cols): Locked Prior Balance Card */}
-            <div className="lg:col-span-5 space-y-4">
+            <div className="xl:col-span-5 space-y-4">
               <div className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3.5 h-full flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex flex-wrap items-center justify-between mb-2">
                     <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                       <Lock className="h-3.5 w-3.5 text-amber-600" />
                       Locked Prior Balance (Beginning Balance)
@@ -707,7 +699,7 @@ export function BankReconciliationPage() {
           )}
           {/* Header Status Bar */}
           <Card className="p-4 border-slate-200 bg-slate-50 shadow-xs">
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-xs">
+            <div className="finance-metrics gap-3 text-xs">
               {/* Beginning Balance */}
               <div>
                 <span className="text-slate-400 block text-[10.5px] font-semibold uppercase flex items-center gap-1">
@@ -776,7 +768,7 @@ export function BankReconciliationPage() {
             {/* Right Cluster: Adjustments & Completion */}
             <div className="flex flex-wrap items-center gap-2">
               {/* Direct Debit vs Credit Adjustment Action Buttons */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {/* 1. Deposit / Money In (DEBIT Bank) */}
                 <Button
                   size="sm"
@@ -829,7 +821,7 @@ export function BankReconciliationPage() {
               </div>
 
               {/* Completion Action Button: Strictly disabled unless Difference === 0.00 */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <DoubleEntryHoverBadge
                   lines={[
                     {
@@ -905,7 +897,7 @@ export function BankReconciliationPage() {
             {/* Table Subheader & Filters */}
             <div className="p-3.5 bg-white border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-sm text-slate-900">
                     System Records (GL {selectedBankAccount?.code}) — Manual
                     Statement Verification
@@ -1113,7 +1105,7 @@ export function BankReconciliationPage() {
                           {formatDate(tx.date)}
                         </td>
                         <td className="px-4 py-3 font-mono font-bold text-slate-900 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span>{tx.reference}</span>
                           </div>
                         </td>
@@ -1183,7 +1175,7 @@ export function BankReconciliationPage() {
             </div>
 
             {/* Comprehensive Bank Reconciliation Statement Breakdown Footer */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-slate-50 border-t border-slate-200 text-xs">
+            <div className="finance-metrics gap-4 p-4 bg-slate-50 border-t border-slate-200 text-xs">
               <div>
                 <span className="text-slate-400 block text-[10px] font-semibold uppercase">
                   Bank Statement Ending Target
@@ -1282,7 +1274,7 @@ export function BankReconciliationPage() {
                     : 'bg-white border-slate-200 hover:bg-slate-50 opacity-70 hover:opacity-100'
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <div
                     className={`p-1.5 rounded-lg ${
                       adjustmentDirection === 'DEPOSIT'
@@ -1325,7 +1317,7 @@ export function BankReconciliationPage() {
                     : 'bg-white border-slate-200 hover:bg-slate-50 opacity-70 hover:opacity-100'
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <div
                     className={`p-1.5 rounded-lg ${
                       adjustmentDirection === 'PAYMENT'
@@ -1443,7 +1435,7 @@ export function BankReconciliationPage() {
           </div>
         </div>
 
-        <DialogFooter className="flex items-center justify-between sm:justify-between w-full">
+        <DialogFooter className="flex flex-wrap items-center justify-between sm:justify-between w-full">
           <Button
             variant="outline"
             size="sm"
@@ -1451,7 +1443,7 @@ export function BankReconciliationPage() {
           >
             Cancel
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <DoubleEntryHoverBadge
               lines={
                 adjustmentType === 'FEE' || adjustmentType === 'DIRECT_PAYMENT'

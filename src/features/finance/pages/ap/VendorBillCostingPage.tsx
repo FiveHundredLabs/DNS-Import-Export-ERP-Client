@@ -1,3 +1,4 @@
+import { Select } from '../../../../components/ui/select';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../../../hooks/useAuth';
@@ -68,10 +69,28 @@ export function VendorBillCostingPage() {
   const urlGrnId = searchParams.get('grnId');
 
   const { currentUser } = useAuth();
+  const costingOnly = currentUser?.role === 'FINANCE_OFFICER';
   const [grnRefreshKey, setGrnRefreshKey] = useState(0);
 
-  const [queueSearch, setQueueSearch] = useState('');
-  const [queueFilter, setQueueFilter] = useState<'PENDING' | 'SUBMITTED' | 'COSTED' | 'APPROVED' | 'PRICED' | 'ALL'>('PENDING');
+  const queueSearch = searchParams.get('search') ?? '';
+  const requestedQueue = searchParams.get('queue');
+  const queueFilter = requestedQueue === 'SUBMITTED' || requestedQueue === 'APPROVED' || requestedQueue === 'COSTED'
+    || requestedQueue === 'PRICED' || requestedQueue === 'ALL' ? requestedQueue : 'PENDING';
+  function setQueueSearch(search: string) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (search) next.set('search', search);
+      else next.delete('search');
+      return next;
+    }, { replace: true });
+  }
+  function setQueueFilter(queue: string) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set('queue', queue);
+      return next;
+    });
+  }
 
   // Query backend GRNs via TanStack Query.
   // Tab filtering is performed client-side across all records so that
@@ -101,51 +120,32 @@ export function VendorBillCostingPage() {
   // View Mode: 'list' (queue) vs 'detail' (2-step guided workflow)
   const urlView = searchParams.get('view');
   const isTestEnv = typeof window !== 'undefined' && navigator.userAgent.includes('jsdom');
-  const [viewMode, setViewMode] = useState<'list' | 'detail'>(() => {
-    if (urlView === 'list') return 'list';
-    if (urlView === 'detail' || urlGrnId || isTestEnv) return 'detail';
-    return 'list';
-  });
-
-  // 2-Step Guided Workflow: Step 1 (Costing) vs Step 2 (Pricing & Margins)
+  const isDetail = urlView !== 'list' && Boolean(urlView === 'detail' || urlGrnId || isTestEnv);
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
   const [showPricingRuleTooltip, setShowPricingRuleTooltip] = useState(false);
+  const queueParams = new URLSearchParams(searchParams);
+  queueParams.delete('grnId');
+  queueParams.set('view', 'list');
+  const queueUrl = `/finance/ap/bills?${queueParams}`;
 
-  const handleBackToGrnList = () => {
-    setViewMode('list');
-    navigate('/finance/ap/bills?view=list');
-  };
+  function handleBackToGrnList() {
+    navigate(queueUrl);
+  }
 
-  // Selected GRN state
-  const [selectedGRNId, setSelectedGRNId] = useState<string>(() => {
-    if (urlGrnId && availableGRNs.some((g) => g.id === urlGrnId || g.grnNumber === urlGrnId)) {
-      return urlGrnId;
-    }
-    const firstPending =
-      availableGRNs.find((g) => g.status === 'SUBMITTED') ||
-      availableGRNs.find((g) => g.status === 'APPROVED') ||
-      availableGRNs.find((g) => g.status === 'COSTED');
-    return firstPending?.id || availableGRNs[0]?.id || '';
-  });
+  function openGrn(id: string) {
+    const detail = new URLSearchParams(queueParams);
+    detail.set('grnId', id);
+    detail.set('view', 'detail');
+    navigate(`/finance/ap/bills?${detail}`);
+  }
 
-  useEffect(() => {
-    if (urlGrnId && availableGRNs.some((g) => g.id === urlGrnId || g.grnNumber === urlGrnId)) {
-      setSelectedGRNId(urlGrnId);
-      setViewMode('detail');
-    } else if (!selectedGRNId && availableGRNs.length > 0) {
-      const firstPending =
-        availableGRNs.find((g) => g.status === 'SUBMITTED') ||
-        availableGRNs.find((g) => g.status === 'APPROVED') ||
-        availableGRNs.find((g) => g.status === 'COSTED') ||
-        availableGRNs[0];
-      if (firstPending) {
-        setSelectedGRNId(firstPending.id);
-      }
-    }
-  }, [urlGrnId, availableGRNs, selectedGRNId]);
-
-  const activeDetailId = selectedGRNId || urlGrnId || '';
-  const { data: selectedGrnDetail, refetch: refetchSelectedGrn } = useGrn(
+  const fallbackGrn = isTestEnv && isDetail
+    ? availableGRNs.find((grn) => ['SUBMITTED', 'APPROVED', 'COSTED'].includes(grn.status)) ?? availableGRNs[0]
+    : undefined;
+  const activeDetailId = isDetail
+    ? availableGRNs.find((grn) => grn.grnNumber === urlGrnId)?.id ?? urlGrnId ?? fallbackGrn?.id ?? ''
+    : '';
+  const { data: selectedGrnDetail, isLoading: isSelectedGrnLoading, refetch: refetchSelectedGrn } = useGrn(
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(activeDetailId)
       ? activeDetailId
       : '',
@@ -155,19 +155,20 @@ export function VendorBillCostingPage() {
     if (selectedGrnDetail && (selectedGrnDetail.id === activeDetailId || selectedGrnDetail.grnNumber === activeDetailId)) {
       return selectedGrnDetail;
     }
-    return availableGRNs.find((g) => g.id === selectedGRNId || g.grnNumber === selectedGRNId) || availableGRNs[0] || null;
-  }, [selectedGrnDetail, activeDetailId, availableGRNs, selectedGRNId]);
+    const selected = availableGRNs.find((g) => g.id === activeDetailId || g.grnNumber === activeDetailId);
+    return selected ?? (urlGrnId ? null : fallbackGrn ?? null);
+  }, [selectedGrnDetail, activeDetailId, availableGRNs, urlGrnId, fallbackGrn]);
 
   // Set default active step based on GRN state when switching records
   useEffect(() => {
     if (selectedGRN) {
-      if (selectedGRN.status === 'COSTED') {
+      if (!costingOnly && selectedGRN.status === 'COSTED') {
         setCurrentStep(2);
       } else {
         setCurrentStep(1);
       }
     }
-  }, [selectedGRNId]);
+  }, [selectedGRN?.id, selectedGRN?.status, costingOnly]);
 
   // Mutation hooks bound to selected GRN
   const updateGrnCostingMutation = useUpdateGrnCosting(selectedGRN?.id || '');
@@ -178,7 +179,7 @@ export function VendorBillCostingPage() {
 
   // Live advances query for current supplier
   const { data: apiAvailableAdvances } = useAvailableAdvances(
-    selectedGRN?.supplierId || undefined
+    costingOnly ? undefined : selectedGRN?.supplierId || undefined
   );
 
   const isLiveGrn = Boolean(selectedGRN?.backendManaged);
@@ -660,7 +661,7 @@ export function VendorBillCostingPage() {
   // ---------------------------------------------------------------------------
   // Action Handler: Post Vendor Bill & Apply Selling Prices
   // ---------------------------------------------------------------------------
-  const handlePostBillAndApplyPrices = async () => {
+  const handleSaveGrn = async () => {
     if (!selectedGRN || computedRows.length === 0) {
       toast.error('No GRN selected.');
       return;
@@ -676,7 +677,7 @@ export function VendorBillCostingPage() {
       return;
     }
 
-    const invalidFloorRow = computedRows.find((r) => {
+    const invalidFloorRow = !costingOnly && computedRows.find((r) => {
       const floorPct =
         r.minFloorPricePercentage !== undefined && r.minFloorPricePercentage !== ''
           ? Number(r.minFloorPricePercentage)
@@ -690,7 +691,7 @@ export function VendorBillCostingPage() {
       return;
     }
 
-    if (!isFormValid) {
+    if (!costingOnly && !isFormValid) {
       toast.error('Please ensure all unit costs & selling prices are greater than 0.');
       return;
     }
@@ -743,6 +744,10 @@ export function VendorBillCostingPage() {
         Boolean(selectedGRN.backendManaged) ||
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selectedGRN.id);
 
+      if (costingOnly && !isBackendGrn) {
+        throw new Error('A live GRN is required to save costing.');
+      }
+
       // 1. Post Landed Costing to Backend API
       const otherCosts = numPort + numTransport + numOther;
       try {
@@ -763,14 +768,14 @@ export function VendorBillCostingPage() {
           isVatRecoverable,
           apportionMethod,
           expensesBreakdown: breakdownData,
-          ...(isBackendGrn && {
+          ...(isBackendGrn && !costingOnly && {
             items: computedRows.map((row) => ({
               grnProductId: row.grnProductId ?? row.id,
               unitCost: new Decimal(row.supplierUnitCost).toDecimalPlaces(4).toNumber(),
               lineDiscount: new Decimal(row.lineDiscount).toDecimalPlaces(4).toNumber(),
             })),
           }),
-          appliedAdvances: isBackendGrn && advanceEditedFor !== selectedGRN.id
+          appliedAdvances: costingOnly || (isBackendGrn && advanceEditedFor !== selectedGRN.id)
             ? undefined
             : applyAdvanceEnabled && selectedAdvanceId && advanceAmountToApply > 0
               ? [{ paymentId: selectedAdvanceId, amount: advanceAmountToApply }]
@@ -784,6 +789,13 @@ export function VendorBillCostingPage() {
           throw costingApiErr;
         }
         console.warn('Backend GRN costing API skipped/fallback to local AP service:', costingApiErr);
+      }
+
+      if (costingOnly) {
+        await Promise.all([refetchGrns(), refetchSelectedGrn(), refetchSavedCosting()]);
+        toast.success('GRN costing completed and ready for Finance Manager pricing.');
+        handleBackToGrnList();
+        return;
       }
 
       // 2. Post Pricing & Margins to Backend API
@@ -966,7 +978,8 @@ export function VendorBillCostingPage() {
         `Vendor Bill ${bill.billNumber} posted and selling prices applied successfully! True landed cost capitalized.`
       );
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to post bill and apply prices');
+      const fallback = costingOnly ? 'Failed to complete GRN costing' : 'Failed to post bill and apply prices';
+      toast.error(err instanceof Error ? err.message : fallback);
     } finally {
       setSubmitting(false);
     }
@@ -1030,7 +1043,7 @@ export function VendorBillCostingPage() {
   // ---------------------------------------------------------------------------
   // QUEUE LIST VIEW: Inbound Goods Receipts (Accessible via Back button)
   // ---------------------------------------------------------------------------
-  if (viewMode === 'list') {
+  if (!isDetail) {
     const pendingCount = availableGRNs.filter((g) => g.status === 'APPROVED' || g.status === 'SUBMITTED').length;
     const submittedCount = availableGRNs.filter((g) => g.status === 'SUBMITTED').length;
     const approvedCount = availableGRNs.filter((g) => g.status === 'APPROVED').length;
@@ -1076,7 +1089,7 @@ export function VendorBillCostingPage() {
 
         <Card className="border-border shadow-2xs">
           <div className="p-3.5 space-y-3">
-            <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
+            <div className="flex flex-wrap gap-3 items-center justify-between">
               <div className="relative flex-1 w-full max-w-md">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -1088,7 +1101,7 @@ export function VendorBillCostingPage() {
               </div>
 
               {/* Status Filter Tabs */}
-              <div className="inline-flex items-center bg-muted/60 p-1 rounded-xl border border-border/80 text-xs shrink-0 gap-1 flex-wrap">
+              <div className="finance-segmented text-xs">
                 <button
                   type="button"
                   onClick={() => setQueueFilter('PENDING')}
@@ -1172,12 +1185,7 @@ export function VendorBillCostingPage() {
                     return (
                       <tr
                         key={g.id}
-                        onClick={() => {
-                          setSelectedGRNId(g.id);
-                          setCurrentStep(g.status === 'COSTED' ? 2 : 1);
-                          setViewMode('detail');
-                          navigate(`/finance/ap/bills?grnId=${g.id}&view=detail`);
-                        }}
+                        onClick={() => openGrn(g.id)}
                         className="hover:bg-slate-50 cursor-pointer"
                       >
                         <td className="px-3.5 py-2.5 font-mono font-bold text-primary">{g.grnNumber}</td>
@@ -1212,13 +1220,10 @@ export function VendorBillCostingPage() {
                             className="h-7 text-xs font-semibold text-primary"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setSelectedGRNId(g.id);
-                              setCurrentStep(g.status === 'COSTED' ? 2 : 1);
-                              setViewMode('detail');
-                              navigate(`/finance/ap/bills?grnId=${g.id}&view=detail`);
+                              openGrn(g.id);
                             }}
                           >
-                            {g.status === 'PRICED' ? 'View' : g.status === 'COSTED' ? 'Price' : 'Cost & Price'}
+                            {g.status === 'PRICED' ? 'View' : costingOnly ? 'Review Costing' : g.status === 'COSTED' ? 'Price' : 'Cost & Price'}
                           </Button>
                         </td>
                       </tr>
@@ -1238,8 +1243,9 @@ export function VendorBillCostingPage() {
   // ---------------------------------------------------------------------------
   if (!selectedGRN) {
     return (
-      <div className="py-12 text-center text-slate-500 text-sm">
-        No GRN selected. Please return to the queue.
+      <div className="space-y-4 py-12 text-center text-sm text-muted-foreground">
+        <p role="status">{isSelectedGrnLoading ? 'Loading GRN…' : 'The requested GRN could not be loaded.'}</p>
+        {!isSelectedGrnLoading && <Link className="font-medium text-primary hover:underline" to={queueUrl}>Back to GRN Selection</Link>}
       </div>
     );
   }
@@ -1249,7 +1255,7 @@ export function VendorBillCostingPage() {
       {/* Top Breadcrumb, Back Link, Title, Status Badges & Print Action */}
       <header className="space-y-2">
         <nav aria-label="Breadcrumb">
-          <ol className="flex items-center gap-1.5 text-xs text-slate-500">
+          <ol className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
             <li className="flex items-center gap-1.5">
               <Link to="/finance" className="hover:text-slate-900 transition-colors">
                 Finance
@@ -1257,7 +1263,7 @@ export function VendorBillCostingPage() {
             </li>
             <li className="flex items-center gap-1.5">
               <ChevronRight className="h-3 w-3 text-slate-400 shrink-0" />
-              <Link to="/finance/ap/bills" className="hover:text-slate-900 transition-colors">
+              <Link to={queueUrl} className="hover:text-slate-900 transition-colors">
                 Accounts Payable
               </Link>
             </li>
@@ -1282,11 +1288,11 @@ export function VendorBillCostingPage() {
               <span>Back to GRN Selection</span>
             </Button>
 
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 whitespace-nowrap">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
               Vendor Bill Processing
             </h1>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               <Badge
                 variant="outline"
                 className="bg-primary/10 text-primary border-primary/20 text-[11px] font-semibold px-2 py-0.5 uppercase tracking-wide"
@@ -1382,29 +1388,31 @@ export function VendorBillCostingPage() {
           <span>1. Landed Costing</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setCurrentStep(2)}
-          aria-current={currentStep === 2 ? 'step' : undefined}
-          className={cn(
-            'flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg text-xs transition-all cursor-pointer select-none',
-            currentStep === 2
-              ? 'bg-[#0F172A] text-white font-bold shadow-xs border border-[#0F172A]'
-              : 'bg-[#F8FAFC] text-slate-500 font-medium border border-slate-200/80 hover:text-slate-700 hover:bg-slate-100/80'
-          )}
-        >
-          <span
+        {!costingOnly && (
+          <button
+            type="button"
+            onClick={() => setCurrentStep(2)}
+            aria-current={currentStep === 2 ? 'step' : undefined}
             className={cn(
-              'flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold shrink-0',
+              'flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg text-xs transition-all cursor-pointer select-none',
               currentStep === 2
-                ? 'bg-white/20 text-white'
-                : 'bg-slate-200 text-slate-600'
+                ? 'bg-[#0F172A] text-white font-bold shadow-xs border border-[#0F172A]'
+                : 'bg-[#F8FAFC] text-slate-500 font-medium border border-slate-200/80 hover:text-slate-700 hover:bg-slate-100/80'
             )}
           >
-            2
-          </span>
-          <span>2. Pricing &amp; Margin</span>
-        </button>
+            <span
+              className={cn(
+                'flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold shrink-0',
+                currentStep === 2
+                  ? 'bg-white/20 text-white'
+                  : 'bg-slate-200 text-slate-600'
+              )}
+            >
+              2
+            </span>
+            <span>2. Pricing &amp; Margin</span>
+          </button>
+        )}
       </div>
 
       {/* ========================================================================= */}
@@ -1422,7 +1430,7 @@ export function VendorBillCostingPage() {
 
               <div className="flex flex-wrap items-center gap-3">
                 {/* Allocation Toggle: By Value vs By Quantity */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
                     Apportion By:
                   </span>
@@ -1588,7 +1596,7 @@ export function VendorBillCostingPage() {
                       {customExpenses.map((exp) => (
                         <tr key={exp.id} className="hover:bg-muted/40 transition-colors">
                           <td className="py-2 px-3">
-                            <select
+                            <Select
                               value={exp.category}
                               onChange={(e) => handleUpdateCustomExpense(exp.id, 'category', e.target.value)}
                               disabled={isAuditLocked}
@@ -1601,7 +1609,7 @@ export function VendorBillCostingPage() {
                               <option value="Inspection & Lab Testing">Inspection & Lab Testing</option>
                               <option value="Port Terminal Handling">Port Terminal Handling</option>
                               <option value="Other Inbound Logistics">Other Inbound Logistics</option>
-                            </select>
+                            </Select>
                           </td>
                           <td className="py-2 px-3">
                             <Input
@@ -1671,7 +1679,7 @@ export function VendorBillCostingPage() {
             </div>
 
             <div className="w-full overflow-x-auto">
-              <table className="w-full text-left text-xs tabular-nums min-w-[900px]">
+              <table className="finance-records w-full text-left text-xs tabular-nums min-w-[900px]">
                 <thead className="bg-muted/60 border-b border-border text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3">Product Name</th>
@@ -1686,14 +1694,14 @@ export function VendorBillCostingPage() {
                   {computedRows.map((row, idx) => (
                     <tr key={row.id} className="hover:bg-muted/40 transition-colors">
                       {/* 1. Product Name */}
-                      <td className="px-4 py-3.5">
+                      <td data-label="Product" className="px-4 py-3.5">
                         <div className="font-semibold text-foreground text-sm leading-snug">
                           {row.productName}
                         </div>
                       </td>
 
                       {/* 2. Received Qty */}
-                      <td className="px-3 py-3.5 text-center">
+                      <td data-label="Received" className="px-3 py-3.5 text-center">
                         <span className="font-mono font-semibold text-foreground text-xs">
                           {row.receivedQuantity} units
                         </span>
@@ -1707,7 +1715,7 @@ export function VendorBillCostingPage() {
                       </td>
 
                       {/* 3. Supplier Unit Cost (LKR) with Last Historical Price hint */}
-                      <td className="px-3 py-3.5 text-right">
+                      <td data-label="Supplier cost" className="px-3 py-3.5 text-right">
                         <div className="flex justify-end">
                           <Input
                             type="number"
@@ -1715,7 +1723,7 @@ export function VendorBillCostingPage() {
                             step="any"
                             value={row.supplierUnitCost || ''}
                             onChange={(e) => updateProductRow(idx, 'supplierUnitCost', e.target.value)}
-                            disabled={isAuditLocked}
+                            disabled={isAuditLocked || costingOnly}
                             className="h-8 w-36 text-xs font-mono font-semibold text-right bg-background border-border"
                           />
                         </div>
@@ -1727,7 +1735,7 @@ export function VendorBillCostingPage() {
                       </td>
 
                       {/* 4. Line Discount (LKR) */}
-                      <td className="px-3 py-3.5 text-right">
+                      <td data-label="Discount" className="px-3 py-3.5 text-right">
                         <div className="flex justify-end">
                           <Input
                             type="number"
@@ -1736,19 +1744,19 @@ export function VendorBillCostingPage() {
                             value={row.lineDiscount || ''}
                             onChange={(e) => updateProductRow(idx, 'lineDiscount', e.target.value)}
                             placeholder="0.00"
-                            disabled={isAuditLocked}
+                            disabled={isAuditLocked || costingOnly}
                             className="h-8 w-28 text-xs font-mono text-right bg-background border-border text-muted-foreground"
                           />
                         </div>
                       </td>
 
                       {/* 5. Allocated Landed / Unit */}
-                      <td className="px-3 py-3.5 text-right font-mono font-medium text-muted-foreground text-xs">
+                      <td data-label="Landed / unit" className="px-3 py-3.5 text-right font-mono font-medium text-muted-foreground text-xs">
                         + {formatCurrency(row.allocatedPerUnit)}
                       </td>
 
                       {/* 6. True Landed Unit Cost & Line Total */}
-                      <td className="px-4 py-3.5 text-right">
+                      <td data-label="Line total" className="px-4 py-3.5 text-right">
                         <div className="font-mono font-extrabold text-foreground text-sm text-right">
                           {formatCurrency(row.trueLandedCost)} <span className="text-xs font-normal text-muted-foreground">/ unit</span>
                         </div>
@@ -1812,10 +1820,14 @@ export function VendorBillCostingPage() {
                 <Button
                   type="button"
                   size="default"
-                  onClick={handleContinueToPricing}
+                  onClick={costingOnly ? () => void handleSaveGrn() : handleContinueToPricing}
+                  disabled={costingOnly && (
+                    submitting || !savedCosting || isSavedCostingError || isAuditLocked ||
+                    !['APPROVED', 'COSTED'].includes(selectedGRN.status)
+                  )}
                   className="gap-2 bg-primary hover:bg-primary-hover text-white font-semibold text-xs h-9 px-5 shadow-xs cursor-pointer"
                 >
-                  <span>Continue to Pricing (Step 2)</span>
+                  <span>{costingOnly ? 'Complete Costing' : 'Continue to Pricing (Step 2)'}</span>
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>
@@ -1908,7 +1920,7 @@ export function VendorBillCostingPage() {
 
             {/* Pricing & Margin Table */}
             <div className="w-full overflow-x-auto">
-              <table className="w-full text-left text-xs tabular-nums min-w-[960px]">
+              <table className="finance-records w-full text-left text-xs tabular-nums min-w-[960px]">
                 <thead className="bg-muted/60 border-b border-border text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3">Product Name & Inbound Qty</th>
@@ -1934,7 +1946,7 @@ export function VendorBillCostingPage() {
                     return (
                       <tr key={row.id} className="hover:bg-muted/40 transition-colors">
                         {/* 1. Product Name & Inbound Qty */}
-                        <td className="px-4 py-3.5">
+                        <td data-label="Product" className="px-4 py-3.5">
                           <div className="font-semibold text-foreground text-sm leading-snug">
                             {row.productName}
                           </div>
@@ -1944,7 +1956,7 @@ export function VendorBillCostingPage() {
                         </td>
 
                         {/* 2. True Landed Unit Cost (Locked/Read-Only Badge) */}
-                        <td className="px-3 py-3.5 text-right">
+                        <td data-label="Landed cost" className="px-3 py-3.5 text-right">
                           <Badge
                             variant="outline"
                             className="font-mono font-bold bg-muted/60 text-foreground text-xs px-2.5 py-1 border-border"
@@ -1954,12 +1966,12 @@ export function VendorBillCostingPage() {
                         </td>
 
                         {/* 3. Current Catalog Price */}
-                        <td className="px-3 py-3.5 text-right font-mono text-muted-foreground text-xs">
+                        <td data-label="Current price" className="px-3 py-3.5 text-right font-mono text-muted-foreground text-xs">
                           {formatCurrency(row.currentSellingPrice)}
                         </td>
 
                         {/* 4. New Selling Price (LKR) with Quick Markup Helpers */}
-                        <td className="px-3 py-3.5 text-right">
+                        <td data-label="Selling price" className="px-3 py-3.5 text-right">
                           <div className="flex justify-end">
                             <Input
                               type="number"
@@ -1991,7 +2003,7 @@ export function VendorBillCostingPage() {
                         </td>
 
                         {/* 5. Gross Margin & Unit Profit (Clean Neutral ERP Badge) */}
-                        <td className="px-3 py-3.5 text-center">
+                        <td data-label="Gross margin" className="px-3 py-3.5 text-center">
                           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border bg-muted/40 font-mono text-xs shadow-2xs">
                             <span
                               className={cn(
@@ -2011,7 +2023,7 @@ export function VendorBillCostingPage() {
                         </td>
 
                         {/* 6. Minimum Floor Percentage (0% = Cost Price Floor) */}
-                        <td className="px-3 py-3.5 text-right">
+                        <td data-label="Floor %" className="px-3 py-3.5 text-right">
                           <div className="flex items-center justify-end gap-1">
                             <Input
                               type="number"
@@ -2045,8 +2057,8 @@ export function VendorBillCostingPage() {
                         </td>
 
                         {/* 7. Batch Application Rule (Clean Per-Row Pill Selector) */}
-                        <td className="px-3 py-3.5 text-center">
-                          <select
+                        <td data-label="Batch rule" className="px-3 py-3.5 text-center">
+                          <Select
                             value={row.priceScope}
                             onChange={(e) => updateProductRow(idx, 'priceScope', e.target.value)}
                             disabled={isAuditLocked}
@@ -2054,7 +2066,7 @@ export function VendorBillCostingPage() {
                           >
                             <option value="BATCH_ONLY">Batch Only</option>
                             <option value="ALL_STOCK">All Stock</option>
-                          </select>
+                          </Select>
                         </td>
                       </tr>
                     );
@@ -2127,7 +2139,7 @@ export function VendorBillCostingPage() {
                     {isLiveGrn && applyAdvanceEnabled && (
                       <>
                         <label className="grid gap-1 text-xs">Supplier advance
-                          <select
+                          <Select
                             className="rounded border border-border bg-background p-1"
                             value={selectedAdvanceId}
                             onChange={(event) => {
@@ -2142,7 +2154,7 @@ export function VendorBillCostingPage() {
                               <option value={savedAllocations[0].paymentId}>{savedAllocations[0].payment?.paymentNumber ?? 'Saved advance'}</option>
                             )}
                             {unappliedAdvances.map((item) => <option key={item.id} value={item.id}>{item.advanceNumber}</option>)}
-                          </select>
+                          </Select>
                         </label>
                         <label className="grid gap-1 text-xs">Advance to apply (LKR)
                           <Input
@@ -2213,7 +2225,7 @@ export function VendorBillCostingPage() {
                     confirmLabel="Post Bill & Apply"
                     variant="default"
                     dialogVariant="success"
-                    onConfirm={handlePostBillAndApplyPrices}
+                    onConfirm={handleSaveGrn}
                     disabled={!isFormValid || submitting}
                     className="gap-2 bg-primary hover:bg-primary-hover text-white font-semibold text-xs h-9 px-6 shadow-xs cursor-pointer disabled:opacity-50"
                   >

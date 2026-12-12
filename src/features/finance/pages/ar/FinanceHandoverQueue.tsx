@@ -1,3 +1,4 @@
+import { Select } from '../../../../components/ui/select';
 import { useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -33,9 +34,9 @@ const methodLabels = { CASH: 'Cash', CHEQUE: 'Cheque', BANK_TRANSFER: 'Bank tran
 
 type Decision = { allocations: InvoicePaymentRecord[]; action: 'approve' | 'reject' };
 
-export function FinanceHandoverQueue() {
+export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { focusedHandover?: string; initialPage?: number } = {}) {
   const [status, setStatus] = useState<InvoicePaymentStatus | 'ALL'>('PENDING');
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialPage);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [reason, setReason] = useState('');
   const [disposition, setDisposition] = useState<PaymentRejectionDisposition | null>(null);
@@ -83,7 +84,7 @@ export function FinanceHandoverQueue() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <label htmlFor="handover-status" className="text-sm font-medium">Show handovers with</label>
-          <select
+          <Select
             id="handover-status"
             className="h-9 rounded-md border border-input bg-background px-3 text-sm"
             value={status}
@@ -96,7 +97,7 @@ export function FinanceHandoverQueue() {
             <option value="APPROVED">Approved allocations</option>
             <option value="REJECTED">Rejected allocations</option>
             <option value="ALL">Any status</option>
-          </select>
+          </Select>
         </div>
         <Button variant="outline" size="sm" onClick={() => void handovers.refetch()} disabled={handovers.isFetching}>
           <RefreshCw className="mr-2 h-4 w-4" />
@@ -116,9 +117,9 @@ export function FinanceHandoverQueue() {
         const total = items.reduce((sum, item) => sum + Number(item.amount), 0);
 
         return (
-          <details key={handoverNumber} className="group overflow-hidden rounded-lg border bg-card">
-            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 bg-muted/30 px-4 py-3 [&::-webkit-details-marker]:hidden">
-              <ChevronRight className="h-4 w-4 group-open:rotate-90" aria-hidden />
+          <details key={handoverNumber} open={status === 'PENDING' && handoverNumber === focusedHandover ? true : undefined} className="group overflow-hidden rounded-xl border border-indigo-100 bg-white shadow-sm">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 bg-indigo-50/60 px-4 py-3 hover:bg-indigo-50 [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="h-4 w-4 shrink-0 text-indigo-600 transition-transform group-open:rotate-90" aria-hidden />
               <div className="min-w-40">
                 <div className="font-semibold">{handoverNumber}</div>
                 <div className="text-xs text-muted-foreground">
@@ -130,13 +131,13 @@ export function FinanceHandoverQueue() {
                 {items.length} {items.length === 1 ? 'allocation' : 'allocations'}
                 {first?.handoverRecipient && ` · Recipient: ${first.handoverRecipient.displayName || first.handoverRecipient.fullName}`}
               </div>
-              <Badge variant={pending ? 'secondary' : 'outline'}>{pending ? `${pending} pending` : 'Reviewed'}</Badge>
+              <Badge variant={pending ? 'warning' : 'success'}>{pending ? `${pending} pending` : 'Reviewed'}</Badge>
               <span className="min-w-28 text-right text-sm font-semibold tabular-nums">{formatCurrency(total)}</span>
             </summary>
 
             <div className="overflow-x-auto">
               {first?.handoverNotes && <p className="border-t px-4 py-3 text-sm text-muted-foreground">{first.handoverNotes}</p>}
-              <table className="w-full text-left text-sm">
+              <table className="finance-records w-full text-left text-sm">
                 <thead className="border-y bg-muted/20 text-xs text-muted-foreground">
                   <tr>
                     <th scope="col" className="px-4 py-2">Invoice / customer</th>
@@ -163,11 +164,11 @@ export function FinanceHandoverQueue() {
                       item.handoverStatus === 'NOT_HANDED_OVER' && Boolean(item.handoverProcessedAt);
                     return (
                       <tr key={item.id}>
-                        <td className="px-4 py-3">
+                        <td data-label="Invoice" className="px-4 py-3">
                           <div className="font-semibold">{invoiceNumber}</div>
                           <div className="text-xs text-muted-foreground">{item.invoice?.customerName}</div>
                         </td>
-                        <td className="px-4 py-3">
+                        <td data-label="Payment" className="px-4 py-3">
                           <div>{methodLabels[item.paymentMethod]}</div>
                           <div className="text-xs text-muted-foreground">{item.batchReceiptNumber ?? item.paymentNumber}</div>
                           {item.chequeNumber && (
@@ -182,16 +183,16 @@ export function FinanceHandoverQueue() {
                             </div>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{formatCurrency(Number(item.amount))}</td>
-                        <td className="px-4 py-3">
-                          <Badge variant={item.status === 'REJECTED' ? 'destructive' : 'outline'}>{returned ? 'Returned for correction' : statusLabels[item.status]}</Badge>
+                        <td data-label="Allocation" className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{formatCurrency(Number(item.amount))}</td>
+                        <td data-label="Status" className="px-4 py-3">
+                          <Badge variant={item.status === 'REJECTED' ? 'destructive' : item.status === 'APPROVED' ? 'success' : item.status === 'PENDING' ? 'warning' : 'outline'}>{returned ? 'Returned for correction' : statusLabels[item.status]}</Badge>
                           {item.rejectionReason && <p className="mt-1 text-xs text-muted-foreground">{item.rejectionReason}</p>}
                           {item.journalEntry && <p className="mt-1 text-xs text-muted-foreground">{item.journalEntry.entryNumber}</p>}
                           {instrument && <p className="mt-1 text-xs text-muted-foreground">PDC · {instrument.status.replace(/_/g, ' ')}</p>}
                         </td>
-                        <td className="px-4 py-3">
+                        <td data-label="Decision" className="px-4 py-3">
                           {canDecide ? (
-                            <div className="flex justify-end gap-2">
+                            <div className="flex flex-wrap gap-2 sm:justify-end">
                               <Button type="button" size="sm" aria-label={isCheque ? `Receive cheque ${item.chequeNumber}` : `Approve ${invoiceNumber}`} onClick={() => openDecision(allocations, 'approve')}>
                                 {isCheque ? 'Receive cheque' : 'Approve'}
                               </Button>

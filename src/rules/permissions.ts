@@ -362,11 +362,21 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
       hasPermission(role, 'payments:approve')
     );
   }
+  if (path === '/finance/my-approvals') {
+    return role === 'FINANCE_OFFICER' || role === 'FINANCE_MANAGER';
+  }
   if (path === '/finance/collections' || path.startsWith('/finance/collections/')) {
     return role === 'FINANCE_OFFICER' || role === 'FINANCE_MANAGER';
   }
   if (path === '/finance/commissions' || path.startsWith('/finance/commissions/')) {
     return canReviewFinanceCommissions(role);
+  }
+  if (role === 'FINANCE_OFFICER' && (path === '/finance' || path.startsWith('/finance/'))) {
+    return [
+      '/finance', '/finance/dashboard', '/finance/income', '/finance/receipts/new',
+      '/finance/income/receipts/new', '/finance/income/new-receipt', '/finance/ar/approvals',
+      '/finance/payment-approvals', '/finance/ap/bills',
+    ].includes(path);
   }
   if (path.startsWith('/finance')) {
     return (

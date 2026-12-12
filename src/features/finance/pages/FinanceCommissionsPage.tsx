@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCommissionPeriods } from '../../../api/commissions/commissions.hooks';
 import { extractErrorMessage } from '../../../api/client';
@@ -14,7 +13,14 @@ export function FinanceCommissionsPage() {
   const canReview = canReviewFinanceCommissions(role);
   const canEdit = role === 'MANAGER' || role === 'DIRECTOR';
   const [params, setParams] = useSearchParams();
-  const [selectedId, setSelectedId] = useState('');
+  const selectedId = params.get('periodId');
+  const setSelectedId = (id: string) => {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set('periodId', id);
+      return next;
+    }, { replace: true });
+  };
   const periods = useCommissionPeriods(canReview);
   const items = periods.data ?? [];
   const periodId =

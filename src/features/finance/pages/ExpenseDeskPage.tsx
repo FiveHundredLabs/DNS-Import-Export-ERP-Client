@@ -1,95 +1,52 @@
-import React from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { CreditCard, Plus } from 'lucide-react';
 import { SupplierBillSettlementPage } from './ap/SupplierDisbursementsPage';
 import { VendorBillCostingPage } from './ap/VendorBillCostingPage';
 import { PageHeader } from '../../../components/common/PageHeader';
-import { Button } from '../../../components/ui/button';
-import { Coins, Plus, RotateCcw, Store, Receipt } from 'lucide-react';
+import { FinanceLink } from '../components/FinanceLink';
 
 interface ExpenseDeskPageProps {
   defaultTab?: 'voucher' | 'costing';
 }
 
 export function ExpenseDeskPage({ defaultTab }: ExpenseDeskPageProps) {
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const isCosting = searchParams.get('tab') === 'costing' || defaultTab === 'costing';
 
-  const queryTab = searchParams.get('tab');
-  const queryView = searchParams.get('view');
-  const isCosting = queryTab === 'costing' || defaultTab === 'costing';
-
-  if (isCosting) {
-    return <VendorBillCostingPage />;
-  }
-
-  if (queryView === 'registry') return <Navigate to="/finance/cash-book?type=payment" replace />;
+  if (isCosting) return <VendorBillCostingPage />;
+  if (searchParams.get('view') === 'registry') return <Navigate to="/finance/cash-book?type=payment" replace />;
 
   return (
-    <div className="space-y-6 w-full pb-16" data-testid="unified-expense-desk">
-      {/* Canonical Page Header */}
+    <div className="w-full space-y-4 pb-12" data-testid="unified-expense-desk">
       <PageHeader
-        title="Expense & Payables Desk"
+        title="Expenses & Payables"
         breadcrumbs={[
           { label: 'Finance', href: '/finance' },
-          { label: 'Expense & Payables' },
+          { label: 'Expenses & Payables' },
         ]}
-        onBack={() => navigate('/finance')}
+        backUrl="/finance"
         actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/finance/ap/advances')}
-              className="text-xs h-8 gap-1.5 font-medium border-border"
-            >
-              <Coins className="h-3.5 w-3.5 text-primary" />
-              <span>Supplier Advances</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/finance/notes?tab=debit')}
-              className="text-xs h-8 gap-1.5 font-medium border-border"
-            >
-              <RotateCcw className="h-3.5 w-3.5 text-primary" />
-              <span>Debit Notes (AP)</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/finance/ap/bills')}
-              className="text-xs h-8 gap-1.5 font-medium border-border"
-            >
-              <Receipt className="h-3.5 w-3.5 text-primary" />
-              <span>Vendor Bills (Costing)</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/finance/suppliers')}
-              className="text-xs h-8 gap-1.5 font-medium border-border"
-            >
-              <Store className="h-3.5 w-3.5 text-primary" />
-              <span>Suppliers</span>
-            </Button>
-
-            <Button
-              size="sm"
-              onClick={() => navigate('/finance/cash-book?type=payment&view=new')}
-              className="h-8 px-3 text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-1.5 shadow-2xs cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>New Voucher</span>
-            </Button>
-          </div>
+          <FinanceLink fromLabel="Expenses & Payables" to="/finance/cash-book?type=payment&view=new">
+            <Plus className="h-4 w-4" /> Record expense
+          </FinanceLink>
         }
       />
 
-      {/* Main Payment Voucher Workspace */}
-      <SupplierBillSettlementPage embedded />
+      <section className="finance-entry-panel min-w-0" aria-labelledby="supplier-bill-payments">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg bg-indigo-100 p-2.5 text-indigo-700"><CreditCard className="size-5" /></div>
+            <div>
+              <h2 id="supplier-bill-payments" className="font-semibold">Supplier bill payments</h2>
+              <p className="text-sm text-muted-foreground">Select a supplier to see open bills and record a payment.</p>
+            </div>
+          </div>
+          <FinanceLink variant="outline" fromLabel="Expenses & Payables" to="/finance/cash-book?type=payment">
+            Payment vouchers
+          </FinanceLink>
+        </div>
+        <SupplierBillSettlementPage embedded />
+      </section>
     </div>
   );
 }

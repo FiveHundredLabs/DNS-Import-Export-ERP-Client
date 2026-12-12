@@ -1,3 +1,4 @@
+import { Select } from '../../../components/ui/select';
 import { Account } from '../api/types';
 import { CoaTreeSelect } from './CoaTreeSelect';
 import { Trash2 } from 'lucide-react';
@@ -114,7 +115,7 @@ export function DebitCreditRow({
         {line.accountCode === '1020' && (
           <div className="flex items-center gap-1">
             <span className="text-[10px] font-bold text-rose-600 uppercase shrink-0">Customer*:</span>
-            <select
+            <Select
               value={line.customerId || ''}
               onChange={(e) => {
                 const cId = e.target.value;
@@ -130,13 +131,13 @@ export function DebitCreditRow({
                   {c.code} - {c.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
         {line.accountCode === '2010' && (
           <div className="flex items-center gap-1">
             <span className="text-[10px] font-bold text-rose-600 uppercase shrink-0">Supplier*:</span>
-            <select
+            <Select
               value={line.supplierId || ''}
               onChange={(e) => {
                 const sId = e.target.value;
@@ -152,7 +153,7 @@ export function DebitCreditRow({
                   {s.code} - {s.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
       </div>

@@ -1,5 +1,7 @@
-import { useState, useMemo, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Select } from '../../../../components/ui/select';
+import { useState, useMemo } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { FinanceLink } from '../../components/FinanceLink';
 import {
   usePdcCheques,
   useClearPdcCheque,
@@ -8,7 +10,6 @@ import {
 } from '../../../../api/finance';
 import { PostDatedCheque } from '../../api/types';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
-import { useCustomers } from '../../../../hooks/useCustomers';
 import { Button } from '../../../../components/ui/button';
 import { ConfirmButton } from '../../../../components/ui/confirm-button';
 import { Input } from '../../../../components/ui/input';
@@ -27,9 +28,7 @@ import {
   Search,
   CheckCircle2,
   AlertTriangle,
-  RotateCcw,
   ArrowRight,
-  Receipt,
   Building2,
   Calendar,
   Layers,
@@ -66,9 +65,7 @@ function mapPdcRecordToUi(r: PdcChequeRecord): PostDatedCheque {
 }
 
 export function PDCVaultPage() {
-  const navigate = useNavigate();
   const { accounts } = useFinanceLedger();
-  const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const { data: pdcResponse, refetch: refetchPdc } = usePdcCheques({ limit: 100 });
   const clearPdcMutation = useClearPdcCheque();
   const bouncePdcMutation = useBouncePdcCheque();
@@ -76,8 +73,19 @@ export function PDCVaultPage() {
     () => (pdcResponse?.items ?? []).map(mapPdcRecordToUi),
     [pdcResponse],
   );
-  const [search, setSearch] = useState('');
-  const [filterTab, setFilterTab] = useState<'ALL' | 'IN_HAND' | 'MATURED' | 'FUTURE' | 'CLEARED'>('IN_HAND');
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const search = params.get('search') ?? '';
+  const tab = params.get('status');
+  const filterTab = tab === 'ALL' || tab === 'MATURED' || tab === 'FUTURE' || tab === 'CLEARED' ? tab : 'IN_HAND';
+  function updateFilter(name: 'status' | 'search', value: string) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(name, value);
+      else next.delete(name);
+      return next;
+    }, { state: location.state, replace: name === 'search' });
+  }
 
   // Clearing Modal State
   const [clearingCheque, setClearingCheque] = useState<PostDatedCheque | null>(null);
@@ -91,33 +99,11 @@ export function PDCVaultPage() {
   const [bounceReason, setBounceReason] = useState<string>('');
   const [bounceProcessing, setBounceProcessing] = useState(false);
 
-  // Register Cheque Modal State
-  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
-  const [newCustomerId, setNewCustomerId] = useState('');
-  const [newChequeNumber, setNewChequeNumber] = useState('');
-  const [newDrawerBank, setNewDrawerBank] = useState('Commercial Bank of Ceylon');
-  const [newChequeDate, setNewChequeDate] = useState(new Date().toISOString().slice(0, 10));
-  const [newAmount, setNewAmount] = useState<number | ''>('');
-  const [newNotes, setNewNotes] = useState('');
-
-  useEffect(() => {
-    if (!newCustomerId && customers.length > 0) {
-      setNewCustomerId(customers[0].id);
-    }
-  }, [customers, newCustomerId]);
-
   // Selected for Details Sheet
   const [selectedCheque, setSelectedCheque] = useState<PostDatedCheque | null>(null);
 
   const refreshCheques = () => {
     void refetchPdc();
-  };
-
-  const handleRegisterCheque = (e: React.FormEvent) => {
-    e.preventDefault();
-    toast.info('Post-dated cheques enter the PDC Vault automatically when a cheque invoice payment is approved.');
-    setIsRegisterModalOpen(false);
-    navigate('/finance/ar/approvals');
   };
 
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -227,7 +213,7 @@ export function PDCVaultPage() {
   }, [accounts]);
 
   return (
-    <div className="space-y-6 w-full pb-16">
+    <div className="space-y-4 w-full pb-16">
       {/* Canonical Page Header */}
       <PageHeader
         title="Post-Dated Cheque (PDC) Vault"
@@ -238,40 +224,22 @@ export function PDCVaultPage() {
         }
         breadcrumbs={[
           { label: 'Finance', href: '/finance' },
-          { label: 'Accounts Receivable', href: '/finance/income' },
+          { label: 'Income & Collections', href: '/finance/income' },
           { label: 'PDC Vault (1018)' },
         ]}
-        onBack={() => navigate('/finance/income')}
+        backUrl="/finance/income"
+        backLabel="Income & Collections"
         actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/finance/ar/approvals')}
-              className="text-xs h-8 gap-1.5 font-medium border-border"
-            >
-              <Receipt className="h-3.5 w-3.5 text-primary" />
-              <span>Receipt Approvals</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/finance/ar/credit-notes')}
-              className="text-xs h-8 gap-1.5 font-medium border-border"
-            >
-              <RotateCcw className="h-3.5 w-3.5 text-primary" />
-              <span>Customer Credit Notes</span>
-            </Button>
-          </div>
+          <FinanceLink fromLabel="PDC Vault" to="/finance/receipts/new?method=cheque"><Plus className="mr-1.5 h-4 w-4" />Record cheque collection</FinanceLink>
         }
       />
 
       {/* Uniform Segmented Desk Switcher & Action Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-1 border-b border-border/60">
-        <div className="flex items-center p-1 bg-muted/60 rounded-xl border border-border/80 overflow-x-auto">
+      <div className="min-w-0">
+        <div className="finance-segmented w-fit">
           <button
             type="button"
-            onClick={() => setFilterTab('IN_HAND')}
+            onClick={() => updateFilter('status', 'IN_HAND')}
             className={cn(
               'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap',
               filterTab === 'IN_HAND'
@@ -287,7 +255,7 @@ export function PDCVaultPage() {
 
           <button
             type="button"
-            onClick={() => setFilterTab('MATURED')}
+            onClick={() => updateFilter('status', 'MATURED')}
             className={cn(
               'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap',
               filterTab === 'MATURED'
@@ -303,7 +271,7 @@ export function PDCVaultPage() {
 
           <button
             type="button"
-            onClick={() => setFilterTab('FUTURE')}
+            onClick={() => updateFilter('status', 'FUTURE')}
             className={cn(
               'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap',
               filterTab === 'FUTURE'
@@ -319,7 +287,7 @@ export function PDCVaultPage() {
 
           <button
             type="button"
-            onClick={() => setFilterTab('CLEARED')}
+            onClick={() => updateFilter('status', 'CLEARED')}
             className={cn(
               'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap',
               filterTab === 'CLEARED'
@@ -335,7 +303,7 @@ export function PDCVaultPage() {
 
           <button
             type="button"
-            onClick={() => setFilterTab('ALL')}
+            onClick={() => updateFilter('status', 'ALL')}
             className={cn(
               'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap',
               filterTab === 'ALL'
@@ -347,21 +315,10 @@ export function PDCVaultPage() {
           </button>
         </div>
 
-        {/* Primary Action Button - Uniform top-right positioning */}
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => setIsRegisterModalOpen(true)}
-            className="h-8 px-3 text-xs bg-primary hover:bg-primary-hover text-white font-semibold gap-1.5 shadow-2xs cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Register Received PDC</span>
-          </Button>
-        </div>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="finance-metrics gap-3">
         <Card className="p-4 border-amber-200 bg-amber-50/40 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase text-amber-800">1018 Cheques in Hand</span>
@@ -370,7 +327,7 @@ export function PDCVaultPage() {
           <div className="text-2xl font-bold font-mono text-amber-950 mt-1.5 tabular-nums">
             {formatCurrency(metrics.totalInHandAmount)}
           </div>
-          <div className="text-[11px] text-amber-700 mt-1 flex items-center justify-between">
+          <div className="text-[11px] text-amber-700 mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span>{metrics.totalInHandCount} un-cleared cheques in vault</span>
             <span className="font-semibold">In Hand</span>
           </div>
@@ -384,7 +341,7 @@ export function PDCVaultPage() {
           <div className="text-2xl font-bold font-mono text-emerald-950 mt-1.5 tabular-nums">
             {formatCurrency(metrics.maturedAmount)}
           </div>
-          <div className="text-[11px] text-emerald-700 mt-1 flex items-center justify-between">
+          <div className="text-[11px] text-emerald-700 mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span>{metrics.maturedCount} cheques ready for bank deposit</span>
             <span className="font-semibold text-emerald-800">Ready to Clear</span>
           </div>
@@ -398,7 +355,7 @@ export function PDCVaultPage() {
           <div className="text-2xl font-bold font-mono text-blue-950 mt-1.5 tabular-nums">
             {formatCurrency(metrics.futureAmount)}
           </div>
-          <div className="text-[11px] text-blue-700 mt-1 flex items-center justify-between">
+          <div className="text-[11px] text-blue-700 mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span>{metrics.futureCount} cheques pending future maturity</span>
             <span className="font-semibold">Future Dated</span>
           </div>
@@ -412,7 +369,7 @@ export function PDCVaultPage() {
           <div className="text-2xl font-bold font-mono text-slate-900 mt-1.5 tabular-nums">
             {formatCurrency(metrics.clearedAmount)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
+          <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span>{metrics.clearedCount} realized into bank float</span>
             <span className="font-semibold text-emerald-700">Cleared</span>
           </div>
@@ -425,7 +382,7 @@ export function PDCVaultPage() {
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
           <Input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => updateFilter('search', e.target.value)}
             placeholder="Search cheque #, customer, bank..."
             className="pl-8 text-xs h-9"
           />
@@ -435,7 +392,7 @@ export function PDCVaultPage() {
       {/* Cheques Table */}
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
         <div className="overflow-x-auto w-full">
-          <table className="w-full min-w-[950px] text-left text-xs">
+          <table className="finance-records w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
               <tr>
                 <th className="px-4 py-3">Cheque Number</th>
@@ -465,23 +422,23 @@ export function PDCVaultPage() {
                       onClick={() => setSelectedCheque(cheque)}
                       className="hover:bg-slate-50/70 transition-colors cursor-pointer"
                     >
-                      <td className="px-4 py-3 font-mono font-bold text-primary">
+                      <td data-label="Cheque" className="px-4 py-3 font-mono font-bold text-primary">
                         {cheque.chequeNumber}
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Customer" className="px-4 py-3">
                         <div className="font-semibold text-slate-900">{cheque.customerName}</div>
                         {cheque.receiptNumber && <div className="text-xs text-muted-foreground">{cheque.receiptNumber}</div>}
                         {cheque.customerCode && (
                           <span className="font-mono text-[11px] text-slate-400">{cheque.customerCode}</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-700">
+                      <td data-label="Drawer bank" className="px-4 py-3 text-slate-700">
                         <div className="flex items-center gap-1.5">
                           <Building2 className="h-3 w-3 text-slate-400" />
                           <span>{cheque.drawerBank}</span>
                         </div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Realization" className="px-4 py-3">
                         <div className="space-y-0.5">
                           <div className="font-mono font-medium text-slate-800">{formatDate(cheque.chequeDate)}</div>
                           {isInHand ? (
@@ -505,10 +462,10 @@ export function PDCVaultPage() {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-slate-900">
+                      <td data-label="Amount" className="px-4 py-3 text-right font-mono font-bold tabular-nums text-slate-900">
                         {formatCurrency(cheque.amount)}
                       </td>
-                      <td className="px-4 py-3 text-center">
+                      <td data-label="GL status" className="px-4 py-3 text-center">
                         {cheque.status === 'IN_HAND' ? (
                           <Badge variant="outline" className="text-[10px] border-amber-300 bg-amber-50 text-amber-900 font-mono">
                             1018 Cheques in Hand
@@ -523,8 +480,8 @@ export function PDCVaultPage() {
                           </Badge>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                        <div className="inline-flex items-center gap-1 justify-end">
+                      <td data-label="Actions" className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex flex-wrap items-center gap-1">
                           {isInHand && (
                             <>
                               <div className="flex items-center gap-1">
@@ -660,7 +617,7 @@ export function PDCVaultPage() {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Receiving Bank Account <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Select
                   value={targetBankAccountId}
                   onChange={(e) => setTargetBankAccountId(e.target.value)}
                   className="w-full h-8 text-xs rounded-md border border-slate-300 px-2 bg-white text-slate-800"
@@ -671,7 +628,7 @@ export function PDCVaultPage() {
                       {acc.code} - {acc.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             </div>
 
@@ -834,146 +791,6 @@ export function PDCVaultPage() {
         </DialogFooter>
       </Dialog>
 
-      {/* Register Received PDC Modal */}
-      <Dialog open={isRegisterModalOpen} onOpenChange={setIsRegisterModalOpen}>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-slate-900">
-            <Clock className="h-5 w-5 text-amber-600" />
-            <span>Register Received Customer Cheque (PDC Vault)</span>
-          </DialogTitle>
-          <DialogDescription className="text-xs text-slate-500">
-            Log physical custody of customer post-dated cheque under GL Asset 1018 (Cheques in Hand).
-          </DialogDescription>
-        </DialogHeader>
-
-        <form onSubmit={handleRegisterCheque} className="space-y-4 py-2 text-xs">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Customer / Dealer <span className="text-rose-500">*</span>
-            </label>
-            <select
-              value={newCustomerId}
-              onChange={(e) => setNewCustomerId(e.target.value)}
-              className="w-full h-9 text-xs rounded-md border border-slate-300 px-2.5 bg-white text-slate-800"
-              required
-            >
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.code})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Cheque Number <span className="text-rose-500">*</span>
-              </label>
-              <Input
-                value={newChequeNumber}
-                onChange={(e) => setNewChequeNumber(e.target.value)}
-                placeholder="e.g. CHQ-991204"
-                className="h-9 text-xs font-mono"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Drawer Bank <span className="text-rose-500">*</span>
-              </label>
-              <Input
-                value={newDrawerBank}
-                onChange={(e) => setNewDrawerBank(e.target.value)}
-                placeholder="e.g. Commercial Bank of Ceylon"
-                className="h-9 text-xs"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Cheque Realization Date <span className="text-rose-500">*</span>
-              </label>
-              <Input
-                type="date"
-                value={newChequeDate}
-                onChange={(e) => setNewChequeDate(e.target.value)}
-                className="h-9 text-xs"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Cheque Amount (LKR) <span className="text-rose-500">*</span>
-              </label>
-              <Input
-                type="number"
-                min="1"
-                step="0.01"
-                value={newAmount}
-                onChange={(e) => setNewAmount(e.target.value === '' ? '' : parseFloat(e.target.value) || 0)}
-                placeholder="e.g. 500000.00"
-                className="h-9 text-xs font-mono font-bold"
-                required
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Custody Notes / Receipt Reference
-            </label>
-            <Textarea
-              value={newNotes}
-              onChange={(e) => setNewNotes(e.target.value)}
-              placeholder="e.g. Post-dated cheque collected by counter cashier for showroom delivery..."
-              rows={2}
-              className="text-xs"
-            />
-          </div>
-
-          <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200 text-amber-900 text-[11px] font-mono space-y-1">
-            <span className="font-bold block font-sans">GL Asset Custody Holding:</span>
-            <div className="flex justify-between">
-              <span>Holding Account: 1018 Cheques in Hand (Safe Custody)</span>
-              <span>{typeof newAmount === 'number' && newAmount > 0 ? formatCurrency(newAmount) : 'Pending'}</span>
-            </div>
-          </div>
-
-          <DialogFooter className="flex items-center justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setIsRegisterModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" className="bg-primary hover:bg-primary-hover text-white">
-              Register into PDC Vault
-            </Button>
-            <DoubleEntryHoverBadge
-              align="right"
-              title="PDC Vault Registration GL Impact"
-              description="Taking physical custody of cheque moves amount to Asset 1018:"
-              lines={[
-                {
-                  accountCode: '1018',
-                  accountName: 'Cheques in Hand (PDC Vault Custody)',
-                  type: 'DEBIT',
-                  amount: typeof newAmount === 'number' && newAmount > 0 ? newAmount : 'Cheque Amount',
-                },
-                {
-                  accountCode: '1020',
-                  accountName: `Accounts Receivable (${customers.find((c) => c.id === newCustomerId)?.name || 'Selected Customer'})`,
-                  type: 'CREDIT',
-                  amount: typeof newAmount === 'number' && newAmount > 0 ? newAmount : 'Cheque Amount',
-                },
-              ]}
-            />
-          </DialogFooter>
-        </form>
-      </Dialog>
     </div>
   );
 }

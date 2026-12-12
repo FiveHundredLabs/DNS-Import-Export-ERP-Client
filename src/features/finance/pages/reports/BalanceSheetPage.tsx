@@ -221,9 +221,9 @@ export function BalanceSheetPage() {
       </div>
 
       {/* Header */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Balance Sheet Statement</h1>
             <Badge variant="outline" className="bg-primary-light text-primary-text border-primary-border text-xs">
               Statement of Financial Position
@@ -244,9 +244,9 @@ export function BalanceSheetPage() {
       />
 
       {/* Controls & Compare Toggle Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 bg-white border border-slate-200 rounded-lg shadow-2xs print:hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 p-3 bg-white border border-slate-200 rounded-lg shadow-2xs print:hidden">
         <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <Calendar className="h-4 w-4 text-slate-400" />
             <span className="text-slate-600 font-medium">As of Date:</span>
             <Input
@@ -257,7 +257,7 @@ export function BalanceSheetPage() {
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+          <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={comparePrior}
@@ -281,7 +281,7 @@ export function BalanceSheetPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -333,7 +333,7 @@ export function BalanceSheetPage() {
               )}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-sm">
                   {report?.isBalanced
                     ? 'Balance Sheet Reconciled (Assets = Liab + Equity)'
@@ -389,12 +389,12 @@ export function BalanceSheetPage() {
         <div className="space-y-4">
           <Card className="overflow-hidden border-slate-200 bg-white shadow-2xs">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-3.5 flex justify-between items-center">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-sm text-slate-900 uppercase tracking-wider">
                   Assets (Economic Resources)
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
                   {formatCurrency(report?.totalAssets || 0)}
                 </span>
@@ -421,7 +421,7 @@ export function BalanceSheetPage() {
                     )}
                     <span>Current Assets (Liquidity &amp; Working Capital)</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalCurrentAssets || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {curAssetsVariance.label}</span>
@@ -441,12 +441,12 @@ export function BalanceSheetPage() {
                           <div key={item.accountId} className="flex justify-between items-center text-slate-600">
                             <Link
                               to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                              className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                              className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                             >
                               <span className="tabular-nums text-primary font-medium">{item.code}</span>
                               <span className="font-medium text-slate-900">{item.accountName}</span>
                             </Link>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="tabular-nums text-slate-800 font-medium">
                                 {formatCurrency(item.amount)}
                               </span>
@@ -478,7 +478,7 @@ export function BalanceSheetPage() {
                     )}
                     <span>Non-Current Assets (Fixed Capital &amp; Equipment)</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalNonCurrentAssets || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {nonCurAssetsVariance.label}</span>
@@ -498,12 +498,12 @@ export function BalanceSheetPage() {
                           <div key={item.accountId} className="flex justify-between items-center text-slate-600">
                             <Link
                               to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                              className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                              className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                             >
                               <span className="tabular-nums text-primary font-medium">{item.code}</span>
                               <span className="font-medium text-slate-900">{item.accountName}</span>
                             </Link>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="tabular-nums text-slate-800 font-medium">
                                 {formatCurrency(item.amount)}
                               </span>
@@ -536,12 +536,12 @@ export function BalanceSheetPage() {
         <div className="space-y-4">
           <Card className="overflow-hidden border-slate-200 bg-white shadow-2xs">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-3.5 flex justify-between items-center">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-sm text-slate-900 uppercase tracking-wider">
                   Liabilities &amp; Shareholder Equity
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
                   {formatCurrency(report?.totalLiabilitiesAndEquity || 0)}
                 </span>
@@ -568,7 +568,7 @@ export function BalanceSheetPage() {
                     )}
                     <span>Current Liabilities (Trade &amp; Statutory Payables)</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalCurrentLiabilities || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {curLiabVariance.label}</span>
@@ -588,12 +588,12 @@ export function BalanceSheetPage() {
                           <div key={item.accountId} className="flex justify-between items-center text-slate-600">
                             <Link
                               to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                              className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                              className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                             >
                               <span className="tabular-nums text-primary font-medium">{item.code}</span>
                               <span className="font-medium text-slate-900">{item.accountName}</span>
                             </Link>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="tabular-nums text-slate-800 font-medium">
                                 {formatCurrency(item.amount)}
                               </span>
@@ -637,7 +637,7 @@ export function BalanceSheetPage() {
                         <div key={item.accountId} className="flex justify-between items-center text-slate-600">
                           <Link
                             to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                            className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                            className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                           >
                             <span className="tabular-nums text-primary font-medium">{item.code}</span>
                             <span className="font-medium text-slate-900">{item.accountName}</span>
@@ -664,7 +664,7 @@ export function BalanceSheetPage() {
                     )}
                     <span>Owner's Equity &amp; Reserves</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalEquity || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {equityVariance.label}</span>
@@ -681,12 +681,12 @@ export function BalanceSheetPage() {
                         <div key={item.accountId} className="flex justify-between items-center text-slate-600">
                           <Link
                             to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                            className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                            className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                           >
                             <span className="tabular-nums text-primary font-medium">{item.code}</span>
                             <span className="font-medium text-slate-900">{item.accountName}</span>
                           </Link>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="tabular-nums text-slate-800 font-medium">{formatCurrency(item.amount)}</span>
                             {comparePrior && (
                               <span className={`text-[10px] tabular-nums ${v.diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>

@@ -1,3 +1,4 @@
+import { Select } from '../../../../components/ui/select';
 import { useState, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { arService, ARReceiptItem, AROpenInvoice } from '../../services/arService';
@@ -963,7 +964,7 @@ export function ReceiptApprovalQueuePage() {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Destination Deposit Account
                 </label>
-                <select
+                <Select
                   value={depositAccountId}
                   onChange={(e) => setDepositAccountId(e.target.value)}
                   className="w-full text-xs h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-medium"
@@ -971,7 +972,7 @@ export function ReceiptApprovalQueuePage() {
                   <option value="acc-1010">1010 - Commercial Bank Operating Account</option>
                   <option value="acc-1040">1040 - Cash in Hand (Petty Float)</option>
                   <option value="acc-1018">1018 - Cheques in Hand (PDC Vault)</option>
-                </select>
+                </Select>
               </div>
 
               {approvingItem.paymentMethod === 'CHEQUE' && (
