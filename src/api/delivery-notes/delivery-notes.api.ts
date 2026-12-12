@@ -19,6 +19,7 @@ function queryString(params: DeliveryNoteQuery): string {
   const query = new URLSearchParams();
   if (params.page) query.set('page', String(params.page));
   if (params.limit) query.set('limit', String(Math.min(params.limit, 100)));
+  if (params.replacements) query.set('replacements', params.replacements);
   if (params.orderId) query.set('orderId', params.orderId);
   if (params.status) query.set('status', params.status);
   if (params.search?.trim()) query.set('search', params.search.trim());

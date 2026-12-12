@@ -14,6 +14,7 @@ export type UnitReturnCondition = 'REUSABLE' | 'DAMAGED';
 export type DeliveryReplacementStatus = 'AWAITING_RESERVATION' | 'RESERVED' | 'DISPATCHED' | 'CLOSED_UNFULFILLED';
 
 export interface DeliveryNoteQuery {
+  replacements?: 'pending';
   page?: number;
   limit?: number;
   orderId?: string;
@@ -52,6 +53,7 @@ export interface DeliveryNoteUnitApi {
 }
 
 export interface DeliveryNoteApi {
+  pendingReplacementCount?: number;
   id: string;
   deliveryNoteNumber: string;
   orderId: string;
@@ -93,6 +95,7 @@ export interface DeliveryNoteApi {
       id: string;
       productId: string;
       stockBatchId?: string | null;
+      batchNumberSnapshot?: string | null;
       qty: number;
       unitPrice: string | number;
       discount: string | number;
@@ -150,6 +153,8 @@ export interface EligibleDispatchOrder {
 }
 
 export interface CreateDeliveryNoteRequest {
+  requestId?: string;
+  assignments?: Array<{ unitId: string; orderProductId: string }>;
   orderId: string;
   deliveryPerson: string;
   deliveryPersonContact?: string;
@@ -162,7 +167,7 @@ export interface CreateDeliveryNoteRequest {
 export interface SubmitDeliveryOutcomeRequest {
   outcomeGroups?: Array<{
     productId: string;
-    orderProductId?: string;
+    orderProductId?: string | null;
     deliveredQuantity?: number;
     reusableQuantity?: number;
     damagedQuantity?: number;
