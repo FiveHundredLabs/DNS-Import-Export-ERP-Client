@@ -70,18 +70,31 @@ export function useOrders(initialFilters?: OrderFilters) {
         qty: item.orderedQuantity,
         discount: item.requestedDiscountPercentage ?? 0,
         batchId: item.batchId,
+        sourceQuotationItemId: item.sourceQuotationItemId,
       })),
     });
   };
 
   const updateOrder = async (id: string, updates: UpdateOrderInput): Promise<SalesOrder> => {
     const { ordersApi } = await import('../api/orders/orders.api');
-    const updated = await ordersApi.update(id, {
+    let updated = await ordersApi.update(id, {
       creditDays: updates.requestedCreditDays ?? updates.creditDaysRequested,
       deliveryDate: updates.requestedDeliveryDate,
       poId: updates.customerPoNumber,
       paymentTerms: updates.paymentTerms,
     });
+    if (updates.items) {
+      updated = await ordersApi.replaceItems(id, {
+        expectedVersion: updated.version ?? updates.expectedVersion ?? 1,
+        items: updates.items.map((item) => ({
+          id: item.id,
+          productId: item.productId,
+          batchId: item.batchId,
+          qty: item.orderedQuantity,
+          discount: item.requestedDiscountPercentage ?? 0,
+        })),
+      });
+    }
     await query.refetch();
     return updated;
   };

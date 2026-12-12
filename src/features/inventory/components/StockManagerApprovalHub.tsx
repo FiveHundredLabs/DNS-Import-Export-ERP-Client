@@ -16,6 +16,7 @@ import {
   DialogFooter,
 } from '../../../components/ui/dialog';
 import { grnService } from '../../../services/GRNService';
+import { useDeliveryNotes } from '../../../api/delivery-notes/delivery-notes.hooks';
 import { deliveryNoteService } from '../../../services/DeliveryNoteService';
 import { GRN, GRNItem } from '../../../types/inventory';
 import { DeliveryNote } from '../../../types/deliveryNote';
@@ -56,8 +57,8 @@ export const StockManagerApprovalHub: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentUser, role } = useAuth();
 
-  const activeTabParam = searchParams.get('tab') as 'grn' | 'delivery-notes' | 'history' | null;
-  const [activeTab, setActiveTab] = useState<'grn' | 'delivery-notes' | 'history'>(
+  const activeTabParam = searchParams.get('tab') as 'grn' | 'delivery-notes' | 'replacements' | 'history' | null;
+  const [activeTab, setActiveTab] = useState<'grn' | 'delivery-notes' | 'replacements' | 'history'>(
     activeTabParam || 'grn'
   );
 
@@ -107,7 +108,7 @@ export const StockManagerApprovalHub: React.FC = () => {
     loadData();
   }, []);
 
-  const handleTabChange = (tab: 'grn' | 'delivery-notes' | 'history') => {
+  const handleTabChange = (tab: 'grn' | 'delivery-notes' | 'replacements' | 'history') => {
     setActiveTab(tab);
     setRemarks('');
     setSearchParams({ tab });
@@ -249,7 +250,7 @@ export const StockManagerApprovalHub: React.FC = () => {
       />
 
       {/* Main Approval Category Tabs */}
-      <div className="flex border-b border-slate-200 gap-4">
+      <div className="flex flex-wrap border-b border-slate-200 gap-4">
         <button
           type="button"
           onClick={() => handleTabChange('grn')}
@@ -296,6 +297,9 @@ export const StockManagerApprovalHub: React.FC = () => {
           )}
         </button>
 
+        <button type="button" className={cn('border-b-2 pb-3 text-xs font-bold', activeTab === 'replacements' ? 'border-primary text-primary' : 'border-transparent')} onClick={() => handleTabChange('replacements')}>
+          Pending replacements
+        </button>
         <button
           type="button"
           onClick={() => handleTabChange('history')}
@@ -314,6 +318,7 @@ export const StockManagerApprovalHub: React.FC = () => {
       {/* ═══════════════════════════════════════════════════════════════════════ */}
       {/* TAB 1: GRN PHYSICAL INTAKE VERIFICATIONS (TWO-STAGE APPROVAL WORKFLOW)  */}
       {/* ═══════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'replacements' && <PendingReplacements />}
       {activeTab === 'grn' && (
         <div className="space-y-4">
           {/* SEARCH & STATUS FILTER TOOLBAR */}
@@ -956,3 +961,21 @@ export const StockManagerApprovalHub: React.FC = () => {
   );
 };
 
+
+function PendingReplacements() {
+  const [page, setPage] = useState(1);
+  const navigate = useNavigate();
+  const query = useDeliveryNotes({ replacements: 'pending', page, limit: 20 });
+  if (query.isPending) return <p role="status">Loading pending replacements...</p>;
+  if (query.isError) return <Button onClick={() => void query.refetch()}>Retry loading pending replacements</Button>;
+  return <Card><CardHeader><CardTitle>Approved returns awaiting stock</CardTitle></CardHeader>
+    <CardContent className="space-y-3">
+      {query.data.data.length === 0 && <p>No pending replacements on this page.</p>}
+      {query.data.data.map(note => <button key={note.id} className="flex w-full flex-wrap justify-between gap-2 rounded border p-3 text-left" onClick={() => navigate('/inventory/delivery-notes/' + note.id)}>
+        <span>{note.deliveryNoteNumber} / {note.order?.orderNumber} / {note.order?.customer?.companyName}</span>
+        <span>{note.pendingReplacementCount} awaiting reservation</span>
+      </button>)}
+      <div className="flex items-center gap-3"><Button disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+        <span>Page {page}</span><Button disabled={query.isFetching || page >= query.data.meta.totalPages} onClick={() => setPage(page + 1)}>Next</Button></div>
+    </CardContent></Card>;
+}

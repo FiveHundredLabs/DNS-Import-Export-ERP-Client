@@ -87,6 +87,29 @@ export interface ProductBatchPricingResponse {
   summary: BatchPricingSummary;
 }
 
+export interface OrderableBatchesResponse {
+  product: {
+    id: string;
+    sku: string;
+    name: string;
+    unitOfMeasure: string;
+    minimumSellingPrice: number;
+    totalAvailableQuantity: number;
+  };
+  batches: Array<{
+    id: string;
+    batchNumber: string;
+    status: 'ACTIVE';
+    availableQuantity: number;
+    initialQuantity: number;
+    receivedDate: string;
+    unitCost: number;
+    sellingPrice: number;
+    minFloorPricePercentage: number;
+    grn: { grnNumber: string };
+  }>;
+}
+
 export interface EligibleBatchPreviewItem {
   id: string;
   batchNumber: string;

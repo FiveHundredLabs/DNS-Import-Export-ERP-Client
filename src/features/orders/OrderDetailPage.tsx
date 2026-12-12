@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth';
 import {
   useOrderQuery,
   useSubmitOrder,
+  useConfirmCustomerPrice,
   useVerifyOrder,
   useApproveOrder,
   useRejectOrder,
@@ -92,6 +93,7 @@ export function OrderDetailPage() {
   );
 
   const submitOrderMutation = useSubmitOrder();
+  const confirmCustomerPriceMutation = useConfirmCustomerPrice(id ?? '');
   const verifyOrderMutation = useVerifyOrder();
   const approveOrderMutation = useApproveOrder();
   const rejectOrderMutation = useRejectOrder();
@@ -201,6 +203,17 @@ export function OrderDetailPage() {
       toast.error(extractErrorMessage(err, 'Failed to submit Sales Order for approval.'), {
         id: 'order-action-error',
       });
+    }
+  };
+
+  const handleConfirmCustomerPrice = async () => {
+    if (!order) return;
+    try {
+      await confirmCustomerPriceMutation.mutateAsync({ commercialRevision: order.commercialRevision ?? 1 });
+      toast.success('Customer price confirmation recorded. The draft can now be submitted for approval.');
+      await refetchOrder();
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not record customer price confirmation.'));
     }
   };
 
@@ -394,8 +407,26 @@ export function OrderDetailPage() {
 
           {/* Submit for Approval (if DRAFT) */}
           {order.status === 'DRAFT' && (
+            <>
+            {order.requiresPriceConfirmation && (
+              <ConfirmButton
+                size="sm"
+                dialogVariant="warning"
+                confirmTitle="Record Customer Price Confirmation"
+                confirmMessage={`Confirm that the customer has accepted the revised batch price shown on Sales Order ${order.orderNumber}.`}
+                confirmText="Record Confirmation"
+                onConfirm={handleConfirmCustomerPrice}
+                disabled={confirmCustomerPriceMutation.isPending}
+                className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1.5"
+              >
+                <CheckCircle className="h-3.5 w-3.5" />
+                Record Customer Confirmation
+              </ConfirmButton>
+            )}
             <ConfirmButton
               size="sm"
+              disabled={Boolean(order.requiresPriceConfirmation)}
+              title={order.requiresPriceConfirmation ? 'Record the customer’s confirmation of the revised batch price first.' : undefined}
               dialogVariant="warning"
               confirmTitle="Submit Sales Order"
               confirmMessage={`Submit Sales Order ${order.orderNumber} for manager approval?`}
@@ -406,6 +437,7 @@ export function OrderDetailPage() {
               <Send className="h-3.5 w-3.5" />
               Submit for Approval
             </ConfirmButton>
+            </>
           )}
 
           {/* Area Manager Verification (Stage 1 — Verify only, never Approve) */}
@@ -762,6 +794,7 @@ export function OrderDetailPage() {
       )}
 
       {/* Enterprise Order Document Card */}
+      {(order.replacementPendingCount ?? 0) > 0 && <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" /><div><p className="font-semibold">Replacement pending — {order.replacementPendingCount} unit(s) awaiting reservation</p><p className="mt-1 text-sm text-amber-800">These returned units have been approved as damaged, but replacement stock has not been reserved. Ask the Stock Manager to select an eligible batch.</p></div></div>}
       <Card className="border border-slate-200 shadow-sm overflow-hidden bg-white">
         {/* Document Header */}
         <div className="p-4 sm:p-6 border-b border-slate-200 bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -889,6 +922,12 @@ export function OrderDetailPage() {
             </span>
           </div>
 
+          {order.requiresPriceConfirmation && (
+            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Revised batch pricing is awaiting customer confirmation. Communicate the batch-specific prices and record confirmation before submitting this draft.
+            </div>
+          )}
+
           {/* 1. Mobile Item Cards (Visible on mobile, hidden on md+) */}
           <div className="block md:hidden space-y-3">
             {order.items.map((it) => (
@@ -902,6 +941,9 @@ export function OrderDetailPage() {
                     <div className="font-semibold text-xs text-slate-900 leading-snug">
                       {it.productNameSnapshot}
                     </div>
+                    {it.batchNumberSnapshot && (
+                      <div className="mt-1 text-[10px] font-medium text-indigo-700">Batch {it.batchNumberSnapshot}</div>
+                    )}
                     <div className="text-[11px] text-slate-400 font-mono mt-0.5">
                       {it.skuSnapshot} {it.uomSnapshot && `• ${it.uomSnapshot}`}
                     </div>
@@ -981,6 +1023,9 @@ export function OrderDetailPage() {
                     <tr key={it.id} className="hover:bg-slate-50/60">
                       <td className="py-3 px-4">
                         <div className="font-semibold text-slate-900">{it.productNameSnapshot}</div>
+                        {it.batchNumberSnapshot && (
+                          <div className="mt-1 text-[10px] font-medium text-indigo-700">Batch {it.batchNumberSnapshot}</div>
+                        )}
                         <div className="text-xs text-slate-400 font-mono">
                           {it.skuSnapshot} {it.uomSnapshot && `• ${it.uomSnapshot}`}
                         </div>

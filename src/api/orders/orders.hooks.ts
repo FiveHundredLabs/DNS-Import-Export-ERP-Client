@@ -120,6 +120,15 @@ export function useSubmitOrder() {
   });
 }
 
+export function useConfirmCustomerPrice(id: string) {
+  const invalidate = useInvalidateOrders();
+  return useMutation({
+    mutationFn: (input: { commercialRevision: number; communicationReference?: string }) =>
+      ordersApi.confirmCustomerPrice(id, input.commercialRevision, input.communicationReference),
+    onSuccess: () => invalidate(id),
+  });
+}
+
 export function useVerifyOrder() {
   const invalidate = useInvalidateOrders();
   return useMutation({

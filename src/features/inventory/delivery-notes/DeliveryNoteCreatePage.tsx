@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Barcode, ChevronLeft, ChevronRight, Trash2, Truck } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,7 +13,8 @@ import { useCreateDeliveryNote, useEligibleDispatchOrders } from '../../../api/d
 import { useFindUnitByBarcode } from '../../../api/units/units.hooks';
 import type { EligibleDispatchOrder } from '../../../api/delivery-notes/delivery-notes.types';
 import type { InventoryUnitApi } from '../../../api/units/units.types';
-import { extractErrorMessage } from '../../../api/client';
+import { useQuery } from '@tanstack/react-query';
+import { apiGet, extractErrorMessage } from '../../../api/client';
 
 export function DeliveryNoteCreatePage() {
   const navigate = useNavigate();
@@ -22,7 +23,17 @@ export function DeliveryNoteCreatePage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState<EligibleDispatchOrder | null>(null);
-  const [units, setUnits] = useState<InventoryUnitApi[]>([]);
+  const [units, setUnits] = useState<Array<InventoryUnitApi & { orderProductId: string }>>([]);
+  const [lineId, setLineId] = useState('');
+  const request = useRef<{ body: string; id: string }>();
+  const [showPickable, setShowPickable] = useState(false);
+  const [pickPage, setPickPage] = useState(1);
+  const picks = useQuery({
+    queryKey: ['delivery-notes', 'pickable-units', selectedOrder?.order.id, lineId, pickPage],
+    enabled: Boolean(showPickable && selectedOrder && lineId),
+    queryFn: ({ signal }) => apiGet<{ units: Array<{ id: string; barcode: string; stockBatch: { batchNumber: string } | null }>; hasNext: boolean }>(
+      '/delivery-notes/orders/' + selectedOrder!.order.id + '/lines/' + lineId + '/pickable-units?page=' + pickPage, { signal }),
+  });
   const [barcode, setBarcode] = useState('');
   const [deliveryPerson, setDeliveryPerson] = useState('');
   const [deliveryPersonContact, setDeliveryPersonContact] = useState('');
@@ -47,25 +58,30 @@ export function DeliveryNoteCreatePage() {
     }
   }, [orderRows, searchParams, selectedOrder]);
 
-  const quantities = useMemo(() => {
-    const count: Record<string, number> = {};
-    for (const unit of units) count[unit.productId] = (count[unit.productId] ?? 0) + 1;
-    return count;
-  }, [units]);
-
   const scanBarcode = async () => {
     const code = barcode.trim();
     if (!code || !selectedOrder) return;
     try {
       const unit = await lookup.mutateAsync(code);
       if (unit.status !== 'AVAILABLE') throw new Error(`This unit is ${unit.status.toLowerCase()}, not available for dispatch.`);
-      const line = selectedOrder.order.items.find((item) => item.productId === unit.productId);
-      if (!line) throw new Error(`${unit.product.name} is not on this sales order.`);
-      if ((quantities[unit.productId] ?? 0) >= (selectedOrder.remainingQuantities[unit.productId] ?? 0)) {
-        throw new Error(`The remaining dispatch quantity for ${unit.product.name} has been reached.`);
+      const lines = selectedOrder.order.items.filter(item => {
+        if ((lineId && item.id !== lineId) || item.productId !== unit.productId) return false;
+        const picked = units.filter(row => row.orderProductId === item.id);
+        if (picked.length >= item.remainingQuantity) return false;
+        const reservation = item.reservations?.find(row => row.stockBatchId === unit.stockBatchId);
+        if (reservation && picked.filter(row => row.stockBatchId === unit.stockBatchId).length < reservation.quantity) return true;
+        if (item.batchId) return false;
+        const namedRemaining = (item.reservations ?? []).reduce((sum, hold) =>
+          sum + Math.max(0, hold.quantity - picked.filter(row => row.stockBatchId === hold.stockBatchId).length), 0);
+        return item.remainingQuantity - picked.length > namedRemaining;
+      });
+      if (lines.length > 1) throw new Error('This batch is reserved on multiple lines. Select the intended order line and scan again.');
+      if (!lines.length) {
+        const expected = selectedOrder.order.items.find(item => item.id === lineId)?.reservations?.map(row => row.stockBatch?.batchNumber).filter(Boolean).join(', ');
+        throw new Error(expected ? 'No remaining pick for this barcode. Expected batch: ' + expected + '. Use See available units to find an eligible barcode.' : 'This barcode has no remaining reservation on the selected order line.');
       }
       if (units.some((existing) => existing.id === unit.id)) throw new Error('This barcode is already scanned on this Delivery Note.');
-      setUnits((current) => [...current, unit]);
+      setUnits((current) => [...current, { ...unit, orderProductId: lines[0].id }]);
       setBarcode('');
       toast.success(`${unit.barcode} added to this dispatch.`);
     } catch (error) {
@@ -74,6 +90,7 @@ export function DeliveryNoteCreatePage() {
   };
 
   const chooseOrder = (row: EligibleDispatchOrder) => {
+    setLineId('');
     setSelectedOrder(row);
     setUnits([]);
     setAddress(row.order.customer.registrationAddress || '');
@@ -85,15 +102,19 @@ export function DeliveryNoteCreatePage() {
     if (!units.length) return toast.error('Scan at least one physical unit barcode.');
     if (!deliveryPerson.trim() || !address.trim()) return toast.error('Delivery person and delivery address are required.');
     try {
-      const note = await create.mutateAsync({
+      const payload = {
         orderId: selectedOrder.order.id,
         deliveryPerson: deliveryPerson.trim(),
         deliveryPersonContact: deliveryPersonContact.trim() || undefined,
         vehicleNumber: vehicleNumber.trim() || undefined,
         dispatchNote: dispatchNote.trim() || undefined,
         deliveryAddress: address.trim(),
-        unitIds: units.map((unit) => unit.id),
-      });
+        unitIds: units.map(unit => unit.id),
+        assignments: units.map(unit => ({ unitId: unit.id, orderProductId: unit.orderProductId })),
+      };
+      const body = JSON.stringify(payload);
+      if (request.current?.body !== body) request.current = { body, id: crypto.randomUUID() };
+      const note = await create.mutateAsync({ ...payload, requestId: request.current.id });
       toast.success(`${note.deliveryNoteNumber} dispatched successfully.`);
       navigate(`/inventory/delivery-notes/${note.id}`);
     } catch (error) {
@@ -119,7 +140,7 @@ export function DeliveryNoteCreatePage() {
                   {orderRows.map((row) => <button type="button" key={row.order.id} onClick={() => chooseOrder(row)} className={`w-full rounded-lg border p-3 text-left transition ${selectedOrder?.order.id === row.order.id ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'border-slate-200 hover:bg-slate-50'}`}>
                     <span className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><span className="font-mono font-semibold text-slate-900">{row.order.orderNumber}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${row.order.status === 'PARTIALLY_DELIVERED' || row.hasPartiallyRejectedDeliveryNote ? 'bg-amber-100 text-amber-800' : row.order.status === 'COMPLETED' ? 'bg-slate-100 text-slate-700' : 'bg-emerald-100 text-emerald-800'}`}>{row.order.status === 'PARTIALLY_DELIVERED' || row.hasPartiallyRejectedDeliveryNote ? 'Partially Rejected' : row.order.status === 'COMPLETED' ? 'Completed · remaining' : 'Approved'}</span></span><span className="text-xs font-medium text-slate-600">{row.totalRemainingQty} unit(s) remaining</span></span>
                     <span className="mt-1 block text-sm text-slate-700">{row.order.customer.companyName} <span className="text-slate-400">· {row.order.customer.customerCode}</span></span>
-                    <span className="mt-1 block text-xs text-slate-500">{row.order.items.filter((item) => item.remainingQuantity > 0).map((item) => `${item.productName}: ${item.remainingQuantity} remaining`).join(' · ')}</span>
+                    <span className="mt-1 block text-xs text-slate-500">{row.order.items.filter((item) => item.remainingQuantity > 0).map((item) => `${item.productName}${item.batchNumber ? ` · ${item.batchNumber}` : ''}: ${item.remainingQuantity} remaining`).join(' · ')}</span>
                   </button>)}
                 </div>
               )}
@@ -141,12 +162,28 @@ export function DeliveryNoteCreatePage() {
           <Card>
             <CardHeader><CardTitle className="flex items-center gap-2"><Barcode className="h-4 w-4" />Physical Unit Barcodes</CardTitle></CardHeader>
             <CardContent className="space-y-4">
+              {selectedOrder && <label className="block text-sm">Order line
+                <select className="mt-1 w-full rounded border p-2" value={lineId} onChange={e => { setLineId(e.target.value); setPickPage(1); }}>
+                  <option value="">Match scanned batch</option>
+                  {selectedOrder.order.items.filter(item => item.remainingQuantity > 0).map(item =>
+                    <option key={item.id} value={item.id}>{item.productCode} / {item.batchNumber ?? 'Legacy line'} / {item.remainingQuantity} remaining</option>)}
+                </select></label>}
               <div className="flex gap-2">
                 <Input autoFocus disabled={!selectedOrder || lookup.isPending} value={barcode} onChange={(event) => setBarcode(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void scanBarcode(); } }} placeholder="Scan or enter barcode" aria-label="Unit barcode" />
                 <Button type="button" disabled={!selectedOrder || !barcode.trim() || lookup.isPending} onClick={() => void scanBarcode()}>{lookup.isPending ? 'Checking…' : 'Add unit'}</Button>
               </div>
+              {lineId && <div className="space-y-2">
+                <Button type="button" variant="outline" onClick={() => setShowPickable(!showPickable)}>{showPickable ? 'Hide units' : 'See available units'}</Button>
+                {showPickable && (picks.isError ? <Button type="button" onClick={() => void picks.refetch()}>Retry loading units</Button> :
+                  picks.isPending ? <p>Loading units...</p> : <div>
+                    {picks.data.units.map(row => <button type="button" key={row.id} className="block p-1 text-sm" onClick={() => setBarcode(row.barcode)}>{row.barcode} / {row.stockBatch?.batchNumber}</button>)}
+                    {!picks.data.units.length && <p>No eligible barcodes on this page.</p>}
+                    <Button type="button" variant="ghost" disabled={pickPage === 1} onClick={() => setPickPage(pickPage - 1)}>Previous</Button>
+                    <Button type="button" variant="ghost" disabled={!picks.data.hasNext} onClick={() => setPickPage(pickPage + 1)}>Next</Button>
+                  </div>)}
+              </div>}
               <p className="text-xs text-slate-500">Each barcode is validated against the selected order and must identify an available physical unit. Stock changes only when the backend records this dispatch.</p>
-              {selectedOrder && <div className="space-y-2">{selectedOrder.order.items.filter((item) => item.remainingQuantity > 0).map((item) => <div key={item.productId} className="flex items-center justify-between rounded-md bg-slate-50 px-3 py-2 text-sm"><span>{item.productName} <span className="text-xs text-slate-500">({item.productCode})</span></span><span className="tabular-nums">{quantities[item.productId] ?? 0} / {item.remainingQuantity}</span></div>)}</div>}
+              {selectedOrder && <div className="space-y-2">{selectedOrder.order.items.filter((item) => item.remainingQuantity > 0).map((item) => <div key={item.id} className="flex items-center justify-between rounded-md bg-slate-50 px-3 py-2 text-sm"><span>{item.productName} <span className="text-xs text-slate-500">({item.productCode})</span><span className="block text-xs text-slate-500">{item.batchNumber ? `Batch ${item.batchNumber}` : 'Legacy product-level reservation'}</span></span><span className="tabular-nums">{units.filter(unit => unit.orderProductId === item.id).length} / {item.remainingQuantity}</span></div>)}</div>}
               {!selectedOrder ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-slate-500">Select an order to start scanning.</p> : units.length === 0 ? <p className="rounded-md border border-dashed p-5 text-center text-sm text-slate-500">No units scanned yet.</p> : (
                 <div className="max-h-80 space-y-2 overflow-y-auto pr-1">{units.map((unit) => <div key={unit.id} className="flex items-center justify-between gap-3 rounded-md border border-slate-200 px-3 py-2"><div className="min-w-0"><p className="truncate font-mono text-sm font-semibold">{unit.barcode}</p><p className="truncate text-xs text-slate-500">{unit.product.name} · {unit.product.sku}</p></div><Button type="button" size="icon-sm" variant="ghost" aria-label={`Remove ${unit.barcode}`} onClick={() => setUnits((current) => current.filter((item) => item.id !== unit.id))}><Trash2 className="h-4 w-4 text-rose-600" /></Button></div>)}</div>
               )}

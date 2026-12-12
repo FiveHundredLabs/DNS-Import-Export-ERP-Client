@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGRN } from '../../hooks/useGRN';
 import { useAuth } from '../../hooks/useAuth';
-import { useStockBalances } from '../../api/inventory/inventory.hooks';
+import { useDamagedStock, useInventoryUnitIdentifiers, useStockBalances, useStockBalanceSummary } from '../../api/inventory/inventory.hooks';
 import type { StockBalanceApiItem } from '../../api/inventory/inventory.types';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
@@ -15,10 +15,8 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { PaginationControls } from '../../components/common/PaginationControls';
 import { useProducts } from '../../hooks/useProducts';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import { unitBarcodeService } from '../../services/UnitBarcodeService';
-import { serialNumberService } from '../../services/SerialNumberService';
 import { UnitBarcodeModal } from '../../components/inventory/UnitBarcodeModal';
-import { SerialNumberRecord, UnitBarcodeRecord } from '../../types/inventory';
+import { UnitBarcodeRecord } from '../../types/inventory';
 import { InventoryStatusBadge } from './InventoryStatusBadge';
 import { cn } from '../../utils/cn';
 import { InventoryProductDetailsDrawer } from './InventoryProductDetailsDrawer';
@@ -74,7 +72,11 @@ export function InventoryDashboardPage() {
   const { grns, loading: grnsLoading } = useGRN();
   const { products } = useProducts({ page: 1, pageSize: 100 });
   const [activeTab, setActiveTab] = useState<'LEDGER' | 'GRN_LIST' | 'QUARANTINE' | 'SERIALS'>('LEDGER');
+  const [damagedPage, setDamagedPage] = useState(1);
+  const damagedQuery = useDamagedStock({ page: damagedPage, pageSize: 25 }, { enabled: activeTab === 'QUARANTINE' });
+  const damagedRows = damagedQuery.data?.data ?? [];
   const stockBalancesQuery = useStockBalances({ page: 1, pageSize: 100 });
+  const stockSummaryQuery = useStockBalanceSummary();
   const [inventoryPage, setInventoryPage] = useState(1);
   const [inventoryPageSize, setInventoryPageSize] = useState(10);
   const [inventorySearchInput, setInventorySearchInput] = useState('');
@@ -93,12 +95,24 @@ export function InventoryDashboardPage() {
   const [modalSupplierName, setModalSupplierName] = useState('Supplier');
   const [modalProductId, setModalProductId] = useState<string | undefined>(undefined);
 
-  // Serial numbers state
-  const [serials, setSerials] = useState<SerialNumberRecord[]>([]);
+  const [registrySearchInput, setRegistrySearchInput] = useState('');
+  const [registrySearch, setRegistrySearch] = useState('');
+  const [registryPage, setRegistryPage] = useState(1);
+  const [registryCondition, setRegistryCondition] = useState<'GOOD' | 'DAMAGED'>('GOOD');
+  const canViewDamagedUnits = ['STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
+  const registryQuery = useInventoryUnitIdentifiers(
+    { page: registryPage, pageSize: 25, search: registrySearch || undefined, serialsOnly: true, condition: registryCondition },
+    activeTab === 'SERIALS',
+  );
+  const registryUnits = registryQuery.data?.data ?? [];
 
   useEffect(() => {
-    serialNumberService.getAll().then((data) => setSerials(data));
-  }, []);
+    const timer = window.setTimeout(() => {
+      setRegistrySearch(registrySearchInput.trim());
+      setRegistryPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [registrySearchInput]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -148,10 +162,9 @@ export function InventoryDashboardPage() {
 
     pricedGrns.forEach((grn) => {
       // Ensure unit records are fully prepared with barcodes
-      const itemsWithBarcodes = unitBarcodeService.generateAllForGRN(
-        grn.items || [],
-        grn.grnNumber || grn.id
-      );
+      // Use only identifiers already persisted on the GRN record. The separate unit registry
+      // below reads current persisted Unit rows from the backend.
+      const itemsWithBarcodes = grn.items || [];
 
       itemsWithBarcodes.forEach((item: any, idx: number) => {
         coveredProductIds.add(item.productId);
@@ -189,7 +202,7 @@ export function InventoryDashboardPage() {
 
         const unitCost = item.unitCostSnapshot ?? item.unitCost ?? sb.costPrice ?? product?.pricing?.costPrice ?? 0;
         const lineValue = availableQty * unitCost;
-        const barcodesCount = item.unitRecords?.length || item.unitBarcodes?.length || goodQty;
+        const barcodesCount = item.unitRecords?.length || item.unitBarcodes?.length || 0;
         const pName = product?.name || item.productNameSnapshot || item.productId;
         const pSku = product?.sku || item.skuSnapshot || 'N/A';
         const pCategory = product?.categoryName || 'General Stock';
@@ -279,79 +292,14 @@ export function InventoryDashboardPage() {
   // All priced GRNs for Storekeeper inventory hub
   const allGrns = pricedGrns;
 
-  // All serials for Storekeeper inventory hub
-  const allSerials = useMemo(() => {
-    let source = serials;
-    if (source.length === 0) {
-      // Derive serial records directly from intake GRN items if service is unseeded
-      const derived: SerialNumberRecord[] = [];
-      flatStockItems.forEach((item) => {
-        item.serialNumbers?.forEach((sn, idx) => {
-          derived.push({
-            id: `${item.keyId}-sn-${idx}`,
-            serialNumber: sn,
-            productId: item.productId,
-            productName: item.productName,
-            sku: item.sku,
-            grnId: item.grnId,
-            grnNumber: item.grnNumber,
-            status: item.primaryStatus === 'REJECTED' ? 'DAMAGED' : 'IN_STOCK',
-            receivedDate: item.grnDate,
-            locationId: item.warehouseId,
-            locationName: 'Main Warehouse',
-            binLocation: 'Main Warehouse',
-            barcode: item.unitRecords?.[idx]?.unitBarcode || sn,
-          });
-        });
-      });
-      source = derived;
-    }
-
-    return source;
-  }, [serials, flatStockItems]);
-
   // Operational KPIs backed by real PostgreSQL StockBalance (authoritative source of truth)
   const kpis = useMemo(() => {
-    let totalAvailableUnits = 0;
-    let totalReservedUnits = 0;
-    let totalDispatchedUnits = 0;
-    let totalDeliveredUnits = 0;
-    let totalDamagedUnits = 0;
-    let totalStockValue = 0;
-
-    if (stockBalances.length > 0) {
-      for (const b of stockBalances) {
-        const avail = b.stages?.available ?? 0;
-        totalAvailableUnits += avail;
-        totalReservedUnits += b.stages?.reserved ?? 0;
-        totalDispatchedUnits += b.stages?.dispatch ?? 0;
-        totalDeliveredUnits += b.stages?.delivered ?? 0;
-        totalDamagedUnits += b.stages?.damaged ?? 0;
-        totalStockValue += avail * (b.costPrice ?? 0);
-      }
-    } else {
-      flatStockItems.forEach((item) => {
-        totalAvailableUnits += item.availableQuantity;
-        totalReservedUnits += item.reservedQuantity;
-        totalDispatchedUnits += item.dispatchedQuantity;
-        totalDeliveredUnits += item.deliveredQuantity;
-        totalDamagedUnits += item.damagedQuantity;
-        totalStockValue += item.lineValue;
-      });
-    }
-
-    let totalBarcodes = 0;
-    let confirmedBarcodes = 0;
-    let serializedUnitsCount = 0;
-    flatStockItems.forEach((item) => {
-      totalBarcodes += item.barcodesCount;
-      if (item.barcodesConfirmed) {
-        confirmedBarcodes += item.barcodesCount;
-      }
-      if (item.serialNumbers && item.serialNumbers.length > 0) {
-        serializedUnitsCount += item.serialNumbers.length;
-      }
-    });
+    const stages = stockSummaryQuery.data?.stages;
+    const totalAvailableUnits = stages?.available ?? 0;
+    const totalReservedUnits = stages?.reserved ?? 0;
+    const totalDispatchedUnits = stages?.dispatch ?? 0;
+    const totalDeliveredUnits = stages?.delivered ?? 0;
+    const totalDamagedUnits = stages?.damaged ?? 0;
 
     const pendingGRNs = (grns || []).filter(
       (g) => g.status === 'SUBMITTED' || g.status === 'DRAFT' || g.status === 'PENDING_STOCK_MANAGER_APPROVAL'
@@ -365,18 +313,11 @@ export function InventoryDashboardPage() {
       totalDispatchedUnits,
       totalDeliveredUnits,
       totalDamagedUnits,
-      totalStockValue,
-      totalBarcodes,
-      confirmedBarcodes,
-      serializedUnitsCount,
+      reorderAlerts: (stockSummaryQuery.data?.outOfStockCount ?? 0) + (stockSummaryQuery.data?.lowStockCount ?? 0),
       pendingGRNs,
       approvedGRNs,
     };
-  }, [stockBalances, flatStockItems, grns]);
-
-  const damagedItemsList = useMemo(() => {
-    return flatStockItems.filter((i) => i.damagedQuantity > 0);
-  }, [flatStockItems]);
+  }, [stockSummaryQuery.data, grns]);
 
   if (grnsLoading) {
     return (
@@ -411,6 +352,7 @@ export function InventoryDashboardPage() {
               <Warehouse className="h-3 w-3" />
               Main warehouse
             </Badge>
+            <span className="text-[11px] text-slate-500">As of {stockSummaryQuery.data?.asOf ? formatDate(stockSummaryQuery.data.asOf) : '—'}</span>
           </div>
         }
         actions={
@@ -423,12 +365,13 @@ export function InventoryDashboardPage() {
           </Button>
         }
       />
+      {stockSummaryQuery.isError && <div role="alert" className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">Inventory totals could not be loaded. No stock totals are being assumed.</div>}
 
 {/* ── Top Operational KPI Metrics ── */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         <StatCard
           title="Available Stock"
-          value={kpis.totalAvailableUnits.toLocaleString()}
+          value={stockSummaryQuery.data ? kpis.totalAvailableUnits.toLocaleString() : '—'}
           icon={Package}
           variant="emerald"
           progress={{
@@ -440,7 +383,7 @@ export function InventoryDashboardPage() {
 
         <StatCard
           title="Reserved Orders"
-          value={kpis.totalReservedUnits.toLocaleString()}
+          value={stockSummaryQuery.data ? kpis.totalReservedUnits.toLocaleString() : '—'}
           icon={Layers}
           variant="blue"
           progress={{
@@ -452,7 +395,7 @@ export function InventoryDashboardPage() {
 
         <StatCard
           title="Dispatched"
-          value={kpis.totalDispatchedUnits.toLocaleString()}
+          value={stockSummaryQuery.data ? kpis.totalDispatchedUnits.toLocaleString() : '—'}
           icon={Truck}
           variant="indigo"
           progress={{
@@ -464,7 +407,7 @@ export function InventoryDashboardPage() {
 
         <StatCard
           title="Delivered"
-          value={kpis.totalDeliveredUnits.toLocaleString()}
+          value={stockSummaryQuery.data ? kpis.totalDeliveredUnits.toLocaleString() : '—'}
           icon={CheckCircle2}
           variant="teal"
           progress={{
@@ -476,7 +419,7 @@ export function InventoryDashboardPage() {
 
         <StatCard
           title="Damaged Stock"
-          value={`${kpis.totalDamagedUnits.toLocaleString()} Units`}
+          value={stockSummaryQuery.data ? `${kpis.totalDamagedUnits.toLocaleString()} Units` : '—'}
           icon={AlertTriangle}
           variant="rose"
           progress={
@@ -490,12 +433,7 @@ export function InventoryDashboardPage() {
           }
         />
 
-        <StatCard
-          title="Valuation"
-          value={formatCurrency(kpis.totalStockValue)}
-          icon={DollarSign}
-          variant="amber"
-        />
+        <StatCard title="Low stock alerts" value={stockSummaryQuery.data ? kpis.reorderAlerts.toLocaleString() : '—'} icon={AlertTriangle} variant={kpis.reorderAlerts > 0 ? 'amber' : 'emerald'} />
       </div>
 
       {/* ── Navigation Tabs ── */}
@@ -554,7 +492,7 @@ export function InventoryDashboardPage() {
             )}
           >
             <Hash className="h-4 w-4" />
-            Serial Registry ({allSerials.length})
+            Serial Registry ({registryQuery.data?.meta.total ?? '…'})
           </button>
         </div>
       </div>
@@ -801,9 +739,7 @@ export function InventoryDashboardPage() {
                 <AlertTriangle className="h-4 w-4 text-rose-600" />
                 Physical Quarantine Bay Q-01 — Damaged Goods Log
               </CardTitle>
-              <p className="text-xs text-rose-700 mt-0.5">
-                Damaged items flagged during GRN physical count. Segregated from main distribution stock awaiting supplier replacement or credit note.
-              </p>
+              <p className="text-xs text-rose-700 mt-0.5">Current damaged and scrap-off quantities from the authoritative stock balance.</p>
             </div>
             <Badge className="bg-rose-600 text-white font-mono text-xs">
               {kpis.totalDamagedUnits} Quarantined Units
@@ -811,10 +747,10 @@ export function InventoryDashboardPage() {
           </CardHeader>
 
           <CardContent className="p-0">
-            {damagedItemsList.length === 0 ? (
+            {damagedQuery.isPending ? <div role="status" className="p-8 text-center text-sm text-slate-500">Loading current quarantine…</div> : damagedQuery.isError ? <div role="alert" className="p-8 text-center text-sm text-rose-700">Quarantine stock could not be loaded. Refresh and try again.</div> : damagedRows.length === 0 ? (
               <div className="p-12 text-center text-slate-400 text-xs">
                 <CheckCircle2 className="h-8 w-8 mx-auto mb-2 text-emerald-500" />
-                No damaged stock recorded. All received shipments are in good, saleable condition.
+                No damaged or scrap-off stock is recorded for these products.
               </div>
             ) : (
               <div className="overflow-x-auto [scrollbar-width:thin]">
@@ -823,50 +759,24 @@ export function InventoryDashboardPage() {
                   <TableRow>
                     <TableHead>Product Name</TableHead>
                     <TableHead>SKU</TableHead>
-                    <TableHead>Source GRN</TableHead>
-                    <TableHead>Supplier</TableHead>
                     <TableHead className="text-right text-rose-600 font-bold">Damaged Qty</TableHead>
-                    <TableHead className="text-right">Unit Landed Cost</TableHead>
-                    <TableHead className="text-right text-rose-700 font-bold">Quarantined Value</TableHead>
-                    {role !== 'STOCK_KEEPER' && role !== 'STOCK_MANAGER' && (
-                      <TableHead className="text-center">Quarantine Location</TableHead>
-                    )}
+                    <TableHead className="text-right">Scrap Off Qty</TableHead>
+                    <TableHead className="text-right">Updated</TableHead>
                     <TableHead className="text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-y divide-slate-100">
-                  {damagedItemsList.map((item) => (
-                    <TableRow key={item.keyId} className="hover:bg-rose-50/30">
-                      <TableCell className="font-bold text-slate-900">{item.productName}</TableCell>
+                  {damagedRows.map((item) => (
+                    <TableRow key={item.productId} className="hover:bg-rose-50/30">
+                      <TableCell className="font-bold text-slate-900">{item.name}</TableCell>
                       <TableCell className="font-mono text-slate-600">{item.sku}</TableCell>
-                      <TableCell className="font-mono font-bold text-primary">
-                        <Link to={`/inventory/grn/${item.grnId}`} className="hover:underline">
-                          {item.grnNumber}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="text-slate-700">{item.supplierName}</TableCell>
                       <TableCell className="text-right font-mono font-bold text-rose-600">
-                        {item.damagedQuantity} units
+                        {item.damagedQuantity.toLocaleString()}
                       </TableCell>
-                      <TableCell className="text-right font-mono text-slate-600">
-                        {formatCurrency(item.unitCost)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono font-bold text-rose-700">
-                        {formatCurrency(item.damagedQuantity * item.unitCost)}
-                      </TableCell>
-                      {role !== 'STOCK_KEEPER' && role !== 'STOCK_MANAGER' && (
-                        <TableCell className="text-center">
-                          <Badge variant="outline" className="border-rose-300 text-rose-800 bg-rose-50 font-mono text-[10.5px]">
-                            Quarantine Bay Q-01
-                          </Badge>
-                        </TableCell>
-                      )}
+                      <TableCell className="text-right font-mono text-slate-700">{item.scrapOffQuantity.toLocaleString()}</TableCell>
+                      <TableCell className="text-right text-slate-500">{item.updatedAt ? formatDate(item.updatedAt) : '—'}</TableCell>
                       <TableCell className="text-right">
-                        <Link to={`/inventory/grn/${item.grnId}`}>
-                          <Button variant="outline" size="sm" className="h-7 text-xs border-rose-300 text-rose-800 hover:bg-rose-100">
-                            View GRN
-                          </Button>
-                        </Link>
+                        <Button variant="outline" size="sm" className="h-7 text-xs border-rose-300 text-rose-800 hover:bg-rose-100" onClick={() => { setSelectedProduct({ id: item.productId, productId: item.productId, sku: item.sku, name: item.name, costPrice: item.costPrice ?? 0, sellingPrice: 0, brand: item.brand, category: item.category, uom: item.uom, reorderLevel: 0, stages: { available: 0, reserved: 0, dispatch: 0, delivered: 0, sold: 0, damaged: item.damagedQuantity, scrapOff: item.scrapOffQuantity }, totalActiveStock: 0, updatedAt: item.updatedAt ?? '' }); setIsProductDetailsOpen(true); }}>View stock</Button>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -874,6 +784,7 @@ export function InventoryDashboardPage() {
               </Table>
             </div>
             )}
+            {damagedQuery.data?.meta && damagedQuery.data.meta.totalPages > 1 && <div className="p-3"><PaginationControls currentPage={damagedQuery.data.meta.page} totalItems={damagedQuery.data.meta.total} pageSize={damagedQuery.data.meta.pageSize} onPageChange={setDamagedPage} pageSizeOptions={[25]} label="products" compact /></div>}
           </CardContent>
         </Card>
       )}
@@ -887,11 +798,20 @@ export function InventoryDashboardPage() {
                 <Hash className="h-4 w-4 text-indigo-600" />
                 Physical Unit Serial Numbers Registry
               </CardTitle>
-
+              <p className="mt-1 text-xs text-slate-500">Persisted unit records from the inventory database. No generated identifiers or inferred statuses.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input className="h-9 w-52 bg-white" placeholder="Search serial or barcode" aria-label="Search unit identifiers" value={registrySearchInput} onChange={event => setRegistrySearchInput(event.target.value)} />
+              <Button size="sm" variant={registryCondition === 'GOOD' ? 'default' : 'outline'} onClick={() => { setRegistryCondition('GOOD'); setRegistryPage(1); }}>In-house</Button>
+              {canViewDamagedUnits && <Button size="sm" variant={registryCondition === 'DAMAGED' ? 'default' : 'outline'} onClick={() => { setRegistryCondition('DAMAGED'); setRegistryPage(1); }}>Damaged</Button>}
             </div>
           </CardHeader>
 
           <CardContent className="p-0">
+            {registryQuery.isPending && <div role="status" className="p-8 text-center text-sm text-slate-500">Loading unit identifiers…</div>}
+            {registryQuery.isError && <div role="alert" className="p-8 text-center text-sm text-rose-700">Unit identifiers could not be loaded. Refresh and try again.</div>}
+            {!registryQuery.isPending && !registryQuery.isError && registryUnits.length === 0 && <div className="p-8 text-center text-sm text-slate-500">No persisted {registryCondition === 'DAMAGED' ? 'damaged' : 'in-house'} serial numbers match this search.</div>}
+            {!registryQuery.isPending && !registryQuery.isError && registryUnits.length > 0 && <>
             <div className="overflow-x-auto [scrollbar-width:thin]">
               <Table className="text-xs min-w-[950px]">
                 <TableHeader className="bg-slate-100/70 border-b border-slate-200">
@@ -899,53 +819,40 @@ export function InventoryDashboardPage() {
                     <TableHead className="min-w-[140px]">Serial Number</TableHead>
                     <TableHead className="min-w-[200px]">Product Name</TableHead>
                     <TableHead className="min-w-[120px]">SKU</TableHead>
-                    <TableHead className="min-w-[130px]">Inward GRN</TableHead>
-                    {role !== 'STOCK_KEEPER' && role !== 'STOCK_MANAGER' && (
-                      <TableHead className="min-w-[120px]">Bin Location</TableHead>
-                    )}
-                    <TableHead className="text-center min-w-[120px]">{role === 'STOCK_KEEPER' || role === 'STOCK_MANAGER' ? 'Status' : 'Warehouse Status'}</TableHead>
-                    <TableHead className="text-right min-w-[110px]">Received Date</TableHead>
+                    <TableHead className="min-w-[150px]">Barcode</TableHead>
+                    <TableHead className="min-w-[160px]">Batch / GRN</TableHead>
+                    <TableHead className="text-center min-w-[120px]">Current status</TableHead>
+                    <TableHead className="text-right min-w-[150px]">Recorded</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-y divide-slate-100 font-mono">
-                  {allSerials.map((sn) => (
-                    <TableRow key={sn.id} className="hover:bg-slate-50">
-                      <TableCell className="font-bold text-indigo-800">{sn.serialNumber}</TableCell>
-                      <TableCell className="font-sans font-medium text-slate-900">{sn.productName}</TableCell>
-                      <TableCell className="text-slate-500">{sn.sku}</TableCell>
-                      <TableCell className="font-bold text-primary">
-                        {sn.grnNumber ? (
-                          <Link to={`/inventory/grn/${sn.grnId || sn.grnNumber}`} className="hover:underline">
-                            {sn.grnNumber}
-                          </Link>
-                        ) : (
-                          '—'
-                        )}
-                      </TableCell>
-                      {role !== 'STOCK_KEEPER' && role !== 'STOCK_MANAGER' && (
-                        <TableCell className="text-slate-600">{sn.binLocation || 'Warehouse Shelf'}</TableCell>
-                      )}
+                  {registryUnits.map((unit) => (
+                    <TableRow key={unit.id} className="hover:bg-slate-50">
+                      <TableCell className="font-bold text-indigo-800">{unit.serialNumber ?? '—'}</TableCell>
+                      <TableCell className="font-sans font-medium text-slate-900">{unit.productName ?? '—'}</TableCell>
+                      <TableCell className="text-slate-500">{unit.sku ?? '—'}</TableCell>
+                      <TableCell className="text-slate-700">{unit.barcode}</TableCell>
+                      <TableCell className="text-slate-600">{unit.batchNumber ?? 'Batch not recorded'}{unit.grnNumber ? ` · ${unit.grnNumber}` : ''}</TableCell>
                       <TableCell className="text-center">
                         <Badge
                           className={cn(
                             'text-[10px] font-sans',
-                            sn.status === 'IN_STOCK' && 'bg-emerald-100 text-emerald-800 border-0',
-                            sn.status === 'ALLOCATED' && 'bg-blue-100 text-blue-800 border-0',
-                            sn.status === 'DISPATCHED' && 'bg-slate-100 text-slate-700 border-0',
-                            sn.status === 'DAMAGED' && 'bg-rose-100 text-rose-800 border-0'
+                            unit.status === 'AVAILABLE' && 'bg-emerald-100 text-emerald-800 border-0',
+                            ['DISPATCH', 'DELIVERED'].includes(unit.status) && 'bg-blue-100 text-blue-800 border-0',
+                            unit.status === 'DAMAGED' && 'bg-rose-100 text-rose-800 border-0'
                           )}
                         >
-                          {sn.status.replace('_', ' ')}
+                          {unit.status.replaceAll('_', ' ')}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-right text-slate-500 font-sans">
-                        {formatDate(sn.receivedDate)}
-                      </TableCell>
+                      <TableCell className="text-right text-slate-500 font-sans">{unit.createdAt ? formatDate(unit.createdAt) : '—'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             </div>
+            {registryQuery.data?.meta && <div className="p-3"><PaginationControls currentPage={registryQuery.data.meta.page} totalItems={registryQuery.data.meta.total} pageSize={registryQuery.data.meta.pageSize} onPageChange={setRegistryPage} pageSizeOptions={[25]} label="unit identifiers" compact /></div>}
+            </>}
           </CardContent>
         </Card>
       )}

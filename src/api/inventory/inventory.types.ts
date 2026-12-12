@@ -18,6 +18,7 @@ export interface StockBalanceApiItem {
   sellingPrice: number;
   brand: string | null;
   category: string | null;
+  categoryId?: string | null;
   reorderLevel: number;
   stages: StockBalanceStages;
   totalActiveStock: number;
@@ -29,6 +30,9 @@ export interface ProductInventoryBatch {
   batchNumber: string;
   grnNumber: string | null;
   availableQuantity: number;
+  reservedQuantity: number;
+  dispatchQuantity: number;
+  deliveredQuantity: number;
   landedUnitCost: number;
   sellingPrice: number;
   status: 'ACTIVE' | 'HOLD' | 'DEPLETED';
@@ -44,8 +48,12 @@ export interface ProductInventoryDetailsResponse {
     discountLevel1: number;
     discountLevel2: number;
     discountLevel3: number;
+    stages: StockBalanceStages;
+    unassignedReservedQuantity: number;
+    stockUpdatedAt: string | null;
   };
   batches: ProductInventoryBatch[];
+  batchMeta: { total: number; page: number; pageSize: number; totalPages: number };
 }
 
 export interface AvailableInventoryUnit {
@@ -53,6 +61,11 @@ export interface AvailableInventoryUnit {
   barcode: string;
   serialNumber: string | null;
   status: string;
+  batchNumber?: string | null;
+  grnNumber?: string | null;
+  productName?: string;
+  sku?: string;
+  createdAt?: string;
 }
 
 export interface ListAvailableInventoryUnitsParams {
@@ -60,6 +73,7 @@ export interface ListAvailableInventoryUnitsParams {
   pageSize?: number;
   search?: string;
   serialsOnly?: boolean;
+  condition?: 'GOOD' | 'DAMAGED';
 }
 
 export interface PaginatedAvailableInventoryUnitsResponse {
@@ -80,6 +94,37 @@ export interface ListStockBalancesParams {
   search?: string;
   categoryId?: string;
   brandId?: string;
+  lowStockOnly?: boolean;
+}
+
+export interface StockBalanceSummary {
+  productCount: number;
+  outOfStockCount: number;
+  lowStockCount: number;
+  stages: StockBalanceStages;
+  asOf: string | null;
+}
+
+export interface StockValuationRow {
+  productId: string;
+  sku: string;
+  name: string;
+  category: string;
+  stockValue: string;
+  goodInHouseQuantity: number;
+  incompleteBatchCount: number;
+}
+
+export interface StockValuationResponse {
+  data: StockValuationRow[];
+  summary: {
+    goodInHouseStockValue: string;
+    goodInHouseQuantity: number;
+    incompleteBatchCount: number;
+    valuedProductCount: number;
+    asOf: string | null;
+  };
+  meta: { total: number; page: number; pageSize: number; totalPages: number };
 }
 
 export interface PaginatedStockBalancesResponse {
