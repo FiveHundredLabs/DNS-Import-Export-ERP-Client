@@ -11,7 +11,7 @@ internal static class Program
     private const double Mm = 96d / 25.4;
     private const string ProfileKey = @"SOFTWARE\DNS ERP\BarcodeProfile";
     private record Profile(string queue, int width, int height);
-    private static Profile? ReadProfile() => Registry.GetValue(@"HKEY_LOCAL_MACHINE\" + ProfileKey, "Profile", null) is string json
+    private static Profile? ReadProfile() => Registry.GetValue(@"HKEY_CURRENT_USER\" + ProfileKey, "Profile", null) is string json
         ? JsonSerializer.Deserialize<Profile>(json) : null;
 
     [STAThread]
@@ -74,7 +74,7 @@ internal static class Program
             area.OriginHeight + area.ExtentHeight < Height - 1.2*Mm)
             throw new InvalidOperationException("The driver margins would clip the sticker.");
         if (operation == "save") {
-            using var key = Registry.LocalMachine.OpenSubKey(ProfileKey, true) ?? throw new IOException("Install the workstation helper before saving.");
+            using var key = Registry.CurrentUser.OpenSubKey(ProfileKey, true) ?? throw new IOException("Install the workstation helper before saving.");
             key.SetValue("Profile", JsonSerializer.Serialize(profile));
             return new { profile };
         }
