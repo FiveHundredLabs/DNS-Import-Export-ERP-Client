@@ -1,6 +1,6 @@
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useMemo, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../../hooks/useAuth';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
 import { journalsApi } from '../../../../api/finance';
@@ -8,10 +8,13 @@ import { periodLockService } from '../../services/periodLockService';
 import {
   usePostDirectJournal,
   usePostDraftJournal,
+  useUpdateDraftJournal,
   useCreateDraftJournal,
   useReverseJournal,
 } from '../../../../api/finance';
 import { JournalEntry, JournalEntryStatus } from '../../api/types';
+import { FinanceLink } from '../../components/FinanceLink';
+import { buildEntryNavigationState } from '../../../../utils/navigationContext';
 import { CurrencyInput } from '../../components/CurrencyInput';
 import { DoubleEntryHoverBadge } from '../../components/DoubleEntryHoverBadge';
 import { Button } from '../../../../components/ui/button';
@@ -210,6 +213,7 @@ const DEFAULT_LINES: ManualJournalLine[] = [
 
 export function ManualJournalPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const { currentUser } = useAuth();
   const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
@@ -223,14 +227,18 @@ export function ManualJournalPage() {
     correctAndReissueJournalEntry,
     createReclassificationEntry,
     fetchAccounts,
+    fetchJournals,
   } = useFinanceLedger();
 
   const journalIdParam = searchParams.get('id');
   const [loadedJournal, setLoadedJournal] = useState<JournalEntry | null>(null);
+  const [unavailableId, setUnavailableId] = useState<string>();
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const postDirectMutation = usePostDirectJournal();
   const createDraftMutation = useCreateDraftJournal();
   const postDraftMutation = usePostDraftJournal();
+  const updateDraftMutation = useUpdateDraftJournal();
   const reverseMutation = useReverseJournal();
 
   // Re-correction & Reissue Dialog State
@@ -297,16 +305,18 @@ export function ManualJournalPage() {
   // Load existing journal if ID is passed
   useEffect(() => {
     if (journalIdParam) {
-      journalsApi.getById(journalIdParam).then((je) => {
+      const request = new AbortController();
+      journalsApi.getById(journalIdParam, request.signal, { suppressErrorRedirect: true, suppressErrorToast: true }).then((je) => {
+        if (request.signal.aborted) return;
         if (je) {
           const mapped: JournalEntry = {
             id: je.id,
             entryNumber: je.entryNumber,
             date: je.transactionDate.slice(0, 10),
-            reference: je.sourceId || undefined,
+            reference: (je.sourceType === 'MANUAL' ? je.idempotencyKey : je.sourceId) || undefined,
             description: je.description || '',
             source: (je.sourceType || 'MANUAL') as JournalEntry['source'],
-            status: je.status as JournalEntryStatus,
+            status: je.status === 'REVERSED' ? 'VOIDED' : je.status as JournalEntryStatus,
             lines: (je.lines || []).map((l) => ({
               id: l.id,
               accountId: l.accountId,
@@ -338,15 +348,23 @@ export function ManualJournalPage() {
               supplierName: l.supplierName,
             }))
           );
+        } else {
+          setUnavailableId(journalIdParam);
         }
       }).catch(() => {
-        // Handled by global interceptor
+        if (!request.signal.aborted) setUnavailableId(journalIdParam);
       });
+      return () => request.abort();
     }
-  }, [journalIdParam]);
+    setLoadedJournal(null);
+    setJournalDate(new Date().toISOString().slice(0, 10));
+    setReferenceNumber('');
+    setMemo('');
+    setLines(DEFAULT_LINES);
+  }, [journalIdParam, loadAttempt]);
 
   const isAuditLocked = Boolean(
-    loadedJournal && (loadedJournal.status === 'POSTED' || loadedJournal.status === 'CLEARED')
+    loadedJournal && (loadedJournal.status === 'POSTED' || loadedJournal.status === 'CLEARED' || loadedJournal.status === 'VOIDED')
   );
   const isPendingApproval = Boolean(loadedJournal && loadedJournal.status === 'PENDING_APPROVAL');
   const isAuthorizedForVoid = isFinanceManager;
@@ -429,8 +447,8 @@ export function ManualJournalPage() {
 
   // Smart Auto-Balance Handler using Decimal.js
   const handleAutoBalance = () => {
-    const diff = totalDebit - totalCredit;
-    if (Math.abs(diff) < 0.001) return;
+    const diff = difference;
+    if (diff === 0) return;
 
     const emptyRow = lines.find((l) => l.debit === 0 && l.credit === 0);
     if (diff > 0) {
@@ -784,7 +802,7 @@ export function ManualJournalPage() {
 
   const isBalanced = useMemo(() => {
     if (totalDebit <= 0 && totalCredit <= 0) return false;
-    return Math.abs(difference) <= 0.001;
+    return difference === 0;
   }, [totalDebit, totalCredit, difference]);
 
   // Sub-ledger Control Account Rule: Check if 1020 or 2010 lines are missing customer/supplier tags
@@ -802,22 +820,21 @@ export function ManualJournalPage() {
 
   // Form validity
   const isFormValid = useMemo(() => {
-    if (!journalDate || !memo.trim()) return false;
+    if (!journalDate || memo.trim().length < 3 || memo.trim().length > 500) return false;
     if (lines.length < 2) return false;
-    const allAccountsSelected = lines.every((l) => Boolean(l.accountId));
-    if (!allAccountsSelected) return false;
+    const validLines = lines.every(({ accountId, debit, credit }) =>
+      Boolean(accountId) && ((debit > 0 && credit === 0) || (credit > 0 && debit === 0)),
+    );
+    if (!validLines) return false;
     if (hasMissingEntityTags) return false;
     return isBalanced;
   }, [journalDate, memo, lines, isBalanced, hasMissingEntityTags]);
 
   // Maker-Checker Submission: Post directly (Manager) or Save Draft / Submit for Approval (Clerk)
   const handleSaveEntry = async (status: JournalEntryStatus = 'POSTED') => {
-    if (!isFormValid && (status === 'POSTED' || status === 'PENDING_APPROVAL')) {
-      toast.error('Validation Error: Debits must equal Credits and sub-ledger tags must be selected.');
-      return;
-    }
-    if (!memo.trim()) {
-      toast.error('Voucher description/memo is required.');
+    if (isAuditLocked || submitting) return;
+    if (!isFormValid) {
+      toast.error('Enter a date and memo, complete every journal line, and balance debits and credits.');
       return;
     }
 
@@ -828,22 +845,33 @@ export function ManualJournalPage() {
         description: memo.trim(),
         lines: lines.map((l) => ({
           accountId: l.accountId,
-          debit: Number(new Decimal(l.debit || 0).toFixed(2)),
-          credit: Number(new Decimal(l.credit || 0).toFixed(2)),
+          debit: l.debit,
+          credit: l.credit,
           description: l.description.trim() || undefined,
         })),
-        idempotencyKey: referenceNumber.trim() || undefined,
       };
 
+      const draftId = loadedJournal?.status === 'DRAFT' ? loadedJournal.id : undefined;
+      const createPayload = { ...payload, idempotencyKey: referenceNumber.trim() || undefined };
+
       if (status === 'POSTED') {
-        const res = await postDirectMutation.mutateAsync(payload);
-        toast.success(`Journal Voucher ${res.entryNumber} successfully committed to the General Ledger!`);
+        if (draftId) await updateDraftMutation.mutateAsync({ id: draftId, payload });
+        const posted = draftId
+          ? await postDraftMutation.mutateAsync(draftId)
+          : await postDirectMutation.mutateAsync(createPayload);
+        toast.success(`Journal Voucher ${posted.entryNumber} posted to the General Ledger.`);
       } else {
-        const res = await createDraftMutation.mutateAsync(payload);
-        toast.success(`Draft Voucher ${res.entryNumber} saved.`);
+        const draft = draftId
+          ? await updateDraftMutation.mutateAsync({ id: draftId, payload })
+          : await createDraftMutation.mutateAsync(createPayload);
+        toast.success(status === 'PENDING_APPROVAL'
+          ? `Journal ${draft.entryNumber} is ready for Finance Manager review.`
+          : `Draft Voucher ${draft.entryNumber} saved.`);
       }
 
       handleResetForm();
+      if (typeof fetchJournals === 'function') void fetchJournals();
+      if (journalIdParam) navigate('/finance/journal/new', { replace: true, state: location.state });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to save journal voucher');
     } finally {
@@ -858,6 +886,7 @@ export function ManualJournalPage() {
       setSubmitting(true);
       await postDraftMutation.mutateAsync(loadedJournal.id);
       setLoadedJournal((prev) => (prev ? { ...prev, status: 'POSTED' } : null));
+      if (typeof fetchJournals === 'function') void fetchJournals();
       toast.success(`Journal Entry ${loadedJournal.entryNumber} approved and posted to General Ledger!`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to approve journal entry');
@@ -878,7 +907,8 @@ export function ManualJournalPage() {
           reversalDate: journalDate,
         },
       });
-      handleResetForm();
+      setLoadedJournal({ ...loadedJournal, status: 'VOIDED' });
+      if (typeof fetchJournals === 'function') void fetchJournals();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to void journal entry');
     } finally {
@@ -918,7 +948,7 @@ export function ManualJournalPage() {
           supplierName: l.supplierName,
         }))
       );
-      navigate(`/finance/journal?id=${res.replacement.id}`);
+      navigate(`/finance/journal/new?id=${encodeURIComponent(res.replacement.id)}`, { state: location.state });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to re-correct voucher');
     } finally {
@@ -940,8 +970,12 @@ export function ManualJournalPage() {
     setReclassifyDialogOpen(true);
   };
 
+  const reclassificationLine = reclassifyLineIndex === null ? undefined : lines[reclassifyLineIndex];
+  const validReclassificationAmount = typeof reclassifyAmount === 'number' && reclassifyAmount > 0
+    && Boolean(reclassificationLine && reclassifyAmount <= Math.max(reclassificationLine.debit, reclassificationLine.credit));
+
   const handlePostReclassification = async () => {
-    if (!loadedJournal || reclassifyLineIndex === null) return;
+    if (!loadedJournal || reclassifyLineIndex === null || !validReclassificationAmount) return;
     if (!reclassifyTargetAccountId) {
       toast.error('Please select a target account to reclassify to.');
       return;
@@ -971,28 +1005,20 @@ export function ManualJournalPage() {
     }
   };
 
+  function openJournal(id: string) {
+    const state = journalIdParam
+      ? location.state
+      : buildEntryNavigationState(location, 'Journal Entry Voucher');
+    setUnavailableId(undefined);
+    navigate(`/finance/journal/new?id=${encodeURIComponent(id)}`, { state });
+    document.querySelector('.finance-workspace')?.scrollTo(0, 0);
+  }
+
   const handleLoadSpecificJournal = (entryNumberOrId: string) => {
-    const found = journals.find((j) => j.id === entryNumberOrId || j.entryNumber === entryNumberOrId);
-    if (found) {
-      setLoadedJournal(found);
-      setJournalDate(found.date);
-      setReferenceNumber(found.reference || '');
-      setMemo(found.description);
-      setLines(
-        found.lines.map((l) => ({
-          id: l.id,
-          accountId: l.accountId,
-          description: l.description || '',
-          debit: l.debit,
-          credit: l.credit,
-          customerId: l.customerId,
-          customerName: l.customerName,
-          supplierId: l.supplierId,
-          supplierName: l.supplierName,
-        }))
-      );
-      navigate(`/finance/journal?id=${found.id}`);
-    }
+    const found = journals.find((journal) => journal.id === entryNumberOrId || journal.entryNumber === entryNumberOrId);
+    if (found) openJournal(found.id);
+    else if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(entryNumberOrId)) openJournal(entryNumberOrId);
+    else toast.error('Could not find this related journal.');
   };
 
   // Active Debit / Credit lines for live narrative
@@ -1016,16 +1042,31 @@ export function ManualJournalPage() {
     });
   }, [loadedJournal]);
 
+  if (journalIdParam && loadedJournal?.id !== journalIdParam) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Manual Journal Entry" backUrl="/finance/journal/new" backLabel="Journal Entry Voucher" />
+        {unavailableId === journalIdParam ? (
+          <FinanceEmptyState title="Could not open this journal voucher"
+            action={<Button variant="outline" onClick={() => { setUnavailableId(undefined); setLoadAttempt((attempt) => attempt + 1); }}>Retry</Button>}>
+            Check the voucher link or return to Journal Entry Voucher.
+          </FinanceEmptyState>
+        ) : <p role="status" className="text-sm text-muted-foreground">Loading journal voucher…</p>}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Canonical Page Header */}
       <PageHeader
         title="Manual Journal Entry"
+        subtitle={loadedJournal?.entryNumber}
         breadcrumbs={[
           { label: 'Finance', href: '/finance' },
           { label: 'Journal Entry Voucher' },
         ]}
-        onBack={() => navigate('/finance')}
+        backUrl="/finance"
         badge={
           <div className="flex items-center gap-1.5 flex-wrap">
             <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs">
@@ -1343,7 +1384,8 @@ export function ManualJournalPage() {
                 <Input
                   value={referenceNumber}
                   onChange={(e) => setReferenceNumber(e.target.value)}
-                  disabled={isAuditLocked}
+                  disabled={Boolean(loadedJournal)}
+                  maxLength={100}
                   placeholder="e.g. ADJ-2026-009 or CHQ-9912"
                   className="h-9 text-xs font-mono"
                 />
@@ -1357,7 +1399,9 @@ export function ManualJournalPage() {
                   value={memo}
                   onChange={(e) => setMemo(e.target.value)}
                   disabled={isAuditLocked}
-                  placeholder="e.g. Monthly utilities, showroom expenses, or adjustments..."
+                  minLength={3}
+                  maxLength={500}
+                  placeholder="e.g. Monthly utilities"
                   className="h-9 text-xs"
                   required
                 />
@@ -1740,10 +1784,10 @@ export function ManualJournalPage() {
                       variant="outline"
                       size="sm"
                       confirmTitle="Save Journal Draft?"
-                      confirmMessage="Save this journal entry as an unposted draft? Draft entries do not affect General Ledger account balances."
+                      confirmMessage="Save this balanced voucher for Finance Manager review? Drafts leave the ledger balances as they are."
                       confirmLabel="Save Draft"
                       onConfirm={() => handleSaveEntry('DRAFT')}
-                      disabled={submitting || !memo.trim()}
+                      disabled={!isFormValid || submitting}
                       className="text-xs text-slate-700 cursor-pointer"
                     >
                       Save Draft
@@ -2059,9 +2103,10 @@ export function ManualJournalPage() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-primary" />
             <h2 className="text-base font-bold text-slate-900">
-              Journal Vouchers & Maker-Checker Queue
+              Recent Journal Vouchers
             </h2>
           </div>
+          <FinanceLink variant="outline" fromLabel="Journal Entry Voucher" to="/finance/reports/monthly-audit">Open Monthly Journal Audit</FinanceLink>
         </div>
 
         <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
@@ -2090,7 +2135,7 @@ export function ManualJournalPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            navigate(`/finance/journal/new?id=${je.id}`);
+                            openJournal(je.id);
                           }}
                           className="hover:underline flex items-center gap-1"
                         >
@@ -2149,7 +2194,7 @@ export function ManualJournalPage() {
                       <td className="px-4 py-3 text-right">
                         <button
                           type="button"
-                          onClick={() => navigate(`/finance/journal/new?id=${je.id}`)}
+                          onClick={() => openJournal(je.id)}
                           className="text-xs text-primary font-semibold hover:underline"
                         >
                           View / Review
@@ -2461,6 +2506,7 @@ export function ManualJournalPage() {
                 Target Reclassification Account <span className="text-rose-500">*</span>
               </label>
               <Select
+                aria-label="Target Reclassification Account"
                 value={reclassifyTargetAccountId}
                 onChange={(e) => setReclassifyTargetAccountId(e.target.value)}
                 className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-2xs focus:outline-hidden focus:ring-1 focus:ring-primary"
@@ -2483,8 +2529,9 @@ export function ManualJournalPage() {
                 </label>
                 <Input
                   type="number"
-                  min="0.01"
-                  step="any"
+                  min="0.0001"
+                  max={reclassificationLine ? Math.max(reclassificationLine.debit, reclassificationLine.credit) : undefined}
+                  step="0.0001"
                   value={reclassifyAmount}
                   onChange={(e) => setReclassifyAmount(Number(e.target.value) || '')}
                   className="h-9 text-xs font-mono font-bold text-right"
@@ -2533,7 +2580,7 @@ export function ManualJournalPage() {
             type="button"
             size="sm"
             onClick={handlePostReclassification}
-            disabled={submitting || !reclassifyTargetAccountId || !reclassifyReason.trim()}
+            disabled={submitting || !validReclassificationAmount || !reclassifyTargetAccountId || !reclassifyReason.trim()}
             className="text-xs bg-primary hover:bg-primary-hover text-white font-bold gap-1.5 cursor-pointer"
           >
             <Check className="h-3.5 w-3.5" />

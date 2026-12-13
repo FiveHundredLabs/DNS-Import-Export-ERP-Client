@@ -1,7 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { Routes, Route } from 'react-router-dom';
 import { CommercialNotesPage } from '../features/finance/pages/CommercialNotesPage';
 import { ChartOfAccountsPage } from '../features/finance/pages/ChartOfAccountsPage';
 import { customerCreditNoteService } from '../features/finance/services/customerCreditNoteService';
@@ -10,11 +9,16 @@ import { arService } from '../features/finance/services/arService';
 import { categoryService } from '../features/finance/services/categoryService';
 import { financeRepository } from '../features/finance/api';
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: false },
-  },
-});
+import * as client from '../api/client';
+import { financeManagerAuth, renderFinance, stubFinanceReads } from './financeUiFixtures';
+
+vi.mock('../hooks/useAuth', () => ({ useAuth: () => financeManagerAuth }));
+
+function renderNotes(entry: string) {
+  vi.spyOn(client, 'apiGet').mockResolvedValue([]);
+  vi.spyOn(client, 'apiGetPaginated').mockResolvedValue({ data: [], meta: { total: 0, page: 1, pageSize: 20, totalPages: 0 } });
+  return renderFinance(<CommercialNotesPage />, entry);
+}
 
 describe('Unified Commercial Notes Desk & Chart of Accounts Category Tree', () => {
   beforeEach(async () => {
@@ -23,13 +27,7 @@ describe('Unified Commercial Notes Desk & Chart of Accounts Category Tree', () =
 
   describe('1. Unified Commercial Notes Desk (/finance/notes)', () => {
     it('defaults to Customer Credit Notes (AR) view when navigating to /finance/notes', async () => {
-      render(
-        <MemoryRouter initialEntries={['/finance/notes']}>
-          <Routes>
-            <Route path="/finance/notes" element={<CommercialNotesPage />} />
-          </Routes>
-        </MemoryRouter>
-      );
+      renderNotes('/finance/notes');
 
       // Verify the unified segmented switcher is rendered
       expect(screen.getByRole('button', { name: /Customer Credit Notes \(AR\)/i })).toBeInTheDocument();
@@ -37,17 +35,11 @@ describe('Unified Commercial Notes Desk & Chart of Accounts Category Tree', () =
 
       // Verify AR view is active by default
       expect(screen.getByRole('heading', { name: /Customer Credit Notes/i })).toBeInTheDocument();
-      expect(screen.getByText(/AR Returns & Revenue Reversal/i)).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Post credit note' })).toBeDisabled();
     });
 
     it('switches to Supplier Debit Notes (AP) view when the segmented switch is clicked', async () => {
-      render(
-        <MemoryRouter initialEntries={['/finance/notes']}>
-          <Routes>
-            <Route path="/finance/notes" element={<CommercialNotesPage />} />
-          </Routes>
-        </MemoryRouter>
-      );
+      renderNotes('/finance/notes');
 
       // Click Supplier Debit Notes (AP)
       const debitBtn = screen.getByRole('button', { name: /Supplier Debit Notes \(AP\)/i });
@@ -60,16 +52,10 @@ describe('Unified Commercial Notes Desk & Chart of Accounts Category Tree', () =
     });
 
     it('loads directly into Supplier Debit Notes (AP) when URL has ?tab=debit', async () => {
-      render(
-        <MemoryRouter initialEntries={['/finance/notes?tab=debit']}>
-          <Routes>
-            <Route path="/finance/notes" element={<CommercialNotesPage />} />
-          </Routes>
-        </MemoryRouter>
-      );
+      renderNotes('/finance/notes?tab=debit');
 
-      // AP Debit Notes should be active immediately
       expect(screen.getByRole('heading', { name: /Supplier Debit Notes/i })).toBeInTheDocument();
+      expect(await screen.findByText('No matching supplier debit notes')).toBeInTheDocument();
     });
 
     it('retains independent services: customerCreditNoteService and apService operate separately', async () => {
@@ -91,12 +77,13 @@ describe('Unified Commercial Notes Desk & Chart of Accounts Category Tree', () =
 
   describe('2. Chart of Accounts Category Folder Tree Explorer (1000 Assets -> 1001 Current Assets)', () => {
     it('renders the Category Folder Tree explorer with 1000 Assets -> 1001 Current Assets branch', async () => {
-      render(
-        <QueryClientProvider client={queryClient}>
-          <MemoryRouter>
-            <ChartOfAccountsPage />
-          </MemoryRouter>
-        </QueryClientProvider>
+      stubFinanceReads();
+      renderFinance(
+        <Routes>
+          <Route path="/finance/accounts" element={<ChartOfAccountsPage />} />
+          <Route path="/finance/categories" element={<ChartOfAccountsPage defaultView="CATEGORIES" />} />
+        </Routes>,
+        '/finance/accounts',
       );
 
       // Switch to Categories Tree view (Al Akleel segmented switcher)

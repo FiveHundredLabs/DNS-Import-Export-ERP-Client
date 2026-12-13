@@ -125,6 +125,7 @@ function queryString(params: GrnListQueryParams = {}) {
   if (params.page) query.set('page', String(params.page));
   if (params.limit) query.set('limit', String(Math.min(params.limit, 100)));
   if (params.status) query.set('status', params.status);
+  if (params.statuses) query.set('statuses', params.statuses);
   if (params.poId) query.set('poId', params.poId);
   if (params.search?.trim()) query.set('search', params.search.trim());
   return query.toString();

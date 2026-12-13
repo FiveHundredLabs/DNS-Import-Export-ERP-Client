@@ -1,6 +1,7 @@
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { FinanceLink } from '../../components/FinanceLink';
 import { useState, type FormEvent } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   fiscalPeriodsApi,
@@ -17,6 +18,7 @@ import { PaginationControls } from '../../../../components/common/PaginationCont
 import { Badge } from '../../../../components/ui/badge';
 import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../../components/ui/dialog';
 import { ConfirmButton } from '../../../../components/ui/confirm-button';
 import { formatCurrency, formatDate } from '../../../../utils/formatters';
 import { useAuth } from '../../../../hooks/useAuth';
@@ -24,13 +26,24 @@ import { useAuth } from '../../../../hooks/useAuth';
 type Action = 'SOFT_LOCKED' | 'HARD_LOCKED' | 'REOPEN';
 
 export function FinancialPeriodLockPage() {
-  const [page, setPage] = useState(1);
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
+  const updateParam = (key: string, value: string) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value); else next.delete(key);
+      return next;
+    }, { replace: true, state: location.state });
+  const setPage = (value: number) => updateParam('page', value > 1 ? String(value) : '');
+  const previewId = params.get('preview') ?? '';
+  const setPreviewId = (id: string) => updateParam('preview', id);
   const [showCreate, setShowCreate] = useState(false);
   const [selected, setSelected] = useState<FiscalPeriod>();
   const [action, setAction] = useState<Action>('HARD_LOCKED');
   const [reason, setReason] = useState('');
-  const [previewId, setPreviewId] = useState('');
   const [closingMessage, setClosingMessage] = useState('');
+  const [createError, setCreateError] = useState('');
   const { hasPermission } = useAuth();
   const canManage = hasPermission('finance:voucher_approve');
   const periods = useQuery({
@@ -53,12 +66,16 @@ export function FinancialPeriodLockPage() {
     event.preventDefault();
     if (create.isPending) return;
     const data = new FormData(event.currentTarget);
+    const name = String(data.get('name') ?? '').trim();
+    const startDate = String(data.get('start') ?? '');
+    const endDate = String(data.get('end') ?? '');
+    if (name.length < 2 || startDate > endDate) {
+      setCreateError(name.length < 2 ? 'Enter a period name with at least two characters.' : 'The end date must be on or after the start date.');
+      return;
+    }
+    setCreateError('');
     try {
-      await create.mutateAsync({
-        name: String(data.get('name') ?? '').trim(),
-        startDate: String(data.get('start') ?? ''),
-        endDate: String(data.get('end') ?? ''),
-      });
+      await create.mutateAsync({ name, startDate, endDate });
       setPage(1);
       setShowCreate(false);
     } catch {
@@ -98,7 +115,7 @@ export function FinancialPeriodLockPage() {
       <PageHeader
         title="Fiscal Periods & Year-End Close"
         breadcrumbs={[{ label: 'Finance', href: '/finance' }, { label: 'Fiscal Periods' }]}
-        actions={canManage && <Button onClick={() => { create.reset(); setShowCreate(!showCreate); }}>{showCreate ? 'Cancel' : 'New fiscal period'}</Button>}
+        actions={canManage && <Button onClick={() => { create.reset(); setCreateError(''); setShowCreate(!showCreate); }}>{showCreate ? 'Cancel' : 'New fiscal period'}</Button>}
       />
       {showCreate && (
         <form onSubmit={(event) => void submitCreate(event)} className="space-y-3 rounded-lg border bg-card p-4">
@@ -107,6 +124,7 @@ export function FinancialPeriodLockPage() {
             <label className="grid gap-1 text-sm">Start date<Input name="start" type="date" required /></label>
             <label className="grid gap-1 text-sm">End date<Input name="end" type="date" required /></label>
           </div>
+          {createError && <p role="alert" className="text-sm text-destructive">{createError}</p>}
           {create.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(create.error)}</p>}
           <Button type="submit" disabled={create.isPending}>{create.isPending ? 'Creating…' : 'Create fiscal period'}</Button>
         </form>
@@ -137,13 +155,21 @@ export function FinancialPeriodLockPage() {
           )}
         </article>
       ))}
-      {periods.data && <PaginationControls currentPage={page} totalItems={periods.data.meta.total} pageSize={20} onPageChange={setPage} label="periods" />}
+      {periods.data && periods.data.meta.total > 20 && <PaginationControls currentPage={page} totalItems={periods.data.meta.total} pageSize={20} onPageChange={setPage} label="periods" />}
       {selected && (
-        <section className="space-y-3 rounded-lg border bg-card p-4">
-          <h2 className="font-semibold">{action === 'REOPEN' ? 'Reopen' : action === 'HARD_LOCKED' ? 'Hard lock' : 'Soft lock'} {selected.name}</h2>
-          <label className="grid max-w-lg gap-1 text-sm">Reason{action === 'REOPEN' ? ' (required)' : ''}<Input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={255} /></label>
+        <Dialog open onOpenChange={(open) => { if (!open && !pending) setSelected(undefined); }}>
+          <DialogHeader>
+            <DialogTitle>{action === 'REOPEN' ? 'Reopen' : action === 'HARD_LOCKED' ? 'Hard lock' : 'Soft lock'} {selected.name}</DialogTitle>
+            <DialogDescription>{formatDate(selected.startDate)} to {formatDate(selected.endDate)}</DialogDescription>
+          </DialogHeader>
+          <DialogContent>
+          <label className="grid max-w-lg gap-1 text-sm">
+            {action === 'REOPEN' ? 'Reason (required, at least 5 characters)' : 'Reason (optional, at least 3 characters)'}
+            <Input autoFocus value={reason} onChange={(event) => setReason(event.target.value)} maxLength={255} />
+          </label>
           {(lock.isError || reopen.isError) && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(lock.error ?? reopen.error)}</p>}
-          <div className="flex gap-2">
+          </DialogContent>
+          <DialogFooter>
             <ConfirmButton
               variant={action === 'REOPEN' ? 'success' : 'outline'}
               className={action === 'REOPEN' ? undefined : 'finance-action-warning'}
@@ -153,13 +179,17 @@ export function FinancialPeriodLockPage() {
               confirmTitle="Change fiscal period status?"
               confirmMessage={`This changes whether journals can post to ${selected.name}.`}
             >Save status</ConfirmButton>
-            <Button variant="outline" onClick={() => setSelected(undefined)}>Cancel</Button>
-          </div>
-        </section>
+            <Button variant="outline" disabled={pending} onClick={() => setSelected(undefined)}>Cancel</Button>
+          </DialogFooter>
+        </Dialog>
       )}
       {previewId && (
-        <section className="space-y-3 rounded-lg border bg-card p-4">
-          <h2 className="font-semibold">Year-end closing preview</h2>
+        <Dialog open size="2xl" onOpenChange={(open) => { if (!open && !pending) setPreviewId(''); }}>
+          <DialogHeader>
+            <DialogTitle>Year-end closing preview</DialogTitle>
+            <DialogDescription>{periods.data?.data.find((period) => period.id === previewId)?.name}</DialogDescription>
+          </DialogHeader>
+          <DialogContent className="space-y-3">
           {preview.isPending && <p role="status" className="text-sm text-muted-foreground">Calculating closing balances…</p>}
           {preview.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(preview.error)} <Button variant="outline" onClick={() => void preview.refetch()}>Retry</Button></p>}
           {preview.data && (
@@ -178,8 +208,9 @@ export function FinancialPeriodLockPage() {
               {close.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(close.error)}</p>}
             </>
           )}
-          <div className="flex gap-2">
-            {canManage && preview.data?.fiscalPeriod.status !== 'CLOSED' && (
+          </DialogContent>
+          <DialogFooter className="flex-wrap">
+            {canManage && preview.data && preview.data.fiscalPeriod.status !== 'CLOSED' && (
               <ConfirmButton
                 variant="outline"
                 className="finance-action-warning"
@@ -190,10 +221,13 @@ export function FinancialPeriodLockPage() {
                 confirmMessage="This posts the closing journal and permanently closes the period."
               >Finalize year-end close</ConfirmButton>
             )}
-            <Button variant="outline" onClick={() => setPreviewId('')}>Dismiss preview</Button>
-            <FinanceLink variant="ghost" to="/finance/reports/pnl">Profit & Loss</FinanceLink>
-          </div>
-        </section>
+            <Button variant="outline" disabled={pending} onClick={() => setPreviewId('')}>Dismiss preview</Button>
+            {preview.data && !pending && <FinanceLink
+              variant="ghost" fromLabel="Fiscal Periods"
+              to={`/finance/reports/pnl?startDate=${preview.data.fiscalPeriod.startDate.slice(0, 10)}&endDate=${preview.data.fiscalPeriod.endDate.slice(0, 10)}`}
+            >Profit &amp; Loss for this period</FinanceLink>}
+          </DialogFooter>
+        </Dialog>
       )}
     </div>
   );

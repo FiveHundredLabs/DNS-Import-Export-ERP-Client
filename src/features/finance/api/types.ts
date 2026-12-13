@@ -349,6 +349,7 @@ export interface GeneralLedgerAccountReport {
   dateRange: { start: string; end: string };
   openingBalance: number;
   transactions: GeneralLedgerTransaction[];
+  pagination?: { page: number; total: number; pageSize: number };
   closingBalance: number;
   totalDebits: number;
   totalCredits: number;
@@ -383,7 +384,9 @@ export interface VatPurchaseTransaction {
 export interface VatReport {
   dateRange: { start: string; end: string };
   taxableSales: number;
-  vatCollected: number; // 18%
+  vatCollected: number;
+  outputVat?: { accountCode: string; credits: number; debits: number };
+  inputVat?: { accountCode: string; debits: number; credits: number };
   vatPaidOnPurchases: number;
   netVatPayable: number;
   transactions: VatSalesTransaction[];

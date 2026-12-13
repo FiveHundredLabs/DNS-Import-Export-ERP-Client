@@ -1,3 +1,5 @@
+import { FinanceLink } from '../../finance/components/FinanceLink';
+import { FinanceEmptyState } from '../../finance/components/FinanceEmptyState';
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -24,6 +26,7 @@ import { formatCurrency, formatDate, formatDateTime } from '../../../utils/forma
 
 interface TeamCashInHandTabProps {
   isDirector: boolean;
+  financeView?: boolean;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -58,13 +61,13 @@ function formatMethodRef(item: {
   return 'Cash';
 }
 
-export function TeamCashInHandTab({ isDirector }: TeamCashInHandTabProps) {
-  const { data: wallet, isLoading: walletLoading } = useTeamWallet(true);
+export function TeamCashInHandTab({ isDirector, financeView = false }: TeamCashInHandTabProps) {
+  const { data: wallet, isLoading: walletLoading, isError: walletError, refetch: refetchWallet } = useTeamWallet(true);
 
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCollectorId, setSelectedCollectorId] = useState<string>(
-    isDirector ? 'ALL' : '',
+    isDirector || financeView ? 'ALL' : '',
   );
   const [todayOnly, setTodayOnly] = useState(false);
   const [page, setPage] = useState(1);
@@ -101,13 +104,18 @@ export function TeamCashInHandTab({ isDirector }: TeamCashInHandTabProps) {
   }, [members, roleFilter, searchQuery]);
 
   const effectiveCollectorId = useMemo(() => {
+    if (financeView) {
+      if (filteredMembers.some((member) => member.userId === selectedCollectorId)) return selectedCollectorId;
+      if (searchQuery.trim()) return filteredMembers[0]?.userId ?? '';
+      return 'ALL';
+    }
     if (selectedCollectorId === 'ALL') return 'ALL';
     if (selectedCollectorId && members.some((m) => m.userId === selectedCollectorId)) {
       return selectedCollectorId;
     }
     if (isDirector) return 'ALL';
     return filteredMembers[0]?.userId ?? '';
-  }, [selectedCollectorId, members, filteredMembers, isDirector]);
+  }, [selectedCollectorId, members, filteredMembers, isDirector, financeView, searchQuery]);
 
   const selectedMember: TeamWalletMember | null = useMemo(
     () => members.find((m) => m.userId === effectiveCollectorId) ?? null,
@@ -218,7 +226,7 @@ export function TeamCashInHandTab({ isDirector }: TeamCashInHandTabProps) {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); if (financeView) setPage(1); }}
               placeholder="Search team member or area..."
               className="w-full pl-9 pr-3 h-9 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
             />
@@ -229,7 +237,7 @@ export function TeamCashInHandTab({ isDirector }: TeamCashInHandTabProps) {
               <>
                 <button
                   type="button"
-                  onClick={() => setRoleFilter('ALL')}
+                  onClick={() => { setRoleFilter('ALL'); if (financeView) setPage(1); }}
                   className={cn(
                     'px-2.5 py-1 rounded-full text-xs font-medium border transition-colors',
                     roleFilter === 'ALL'
@@ -245,7 +253,7 @@ export function TeamCashInHandTab({ isDirector }: TeamCashInHandTabProps) {
                     <button
                       key={r}
                       type="button"
-                      onClick={() => setRoleFilter(r)}
+                      onClick={() => { setRoleFilter(r); if (financeView) setPage(1); }}
                       className={cn(
                         'px-2.5 py-1 rounded-full text-xs font-medium border transition-colors',
                         roleFilter === r
@@ -272,11 +280,12 @@ export function TeamCashInHandTab({ isDirector }: TeamCashInHandTabProps) {
               <Users className="h-4 w-4 text-primary" />
               Team Members ({filteredMembers.length})
             </div>
-            {isDirector && (
+            {(isDirector || financeView) && (
               <button
                 type="button"
                 onClick={() => {
                   setSelectedCollectorId('ALL');
+                  if (financeView) setSearchQuery('');
                   setPage(1);
                 }}
                 className={cn(
@@ -286,16 +295,18 @@ export function TeamCashInHandTab({ isDirector }: TeamCashInHandTabProps) {
                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100',
                 )}
               >
-                All Consolidated Invoices
+                {financeView ? 'All collectors' : 'All Consolidated Invoices'}
               </button>
             )}
           </div>
 
           {walletLoading ? (
             <div className="p-6 text-center text-xs text-slate-500">Loading team balances...</div>
+          ) : financeView && walletError ? (
+            <p role="alert" className="p-4 text-sm text-destructive">Could not load collectors. <Button variant="outline" onClick={() => void refetchWallet()}>Retry</Button></p>
           ) : filteredMembers.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500">
-              No team members found in your access scope.
+              {financeView && searchQuery ? 'No collectors match your search.' : 'No team members found in your access scope.'}
             </div>
           ) : (
             <div className="divide-y divide-slate-100 max-h-[560px] overflow-y-auto">
@@ -424,6 +435,12 @@ export function TeamCashInHandTab({ isDirector }: TeamCashInHandTabProps) {
             <div className="p-8 text-center text-xs text-slate-500">
               Loading invoice-wise collection records...
             </div>
+          ) : financeView && collectionsQuery.isError ? (
+            <p role="alert" className="p-4 text-sm text-destructive">Could not load held payments. <Button variant="outline" onClick={() => void collectionsQuery.refetch()}>Retry</Button></p>
+          ) : financeView && records.length === 0 ? (
+            <FinanceEmptyState title={todayOnly ? 'No held payments today' : 'No payments currently held'} compact>
+              {todayOnly ? 'Clear Today’s collections only to check payments from earlier dates.' : 'Choose another collector or check the Finance handover queue for submitted payments.'}
+            </FinanceEmptyState>
           ) : records.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-500">
               No held collections found{todayOnly ? ' for today' : ''}.
@@ -481,6 +498,11 @@ export function TeamCashInHandTab({ isDirector }: TeamCashInHandTabProps) {
                     <div className="text-sm font-bold text-slate-900 tabular-nums">
                       {formatCurrency(rec.amount)}
                     </div>
+                    {financeView && rec.handoverStatus === 'HANDOVER_REQUESTED' && rec.handoverNumber && (
+                      <FinanceLink variant="ghost" fromLabel="Cash in Hand" to={`/finance/income?${new URLSearchParams({ tab: 'handovers', handover: rec.handoverNumber })}`}>
+                        Review handover
+                      </FinanceLink>
+                    )}
                   </div>
                 </div>
               ))}

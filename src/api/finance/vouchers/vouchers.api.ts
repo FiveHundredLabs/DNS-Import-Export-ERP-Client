@@ -19,7 +19,7 @@ export const vouchersApi = {
   },
 
   async getById(id: string, signal?: AbortSignal): Promise<FinanceVoucher> {
-    return fromApi(await apiGet<VoucherResponse>(`/finance/vouchers/${id}`, { signal }));
+    return fromApi(await apiGet<VoucherResponse>(`/finance/vouchers/${id}`, { signal, suppressErrorRedirect: true, suppressErrorToast: true }));
   },
 
   async create(payload: CreateVoucherPayload, signal?: AbortSignal): Promise<FinanceVoucher> {

@@ -1,5 +1,7 @@
+import { FinanceLink } from '../../components/FinanceLink';
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
+import { useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -36,13 +38,14 @@ const methodLabels = { CASH: 'Cash', CHEQUE: 'Cheque', BANK_TRANSFER: 'Bank tran
 type Decision = { allocations: InvoicePaymentRecord[]; action: 'approve' | 'reject' };
 
 export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { focusedHandover?: string; initialPage?: number } = {}) {
-  const [status, setStatus] = useState<InvoicePaymentStatus | 'ALL'>('PENDING');
-  const [page, setPage] = useState(initialPage);
+  const location = useLocation();
+  const [status, setStatus] = useState<InvoicePaymentStatus | 'ALL'>(focusedHandover ? 'ALL' : 'PENDING');
+  const [page, setPage] = useState(focusedHandover ? 1 : initialPage);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [reason, setReason] = useState('');
   const [disposition, setDisposition] = useState<PaymentRejectionDisposition | null>(null);
   const [decisionError, setDecisionError] = useState('');
-  const handovers = useFinanceHandovers(page, status === 'ALL' ? undefined : status);
+  const handovers = useFinanceHandovers(page, status === 'ALL' ? undefined : status, focusedHandover);
   const approve = useApproveInvoicePayment();
   const reject = useRejectInvoicePayment();
   const saving = approve.isPending || reject.isPending;
@@ -83,7 +86,12 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
   return (
     <section className="space-y-4" aria-label="Invoice handover approvals">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
+        {focusedHandover ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold">Handover {focusedHandover}</span>
+            <FinanceLink variant="outline" state={location.state} to="/finance/income?tab=handovers">Show all handovers</FinanceLink>
+          </div>
+        ) : <div className="flex min-w-0 items-center gap-2">
           <label htmlFor="handover-status" className="shrink-0 text-sm font-medium">Status</label>
           <Select
             id="handover-status"
@@ -99,7 +107,7 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
             <option value="REJECTED">Rejected allocations</option>
             <option value="ALL">Any status</option>
           </Select>
-        </div>
+        </div>}
         <Button variant="outline" size="sm" onClick={() => void handovers.refetch()} disabled={handovers.isFetching}>
           <RefreshCw className="mr-2 h-4 w-4" />
           Refresh
@@ -112,13 +120,17 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
         <FinanceEmptyState title="No matching handovers">Change the status filter or check again after a payment is handed over.</FinanceEmptyState>
       )}
 
+      {!focusedHandover && handovers.data?.groups.length && handovers.data.groups.length > 1 ? (
+        <p className="text-sm text-muted-foreground">Expand a handover to check its receipts and make a decision.</p>
+      ) : null}
+
       {handovers.data?.groups.map(({ handoverNumber, items }) => {
         const first = items[0];
         const pending = items.filter((item) => item.status === 'PENDING' && item.handoverStatus === 'HANDOVER_REQUESTED').length;
         const total = items.reduce((sum, item) => sum + Number(item.amount), 0);
 
         return (
-          <details key={handoverNumber} open={status === 'PENDING' && handoverNumber === focusedHandover ? true : undefined} className="group overflow-hidden rounded-xl border border-indigo-100 bg-white shadow-sm">
+          <details key={handoverNumber} open={handoverNumber === focusedHandover || handovers.data?.groups.length === 1 ? true : undefined} className="group overflow-hidden rounded-xl border border-indigo-100 bg-white shadow-sm">
             <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 bg-primary-light/50 px-4 py-3 hover:bg-primary-light [&::-webkit-details-marker]:hidden">
               <ChevronRight className="h-4 w-4 shrink-0 text-indigo-600 transition-transform group-open:rotate-90" aria-hidden />
               <div className="min-w-40">

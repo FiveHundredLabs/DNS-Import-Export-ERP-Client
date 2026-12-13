@@ -8,6 +8,7 @@ import {
   useRequestPaymentHandover,
 } from '../../api/invoice-payments/invoice-payments.hooks';
 import type { HandoverCollectionItem } from '../../api/invoice-payments/invoice-payments.types';
+import { FinanceLink } from '../finance/components/FinanceLink';
 import { TeamCashInHandTab } from './components/TeamCashInHandTab';
 import { Card } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -87,6 +88,7 @@ export function PaymentListPage() {
   const { role } = useAuth();
 
   const isDirector = role === 'DIRECTOR';
+  const financeView = role === 'FINANCE_MANAGER' || role === 'FINANCE_OFFICER';
   const isSalesRep = role === 'SALES_REP';
   const canCollectOrHandover = ['SALES_REP', 'AREA_MANAGER', 'SALES_MANAGER', 'MANAGER'].includes(
     role ?? '',
@@ -224,11 +226,14 @@ export function PaymentListPage() {
               ? 'Consolidated cash and payment balances currently held by Managers, Sales Managers, Area Managers, and Sales Reps.'
               : isSalesRep
                 ? 'Your current cash in hand, associated invoice collections, and end-of-day handovers to Finance.'
-                : 'Manage your own Cash in Hand balance and inspect team collections within your territory scope.'}
+                : financeView
+                  ? 'See what collectors still hold and which payments they have sent to Finance for review.'
+                  : 'Manage your own Cash in Hand balance and inspect team collections within your territory scope.'}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
+          {financeView && <FinanceLink variant="outline" fromLabel="Cash in Hand" to="/finance/income?tab=handovers">Review Finance handovers</FinanceLink>}
           {canCollectOrHandover && (
             <Button
               type="button"
@@ -555,7 +560,7 @@ export function PaymentListPage() {
 
       {/* TAB 2: Team Cash in Hand (RBAC-Scoped Team Balances & Invoice-Wise Drill-Down) */}
       {canViewTeamWallet && (activeTab === 'team_wallet' || !canCollectOrHandover) && (
-        <TeamCashInHandTab isDirector={isDirector} />
+        <TeamCashInHandTab isDirector={isDirector} financeView={financeView} />
       )}
 
       {/* Sticky Bottom Handover Bar (Mobile-First) */}
