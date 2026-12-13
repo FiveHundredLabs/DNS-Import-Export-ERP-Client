@@ -104,7 +104,10 @@ export function ShowroomManagerHub() {
   const pendingDayStarts = sessions.filter((s) => s.status === 'PENDING_DAY_START_APPROVAL');
   const pendingCashMovements = cashMovements.filter((m) => m.status === 'PENDING_APPROVAL');
   const reconciliationQueue = sessions.filter(
-    (s) => s.status === 'PENDING_RECONCILIATION' || s.status === 'PENDING_VARIANCE_APPROVAL',
+    (s) =>
+      s.status === 'PENDING_RECONCILIATION' ||
+      s.status === 'PENDING_VARIANCE_APPROVAL' ||
+      (isShowroomManager && s.status === 'OPEN'),
   );
 
   // Mutations
@@ -296,7 +299,11 @@ export function ShowroomManagerHub() {
       if ((res as { escalatedToSalesManager?: boolean }).escalatedToSalesManager) {
         toast.warning('Day Close submitted with variance and escalated to Sales Manager for approval.');
       } else {
-        toast.success('Day Close balanced and completed.');
+        toast.success(
+          reconciliationDetail.status === 'OPEN'
+            ? 'Cashier session counted and closed by the Showroom Manager.'
+            : 'Day Close balanced and completed.',
+        );
       }
       setReconcileSessionId(null);
       setClosingDenoms({ ...EMPTY_DENOMINATIONS });
@@ -790,9 +797,11 @@ export function ShowroomManagerHub() {
                         setVarianceDecisionNotes('');
                       }}
                     >
-                      {s.status === 'PENDING_RECONCILIATION'
-                        ? 'Count & Reconcile'
-                        : 'Review Variance'}
+                      {s.status === 'OPEN'
+                        ? 'Count & Close Session'
+                        : s.status === 'PENDING_RECONCILIATION'
+                          ? 'Count & Reconcile'
+                          : 'Review Variance'}
                     </Button>
                   </div>
                 ))}
@@ -1104,7 +1113,9 @@ export function ShowroomManagerHub() {
               )}
 
               {/* Showroom Manager Closing Count Form */}
-              {reconciliationDetail.status === 'PENDING_RECONCILIATION' && isShowroomManager && (
+              {(reconciliationDetail.status === 'OPEN' ||
+                reconciliationDetail.status === 'PENDING_RECONCILIATION') &&
+                isShowroomManager && (
                 <div className="space-y-3 border-t border-slate-200 pt-4">
                   <CashDenominationCounter
                     value={closingDenoms}
@@ -1129,7 +1140,7 @@ export function ShowroomManagerHub() {
                       onClick={handleSubmitReconciliation}
                       disabled={reconcileSession.isPending}
                     >
-                      Submit Closing Count
+                      {reconciliationDetail.status === 'OPEN' ? 'Count & Close Session' : 'Submit Closing Count'}
                     </Button>
                   </div>
                 </div>

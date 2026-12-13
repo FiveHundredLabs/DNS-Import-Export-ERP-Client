@@ -96,6 +96,8 @@
   border-radius: 2mm;
 }
 
+.quotation-meta { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
 .invoice-meta div { padding: 2.5mm 3mm; }
 .invoice-meta div + div { border-left: 1px solid #d7deeb; }
 .invoice-meta dt { margin-bottom: 1mm; color: #52627e; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .04em; }

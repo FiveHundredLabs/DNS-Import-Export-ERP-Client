@@ -3,11 +3,13 @@ import type { Quotation, QuotationSummary } from '../../types/quotation';
 import {
   mapApiQuotationToQuotation,
   type ApiQuotation,
+  type ApiQuotationDocumentData,
   type ApiQuotationSummary,
   type ConvertQuotationPayload,
   type CreateQuotationPayload,
   type QuotationListParams,
   type UpdateQuotationPayload,
+  type QuotationDocumentData,
 } from './quotations.types';
 
 function normalizeQuotationParams(params: QuotationListParams = {}) {
@@ -61,6 +63,20 @@ export const quotationsApi = {
   getById: async (id: string, signal?: AbortSignal): Promise<Quotation> => {
     const res = await apiGet<ApiQuotation>(`/quotations/${id}`, { signal });
     return mapApiQuotationToQuotation(res);
+  },
+
+  getDocumentData: async (id: string, signal?: AbortSignal): Promise<QuotationDocumentData> => {
+    const res = await apiGet<ApiQuotationDocumentData>(`/quotations/${encodeURIComponent(id)}/document`, {
+      signal,
+      suppressErrorToast: true,
+    });
+    if (!res.company?.logoUrl || !res.quotation?.quotationNumber || !Array.isArray(res.quotation.items)) {
+      throw new Error('The quotation service returned incomplete document details. Please contact your administrator.');
+    }
+    return {
+      company: res.company,
+      quotation: mapApiQuotationToQuotation(res.quotation),
+    };
   },
 
   getHistory: async (id: string, page = 1, pageSize = 50, signal?: AbortSignal) => {

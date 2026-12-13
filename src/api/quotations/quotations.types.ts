@@ -71,6 +71,17 @@ export interface ApiQuotation {
   _count?: { items: number };
 }
 
+export interface ApiQuotationDocumentData {
+  company: {
+    name: string;
+    address: string;
+    phone: string;
+    email: string;
+    logoUrl: string;
+  };
+  quotation: ApiQuotation;
+}
+
 export interface QuotationListParams {
   page?: number;
   pageSize?: number;
@@ -134,6 +145,11 @@ export interface ConvertQuotationPayload {
 }
 
 export interface ApiQuotationSummary extends QuotationSummary {}
+
+export interface QuotationDocumentData {
+  company: ApiQuotationDocumentData['company'];
+  quotation: Quotation;
+}
 
 export function mapApiQuotationItemToQuotationItem(item: ApiQuotationItem): QuotationItem {
   return {
