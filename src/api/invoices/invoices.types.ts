@@ -7,6 +7,7 @@ export interface InvoiceQuery {
   page?: number;
   limit?: number;
   status?: InvoiceStatus;
+  collectibleOnly?: boolean;
   collectionStatus?: InvoiceCollectionStatus;
   orderId?: string;
   customerId?: string;

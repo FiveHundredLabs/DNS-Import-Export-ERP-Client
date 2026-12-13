@@ -90,10 +90,11 @@ export function useInvoicePayment(id: string): UseQueryResult<InvoicePaymentReco
   );
 }
 
-export function useFinanceHandovers(page: number, status?: InvoicePaymentStatus) {
+export function useFinanceHandovers(page: number, status?: InvoicePaymentStatus, handoverNumber?: string, enabled = true) {
   return useQuery({
-    queryKey: [...invoicePaymentKeys.all, 'finance-handovers', page, status],
-    queryFn: ({ signal }) => invoicePaymentsApi.listFinanceHandovers(page, status, signal),
+    queryKey: [...invoicePaymentKeys.all, 'finance-handovers', page, status, handoverNumber],
+    enabled,
+    queryFn: ({ signal }) => invoicePaymentsApi.listFinanceHandovers(page, status, signal, handoverNumber),
   }, useSafeQueryClient());
 }
 

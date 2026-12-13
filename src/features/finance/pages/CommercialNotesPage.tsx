@@ -2,7 +2,6 @@ import { useSearchParams, useLocation } from 'react-router-dom';
 import { CustomerCreditNotesPage } from './ar/CustomerCreditNotesPage';
 import { SupplierDebitNotesPage } from './ap/SupplierDebitNotesPage';
 import { PageHeader } from '../../../components/common/PageHeader';
-import { Badge } from '../../../components/ui/badge';
 import { cn } from '../../../utils/cn';
 import { RotateCcw, Undo2 } from 'lucide-react';
 
@@ -30,18 +29,9 @@ export function CommercialNotesPage({ defaultTab }: CommercialNotesPageProps) {
             : { label: 'Expenses & Payables', href: '/finance/expense' },
           { label: activeTab === 'credit' ? 'Customer Credit Notes (AR)' : 'Supplier Debit Notes (AP)' },
         ]}
-        backUrl={activeTab === 'credit' ? '/finance/income' : '/finance/expense'}
-        badge={
-          activeTab === 'credit' ? (
-            <Badge variant="outline" className="text-xs font-medium bg-primary/10 text-primary border-primary/20">
-              AR Returns & Revenue Reversal
-            </Badge>
-          ) : (
-            <Badge variant="outline" className="text-xs font-medium bg-rose-50 text-rose-800 border-rose-300">
-              Accounts Payable
-            </Badge>
-          )
-        }
+        backUrl="/finance"
+        backLabel="Finance Overview"
+
       />
 
       {/* Uniform Segmented Desk Switcher Header */}
@@ -50,6 +40,7 @@ export function CommercialNotesPage({ defaultTab }: CommercialNotesPageProps) {
           <button
             type="button"
             onClick={() => handleTabChange('credit')}
+            aria-pressed={activeTab === 'credit'}
             className={cn(
               'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap',
               activeTab === 'credit'
@@ -63,6 +54,7 @@ export function CommercialNotesPage({ defaultTab }: CommercialNotesPageProps) {
           <button
             type="button"
             onClick={() => handleTabChange('debit')}
+            aria-pressed={activeTab === 'debit'}
             className={cn(
               'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap',
               activeTab === 'debit'

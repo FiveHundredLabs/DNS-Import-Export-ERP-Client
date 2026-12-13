@@ -1,10 +1,33 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { useLocation } from 'react-router-dom';
 import { ManualJournalPage } from '../features/finance/pages/journal/ManualJournalPage';
 import { financeRepository } from '../features/finance/api';
 import { periodLockService } from '../features/finance/services/periodLockService';
+
+import { journalsApi, type JournalEntry } from '../api/finance';
+import { financeManagerAuth, renderFinance, stubFinanceReads } from './financeUiFixtures';
+
+vi.mock('../hooks/useAuth', () => ({ useAuth: () => financeManagerAuth }));
+vi.mock('../hooks/useCustomers', () => ({ useCustomers: () => ({ customers: [] }) }));
+
+const posted: JournalEntry = {
+  id: 'posted-journal', entryNumber: 'JE-20261103-00001',
+  sourceType: 'MANUAL', status: 'POSTED', description: 'Vendor consulting retainer',
+  transactionDate: '2026-11-03', isOpeningBalance: false, totalDebit: '50000', totalCredit: '50000',
+  createdAt: '2026-11-03', updatedAt: '2026-11-03',
+  lines: [
+    { id: 'expense-line', journalEntryId: 'posted-journal', accountId: 'acc-6030',
+      account: { id: 'acc-6030', code: '6030', name: 'Operating Expense' }, debit: '50000', credit: '0', description: null },
+    { id: 'bank-line', journalEntryId: 'posted-journal', accountId: 'acc-1010',
+      account: { id: 'acc-1010', code: '1010', name: 'Bank Account' }, debit: '0', credit: '50000', description: null },
+  ],
+};
+
+function RouteProbe() {
+  const { pathname, search } = useLocation();
+  return <output aria-label="Current URL">{pathname}{search}</output>;
+}
 
 describe('Journal Entry Re-Correction & Reclassification Module', () => {
   beforeEach(async () => {
@@ -139,108 +162,63 @@ describe('Journal Entry Re-Correction & Reclassification Module', () => {
   });
 
   describe('UI Workflow Integration: ManualJournalPage', () => {
-    it('4. Renders Correct & Reissue button and modal on posted journal entry', async () => {
-      const original = await financeRepository.createJournalEntry({
-        date: '2026-11-03',
-        description: 'Vendor Consulting Retainer',
-        status: 'POSTED',
+    it('reverses a posted journal and opens the replacement draft at its Finance route', async () => {
+      stubFinanceReads();
+      const replacement: JournalEntry = {
+        ...posted, id: 'reissued-draft', status: 'DRAFT',
+        description: `[Correction of ${posted.entryNumber}] ${posted.description}`,
+      };
+      vi.spyOn(journalsApi, 'getById').mockImplementation(async (id) => id === replacement.id ? replacement : posted);
+      const reverse = vi.spyOn(journalsApi, 'reverse').mockResolvedValue({ ...posted, status: 'REVERSED' });
+      const createDraft = vi.spyOn(journalsApi, 'createDraft').mockResolvedValue(replacement);
+      renderFinance(<><ManualJournalPage /><RouteProbe /></>, `/finance/journal/new?id=${posted.id}`);
+
+      expect(await screen.findByText(/Audit Lock Active — Read Only/)).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Correct & Reissue' })[0]);
+      fireEvent.change(await screen.findByTestId('reissue-reason-input'), { target: { value: 'Correct the retainer' } });
+      fireEvent.click(screen.getByTestId('confirm-reissue-button'));
+
+      await waitFor(() => expect(screen.getByLabelText('Current URL')).toHaveTextContent('/finance/journal/new?id=reissued-draft'));
+      expect(await screen.findByDisplayValue(replacement.description)).toBeEnabled();
+      expect(reverse).toHaveBeenCalledWith(posted.id, { reversalReason: 'Correct the retainer' });
+      expect(createDraft).toHaveBeenCalledWith(expect.objectContaining({
+        description: replacement.description,
         lines: [
-          { accountId: 'acc-6030', debit: 50000, credit: 0 },
-          { accountId: 'acc-1010', debit: 0, credit: 50000 },
+          expect.objectContaining({ accountId: 'acc-6030', debit: 50000, credit: 0 }),
+          expect.objectContaining({ accountId: 'acc-1010', debit: 0, credit: 50000 }),
         ],
-      });
-
-      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      render(
-        <QueryClientProvider client={qc}>
-          <MemoryRouter initialEntries={[`/finance/journal?id=${original.id}`]}>
-            <Routes>
-              <Route path="/finance/journal" element={<ManualJournalPage />} />
-            </Routes>
-          </MemoryRouter>
-        </QueryClientProvider>
-      );
-
-      // Verify loaded journal is audit locked
-      await waitFor(() => {
-        expect(screen.getByText(/Audit Lock Active — Read Only \(POSTED\)/i)).toBeDefined();
-      });
-
-      // Verify Correct & Reissue button exists
-      const correctButtons = screen.getAllByRole('button', { name: /correct & reissue/i });
-      expect(correctButtons.length).toBeGreaterThan(0);
-
-      // Click Correct & Reissue
-      fireEvent.click(correctButtons[0]);
-
-      // Modal appears
-      await waitFor(() => {
-        expect(screen.getByText(/Correct & Reissue Journal Voucher/i)).toBeDefined();
-        expect(screen.getByTestId('reissue-reason-input')).toBeDefined();
-      });
-
-      // Enter correction reason
-      const reasonInput = screen.getByTestId('reissue-reason-input');
-      fireEvent.change(reasonInput, { target: { value: 'Fix wrong retainer line amount and add VAT' } });
-
-      // Submit reissue
-      const confirmBtn = screen.getByTestId('confirm-reissue-button');
-      fireEvent.click(confirmBtn);
-
-      // Verify replacement draft voucher is loaded into the form
-      await waitFor(() => {
-        expect(screen.getByText(/Corrected Replacement Voucher:/i)).toBeDefined();
-      });
+      }));
     });
 
-    it('5. Renders Reclassify button in line item table and allows posting an AJE', async () => {
-      const original = await financeRepository.createJournalEntry({
-        date: '2026-11-04',
-        description: 'Annual License Subscriptions',
-        status: 'POSTED',
+    it('posts a balanced adjusting journal for a reclassified line', async () => {
+      stubFinanceReads();
+      vi.spyOn(journalsApi, 'getById').mockResolvedValue(posted);
+      const post = vi.spyOn(journalsApi, 'postDirect').mockResolvedValue(posted);
+      renderFinance(<ManualJournalPage />, `/finance/journal/new?id=${posted.id}`);
+
+      expect(await screen.findByText(/Audit Lock Active — Read Only/)).toBeInTheDocument();
+      await waitFor(() => expect(screen.getAllByRole('button', { name: 'Reclassify' })).toHaveLength(2));
+      fireEvent.click(screen.getAllByRole('button', { name: 'Reclassify' })[0]);
+      const target = await screen.findByRole('combobox', { name: 'Target Reclassification Account' });
+      fireEvent.keyDown(target, { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('option', { name: /^6020 - / }));
+      fireEvent.change(screen.getByPlaceholderText(/Corrected misclassification of marketing expenses/i), { target: { value: 'Move to logistics expense' } });
+      const amount = screen.getByRole('spinbutton');
+      const postButton = screen.getByRole('button', { name: 'Post Reclassification AJE' });
+      fireEvent.change(amount, { target: { value: '' } });
+      expect(postButton).toBeDisabled();
+      fireEvent.change(amount, { target: { value: '50001' } });
+      expect(postButton).toBeDisabled();
+      fireEvent.change(amount, { target: { value: '50000' } });
+      fireEvent.click(postButton);
+
+      await waitFor(() => expect(post).toHaveBeenCalledWith(expect.objectContaining({
         lines: [
-          { accountId: 'acc-6030', debit: 75000, credit: 0 },
-          { accountId: 'acc-1010', debit: 0, credit: 75000 },
+          expect.objectContaining({ accountId: 'acc-6020', debit: 50000, credit: 0 }),
+          expect.objectContaining({ accountId: 'acc-6030', debit: 0, credit: 50000 }),
         ],
-      });
-
-      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      render(
-        <QueryClientProvider client={qc}>
-          <MemoryRouter initialEntries={[`/finance/journal?id=${original.id}`]}>
-            <Routes>
-              <Route path="/finance/journal" element={<ManualJournalPage />} />
-            </Routes>
-          </MemoryRouter>
-        </QueryClientProvider>
-      );
-
-      await waitFor(() => {
-        expect(screen.getByText(/Audit Lock Active — Read Only \(POSTED\)/i)).toBeDefined();
-      });
-
-      // Find Reclassify action button for the line
-      const reclassifyButtons = screen.getAllByRole('button', { name: /reclassify/i });
-      expect(reclassifyButtons.length).toBeGreaterThan(0);
-
-      fireEvent.click(reclassifyButtons[0]);
-
-      // Reclassification dialog opens
-      await waitFor(() => {
-        expect(screen.getByText(/Reclassify Line Item \(Adjusting Journal Entry\)/i)).toBeDefined();
-      });
-
-      // Enter reason
-      const reasonInputs = screen.getAllByPlaceholderText(/e\.g\. Corrected misclassification of marketing expenses/i);
-      fireEvent.change(reasonInputs[0], { target: { value: 'Transfer from 6030 to 6020' } });
-
-      // Click Post Reclassification AJE
-      const postBtn = screen.getByRole('button', { name: /post reclassification aje/i });
-      fireEvent.click(postBtn);
-
-      await waitFor(() => {
-        expect(screen.queryByText(/Reclassify Line Item \(Adjusting Journal Entry\)/i)).toBeNull();
-      });
+      })));
+      expect(screen.queryByText(/Reclassify Line Item \(Adjusting Journal Entry\)/i)).not.toBeInTheDocument();
     });
   });
 });

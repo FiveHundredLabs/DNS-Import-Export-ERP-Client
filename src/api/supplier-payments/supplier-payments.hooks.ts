@@ -40,11 +40,13 @@ export const supplierPaymentKeys = {
 
 export function useSupplierPayments(
   params: SupplierPaymentQueryParams = {},
+  enabled = true,
 ): UseQueryResult<PaginatedSupplierPaymentsResponse, Error> {
   const client = useSafeQueryClient();
   return useQuery(
     {
       queryKey: supplierPaymentKeys.list(params),
+      enabled,
       queryFn: ({ signal }) => supplierPaymentsApi.list(params, signal),
       staleTime: 0, // Financial disbursement/advance data must always be fresh
     },

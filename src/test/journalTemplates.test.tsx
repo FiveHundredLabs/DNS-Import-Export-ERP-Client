@@ -1,21 +1,19 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { ManualJournalPage } from '../features/finance/pages/journal/ManualJournalPage';
-import { financeRepository } from '../features/finance/api';
+import { financeManagerAuth, renderFinance, stubFinanceReads } from './financeUiFixtures';
+
+vi.mock('../hooks/useAuth', () => ({ useAuth: () => financeManagerAuth }));
+vi.mock('../hooks/useCustomers', () => ({ useCustomers: () => ({ customers: [] }) }));
 
 describe('Manual Journal Entry Templates & Searchable Selection', () => {
   beforeEach(async () => {
     localStorage.clear();
-    await financeRepository.resetToDefaults();
+    stubFinanceReads();
   });
 
   it('renders templates library sidebar and allows real-time live search', async () => {
-    render(
-      <MemoryRouter>
-        <ManualJournalPage />
-      </MemoryRouter>
-    );
+    renderFinance(<ManualJournalPage />);
 
     // Initial templates visible in sidebar
     const sidebarList = await screen.findByTestId('sidebar-templates-list');
@@ -47,11 +45,7 @@ describe('Manual Journal Entry Templates & Searchable Selection', () => {
   });
 
   it('filters templates by category chips', async () => {
-    render(
-      <MemoryRouter>
-        <ManualJournalPage />
-      </MemoryRouter>
-    );
+    renderFinance(<ManualJournalPage />);
 
     const sidebarList = await screen.findByTestId('sidebar-templates-list');
     expect(within(sidebarList).getByText('Monthly Depreciation')).toBeDefined();
@@ -70,11 +64,7 @@ describe('Manual Journal Entry Templates & Searchable Selection', () => {
   });
 
   it('applies a template to populate journal entry voucher memo and lines', async () => {
-    render(
-      <MemoryRouter>
-        <ManualJournalPage />
-      </MemoryRouter>
-    );
+    renderFinance(<ManualJournalPage />);
 
     const sidebarList = await screen.findByTestId('sidebar-templates-list');
 
@@ -84,7 +74,7 @@ describe('Manual Journal Entry Templates & Searchable Selection', () => {
 
     // Verify memo is populated
     await waitFor(() => {
-      const memoInput = screen.getByPlaceholderText(/Monthly utilities, showroom expenses/i) as HTMLInputElement;
+      const memoInput = screen.getByPlaceholderText('e.g. Monthly utilities') as HTMLInputElement;
       expect(memoInput.value).toBe('Monthly straight-line depreciation on plant and vehicles');
     });
 
@@ -94,11 +84,7 @@ describe('Manual Journal Entry Templates & Searchable Selection', () => {
   });
 
   it('opens Create Template dialog and enforces name and line balance invariants', async () => {
-    render(
-      <MemoryRouter>
-        <ManualJournalPage />
-      </MemoryRouter>
-    );
+    renderFinance(<ManualJournalPage />);
 
     // Click "New Template" button
     const newTmplBtn = screen.getAllByRole('button', { name: /New Template/i })[0];
@@ -118,16 +104,19 @@ describe('Manual Journal Entry Templates & Searchable Selection', () => {
     const nameInput = screen.getByTestId('template-name-input');
     fireEvent.change(nameInput, { target: { value: 'Annual Audit Fee Provision' } });
 
-    // Wait for accounts to be loaded into template select dropdowns
-    await waitFor(() => {
-      const selects = screen.getAllByTestId('template-line-account-select') as HTMLSelectElement[];
-      expect(selects.length).toBeGreaterThanOrEqual(2);
-      expect(selects[0].options.length).toBeGreaterThan(1);
-    });
+    fireEvent.click(saveBtn);
+    expect(screen.getByText('Create Journal Entry Template')).toBeInTheDocument();
 
-    const accountSelects = screen.getAllByTestId('template-line-account-select') as HTMLSelectElement[];
-    fireEvent.change(accountSelects[0], { target: { value: accountSelects[0].options[1].value } });
-    fireEvent.change(accountSelects[1], { target: { value: accountSelects[1].options[2].value } });
+    const accountSelects = screen.getAllByTestId('template-line-account-select');
+    fireEvent.keyDown(accountSelects[0], { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: /^6010 - / }));
+    fireEvent.keyDown(accountSelects[1], { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: /^1010 - / }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'CREDIT (Cr)' }));
+    fireEvent.click(saveBtn);
+    expect(screen.getByText('Create Journal Entry Template')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'DEBIT (Dr)' })[1]);
 
     // Click Save Template
     fireEvent.click(saveBtn);
@@ -165,11 +154,7 @@ describe('Manual Journal Entry Templates & Searchable Selection', () => {
       ])
     );
 
-    render(
-      <MemoryRouter>
-        <ManualJournalPage />
-      </MemoryRouter>
-    );
+    renderFinance(<ManualJournalPage />);
 
     const sidebarList = await screen.findByTestId('sidebar-templates-list');
 
@@ -179,6 +164,7 @@ describe('Manual Journal Entry Templates & Searchable Selection', () => {
     // Delete custom template
     const deleteBtn = screen.getByRole('button', { name: 'Delete Temporary Test Template' });
     fireEvent.click(deleteBtn);
+    fireEvent.click(screen.getByTestId('confirm-dialog-submit-btn'));
 
     // Template is removed from UI
     await waitFor(() => {
@@ -191,11 +177,7 @@ describe('Manual Journal Entry Templates & Searchable Selection', () => {
   });
 
   it('supports quick template dropdown selection from the toolbar', async () => {
-    render(
-      <MemoryRouter>
-        <ManualJournalPage />
-      </MemoryRouter>
-    );
+    renderFinance(<ManualJournalPage />);
 
     await screen.findByTestId('sidebar-templates-list');
 
@@ -204,11 +186,12 @@ describe('Manual Journal Entry Templates & Searchable Selection', () => {
     expect(quickSelect).toBeDefined();
 
     // Select "Office Utilities Accrual"
-    fireEvent.change(quickSelect, { target: { value: 'utilities' } });
+    fireEvent.keyDown(quickSelect, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Office Utilities Accrual' }));
 
     // Memo updated
     await waitFor(() => {
-      const memoInput = screen.getByPlaceholderText(/Monthly utilities, showroom expenses/i) as HTMLInputElement;
+      const memoInput = screen.getByPlaceholderText('e.g. Monthly utilities') as HTMLInputElement;
       expect(memoInput.value).toBe('Monthly utilities and telecoms accrual');
     });
   });

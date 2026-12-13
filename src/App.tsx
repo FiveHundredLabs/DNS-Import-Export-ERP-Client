@@ -191,22 +191,22 @@ const FinanceReportsHubPage = React.lazy(() =>
   import('./features/finance/pages/reports/FinanceReportsHubPage').then(m => ({ default: m.FinanceReportsHubPage }))
 );
 const ProfitLossPage = React.lazy(() =>
-  import('./features/finance/pages/reports/ProfitLossPage').then(m => ({ default: m.ProfitLossPage || m.default }))
+  import('./features/finance/pages/reports/ProfitLossPage').then(m => ({ default: m.ProfitLossPage }))
 );
 const BalanceSheetPage = React.lazy(() =>
-  import('./features/finance/pages/reports/BalanceSheetPage').then(m => ({ default: m.BalanceSheetPage || m.default }))
+  import('./features/finance/pages/reports/BalanceSheetPage').then(m => ({ default: m.BalanceSheetPage }))
 );
 const TrialBalancePage = React.lazy(() =>
-  import('./features/finance/pages/reports/TrialBalancePage').then(m => ({ default: m.TrialBalancePage || m.default }))
+  import('./features/finance/pages/reports/TrialBalancePage').then(m => ({ default: m.TrialBalancePage }))
 );
 const GeneralLedgerPage = React.lazy(() =>
-  import('./features/finance/pages/reports/GeneralLedgerPage').then(m => ({ default: m.GeneralLedgerPage || m.default }))
+  import('./features/finance/pages/reports/GeneralLedgerPage').then(m => ({ default: m.GeneralLedgerPage }))
 );
 const VatSummaryPage = React.lazy(() =>
-  import('./features/finance/pages/reports/VatSummaryPage').then(m => ({ default: m.VatSummaryPage || m.default }))
+  import('./features/finance/pages/reports/VatSummaryPage').then(m => ({ default: m.VatSummaryPage }))
 );
 const MonthlyTransactionsAuditPage = React.lazy(() =>
-  import('./features/finance/pages/reports/MonthlyTransactionsAuditPage').then(m => ({ default: m.MonthlyTransactionsAuditPage || m.default }))
+  import('./features/finance/pages/reports/MonthlyTransactionsAuditPage').then(m => ({ default: m.MonthlyTransactionsAuditPage }))
 );
 const VendorBillCostingPage = React.lazy(() =>
   import('./features/finance/pages/ap/VendorBillCostingPage').then(m => ({ default: m.VendorBillCostingPage }))
@@ -233,10 +233,10 @@ const CustomerCreditNotesPage = React.lazy(() =>
   import('./features/finance/pages/ar/CustomerCreditNotesPage').then(m => ({ default: m.CustomerCreditNotesPage }))
 );
 const CommercialNotesPage = React.lazy(() =>
-  import('./features/finance/pages/CommercialNotesPage').then(m => ({ default: m.CommercialNotesPage || m.default }))
+  import('./features/finance/pages/CommercialNotesPage').then(m => ({ default: m.CommercialNotesPage }))
 );
 const ManualJournalPage = React.lazy(() =>
-  import('./features/finance/pages/journal/ManualJournalPage').then(m => ({ default: m.ManualJournalPage || m.default }))
+  import('./features/finance/pages/journal/ManualJournalPage').then(m => ({ default: m.ManualJournalPage }))
 );
 const BankReconciliationPage = React.lazy(() =>
   import('./features/finance/pages/reconciliation/BankReconciliationPage').then(m => ({ default: m.BankReconciliationPage }))

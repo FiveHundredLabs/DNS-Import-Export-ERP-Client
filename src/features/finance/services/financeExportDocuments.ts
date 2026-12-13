@@ -89,7 +89,7 @@ export function trialBalanceDocument(report: TrialBalanceReport): ExportDocument
       documentTable('Account Balances', report.items, [
         { label: 'Code', value: (row) => row.code, width: 0.65 },
         { label: 'Account', value: (row) => row.name, width: 2.3 },
-        { label: 'Classification', value: (row) => row.accountSubClass.replace(/_/g, ' '), width: 1.35 },
+        { label: 'Classification', value: (row) => row.accountClass, width: 1.35 },
         { label: 'Debit (LKR)', value: (row) => row.debit, format: 'amount' },
         { label: 'Credit (LKR)', value: (row) => row.credit, format: 'amount' },
       ]),
@@ -125,7 +125,7 @@ export function vatDocument(report: VatReport): ExportDocument {
   const sales = report.transactions;
   const purchases = report.purchaseTransactions ?? [];
   const summary: SummaryRow[] = [
-    ['Output VAT', report.vatCollected], ['Input VAT', report.vatPaidOnPurchases], ['Net VAT payable / (refundable)', report.netVatPayable],
+    ['Net output VAT', report.vatCollected], ['Net input VAT', report.vatPaidOnPurchases], ['Net VAT position', report.netVatPayable],
   ];
   if (sales.length || report.taxableSales) summary.unshift(['Taxable sales', report.taxableSales]);
   return {
@@ -133,6 +133,12 @@ export function vatDocument(report: VatReport): ExportDocument {
     details: [['Period', periodText(report.dateRange)]],
     tables: [
       totals('VAT Position', summary),
+      ...(report.outputVat && report.inputVat ? [totals('VAT account movements', [
+        ['Output VAT credits', report.outputVat.credits],
+        ['Output VAT debit adjustments', report.outputVat.debits],
+        ['Input VAT debits', report.inputVat.debits],
+        ['Input VAT credit adjustments', report.inputVat.credits],
+      ])] : []),
       ...(sales.length ? [documentTable('Sales and Output VAT', sales, [
         { label: 'Date', value: (row) => row.date },
         { label: 'Invoice', value: (row) => row.invoiceNumber },
@@ -166,7 +172,7 @@ export function journalAuditDocument(
         { label: 'Date', value: (row) => row.date },
         { label: 'Journal', value: (row) => row.entryNumber, width: 1.2 },
         { label: 'Source', value: (row) => row.source.replace(/_/g, ' '), width: 1.3 },
-        { label: 'Status', value: (row) => row.status },
+        { label: 'Status', value: (row) => row.status === 'VOIDED' ? 'Reversed' : row.status.replace(/_/g, ' ') },
         { label: 'Reference', value: (row) => row.reference },
         { label: 'Description', value: (row) => row.description, width: 2.2 },
         { label: 'Debit (LKR)', value: (row) => row.totalDebit, format: 'amount' },

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../../../components/ui/dialog';
 import { Button } from '../../../components/ui/button';
 import { ConfirmButton } from '../../../components/ui/confirm-button';
@@ -46,7 +46,9 @@ export function AccountModal({
   const isEditing = Boolean(accountToEdit);
   const isLockedSystemAccount = Boolean(accountToEdit?.isSystem);
 
-  const [categories, setCategories] = useState<FinanceCategory[]>([]);
+  const fieldId = useId();
+  const [fallbackCategories, setFallbackCategories] = useState<FinanceCategory[]>([]);
+  const categories = categoriesList ?? fallbackCategories;
   const [selectedHeaderCategory, setSelectedHeaderCategory] = useState<string>('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -62,7 +64,7 @@ export function AccountModal({
   useEffect(() => {
     if (open) {
       const allCats = categoriesList ?? categoryService.getCategories();
-      setCategories(allCats);
+      if (!categoriesList) setFallbackCategories(allCats);
 
       if (accountToEdit) {
         setCode(accountToEdit.code);
@@ -74,7 +76,7 @@ export function AccountModal({
         setParentId(accountToEdit.parentId || '');
 
         // Find matching category
-        const matchingCat = allCats.find(
+        const matchingCat = allCats.find((c) => c.id === accountToEdit.parentId) ?? allCats.find(
           (c) =>
             c.accountClass === accountToEdit.accountClass &&
             (c.accountSubClass === accountToEdit.accountSubClass ||
@@ -113,7 +115,7 @@ export function AccountModal({
       }
       setError(null);
     }
-  }, [accountToEdit, defaultClass, defaultSubClass, defaultHeaderCategoryId, open]);
+  }, [accountToEdit, defaultClass, defaultSubClass, defaultHeaderCategoryId, open, categoriesList]);
 
   // When Header Account category changes, auto-derive ACCOUNT TYPE and SUBCLASS
   const handleHeaderAccountChange = (catId: string) => {
@@ -134,8 +136,8 @@ export function AccountModal({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.SyntheticEvent) => {
+    e?.preventDefault();
     if (!name.trim()) {
       setError('Account Name is required.');
       return;
@@ -192,6 +194,13 @@ export function AccountModal({
 
   // Group categories by Master category (parentId === null)
   const masterCategories = categories.filter((c) => !c.parentId);
+  const categoryOptions = (category: FinanceCategory, depth = 0): React.ReactElement[] => [
+    <option key={category.id} value={category.id}>
+      {'\u00a0\u00a0'.repeat(depth)}{category.code} — {category.name}
+    </option>,
+    ...categories.filter((child) => child.parentId === category.id)
+      .flatMap((child) => categoryOptions(child, depth + 1)),
+  ];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -211,12 +220,8 @@ export function AccountModal({
             </Badge>
           )}
         </div>
-        <DialogDescription>
-          {isEditing
-            ? isLockedSystemAccount
-              ? 'Default system accounts have locked classifications and codes. You can modify the descriptive display name.'
-              : 'Modify the account name and configuration settings.'
-            : 'Select the Header Account category to automatically set the account type and add to Chart of Accounts.'}
+        <DialogDescription className={isLockedSystemAccount ? undefined : 'sr-only'}>
+          {isLockedSystemAccount ? 'Only the account name can be changed.' : 'General ledger account details'}
         </DialogDescription>
       </DialogHeader>
 
@@ -226,10 +231,11 @@ export function AccountModal({
         {/* Account Code & HEADER ACCOUNT (Image 2) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
+            <label htmlFor={`${fieldId}-code`} className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
               Account Code <span className="text-rose-500">*</span>
             </label>
             <Input
+              id={`${fieldId}-code`}
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="e.g. 1010, 5010"
@@ -241,46 +247,36 @@ export function AccountModal({
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
+              <label htmlFor={`${fieldId}-header`} className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
                 Header Account <span className="text-rose-500">*</span>
               </label>
-              <span className="text-[10px] text-slate-400">Category</span>
             </div>
             <Select
+              id={`${fieldId}-header`}
+              placeholder="Select a header account"
               value={selectedHeaderCategory}
               onChange={(e) => handleHeaderAccountChange(e.target.value)}
               disabled={isLockedSystemAccount}
             >
-              <option value="">Select Category / Header Account...</option>
-              {masterCategories.map((master) => {
-                const subCats = categories.filter((c) => c.parentId === master.id);
-                return (
-                  <optgroup key={master.id} label={`${master.code} ${master.name}`}>
-                    {/* Option to attach to master group itself */}
-                    <option value={master.id}>
-                      {master.code} — {master.name}
-                    </option>
-                    {subCats.map((sub) => (
-                      <option key={sub.id} value={sub.id}>
-                        &nbsp;&nbsp;{sub.code} — {sub.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                );
-              })}
+              {masterCategories.map((master) => (
+                <optgroup key={master.id} label={`${master.code} ${master.name}`}>
+                  {categoryOptions(master)}
+                </optgroup>
+              ))}
             </Select>
           </div>
         </div>
 
         {/* Account Name */}
         <div>
-          <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
+          <label htmlFor={`${fieldId}-name`} className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
             Account Name <span className="text-rose-500">*</span>
           </label>
           <Input
+            id={`${fieldId}-name`}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Cash in Hand, Commercial Bank USD"
+            placeholder="e.g. Cash in Hand"
             required
             autoFocus={isEditing}
           />
@@ -290,9 +286,9 @@ export function AccountModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
+              <span className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
                 Account Type
-              </label>
+              </span>
               <span className="text-[10px] text-emerald-600 font-medium inline-flex items-center gap-0.5">
                 <CheckCircle2 className="h-3 w-3" /> Auto-derived
               </span>
@@ -303,16 +299,14 @@ export function AccountModal({
               </span>
               <span>{CLASS_DISPLAY_NAMES[accountClass] || accountClass}</span>
             </div>
-            <p className="text-[10px] text-slate-400 mt-1">
-              Derived and locked from chosen Header Account category.
-            </p>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
+            <label htmlFor={`${fieldId}-parent`} className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
               Sub-Ledger / Parent Account <span className="text-slate-400 font-normal">(Optional)</span>
             </label>
             <Select
+              id={`${fieldId}-parent`}
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
               disabled={isLockedSystemAccount}
@@ -326,21 +320,18 @@ export function AccountModal({
                   </option>
                 ))}
             </Select>
-            <p className="text-[10px] text-slate-400 mt-1">
-              Nest as a child sub-account under an existing parent account if needed.
-            </p>
           </div>
         </div>
 
         {/* Description */}
         <div>
-          <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
+          <label htmlFor={`${fieldId}-description`} className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
             Description
           </label>
           <Textarea
+            id={`${fieldId}-description`}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Specify description, purpose or tax treatment..."
             rows={2}
           />
         </div>

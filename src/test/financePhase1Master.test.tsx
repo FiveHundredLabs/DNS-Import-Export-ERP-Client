@@ -1,12 +1,23 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { Outlet, useLocation } from 'react-router-dom';
 import Decimal from 'decimal.js';
 import { financeRepository } from '../features/finance/api';
 import { createAccountSchema, createJournalEntrySchema } from '../features/finance/api/types';
 import { ChartOfAccountsPage } from '../features/finance/pages/ChartOfAccountsPage';
 import { ManualJournalPage } from '../features/finance/pages/journal/ManualJournalPage';
 import { App } from '../App';
+import * as client from '../api/client';
+import { categories, financeAccounts, financeManagerAuth, renderFinance, stubFinanceReads } from './financeUiFixtures';
+
+vi.mock('../hooks/useAuth', () => ({ useAuth: () => financeManagerAuth }));
+vi.mock('../hooks/useCustomers', () => ({ useCustomers: () => ({ customers: [] }) }));
+vi.mock('../layouts/AppLayout', () => ({ AppLayout: () => <Outlet /> }));
+
+function RouteProbe() {
+  const { pathname, search } = useLocation();
+  return <output aria-label="Current URL">{pathname}{search}</output>;
+}
 
 describe('Phase 1: Master Implementation Guide Test Suite', () => {
   beforeEach(async () => {
@@ -377,46 +388,42 @@ describe('Phase 1: Master Implementation Guide Test Suite', () => {
   });
 
   describe('7. Router Redirections for Legacy Routes', () => {
-    it('redirects /finance/desk to /finance/journal/new and /finance/payment-approvals to /finance/ar/approvals', async () => {
-      render(
-        <MemoryRouter initialEntries={['/finance/desk']}>
-          <App />
-        </MemoryRouter>
-      );
+    it.each([
+      ['/finance/desk', '/finance/journal/new', 'Manual Journal Entry'],
+      ['/finance/payment-approvals', '/finance/income?tab=handovers', 'Income & Collections'],
+    ])('redirects %s to %s', async (from, to, heading) => {
+      stubFinanceReads();
+      vi.spyOn(client, 'apiGet').mockResolvedValue([]);
+      vi.spyOn(client, 'apiGetPaginated').mockResolvedValue({ data: [], meta: { total: 0, page: 1, pageSize: 20, totalPages: 0 } });
+      renderFinance(<><App /><RouteProbe /></>, from);
 
-      // Verify that visiting /finance/desk renders the unified Manual Journal Page
-      await waitFor(() => {
-        expect(screen.getByText('Universal Journal Desk')).toBeDefined();
-      });
+      expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+      expect(screen.getByLabelText('Current URL')).toHaveTextContent(to);
     });
   });
 
   describe('8. Chart of Accounts Collapsible Hierarchy & Tree View', () => {
-    it('displays 3-tier classifications and collapsible account items', async () => {
-      render(
-        <MemoryRouter>
-          <ChartOfAccountsPage />
-        </MemoryRouter>
-      );
+    it('displays accounts by classification and toggles the asset group', async () => {
+      stubFinanceReads();
+      renderFinance(<ChartOfAccountsPage />, '/finance/accounts');
 
-      await waitFor(() => {
-        expect(screen.getByText('Bank Account')).toBeDefined();
-        expect(screen.getByText('Accounts Receivable')).toBeDefined();
-        expect(screen.getByText('Accounts Payable')).toBeDefined();
-      });
-
-      // Opening balance setup banner is displayed
-      expect(screen.getByText(/Enter Opening Balances/i)).toBeDefined();
+      expect(await screen.findByText('Bank Account')).toBeInTheDocument();
+      expect(screen.getByText('Accounts Receivable')).toBeInTheDocument();
+      expect(screen.getByText('Accounts Payable')).toBeInTheDocument();
+      const asset = screen.getByText('Asset', { exact: true });
+      fireEvent.click(asset);
+      expect(screen.queryByText('Bank Account')).not.toBeInTheDocument();
+      expect(screen.getByText('Accounts Payable')).toBeInTheDocument();
+      fireEvent.click(asset);
+      expect(screen.getByText('Bank Account')).toBeInTheDocument();
+      expect(screen.getByText(/Enter Opening Balances/i)).toBeInTheDocument();
     });
   });
 
   describe('9. Manual Journal Page: Presets, Maker-Checker & Auto-Balance', () => {
     it('renders quick presets, Maker-Checker controls, and auto-balance button', async () => {
-      render(
-        <MemoryRouter>
-          <ManualJournalPage />
-        </MemoryRouter>
-      );
+      stubFinanceReads();
+      renderFinance(<ManualJournalPage />);
 
       await waitFor(() => {
         // Quick Presets
@@ -436,11 +443,11 @@ describe('Phase 1: Master Implementation Guide Test Suite', () => {
       fireEvent.click(screen.getByText('Pay Supplier Bill'));
 
       await waitFor(() => {
-        expect(screen.getAllByDisplayValue('250000').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByDisplayValue(/250,?000/).length).toBeGreaterThanOrEqual(1);
       });
 
       // Create imbalance by changing an input value
-      const inputs = screen.getAllByDisplayValue('250000');
+      const inputs = screen.getAllByDisplayValue(/250,?000/);
       fireEvent.change(inputs[0], { target: { value: '300000' } });
 
       // Imbalance causes Auto-Balance button to render
@@ -579,40 +586,26 @@ describe('Phase 1: Master Implementation Guide Test Suite', () => {
       ).rejects.toThrow('Direct posting to 1020 Accounts Receivable requires tagging a valid Customer ID on the ledger line.');
     });
 
-    it('renders multi-level nested grandchildren in Chart of Accounts tree', async () => {
-      const accounts = await financeRepository.getAccounts();
-      const parentBank = accounts.find((a) => a.code === '1010')!;
+    it('renders accounts under a grandchild category in the live Chart of Accounts tree', async () => {
+      const child = { ...categories[1], id: 'regional', parentId: 'current', code: '1050', name: 'Regional banks' };
+      const grandchild = { ...child, id: 'branch', parentId: child.id, code: '1051', name: 'Branch floats' };
+      const branchAccount = { ...financeAccounts[0], id: 'branch-float', code: '1052', name: 'Branch Float', categoryId: grandchild.id, category: grandchild };
+      stubFinanceReads([...financeAccounts, branchAccount], [...categories, child, grandchild]);
+      renderFinance(<ChartOfAccountsPage defaultView="CATEGORIES" />, '/finance/categories');
 
-      const tier2 = await financeRepository.createAccount({
-        code: '1010.50',
-        name: 'Regional Bank Tier 2',
-        classification: 'ASSET',
-        accountType: 'CURRENT_ASSET',
-        accountSubType: 'Commercial Bank',
-        parentId: parentBank.id,
-      });
+      expect(await screen.findByText('1050 Regional banks')).toBeInTheDocument();
+      expect(screen.getByText('1051 Branch floats')).toBeInTheDocument();
+      expect(screen.getByText('Branch Float')).toBeInTheDocument();
 
-      const tier3 = await financeRepository.createAccount({
-        code: '1010.50.01',
-        name: 'Branch Float Grandchild',
-        classification: 'ASSET',
-        accountType: 'CURRENT_ASSET',
-        accountSubType: 'Branch Petty Cash',
-        parentId: tier2.id,
-      });
-
-      render(
-        <MemoryRouter>
-          <ChartOfAccountsPage />
-        </MemoryRouter>
-      );
-
-      await waitFor(() => {
-        expect(screen.getByText('Regional Bank Tier 2')).toBeDefined();
-        // Grandchild must be rendered in the DOM tree
-        expect(screen.getByText('Branch Float Grandchild')).toBeDefined();
-        expect(screen.getByText('1010.50.01')).toBeDefined();
-      });
+      fireEvent.click(screen.getByTitle('Create account under Branch floats'));
+      const headerAccount = await screen.findByRole('combobox', { name: /Header Account/i });
+      fireEvent.keyDown(headerAccount, { key: 'Enter' });
+      const branchOption = await screen.findByRole('option', { name: /1051.*Branch floats/ });
+      expect(branchOption).toHaveAttribute('data-state', 'checked');
+      fireEvent.click(branchOption);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Toggle Assets category' }));
+      expect(screen.queryByText('Branch Float')).not.toBeInTheDocument();
     });
   });
 });

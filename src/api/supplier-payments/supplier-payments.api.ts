@@ -49,9 +49,9 @@ export const supplierPaymentsApi = {
     };
   },
 
-  listBills: (supplierId: string, page = 1, signal?: AbortSignal) =>
+  listBills: (supplierId: string | undefined, page = 1, signal?: AbortSignal) =>
     apiGet<SupplierBillsPage>('/supplier-payments/bills', {
-      params: { supplierId, page, limit: 20 }, signal, suppressErrorToast: true,
+      params: { supplierId, page, limit: 10, openOnly: true }, signal, suppressErrorToast: true,
     }),
 
   settleBills: (payload: SettleSupplierBillsPayload) =>
