@@ -30,7 +30,6 @@ vi.mock('../api/commissions/commissions.api', () => ({
     submitPeriod: vi.fn(),
     approvePeriod: vi.fn(),
     listTargets: vi.fn(),
-    updatePeriod: vi.fn(),
   },
 }));
 vi.mock('../hooks/useUsers', () => ({ useUsers: () => ({ users: [] }) }));
@@ -152,27 +151,13 @@ describe('Finance commission workflow', () => {
     ).toBeInTheDocument();
   });
 
-  it('lets a Manager edit an open period through the existing update API', async () => {
+  it('keeps target management available without exposing manual start/end period editing', async () => {
     auth.role = 'MANAGER';
-    vi.mocked(commissionsApi.updatePeriod).mockImplementation(
-      async (_id, payload) => {
-        period = { ...period, ...payload };
-        return period;
-      },
-    );
     renderPage('/finance/commissions?tab=edit');
-    fireEvent.click(await screen.findByTitle('Edit Open Period'));
-    fireEvent.change(screen.getByDisplayValue('November'), {
-      target: { value: 'November revised' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save Period' }));
-    await waitFor(() =>
-      expect(commissionsApi.updatePeriod).toHaveBeenCalledWith('period-1', {
-        label: 'November revised',
-        startDate: '2020-11-01',
-        endDate: '2020-12-01',
-      }),
-    );
+    expect(await screen.findByLabelText('Target period')).toBeInTheDocument();
+    expect(screen.queryByTitle('Edit Open Period')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Start date *')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('End date (excluded) *')).not.toBeInTheDocument();
   });
 
   it('limits Finance access to roles allowed by the approval API', () => {

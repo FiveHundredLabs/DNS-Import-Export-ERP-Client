@@ -72,16 +72,17 @@ export interface CommissionPeriodRecord {
   approvedBy?: { id: string; fullName: string; displayName: string } | null;
 }
 
-export interface CreateCommissionPeriodPayload {
-  label: string;
-  startDate: string;
-  endDate: string;
+export interface CommissionPeriodSchedule {
+  recurringDayOfMonth: number | null;
+  updatedAt: string | null;
 }
 
-export interface UpdateCommissionPeriodPayload {
-  label?: string;
-  startDate?: string;
-  endDate?: string;
+export interface UpdateCommissionPeriodSchedulePayload {
+  recurringDayOfMonth: number;
+}
+
+export interface UpdateCommissionPeriodScheduleResponse extends CommissionPeriodSchedule {
+  currentPeriod: CommissionPeriodRecord;
 }
 
 export interface CommissionSchemeTierDto {

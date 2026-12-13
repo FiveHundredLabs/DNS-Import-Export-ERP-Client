@@ -6,13 +6,14 @@ import type {
   CommissionRoleCode,
   CommissionSchemeRecord,
   CommissionScopeType,
-  CreateCommissionPeriodPayload,
   MyPerformanceResponse,
   SalesTargetRecord,
   SalesTargetsListResponse,
   TargetScopeType,
   TerritoryPerformanceResponse,
-  UpdateCommissionPeriodPayload,
+  CommissionPeriodSchedule,
+  UpdateCommissionPeriodSchedulePayload,
+  UpdateCommissionPeriodScheduleResponse,
   UpsertCommissionConfigPayload,
   UpsertSalesTargetPayload,
 } from './commissions.types';
@@ -21,14 +22,12 @@ export const commissionsApi = {
   listPeriods: (signal?: AbortSignal) =>
     apiGet<CommissionPeriodRecord[]>('/commissions/periods', { signal }),
 
-  createPeriod: (payload: CreateCommissionPeriodPayload) =>
-    apiPost<CommissionPeriodRecord>('/commissions/periods', payload, {
-      successMessage: 'Commission period created',
-    }),
+  getPeriodSchedule: (signal?: AbortSignal) =>
+    apiGet<CommissionPeriodSchedule>('/commissions/period-schedule', { signal }),
 
-  updatePeriod: (id: string, payload: UpdateCommissionPeriodPayload) =>
-    apiPatch<CommissionPeriodRecord>(`/commissions/periods/${encodeURIComponent(id)}`, payload, {
-      successMessage: 'Commission period updated',
+  updatePeriodSchedule: (payload: UpdateCommissionPeriodSchedulePayload) =>
+    apiPut<UpdateCommissionPeriodScheduleResponse>('/commissions/period-schedule', payload, {
+      successMessage: 'Monthly commission cutoff saved',
     }),
 
   listConfigs: (

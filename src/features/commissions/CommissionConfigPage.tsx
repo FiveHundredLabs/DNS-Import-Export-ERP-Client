@@ -14,10 +14,13 @@ import {
 } from '../../api/commissions/commissions.types';
 import {
   useCommissionConfigs,
+  useCommissionPeriodSchedule,
   useCommissionPeriods,
   useDeactivateCommissionConfig,
+  useUpdateCommissionPeriodSchedule,
   useUpsertCommissionConfig,
 } from '../../api/commissions/commissions.hooks';
+import { extractErrorMessage } from '../../api/client';
 import { COMMISSION_SCENARIO_INFO } from '../../types/commissionConfig';
 import { formatCurrency } from '../../utils/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
@@ -40,7 +43,7 @@ import {
   TableHeader,
   TableRow,
 } from '../../components/ui/table';
-import { CommissionPeriodsAndTargetsTab } from './CommissionPeriodsAndTargetsTab';
+import { CommissionSalesTargetsPanel } from './CommissionSalesTargetsPanel';
 import { CommissionReportTab } from './CommissionReportTab';
 import { toast } from 'sonner';
 import {
@@ -85,12 +88,22 @@ export function CommissionConfigPage() {
   const canManageTargets = role === 'DIRECTOR' || role === 'MANAGER';
   const canReviewInFinance = canReviewFinanceCommissions(role);
 
-  const [activeTab, setActiveTab] = useState<'config' | 'targets' | 'reports'>(
+  const [activeTab, setActiveTab] = useState<'config' | 'reports'>(
     canEditConfig ? 'config' : 'reports',
   );
 
   const { data: periods = [] } = useCommissionPeriods(canAccess);
+  const { data: periodSchedule, isLoading: scheduleLoading, isError: scheduleError, refetch: refetchSchedule } =
+    useCommissionPeriodSchedule(canEditConfig);
+  const updatePeriodSchedule = useUpdateCommissionPeriodSchedule();
   const [selectedPeriodId, setSelectedPeriodId] = useState('');
+  const [recurringDay, setRecurringDay] = useState<number | ''>('');
+
+  useEffect(() => {
+    if (periodSchedule?.recurringDayOfMonth) {
+      setRecurringDay(periodSchedule.recurringDayOfMonth);
+    }
+  }, [periodSchedule?.recurringDayOfMonth]);
 
   useEffect(() => {
     if (!canEditConfig && activeTab !== 'reports') {
@@ -199,6 +212,19 @@ export function CommissionConfigPage() {
     });
   };
 
+  const handleSaveRecurringDay = async () => {
+    if (typeof recurringDay !== 'number' || recurringDay < 1 || recurringDay > 28) {
+      toast.error('Choose a monthly cutoff day from 1 to 28.');
+      return;
+    }
+    try {
+      const result = await updatePeriodSchedule.mutateAsync({ recurringDayOfMonth: recurringDay });
+      setSelectedPeriodId(result.currentPeriod.id);
+    } catch (error) {
+      toast.error(extractErrorMessage(error) || 'Could not save the monthly commission cutoff.');
+    }
+  };
+
   const handleSaveTier = () => {
     if (tierMinSales < 0 || tierReward < 0) {
       toast.error('Tier amounts cannot be negative.');
@@ -286,18 +312,6 @@ export function CommissionConfigPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('targets')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  activeTab === 'targets'
-                    ? 'bg-white text-primary shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Target className="h-3.5 w-3.5" />
-                Periods &amp; Targets
-              </button>
-              <button
-                type="button"
                 onClick={() => setActiveTab('reports')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                   activeTab === 'reports'
@@ -315,6 +329,65 @@ export function CommissionConfigPage() {
       {/* TAB 1: SCHEMES (Director & Manager only) */}
       {canEditConfig && activeTab === 'config' && (
         <div className="space-y-6">
+          <Card className="border border-slate-200/90 shadow-sm">
+            <CardHeader className="p-4 sm:p-5 pb-3">
+              <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-primary" />
+                Monthly commission cutoff
+              </CardTitle>
+              <p className="text-xs text-slate-500 mt-1">
+                Periods run from the selected day to the same day next month. Finance can review the
+                previous period on each cutoff date. Dates use Sri Lanka business time.
+              </p>
+            </CardHeader>
+            <CardContent className="p-4 sm:p-5 pt-0">
+              {scheduleError ? (
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 text-xs text-rose-700" role="alert">
+                  <span>Could not load the saved commission cutoff.</span>
+                  <Button type="button" size="sm" variant="outline" onClick={() => void refetchSchedule()}>
+                    Try again
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                  <div className="w-full sm:max-w-xs">
+                    <label htmlFor="commission-recurring-day" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Period starts on day
+                    </label>
+                    <select
+                      id="commission-recurring-day"
+                      value={recurringDay}
+                      onChange={(event) => setRecurringDay(event.target.value ? Number(event.target.value) : '')}
+                      disabled={scheduleLoading || updatePeriodSchedule.isPending}
+                      className="w-full h-9 px-3 text-sm rounded-lg border border-slate-200 bg-white disabled:bg-slate-50"
+                    >
+                      <option value="">Select a day (1–28)</option>
+                      {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
+                        <option key={day} value={day}>{day}{day === 1 ? 'st' : day === 2 ? 'nd' : day === 3 ? 'rd' : 'th'} of each month</option>
+                      ))}
+                    </select>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => void handleSaveRecurringDay()}
+                    disabled={
+                      scheduleLoading || updatePeriodSchedule.isPending || typeof recurringDay !== 'number' ||
+                      recurringDay === periodSchedule?.recurringDayOfMonth
+                    }
+                  >
+                    {updatePeriodSchedule.isPending ? 'Saving…' : 'Save cutoff day'}
+                  </Button>
+                  {periodSchedule?.recurringDayOfMonth && (
+                    <span className="text-xs text-slate-500 sm:ml-auto">
+                      Current setting: day {periodSchedule.recurringDayOfMonth} each month
+                    </span>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Next Period Effective-Date Notice */}
           <div className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/70 text-xs text-blue-900 flex items-start gap-2.5">
             <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
@@ -749,18 +822,14 @@ export function CommissionConfigPage() {
               </Table>
             </CardContent>
           </Card>
-        </div>
-      )}
 
-      {/* TAB 2: PERIODS & TARGETS (Director & Manager only) */}
-      {canEditConfig && activeTab === 'targets' && (
-        <CommissionPeriodsAndTargetsTab
-          periods={periods}
-          selectedPeriodId={selectedPeriodId}
-          onSelectPeriod={setSelectedPeriodId}
-          canEditConfig={canEditConfig}
-          canManageTargets={canManageTargets}
-        />
+          <CommissionSalesTargetsPanel
+            periods={periods}
+            selectedPeriodId={selectedPeriodId}
+            onSelectPeriod={setSelectedPeriodId}
+            canManageTargets={canManageTargets}
+          />
+        </div>
       )}
 
       {canReviewInFinance && (
