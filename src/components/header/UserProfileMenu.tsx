@@ -7,7 +7,6 @@ import {
   Palette,
   ExternalLink,
   Building,
-  Percent,
   CreditCard,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
@@ -178,20 +177,6 @@ export function UserProfileMenu({ className }: UserProfileMenuProps) {
               </Link>
             )}
 
-            {currentUser.role === 'DIRECTOR' && (
-              <Link
-                to="/?tab=settings&section=tax"
-                onClick={() => setIsOpen(false)}
-                className="flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-700 rounded-lg hover:bg-slate-100/90 transition-colors group"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Percent className="h-4 w-4 text-slate-500 group-hover:text-primary transition-colors" />
-                  <span>Global Tax Configuration</span>
-                </div>
-                <span className="text-[10px] text-slate-400 font-sans">Settings</span>
-              </Link>
-            )}
-
             <Link
               to="/?tab=settings&section=appearance"
               onClick={() => setIsOpen(false)}
@@ -221,7 +206,7 @@ export function UserProfileMenu({ className }: UserProfileMenuProps) {
               <ExternalLink className="h-3 w-3 text-rose-400 group-hover:text-rose-600 opacity-70 group-hover:opacity-100 transition-all" />
             </button>
             <p className="px-3 pb-1 text-[10px] text-slate-400">
-              Signs out and redirects to the Login portal to select a role.
+              Signs out and returns to the secure login page.
             </p>
           </div>
         </div>

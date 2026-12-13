@@ -22,7 +22,7 @@ const channels = [
 ] as const;
 
 const axisTick = { fill: '#64748B', fontSize: 11 };
-const chartMargin = { top: 14, right: 12, bottom: 0, left: 0 };
+const chartMargin = { top: 8, right: 8, bottom: 0, left: 0 };
 const numberFormat = new Intl.NumberFormat('en-LK');
 const compactFormat = new Intl.NumberFormat('en-LK', {
   notation: 'compact', maximumFractionDigits: 1,
@@ -58,42 +58,37 @@ export function CommercialRevenueChart({ points, revenue, className }: Commercia
   const posGradient = `${chartId}-pos`;
   const activityKey = channel === 'total' ? 'orders' : channel === 'b2b' ? 'b2bOrders' : 'posOrders';
   const activityLabel = channel === 'total' ? 'Issued invoices + POS sales' : channel === 'b2b' ? 'Issued invoices' : 'POS sales';
-  const hasActivity = points.length > 0 && points.every((point) => Number.isFinite(point[activityKey]));
-  const activityTotal = hasActivity
-    ? points.reduce((sum, point) => sum + point[activityKey]!, 0)
-    : null;
   const selectedRevenue = channel === 'total' ? revenue.value : channel === 'b2b' ? revenue.b2bValue : revenue.posValue;
   // Keep scales stable across channel switches. Each bar represents its own API value.
   const revenueMin = Math.min(0, ...points.flatMap((point) => [point.b2b, point.pos]));
   const revenueMax = Math.max(1, ...points.flatMap((point) => [point.b2b, point.pos]));
-  const activityMax = Math.max(1, ...points.map((point) => point.orders));
 
   return (
-    <section aria-labelledby={headingId} className={cn('min-w-0 overflow-hidden rounded-3xl border border-indigo-100 bg-white shadow-sm', className)}>
-      <div className="bg-gradient-to-br from-indigo-50/80 via-white to-teal-50/60 p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+    <section aria-labelledby={headingId} className={cn('min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm', className)}>
+      <div className="border-b border-slate-100 bg-gradient-to-r from-slate-50 via-white to-indigo-50/50 px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm"><BarChart3 className="h-5 w-5" /></span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm"><BarChart3 className="h-4 w-4" /></span>
             <div className="min-w-0">
-              <h2 id={headingId} className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">Commercial revenue</h2>
-              <p className="mt-1 max-w-sm text-xs leading-relaxed text-slate-500">Net invoiced B2B revenue and net Showroom POS sales</p>
+              <h2 id={headingId} className="text-sm font-bold tracking-tight text-slate-900 sm:text-base">Commercial revenue</h2>
+              <p className="mt-0.5 max-w-sm text-xs leading-relaxed text-slate-500">Net invoiced B2B revenue and net Showroom POS sales</p>
             </div>
           </div>
-          <div role="group" aria-label="Revenue channel" className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-200/80 bg-white/80 p-1">
+          <div role="group" aria-label="Revenue channel" className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
             {channels.map((tab) => (
               <button key={tab.id} type="button" aria-pressed={channel === tab.id} onClick={() => setChannel(tab.id)}
-                className={cn('rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2', channel === tab.id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900')}>
+                className={cn('rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 sm:px-3 sm:text-xs', channel === tab.id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900')}>
                 {tab.label}
               </button>
             ))}
           </div>
         </div>
-        <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <div>
             <p className="text-xs font-medium text-slate-500">{channels.find((tab) => tab.id === channel)?.label} · period revenue</p>
-            <p className="mt-1 break-words text-2xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-3xl">{formatCurrency(selectedRevenue)}</p>
+            <p className="mt-0.5 break-words text-xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-2xl">{formatCurrency(selectedRevenue)}</p>
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium text-slate-600" aria-label="Revenue legend">
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5 pb-1 text-[11px] font-medium text-slate-600 sm:text-xs" aria-label="Revenue legend">
             {channel !== 'pos' && <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded bg-indigo-500" />B2B Field Sales</span>}
             {channel !== 'b2b' && <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded bg-teal-600" />Showroom POS</span>}
           </div>
@@ -101,9 +96,9 @@ export function CommercialRevenueChart({ points, revenue, className }: Commercia
       </div>
 
       {points.length > 0 ? (
-        <div className="px-2 pb-2 pt-4 sm:px-4">
+        <div className="px-2 pb-2 pt-2 sm:px-4">
           <p className="mb-1 pl-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Revenue · LKR</p>
-          <div className="h-[250px] min-w-0 sm:h-[285px]" role="img" aria-label="Revenue by date. Exact values are available in View chart data.">
+          <div className="h-[190px] min-w-0 sm:h-[210px]" role="img" aria-label="Revenue by date. Exact values and sales counts are available in View chart data.">
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={points} margin={chartMargin} barGap={2} accessibilityLayer>
                 <defs>
@@ -120,25 +115,6 @@ export function CommercialRevenueChart({ points, revenue, className }: Commercia
             </ResponsiveContainer>
           </div>
 
-          <div className="mt-3 border-t border-slate-100 pt-4">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-3">
-              <p className="flex items-center gap-2 text-xs font-semibold text-slate-600"><span className="h-2 w-2 rounded-sm bg-amber-500" />{activityLabel}</p>
-              <span className="text-xs font-semibold tabular-nums text-amber-700">{activityTotal == null ? 'Count unavailable' : `${numberFormat.format(activityTotal)} total`}</span>
-            </div>
-            {hasActivity ? (
-              <div className="h-[100px] min-w-0" role="img" aria-label={`${activityLabel} by date, on a separate count scale`}>
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <BarChart data={points} margin={chartMargin} accessibilityLayer>
-                    <CartesianGrid vertical={false} stroke="#F1F5F9" />
-                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} minTickGap={30} height={32} tickMargin={10} />
-                    <YAxis domain={[0, activityMax]} allowDecimals={false} axisLine={false} tickLine={false} tick={axisTick} width={58} tickCount={3} />
-                    <Tooltip cursor={{ fill: '#FFFBEB' }} content={<RevenueTooltip channel={channel} />} />
-                    <Bar dataKey={activityKey} fill="#D97706" radius={[3, 3, 0, 0]} maxBarSize={18} isAnimationActive={false} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : <p className="px-3 py-5 text-xs text-slate-500">Activity counts are unavailable for this selection.</p>}
-          </div>
         </div>
       ) : <p role="status" className="px-6 py-20 text-center text-sm text-slate-500">No chart data is available for this period.</p>}
 
