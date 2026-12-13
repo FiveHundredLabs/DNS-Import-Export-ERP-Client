@@ -1,0 +1,9 @@
+{
+  "name": "io.dns500.barcode",
+  "description": "DNS ERP barcode printing",
+  "path": "DnsBarcodePrint.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://geehhggiefoholpnfahlfehejkkgdcgc/"
+  ]
+}

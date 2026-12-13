@@ -1,3 +1,4 @@
+import { printerService } from '../../../services/PrinterService';
 import React, { useState, useMemo } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../../../components/ui/dialog';
 import { Button } from '../../../components/ui/button';
@@ -125,40 +126,18 @@ export const DeliveryNoteBarcodeModal: React.FC<DeliveryNoteBarcodeModalProps> =
   }, [allStickers, startIndex, endIndex]);
 
   // Handle browser printing
-  const triggerPrint = (jobDescription: string) => {
-    if (allStickers.length === 0) {
-      toast.error('No barcode stickers to print');
-      return;
-    }
-    toast.info(`Preparing print job: ${jobDescription}...`);
+  const printUnits = async (productId?: string, barcode?: string) => {
+    const labels = items.filter(item => !productId || item.productId === productId)
+      .flatMap(item => (item.unitBarcodes ?? []).filter(code => !barcode || barcode === code)
+        .map(unitBarcode => ({ productName: item.productName, sku: item.sku, unitBarcode })));
+    if (!labels.length) return toast.error('No barcode stickers to print.');
     setIsPrinting(true);
-    setTimeout(() => {
-      window.print();
-      setIsPrinting(false);
-    }, 300);
+    try { await printerService.printBarcodeStickers(labels); }
+    finally { setIsPrinting(false); }
   };
-
-  // Bulk print all
-  const handleBulkPrintAll = () => {
-    setSelectedProductFilter('ALL');
-    setSingleBarcodeFilter(null);
-    triggerPrint(`All ${items.reduce((s, i) => s + i.unitBarcodes.length, 0)} Delivery Barcode Stickers`);
-  };
-
-  // Item-wise print
-  const handlePrintCurrentItem = (productId: string) => {
-    setSelectedProductFilter(productId);
-    setSingleBarcodeFilter(null);
-    setCurrentPage(1);
-    const item = items.find((i) => i.productId === productId);
-    triggerPrint(`${item?.productName || 'Item'} Barcode Stickers (${item?.unitBarcodes.length || 0} units)`);
-  };
-
-  // One-by-one print
-  const handlePrintSingleBarcode = (barcode: string) => {
-    setSingleBarcodeFilter(barcode);
-    triggerPrint(`Single Unit Barcode Sticker: ${barcode}`);
-  };
+  const handleBulkPrintAll = () => void printUnits();
+  const handlePrintCurrentItem = (productId: string) => void printUnits(productId);
+  const handlePrintSingleBarcode = (barcode: string) => void printUnits(undefined, barcode);
 
   // Reset to all
   const handleResetFilters = () => {

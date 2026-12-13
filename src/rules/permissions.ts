@@ -281,6 +281,7 @@ export function hasPermission(role: UserRole, permission: Permission): boolean {
 }
 
 export function canAccessRoute(role: UserRole, path: string): boolean {
+  if (path.toLowerCase().replace(/\/+$/, '') === '/settings/barcode-printer') return role === 'STOCK_KEEPER' || role === 'STOCK_MANAGER';
   // /my-performance is strictly for Sales Rep, Area Manager, Sales Manager, and Showroom Manager (not Cashier)
   if (path.startsWith('/my-performance')) {
     return (

@@ -1,3 +1,5 @@
+import { connectPrinter, stickerImage } from './barcodeBridge';
+import { toast } from 'sonner';
 import { encodeCode128, generateCode128SvgPath } from '../utils/code128';
 import { Quotation } from '../types/quotation';
 import { Payment } from '../types/payment';
@@ -55,55 +57,27 @@ export class ThermalPrinterService implements IPrinterService {
    */
   async printBarcodeStickers(stickers: BarcodeStickerData[]): Promise<boolean> {
     if (typeof window === 'undefined' || !stickers || stickers.length === 0) return false;
+    if (this.printing) { toast.info('A label job is already running.'); return false; }
+    this.printing = true;
+    let queued = 0;
     try {
-      // 1. Prepare clean, isolated printing iframe
-      let printFrame = document.getElementById('barcode-printer-iframe') as HTMLIFrameElement;
-      if (!printFrame) {
-        printFrame = document.createElement('iframe');
-        printFrame.id = 'barcode-printer-iframe';
-        printFrame.style.position = 'fixed';
-        printFrame.style.right = '0';
-        printFrame.style.bottom = '0';
-        printFrame.style.width = '0';
-        printFrame.style.height = '0';
-        printFrame.style.border = '0';
-        printFrame.style.visibility = 'hidden';
-        document.body.appendChild(printFrame);
+      const send = await connectPrinter(false);
+      for (const sticker of stickers) {
+        const image = await stickerImage(this.buildBarcodeStickerHtml([sticker]));
+        const reply = await send('print', undefined, image);
+        if (!reply.queued) throw Error('Windows did not acknowledge the label.');
+        queued++;
       }
-
-      const html = this.buildBarcodeStickerHtml(stickers);
-
-      const frameDoc = printFrame.contentWindow?.document || printFrame.contentDocument;
-      if (frameDoc) {
-        frameDoc.open();
-        frameDoc.write(html);
-        frameDoc.close();
-
-        setTimeout(() => {
-          printFrame.contentWindow?.focus();
-          printFrame.contentWindow?.print();
-        }, 250);
-        return true;
-      }
-
-      // Fallback to window.open if iframe is blocked
-      const printWindow = window.open('', '_blank', 'width=350,height=300');
-      if (!printWindow) return false;
-      printWindow.document.write(html);
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => {
-        printWindow.print();
-        printWindow.close();
-      }, 300);
+      toast.success(`${queued} label(s) queued.`);
       return true;
-    } catch (err) {
-      console.error('Failed to print 50mm x 30mm barcode stickers:', err);
+    } catch (error) {
+      toast.error(`${queued} of ${stickers.length} labels acknowledged. ${error instanceof Error ? error.message : 'Printing interrupted.'} Check the queue before reprinting.`);
       return false;
-    }
+    } finally { this.printing = false; }
   }
+  private printing = false;
 
-  private buildBarcodeStickerHtml(stickers: BarcodeStickerData[]): string {
+  buildBarcodeStickerHtml(stickers: BarcodeStickerData[]): string {
     const escapeHtml = (str: string = '') =>
       str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
