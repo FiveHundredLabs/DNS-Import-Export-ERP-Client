@@ -15,7 +15,6 @@ import {
   ShieldAlert,
   BarChart3,
   Settings,
-  HelpCircle,
   Search,
   X,
   Star,
@@ -36,7 +35,6 @@ import {
   Lock,
   SlidersHorizontal,
   CheckCircle2,
-  Percent,
   Layers,
   ArrowLeftRight,
   CheckSquare,
@@ -256,10 +254,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   const directorAdminItems: SidebarItem[] = [
     { id: 'credit-terms-settings', name: 'Default Credit Terms', path: '/?tab=settings&section=credit-terms', icon: CreditCard, category: 'admin' },
-    { id: 'tax-settings', name: 'Global Tax Configuration', path: '/?tab=settings&section=tax', icon: Percent, category: 'admin' },
     { id: 'theme', name: 'Theme & Appearance', path: '/?tab=settings&section=appearance', icon: Settings, category: 'admin' },
     { id: 'commissions-config', name: 'Commission Configuration', path: '/commissions', icon: Award, category: 'admin' },
-    { id: 'role-portal', name: 'Role Switcher Portal', path: '/login', icon: Users, category: 'admin' },
   ];
 
   const directorAllRawItems: SidebarItem[] = [
@@ -383,9 +379,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'reports', name: 'Enterprise Reports', path: '/reports', icon: BarChart3, category: 'reports', excludedRoles: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER', 'SALES_MANAGER', 'AREA_MANAGER', 'STOCK_MANAGER', 'STOCK_KEEPER', 'SHOWROOM_MANAGER'] },
     { id: 'credit-terms-settings', name: 'Default Credit Terms', path: '/?tab=settings&section=credit-terms', icon: CreditCard, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER'] },
     { id: 'commissions-config', name: 'Commission Configuration', path: '/commissions', icon: Award, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'FINANCE_MANAGER'] },
-    { id: 'tax-settings', name: 'Global Tax Configuration', path: '/?tab=settings&section=tax', icon: Percent, category: 'admin', directorOnly: true },
     { id: 'theme', name: 'Theme & Appearance', path: '/?tab=settings&section=appearance', icon: Settings, category: 'admin', directorOnly: true },
-    { id: 'role-portal', name: 'Role Switcher Portal', path: '/login', icon: Users, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER'] },
   ];
 
   // 6. Reports Suite — Direct Parity between Director & Manager
@@ -719,35 +713,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             </div>
           </div>
 
-          {/* Bottom Rail: Help & Support / Role Portal */}
-          <div className="flex flex-col items-center gap-2 w-full px-2 pt-2 border-t border-primary-foreground/15">
-            <NavLink
-              to="/login"
-              onClick={onClose}
-              title="Help & Role Portal"
-              aria-label="Help & Role Portal"
-              className={({ isActive }) =>
-                cn(
-                  'relative flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-xl transition-all duration-150 group',
-                  isActive
-                    ? 'bg-primary-foreground/20 text-primary-foreground shadow-xs'
-                    : 'text-primary-foreground/70 hover:bg-primary-foreground/12 hover:text-primary-foreground'
-                )
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  {isActive && (
-                    <span
-                      className="absolute -left-2 top-1/2 -translate-y-1/2 w-1 h-5 sm:h-6 rounded-r-full bg-primary-foreground shadow-xs"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <HelpCircle className="h-5 w-5 shrink-0 transition-transform duration-150 group-hover:scale-105" />
-                </>
-              )}
-            </NavLink>
-          </div>
         </div>
 
         {/* ========================================================================= */}

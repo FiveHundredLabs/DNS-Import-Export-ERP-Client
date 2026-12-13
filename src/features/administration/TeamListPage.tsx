@@ -696,6 +696,7 @@ export function TeamListPage() {
             ) : (
               filteredUsers.map((user) => {
                 const isSalesRepOrAreaMgr = isAreaApplicableRole(user.role);
+                const isSeededDirectorAdmin = user.role === "DIRECTOR";
                 const roleBadgeClass = getRoleBadgeClasses(user.role);
                 const formattedRole = user.role.replace(/_/g, " ");
 
@@ -796,42 +797,46 @@ export function TeamListPage() {
                           <Edit3 className="h-3.5 w-3.5" />
                         </Button>
 
-                        {/* Toggle Status (Active / Inactive) */}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleToggleStatus(user)}
-                          title={
-                            user.isActive
-                              ? "Deactivate Account"
-                              : "Activate Account"
-                          }
-                          className={`h-8 w-8 ${
-                            user.isActive
-                              ? "text-slate-400 hover:text-amber-600 hover:bg-amber-50"
-                              : "text-slate-400 hover:text-emerald-600 hover:bg-emerald-50"
-                          }`}
-                        >
-                          {user.isActive ? (
-                            <XCircle className="h-3.5 w-3.5" />
-                          ) : (
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                          )}
-                        </Button>
+                        {!isSeededDirectorAdmin && (
+                          <>
+                            {/* Toggle Status (Active / Inactive) */}
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleToggleStatus(user)}
+                              title={
+                                user.isActive
+                                  ? "Deactivate Account"
+                                  : "Activate Account"
+                              }
+                              className={`h-8 w-8 ${
+                                user.isActive
+                                  ? "text-slate-400 hover:text-amber-600 hover:bg-amber-50"
+                                  : "text-slate-400 hover:text-emerald-600 hover:bg-emerald-50"
+                              }`}
+                            >
+                              {user.isActive ? (
+                                <XCircle className="h-3.5 w-3.5" />
+                              ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
 
-                        {/* Soft Delete User */}
-                        <ConfirmButton
-                          variant="ghost"
-                          size="icon"
-                          confirmTitle="Delete User Account?"
-                          confirmMessage={`Are you sure you want to deactivate and remove ${user.name}? This will revoke all active sessions.`}
-                          confirmLabel="Delete User"
-                          confirmVariant="destructive"
-                          onConfirm={() => handleDeleteUser(user.id, user.name)}
-                          className="h-8 w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </ConfirmButton>
+                            {/* Soft Delete User */}
+                            <ConfirmButton
+                              variant="ghost"
+                              size="icon"
+                              confirmTitle="Delete User Account?"
+                              confirmMessage={`Are you sure you want to deactivate and remove ${user.name}? This will revoke all active sessions.`}
+                              confirmLabel="Delete User"
+                              confirmVariant="destructive"
+                              onConfirm={() => handleDeleteUser(user.id, user.name)}
+                              className="h-8 w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </ConfirmButton>
+                          </>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
