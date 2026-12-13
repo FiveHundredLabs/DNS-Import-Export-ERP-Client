@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "DNS ERP Barcode Printing",
+  "version": "1.0.0",
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://dns500.residuesolution.io/*"
+    ]
+  },
+  "host_permissions": [
+    "https://dns500api.residuesolution.io/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxB0aNJuHV/hU9paGdyDN7X9iXyPyHW2FB5DdlOuCl5TOTm/Zbs6OlahryfDhM+UsPsB3BTzJ3n5KcXhDk9h9doukpunNddT2JgdfGt899lmcuEn9qBsjMDMPxHkPKmVik1CUzzW6YdBhbOrEBEXK6P5RkvBNmgMqtHpjnNhnVCYehsXa6V0vwJl5FnI/XcgFnjdOFbYKDL3hNL+pdhsDmHWCi1FoYvQGw4WarW2zvQMeB9HKZupMdIysTXTyYwepNJZqyby1//AVKGko2YSlyFN3HR5c0JxBoh0DkP+DJtyl83lVY7WExt3Lkv/D0UpwumGQgd9G+F8oaGmqrUKXrwIDAQAB"
+}

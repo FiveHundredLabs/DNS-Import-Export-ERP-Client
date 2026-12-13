@@ -486,6 +486,9 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
   const isManagerOrDirector = user?.role === 'MANAGER' || user?.role === 'DIRECTOR';
   const canVerifyPhysical = isStockManager || isManagerOrDirector;
   const canApproveCommercial = isFinanceManager; // Strictly Finance side only; Directors and Managers cannot execute Finance approval
+  const isStockManagerApproved =
+    grn?.stockManagerApproval?.status === 'APPROVED' ||
+    ['APPROVED', 'COSTED', 'PRICED'].includes(grn?.status ?? '');
   const isFinanceRole = isFinanceManager || isFinanceOfficer;
   const canEditDraft = ['STOCK_KEEPER', 'STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(user?.role || '');
 
@@ -636,7 +639,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               className="gap-1.5 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border-slate-300 shadow-2xs"
             >
               <Printer className="h-3.5 w-3.5 text-slate-600" />
-              <span>Print GRN (A4)</span>
+              <span>{isStockManagerApproved ? 'Print Approved GRN (A4)' : 'Preview GRN (A4)'}</span>
             </Button>
 
             {/* Unit Barcodes Button */}
