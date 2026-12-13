@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { GRNService } from '../services/GRNService';
@@ -7,6 +7,14 @@ import { PrintableGRN } from '../features/inventory/PrintableGRN';
 import { GRNDetailPage } from '../features/inventory/GRNDetailPage';
 import { PurchasingGRNDetailPage } from '../features/purchasing/PurchasingGRNDetailPage';
 import { GRN } from '../types/inventory';
+import { grnsApi } from '../api/grns/grns.api';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+const renderWithQueryClient = (node: React.ReactNode) => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    {node}
+  </QueryClientProvider>,
+);
 
 vi.mock('../hooks/useAuth', () => ({
   useAuth: () => ({
@@ -29,7 +37,9 @@ const mockGRNRecord: GRN = {
   status: 'APPROVED',
   totalValue: 75000,
   receivedById: 'Nimal Perera',
-  approvedById: 'Sunil Weerasinghe',
+    approvedById: 'usr-stock-manager',
+    approvedByName: 'Sunil Weerasinghe',
+    approvedAt: '2026-12-10T10:00:00.000Z',
   items: [
     {
       productId: 'prod-01',
@@ -70,6 +80,10 @@ vi.mock('../hooks/useGRN', () => ({
     grnService: mockGrnServiceInstance,
   }),
 }));
+
+beforeEach(() => {
+  vi.spyOn(grnsApi, 'getById').mockResolvedValue(mockGRNRecord);
+});
 
 describe('Batch 1 — BR-01 & BR-02 GRN PO Enforcement and Official Printing', () => {
   it('enforces BR-01: rejects GRN creation when no Purchase Order is linked', async () => {
@@ -121,7 +135,7 @@ describe('Batch 1 — BR-01 & BR-02 GRN PO Enforcement and Official Printing', (
   });
 
   it('renders PrintableGRN component with certified document metadata and line items (BR-02)', () => {
-    render(
+    const { container } = render(
       <PrintableGRN
         grn={mockGRNRecord}
         open={true}
@@ -129,19 +143,20 @@ describe('Batch 1 — BR-01 & BR-02 GRN PO Enforcement and Official Printing', (
       />
     );
 
-    expect(screen.getByText('Official Goods Received Note — Print Preview')).toBeTruthy();
-    expect(screen.getByText('DNS Import & Export (Pvt) Ltd')).toBeTruthy();
-    expect(screen.getByText('GRN-2026-TEST01')).toBeTruthy();
-    expect(screen.getByText('PO-2026-001')).toBeTruthy();
-    expect(screen.getByText('Schneider Electric Lanka (Pvt) Ltd')).toBeTruthy();
-    expect(screen.getByText('Schneider Acti9 32A MCB')).toBeTruthy();
-    expect(screen.getByText('Received & Counted By')).toBeTruthy();
-    expect(screen.getByText('Verified & Approved By')).toBeTruthy();
-    expect(screen.getByText('Accounts Payable Entry')).toBeTruthy();
+    expect(screen.getByText('GRN document preview')).toBeTruthy();
+    expect(screen.getAllByText('DNS IMPORT & EXPORT (PVT) LTD.').length).toBeGreaterThan(0);
+    const preview = within(document.querySelector('[aria-label="GRN print preview"]')!);
+    expect(preview.getAllByText('GRN-2026-TEST01').length).toBeGreaterThan(0);
+    expect(preview.getByText('PO-2026-001')).toBeTruthy();
+    expect(preview.getByText('Schneider Electric Lanka (Pvt) Ltd')).toBeTruthy();
+    expect(preview.getByText('Schneider Acti9 32A MCB')).toBeTruthy();
+    expect(preview.getByText('Received and recorded by')).toBeTruthy();
+    expect(preview.getByText('Stock Manager approval')).toBeTruthy();
+    expect(preview.getByText(/Stock Manager approved ·/i)).toBeTruthy();
   });
 
   it('renders Print GRN (A4) action button in GRNDetailPage', async () => {
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/inventory/grn/GRN-2026-TEST01']}>
         <Routes>
           <Route path="/inventory/grn/:id" element={<GRNDetailPage />} />
@@ -149,12 +164,12 @@ describe('Batch 1 — BR-01 & BR-02 GRN PO Enforcement and Official Printing', (
       </MemoryRouter>
     );
 
-    const printButton = await screen.findByRole('button', { name: /Print GRN \(A4\)/i });
+    const printButton = await screen.findByRole('button', { name: /Print (?:Approved )?GRN \(A4\)/i });
     expect(printButton).toBeTruthy();
   });
 
   it('renders Print GRN (A4) action button in PurchasingGRNDetailPage', async () => {
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/purchasing/grn/GRN-2026-TEST01']}>
         <Routes>
           <Route path="/purchasing/grn/:id" element={<PurchasingGRNDetailPage />} />
@@ -162,7 +177,7 @@ describe('Batch 1 — BR-01 & BR-02 GRN PO Enforcement and Official Printing', (
       </MemoryRouter>
     );
 
-    const printButton = await screen.findByRole('button', { name: /Print GRN \(A4\)/i });
+    const printButton = await screen.findByRole('button', { name: /Print (?:Approved )?GRN \(A4\)/i });
     expect(printButton).toBeTruthy();
   });
 
@@ -174,7 +189,7 @@ describe('Batch 1 — BR-01 & BR-02 GRN PO Enforcement and Official Printing', (
       return null;
     }
 
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/purchasing/grn/GRN-2026-TEST01']}>
         <LocationWatcher />
         <Routes>
@@ -199,7 +214,7 @@ describe('Batch 1 — BR-01 & BR-02 GRN PO Enforcement and Official Printing', (
       return null;
     }
 
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/inventory/grn/GRN-2026-TEST01']}>
         <LocationWatcher />
         <Routes>

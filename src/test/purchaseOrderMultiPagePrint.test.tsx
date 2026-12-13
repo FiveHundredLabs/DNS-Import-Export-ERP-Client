@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { PurchaseOrder, PurchaseOrderItem } from '../types/purchasing';
 import { paginatePurchaseOrder } from '../features/purchasing/utils/purchaseOrderPaginator';
@@ -87,24 +87,22 @@ function generateMockPO(
 }
 
 describe('Purchase Order Multi-Page A4 Printing & Document Architecture', () => {
-  // 1. Requirement 1: PO Status absence from printable document
-  describe('1. PO Status Display in Printable Document', () => {
-    it('omits PO status badges such as PENDING APPROVAL or APPROVED from the printable document', () => {
+  describe('Purchase order document information', () => {
+    it('shows the actual PO state and supplier details in the document', () => {
       const pendingPO = generateMockPO(3, { status: 'PENDING_APPROVAL' });
-      const { container } = render(
+      render(
         <MemoryRouter>
           <StandardPurchaseOrderTemplate purchaseOrder={pendingPO} />
         </MemoryRouter>
       );
 
-      // The status badge text "PENDING APPROVAL" must NOT be rendered in the document
-      expect(screen.queryByText(/PENDING APPROVAL/i)).not.toBeInTheDocument();
-      // Ensure PO number and vendor info are preserved
-      expect(screen.getByText(pendingPO.poNumber)).toBeInTheDocument();
-      expect(screen.getAllByText('Siemens Lanka Industrial Automation Ltd').length).toBeGreaterThan(0);
+      const preview = within(document.querySelector('[aria-label="Purchase order preview"]')!);
+      expect(preview.getByText('PENDING APPROVAL')).toBeInTheDocument();
+      expect(preview.getAllByText(pendingPO.poNumber).length).toBeGreaterThan(0);
+      expect(preview.getAllByText('Siemens Lanka Industrial Automation Ltd').length).toBeGreaterThan(0);
     });
 
-    it('does not display DRAFT or REJECTED status badges in the printable output', () => {
+    it('shows the company branding from the shared document configuration', () => {
       const draftPO = generateMockPO(3, { status: 'DRAFT' });
       render(
         <MemoryRouter>
@@ -112,9 +110,10 @@ describe('Purchase Order Multi-Page A4 Printing & Document Architecture', () => 
         </MemoryRouter>
       );
 
-      // Status badge is absent
-      expect(screen.queryByText(/DRAFT/i)).not.toBeInTheDocument();
-      expect(screen.getByText(draftPO.poNumber)).toBeInTheDocument();
+      const preview = within(document.querySelector('[aria-label="Purchase order preview"]')!);
+      expect(preview.getAllByText(/DNS IMPORT & EXPORT \(PVT\) LTD\./i).length).toBeGreaterThan(0);
+      expect(preview.getByText(/dnsimportnexport@gmail\.com/i)).toBeInTheDocument();
+      expect(preview.getAllByText(draftPO.poNumber).length).toBeGreaterThan(0);
     });
   });
 
@@ -216,19 +215,20 @@ describe('Purchase Order Multi-Page A4 Printing & Document Architecture', () => 
   describe('3. StandardPurchaseOrderTemplate Rendering', () => {
     it('renders column headers on every continuation page that has products', () => {
       const po = generateMockPO(25);
-      render(
+      const { container } = render(
         <MemoryRouter>
           <StandardPurchaseOrderTemplate purchaseOrder={po} />
         </MemoryRouter>
       );
 
-      // Table headers "Product / SKU & Description" should appear on every page with products
-      const tableHeaders = screen.getAllByText('Product / SKU & Description');
+      // Table column headings repeat on the first page and continuation pages.
+      const preview = within(container.querySelector('[aria-label="Purchase order preview"]')!);
+      const tableHeaders = preview.getAllByRole('columnheader', { name: 'Description' });
       expect(tableHeaders.length).toBeGreaterThanOrEqual(2);
 
       // Check page badges
-      expect(screen.getAllByText(/Page 1 of/i).length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText(/Page 2 of/i).length).toBeGreaterThanOrEqual(1);
+      expect(preview.getAllByText(/Page 1 of/i).length).toBeGreaterThanOrEqual(1);
+      expect(preview.getAllByText(/Page 2 of/i).length).toBeGreaterThanOrEqual(1);
     });
 
     it('displays the financial summary and grand total only once at the end', () => {
@@ -240,25 +240,27 @@ describe('Purchase Order Multi-Page A4 Printing & Document Architecture', () => 
       );
 
       // Grand total should only appear once
-      const grandTotalLabels = screen.getAllByText(/Grand Total \(LKR\):/i);
+      const preview = within(document.querySelector('[aria-label="Purchase order preview"]')!);
+      const grandTotalLabels = preview.getAllByText(/^Total$/i);
       expect(grandTotalLabels.length).toBe(1);
 
       // Order Notes should only appear once
-      const orderNotesLabels = screen.getAllByText(/Order Notes:/i);
+      const orderNotesLabels = preview.getAllByText(/^Notes$/i);
       expect(orderNotesLabels.length).toBe(1);
     });
 
     it('renders signature blocks with proper authorization status without fabricating signatures', () => {
       // 1. Unapproved PO
       const unapprovedPO = generateMockPO(5, { status: 'PENDING_APPROVAL' });
-      const { unmount } = render(
+      const { unmount, container } = render(
         <MemoryRouter>
           <StandardPurchaseOrderTemplate purchaseOrder={unapprovedPO} />
         </MemoryRouter>
       );
 
-      expect(screen.getByText('Pending Authorization')).toBeInTheDocument();
-      expect(screen.queryByText(/Digitally Signed & Approved/i)).not.toBeInTheDocument();
+      const pendingPreview = within(container.querySelector('[aria-label="Purchase order preview"]')!);
+      expect(pendingPreview.getAllByText('Pending approval').length).toBeGreaterThan(0);
+      expect(pendingPreview.queryByText(/Digitally approved/i)).not.toBeInTheDocument();
       unmount();
 
       // 2. Approved PO
@@ -267,14 +269,15 @@ describe('Purchase Order Multi-Page A4 Printing & Document Architecture', () => 
         approvedByName: 'Ruwan Wijesinghe (Operations Manager)',
         approvedAt: '2026-10-26T14:30:00Z',
       });
-      render(
+      const { container: approvedContainer } = render(
         <MemoryRouter>
           <StandardPurchaseOrderTemplate purchaseOrder={approvedPO} />
         </MemoryRouter>
       );
 
-      expect(screen.getByText('Ruwan Wijesinghe (Operations Manager)')).toBeInTheDocument();
-      expect(screen.getByText(/Digitally Signed & Approved/i)).toBeInTheDocument();
+      const approvedPreview = within(approvedContainer.querySelector('[aria-label="Purchase order preview"]')!);
+      expect(approvedPreview.getByText('Ruwan Wijesinghe (Operations Manager)')).toBeInTheDocument();
+      expect(approvedPreview.getByText(/Digitally approved/i)).toBeInTheDocument();
     });
   });
 
@@ -290,8 +293,7 @@ describe('Purchase Order Multi-Page A4 Printing & Document Architecture', () => 
 
       // Toolbar indicates multi-page A4
       expect(screen.getByText(/Pages \(A4\)/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Print A4/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Export PDF/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Print \/ Save PDF/i })).toBeInTheDocument();
     });
   });
 

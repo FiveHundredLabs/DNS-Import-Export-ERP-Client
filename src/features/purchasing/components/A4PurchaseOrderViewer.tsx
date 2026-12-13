@@ -2,11 +2,9 @@ import React, { useState, useRef, useEffect } from 'react';
 import { PurchaseOrder } from '../../../types/purchasing';
 import { StandardPurchaseOrderTemplate } from './StandardPurchaseOrderTemplate';
 import { paginatePurchaseOrder } from '../utils/purchaseOrderPaginator';
-import { pdfService } from '../../../services/PdfService';
 import { Button } from '../../../components/ui/button';
 import {
   Printer,
-  Download,
   FileText,
   ArrowLeft,
   Layers,
@@ -76,10 +74,6 @@ export function A4PurchaseOrderViewer({
 
   const handlePrint = () => {
     window.print();
-  };
-
-  const handleDownloadPdf = () => {
-    pdfService.downloadPurchaseOrderPdf(purchaseOrder);
   };
 
   return (
@@ -180,7 +174,7 @@ export function A4PurchaseOrderViewer({
               </button>
             </div>
 
-            {/* Print & PDF Export */}
+            {/* Browser print can send to a printer or save this template as PDF. */}
             <Button
               variant="outline"
               size="sm"
@@ -188,17 +182,7 @@ export function A4PurchaseOrderViewer({
               className="gap-1.5 text-xs font-semibold bg-white hover:bg-slate-50 border-slate-300"
             >
               <Printer className="h-3.5 w-3.5 text-slate-600" />
-              <span>Print A4</span>
-            </Button>
-
-            <Button
-              variant="default"
-              size="sm"
-              onClick={handleDownloadPdf}
-              className="gap-1.5 text-xs font-semibold bg-primary hover:bg-primary-hover text-primary-foreground shadow-xs"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Export PDF</span>
+              <span>Print / Save PDF</span>
             </Button>
           </div>
         </div>
