@@ -5,32 +5,25 @@ import { useAuth } from '../../hooks/useAuth';
 import { useQuotations } from '../../hooks/useQuotations';
 import { quotationsApi } from '../../api/quotations/quotations.api';
 import { whatsAppService } from '../../services/WhatsAppService';
-import { printerService } from '../../services/PrinterService';
-import { pdfService } from '../../services/PdfService';
 import { Quotation } from '../../types/quotation';
+import type { QuotationDocumentData } from '../../api/quotations/quotations.types';
 import { QuotationStatusBadge } from './QuotationStatusBadge';
+import { QuotationPrintDocument, printQuotationDocument } from './QuotationPrintDocument';
 import { toast } from 'sonner';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { ConfirmButton } from '../../components/ui/confirm-button';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../../components/ui/dialog';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatDate } from '../../utils/formatters';
 import {
-  FileSpreadsheet,
   ArrowLeft,
   Share2,
   Printer,
-  Download,
   ShoppingCart,
   CheckCircle,
   XCircle,
   Clock,
   Send,
   Edit,
-  ShieldCheck,
-  Building2,
-  User,
   AlertTriangle,
 } from 'lucide-react';
 
@@ -48,6 +41,7 @@ export function QuotationDetailPage() {
   } = useQuotations();
 
   const [quotation, setQuotation] = useState<Quotation | null>(null);
+  const [printData, setPrintData] = useState<QuotationDocumentData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isConverting, setIsConverting] = useState(false);
@@ -87,16 +81,29 @@ export function QuotationDetailPage() {
     try {
       setLoading(true);
       setError(null);
-      const data = await quotationsApi.getById(id);
-      if (!data) {
+      const data = await quotationsApi.getDocumentData(id);
+      if (!data.quotation) {
         setError('Quotation document not found.');
       } else {
-        setQuotation(data);
+        setQuotation(data.quotation);
+        setPrintData(data);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load quotation.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handlePrintQuotation = async () => {
+    if (!printData) {
+      toast.error('Quotation document details are not available yet.');
+      return;
+    }
+    try {
+      await printQuotationDocument();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Quotation could not be opened for printing.');
     }
   };
 
@@ -198,22 +205,11 @@ export function QuotationDetailPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => printerService.printQuotation(quotation)}
+            onClick={() => void handlePrintQuotation()}
             className="text-xs gap-1.5 text-slate-700"
           >
             <Printer className="h-3.5 w-3.5 text-slate-500" />
-            Print
-          </Button>
-
-          {/* PDF Download Button */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => pdfService.downloadQuotationPdf(quotation)}
-            className="text-xs gap-1.5 text-slate-700"
-          >
-            <Download className="h-3.5 w-3.5 text-slate-500" />
-            Download PDF
+            Print / Save PDF
           </Button>
 
           {/* Edit (if DRAFT) */}
@@ -357,195 +353,14 @@ export function QuotationDetailPage() {
         </div>
       )}
 
-      {/* Main Quotation Document Container */}
-      <Card className="shadow-sm border border-slate-200 bg-white">
-        <CardContent className="p-4 sm:p-8 space-y-6">
-          {/* Document Header */}
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-6">
-            <div className="flex items-start gap-3.5">
-              <div className="h-12 w-12 rounded-lg bg-white border border-slate-200 p-1 shadow-2xs flex items-center justify-center shrink-0 overflow-hidden">
-                <img src="/logo.png" alt="DNS Logo" className="h-full w-full object-contain" />
-              </div>
-              <div>
-                <h2 className="text-2xl font-semibold text-slate-900 tracking-tight">DNS IMPORT & EXPORT (PVT) LTD</h2>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Authorized Electrical, Automation & Industrial Wholesale Distributor
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                142 First Cross Street, Colombo 11, Sri Lanka | Tel: +94 11 234 5678
-              </p>
-              <p className="text-xs text-slate-400">VAT Registration No: 109847291-7000</p>
-            </div>
-            </div>
-
-            <div className="text-left sm:text-right space-y-1">
-              <span className="text-xs font-medium text-slate-500 block">
-                Official Commercial Document
-              </span>
-              <div className="text-xl font-semibold font-mono text-primary tabular-nums whitespace-nowrap shrink-0">
-                {quotation.quotationNumber}
-              </div>
-              <div className="pt-1 shrink-0">
-                <QuotationStatusBadge status={quotation.status} />
-              </div>
-              <div className="text-xs text-slate-500 pt-2">
-                <span>Date Issued: </span>
-                <strong className="text-slate-700 font-medium">{formatDate(quotation.createdAt)}</strong>
-              </div>
-              <div className="text-xs text-rose-600">
-                <span>Valid Until: </span>
-                <strong className="font-semibold">{quotation.validUntil}</strong>
-              </div>
-              {quotation.creditDays !== undefined && (
-                <div className="text-xs text-slate-600">
-                  <span>Credit Terms: </span>
-                  <strong className="font-semibold text-slate-800">{quotation.creditDays} Days</strong>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Customer & Rep Meta Box */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-lg bg-slate-50/80 border border-slate-200 p-4 text-xs">
-            <div>
-              <div className="flex items-center gap-1.5 font-medium text-xs text-slate-500 mb-1">
-                <Building2 className="h-3.5 w-3.5 text-primary" />
-                Quoted Customer / Dealer
-              </div>
-              <h4 className="font-semibold text-slate-900 text-sm">{quotation.customerNameSnapshot}</h4>
-              <p className="text-slate-500 mt-0.5">Dealer Code: <span className="font-mono">{quotation.customerCodeSnapshot}</span></p>
-              {quotation.customerAddressSnapshot && (
-                <p className="text-slate-600 mt-0.5">{quotation.customerAddressSnapshot}</p>
-              )}
-              <p className="text-slate-600 mt-0.5">Contact: {quotation.customerPhoneSnapshot}</p>
-            </div>
-
-            <div className="sm:text-right">
-              <div className="flex items-center gap-1.5 font-medium text-xs text-slate-500 mb-1 sm:justify-end">
-                <User className="h-3.5 w-3.5 text-primary" />
-                Sales Representative
-              </div>
-              <h4 className="font-semibold text-slate-900 text-sm">{quotation.salesRepNameSnapshot}</h4>
-              <p className="text-slate-500 mt-0.5">Commercial Sales Division</p>
-              <p className="text-slate-500 mt-0.5">Ref: Territory Western Central</p>
-            </div>
-          </div>
-
-          {/* Line Items Snapshot Table */}
-          <div className="rounded-lg border border-slate-200 overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-slate-50">
-                  <TableHead className="w-12 text-center">#</TableHead>
-                  <TableHead>Item & Description</TableHead>
-                  <TableHead className="w-20 text-center">Qty</TableHead>
-                  <TableHead className="w-28 text-right">List Price</TableHead>
-                  <TableHead className="w-20 text-right">Disc %</TableHead>
-                  <TableHead className="w-24 text-right">
-                    {quotation.taxEnabled !== false && quotation.taxAmount > 0
-                      ? `VAT (${quotation.taxRatePercentage ?? 18}%)`
-                      : 'Tax (0%)'}
-                  </TableHead>
-                  <TableHead className="w-32 text-right">Line Total</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {quotation.items.map((it, idx) => (
-                  <TableRow key={it.id || idx}>
-                    <TableCell className="text-center text-[13px] text-slate-400 tabular-nums">{idx + 1}</TableCell>
-                    <TableCell>
-                      <div className="font-semibold text-[13px] text-slate-900">{it.productNameSnapshot}</div>
-                      <div className="font-mono text-xs text-slate-500">
-                        SKU: {it.skuSnapshot} {it.requiresApproval && <span className="text-amber-600 font-sans ml-1 font-medium">(Approval Required)</span>}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-center text-[13px] text-slate-700 tabular-nums">
-                      {it.quantity} {it.uomSnapshot || 'pcs'}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-[13px] text-slate-700 tabular-nums">
-                      {formatCurrency(it.unitPriceSnapshot)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-[13px] text-slate-700 tabular-nums">
-                      <div>{it.discountPercentage}%</div>
-                      {it.discountApprovalStatus === 'PENDING_APPROVAL' && (
-                        <span className="inline-block text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 mt-0.5 whitespace-nowrap">
-                          Pending Management Approval
-                        </span>
-                      )}
-                      {it.discountApprovalStatus === 'APPROVED' && (
-                        <span className="inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5 mt-0.5 whitespace-nowrap">
-                          Discount Approved
-                        </span>
-                      )}
-                      {it.discountApprovalStatus === 'REJECTED' && (
-                        <span className="inline-block text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded px-1.5 py-0.5 mt-0.5 whitespace-nowrap">
-                          Discount Rejected
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-[13px] text-slate-500 tabular-nums">
-                      {formatCurrency(it.taxAmount)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-[13px] font-semibold text-slate-900 tabular-nums">
-                      {formatCurrency(it.lineTotal)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-
-          {/* Financial Breakdown & Totals */}
-          <div className="flex flex-col sm:flex-row justify-between gap-6 pt-2">
-            <div className="flex-1 space-y-3 text-xs text-slate-600">
-              <div>
-                <strong className="block text-slate-800 font-semibold mb-1">Standard Terms & Conditions:</strong>
-                <p className="leading-relaxed bg-slate-50 p-2.5 rounded border border-slate-200 text-xs">
-                  {quotation.termsAndConditions || 'Payment within agreed credit period. Prices valid until validity date.'}
-                </p>
-              </div>
-
-              {quotation.notes && (
-                <div>
-                  <strong className="block text-slate-800 font-semibold mb-1">Special Notes / Remarks:</strong>
-                  <p className="text-xs text-slate-600 bg-slate-50 p-2 rounded border border-slate-200">
-                    {quotation.notes}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div className="w-full sm:w-80 space-y-2 text-xs">
-              <div className="flex justify-between text-slate-600 py-1">
-                <span>Subtotal (List Price):</span>
-                <span className="font-mono font-medium tabular-nums">{formatCurrency(quotation.subtotal)}</span>
-              </div>
-
-              <div className="flex justify-between text-emerald-600 py-1">
-                <span>Total Applied Discount:</span>
-                <span className="font-mono font-medium tabular-nums">- {formatCurrency(quotation.discountAmount)}</span>
-              </div>
-
-              <div className="flex justify-between text-slate-600 py-1">
-                <span>
-                  {quotation.taxEnabled !== false && quotation.taxAmount > 0
-                    ? `VAT (${quotation.taxRatePercentage ?? 18}% Included):`
-                    : 'Tax:'}
-                </span>
-                <span className="font-mono font-medium tabular-nums">{formatCurrency(quotation.taxAmount)}</span>
-              </div>
-
-              <div className="border-t-2 border-slate-900 pt-2 flex justify-between font-semibold text-base text-slate-900">
-                <span>Grand Total:</span>
-                <span className="text-primary font-mono font-semibold tabular-nums">{formatCurrency(quotation.totalAmount)}</span>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-
-
+      {/* Customer-facing quotation document preview */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-slate-800">Quotation Preview</h2>
+          <QuotationStatusBadge status={quotation.status} />
+        </div>
+        {printData && <QuotationPrintDocument data={printData} preview />}
+      </section>
       {/* Approval / Rejection Comment Modal */}
       {actionType && (
         <Dialog open={!!actionType} onOpenChange={() => setActionType(null)}>
