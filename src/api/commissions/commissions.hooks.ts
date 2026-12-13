@@ -4,9 +4,8 @@ import { commissionsApi } from './commissions.api';
 import type {
   CommissionRoleCode,
   CommissionScopeType,
-  CreateCommissionPeriodPayload,
   TargetScopeType,
-  UpdateCommissionPeriodPayload,
+  UpdateCommissionPeriodSchedulePayload,
   UpsertCommissionConfigPayload,
   UpsertSalesTargetPayload,
 } from './commissions.types';
@@ -14,6 +13,7 @@ import type {
 export const commissionKeys = {
   all: ['commissions'] as const,
   periods: () => [...commissionKeys.all, 'periods'] as const,
+  periodSchedule: () => [...commissionKeys.all, 'period-schedule'] as const,
   configs: (params?: { roleCode?: CommissionRoleCode; scopeType?: CommissionScopeType; periodId?: string }) =>
     [...commissionKeys.all, 'configs', params ?? {}] as const,
   targets: (params?: { periodId?: string; roleCode?: CommissionRoleCode; scopeType?: TargetScopeType }) =>
@@ -37,23 +37,27 @@ export function useCommissionPeriods(enabled = true) {
   });
 }
 
-export function useCreateCommissionPeriod() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: CreateCommissionPeriodPayload) => commissionsApi.createPeriod(payload),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: commissionKeys.all });
-    },
+export function useCommissionPeriodSchedule(enabled = true) {
+  return useAuthorizedQuery({
+    queryKey: commissionKeys.periodSchedule(),
+    queryFn: ({ signal }) => commissionsApi.getPeriodSchedule(signal),
+    staleTime: 60_000,
+    enabled,
   });
 }
 
-export function useUpdateCommissionPeriod() {
+export function useUpdateCommissionPeriodSchedule() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: UpdateCommissionPeriodPayload }) =>
-      commissionsApi.updatePeriod(id, payload),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: commissionKeys.all });
+    mutationFn: (payload: UpdateCommissionPeriodSchedulePayload) =>
+      commissionsApi.updatePeriodSchedule(payload),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: commissionKeys.periodSchedule() }),
+        qc.invalidateQueries({ queryKey: commissionKeys.periods() }),
+        qc.invalidateQueries({ queryKey: commissionKeys.targets() }),
+        qc.invalidateQueries({ queryKey: commissionKeys.reports() }),
+      ]);
     },
   });
 }

@@ -6,7 +6,7 @@ import { extractErrorMessage } from '../../../api/client';
 import { PageHeader } from '../../../components/common/PageHeader';
 import { Button } from '../../../components/ui/button';
 import { useAuth } from '../../../hooks/useAuth';
-import { CommissionPeriodsAndTargetsTab } from '../../commissions/CommissionPeriodsAndTargetsTab';
+import { CommissionSalesTargetsPanel } from '../../commissions/CommissionSalesTargetsPanel';
 import { commissionReviewState } from '../../commissions/commissionReviewState';
 import { CommissionReportTab } from '../../commissions/CommissionReportTab';
 import { canReviewFinanceCommissions } from '../../../rules/permissions';
@@ -84,7 +84,7 @@ export function FinanceCommissionsPage() {
             aria-pressed={editing}
             onClick={() => setEditing(true)}
           >
-            Edit periods &amp; targets
+            Manage sales targets
           </Button>
         </nav>
       )}
@@ -108,14 +108,11 @@ export function FinanceCommissionsPage() {
       )}
       {periods.isSuccess && !missingRequestedPeriod &&
         (editing && items.length ? (
-          <CommissionPeriodsAndTargetsTab
+          <CommissionSalesTargetsPanel
             periods={items}
             selectedPeriodId={periodId}
             onSelectPeriod={setSelectedId}
-            canEditConfig
             canManageTargets
-            allowCreatePeriod={false}
-            financeReview
           />
         ) : items.length ? (
           <CommissionReportTab
