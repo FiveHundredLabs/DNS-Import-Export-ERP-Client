@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { reportTabState } from './ReportHeaderNav';
+import { useReportParams } from './reportFilters';
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Link } from 'react-router-dom';
 import {
   TrendingUp,
@@ -33,12 +35,12 @@ const REPORT_CARDS: ReportCardItem[] = [
     id: 'monthly-audit',
     title: 'Monthly Transactions & Double-Entry Audit',
     category: 'Finance Manager Oversight',
-    description: 'Audit all automated and manual transactions for any month with double-entry lines and affected database tables.',
+    description: 'Find manual and automated journals for a month and inspect their debit and credit lines.',
     path: '/finance/reports/monthly-audit',
     icon: FileText,
     badge: 'Automated vs Manual Filter',
     badgeColor: 'bg-primary-light text-primary-text border-primary-border',
-    features: ['Automated / Manual Filter', 'Double-Entry Postings', 'Affected DB Tables'],
+    features: ['Journal origin and status filters', 'Debit and credit lines', 'Journal voucher links'],
   },
   {
     id: 'pnl',
@@ -55,10 +57,10 @@ const REPORT_CARDS: ReportCardItem[] = [
     id: 'balance-sheet',
     title: 'Balance Sheet Statement',
     category: 'Financial Position',
-    description: 'Real-time statement proving the fundamental accounting equation: Assets = Liabilities + Equity.',
+    description: 'Review assets, liabilities and equity at a cutoff date, with an optional prior-date comparison.',
     path: '/finance/reports/balance-sheet',
     icon: Scale,
-    badge: 'Real-Time Reconciled',
+    badge: 'Position at a Date',
     badgeColor: 'bg-primary-light text-primary-text border-primary-border',
     features: ['Current & Non-Current Assets', 'Payables & Debt Liabilities', "Owner's Equity & Reserves"],
   },
@@ -69,9 +71,9 @@ const REPORT_CARDS: ReportCardItem[] = [
     description: 'Summary of all general ledger account balances with total Debits and Credits testing zero net variance.',
     path: '/finance/reports/trial-balance',
     icon: FileSpreadsheet,
-    badge: 'Zero Variance Check',
+    badge: 'Debit and Credit Check',
     badgeColor: 'bg-primary-light text-blue-700 border-primary-border',
-    features: ['All GL Account Codes', 'Total Debits = Total Credits', 'Audit Proof'],
+    features: ['All GL Account Codes', 'Total Debits = Total Credits', 'Account Drill-downs'],
   },
   {
     id: 'general-ledger',
@@ -80,31 +82,29 @@ const REPORT_CARDS: ReportCardItem[] = [
     description: 'Chronological transaction explorer per account with opening balances, journal entries, and running totals.',
     path: '/finance/reports/general-ledger',
     icon: BookOpen,
-    badge: 'Transaction Audit Trail',
+    badge: 'Journal Line Details',
     badgeColor: 'bg-slate-100 text-slate-700 border-slate-200',
-    features: ['Account Specific Filter', 'Opening & Closing Balances', 'Direct Reference Links'],
+    features: ['Account Specific Filter', 'Opening & Closing Balances', 'Journal Voucher Links'],
   },
   {
     id: 'vat',
-    title: 'VAT Summary & IRD Tax Filing',
-    category: 'Statutory Taxation',
-    description: 'Summarizes standard-rated 18% VAT collected on supplies, taxable supplies base, and net liability to IRD.',
+    title: 'VAT Summary',
+    category: 'Tax',
+    description: 'Review posted output VAT, input VAT, and the net position for a period.',
     path: '/finance/reports/vat',
     icon: Receipt,
-    badge: '18% Standard Rate',
+    badge: 'Ledger Summary',
     badgeColor: 'bg-amber-50 text-amber-700 border-amber-200',
-    features: ['Taxable Sales Base', '18% Output VAT', 'Inland Revenue Dept Filing'],
+    features: ['Input and output VAT', 'VAT account drill-downs', 'Printable VAT summary'],
   },
 ];
 
 export function FinanceReportsHubPage() {
-  const [search, setSearch] = useState('');
-
-  const filteredReports = REPORT_CARDS.filter(
-    (r) =>
-      r.title.toLowerCase().includes(search.toLowerCase()) ||
-      r.description.toLowerCase().includes(search.toLowerCase()) ||
-      r.category.toLowerCase().includes(search.toLowerCase())
+  const [params, update] = useReportParams();
+  const search = params.get('q') ?? '';
+  const query = search.trim().toLowerCase();
+  const filteredReports = REPORT_CARDS.filter((report) =>
+    [report.title, report.category, report.description, ...report.features].some((text) => text.toLowerCase().includes(query)),
   );
 
   return (
@@ -114,12 +114,9 @@ export function FinanceReportsHubPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Financial Reports & Statements</h1>
-            <Badge variant="outline" className="bg-primary-light text-primary-text border-primary-border text-xs">
-              Live Audit Suite
-            </Badge>
           </div>
           <p className="text-sm text-slate-500 mt-0.5">
-            Select a financial report below to inspect real-time double-entry calculations, export statements, or print audited reports.
+            Open a report to review ledger activity, compare periods, or download a statement.
           </p>
         </div>
       </div>
@@ -130,22 +127,28 @@ export function FinanceReportsHubPage() {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <Input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search reports by title, category, or tax code..."
+            onChange={(e) => update({ q: e.target.value || null })}
+            aria-label="Search financial reports"
+            placeholder="Search reports by name or topic"
             className="pl-9 text-xs"
           />
         </div>
         <div className="text-xs text-slate-500">
-          Showing <span className="font-semibold text-slate-800">{filteredReports.length}</span> Financial Statements
+          <span className="font-semibold text-slate-800">{filteredReports.length}</span> of {REPORT_CARDS.length} reports
         </div>
       </div>
 
+      {filteredReports.length === 0 && (
+        <FinanceEmptyState title="No matching reports">
+          <button type="button" onClick={() => update({ q: null })} className="font-medium text-primary hover:underline">Clear report search</button>
+        </FinanceEmptyState>
+      )}
       {/* Report Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {filteredReports.map((report) => {
           const Icon = report.icon;
           return (
-            <Link key={report.id} to={report.path} className="group block">
+            <Link key={report.id} to={report.path} state={reportTabState(search)} className="group block">
               <Card className="h-full p-5 border-slate-200 transition-all hover:border-primary hover:shadow-md flex flex-col justify-between">
                 <div>
                   <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
@@ -178,7 +181,7 @@ export function FinanceReportsHubPage() {
                 </div>
 
                 <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-primary group-hover:text-primary-text">
-                  <span>Open Statement</span>
+                  <span>Open report</span>
                   <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
                 </div>
               </Card>

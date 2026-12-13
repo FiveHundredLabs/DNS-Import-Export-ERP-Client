@@ -16,6 +16,12 @@ export function ExpenseDeskPage({ defaultTab }: ExpenseDeskPageProps) {
   const [params] = useSearchParams();
   const tab = params.get('tab') ?? (params.get('view') === 'registry' ? 'vouchers' : 'bills');
   const creating = params.get('view') === 'new';
+  const tabParams = new URLSearchParams(params);
+  tabParams.delete('view');
+  tabParams.set('tab', tab);
+  const tabUrl = `${payments}?${tabParams}`;
+  const formParams = new URLSearchParams(tabParams);
+  formParams.set('view', 'new');
 
   if (tab === 'costing' || defaultTab === 'costing') return <VendorBillCostingPage />;
 
@@ -24,13 +30,13 @@ export function ExpenseDeskPage({ defaultTab }: ExpenseDeskPageProps) {
       <PageHeader title={creating ? 'Record expense' : 'Expenses & Payables'}
         breadcrumbs={[
           { label: 'Finance', href: '/finance' },
-          { label: 'Expenses & Payables', href: creating ? payments : undefined },
+          { label: 'Expenses & Payables', href: creating ? tabUrl : undefined },
           ...(creating ? [{ label: 'Record expense' }] : []),
         ]}
-        backUrl={creating ? payments : '/finance'}
+        backUrl={creating ? tabUrl : '/finance'}
         backLabel={creating ? 'Expenses & Payables' : undefined}
-        actions={!creating && (
-          <FinanceLink fromLabel="Expenses & Payables" to={`${payments}?tab=${tab}&view=new`}>
+        actions={!creating && tab === 'vouchers' && (
+          <FinanceLink fromLabel="Expenses & Payables" to={`${payments}?${formParams}`}>
             <Plus className="h-4 w-4" /> Record expense
           </FinanceLink>
         )}

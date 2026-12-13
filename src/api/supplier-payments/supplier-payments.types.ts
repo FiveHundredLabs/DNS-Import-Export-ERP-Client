@@ -110,6 +110,7 @@ export interface SupplierBill {
   id: string;
   grnNumber: string;
   supplierId: string;
+  supplierName: string;
   supplierInvoiceNumber?: string | null;
   receivedDate: string;
   amount: string;

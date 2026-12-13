@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { buildEntryNavigationState } from '../../../utils/navigationContext';
+import type { ReactNode } from 'react';
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight, BookOpen, CheckCircle2, ClipboardCheck, Receipt,
   HandCoins, Landmark, PackageCheck, TrendingUp, type LucideIcon,
@@ -87,7 +88,17 @@ function AmountChart({ rows }: { rows: FinanceDistributionRow[] }) {
 }
 
 function LedgerOverview() {
-  const [range, setRange] = useState<DashboardRange>('30d');
+  const [params, setParams] = useSearchParams();
+  const requestedRange = params.get('range');
+  const range: DashboardRange = requestedRange === '7d' || requestedRange === '90d' || requestedRange === '12m' ? requestedRange : '30d';
+  function setRange(value: DashboardRange) {
+    setParams((existing) => {
+      const updated = new URLSearchParams(existing);
+      if (value === '30d') updated.delete('range');
+      else updated.set('range', value);
+      return updated;
+    }, { replace: true, preventScrollReset: true });
+  }
   const periods = financeReportPeriods(range);
   const profit = useProfitLossReport({
     startDate: periods[0].startDate,
@@ -202,6 +213,8 @@ type Queue = {
 };
 
 function PendingQueue({ title, icon: Icon, rows, loading, error, retry, total, moreHref, footer }: Queue) {
+  const location = useLocation();
+  const overviewOrigin = buildEntryNavigationState(location, 'Finance Overview');
   return (
     <section className="min-w-0" aria-label={title}>
       <ExecutiveChartCard title={title} className="h-full [&_h2]:whitespace-normal" contentClassName="p-0"
@@ -215,7 +228,7 @@ function PendingQueue({ title, icon: Icon, rows, loading, error, retry, total, m
               <ul className="divide-y divide-slate-100">
                 {rows.slice(0, previewSize).map((row) => (
                   <li key={row.id}>
-                    <Link to={row.href} className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700">
+                    <Link to={row.href} state={overviewOrigin} className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700">
                       <span className="min-w-0 flex-1 break-words">
                         <span className="block text-sm font-semibold text-slate-900">{row.title}</span>
                         {row.detail && <span className="block text-xs text-slate-600">{row.detail}</span>}
@@ -230,7 +243,7 @@ function PendingQueue({ title, icon: Icon, rows, loading, error, retry, total, m
           )}
           {(moreHref || footer) && (
             <div className="border-t border-slate-100 px-5 py-3">
-              {moreHref && <Link to={moreHref} className={linkClass}>View full queue<span className="sr-only"> for {title}</span></Link>}
+              {moreHref && <Link to={moreHref} state={overviewOrigin} className={linkClass}>View full queue<span className="sr-only"> for {title}</span></Link>}
               {footer}
             </div>
           )}

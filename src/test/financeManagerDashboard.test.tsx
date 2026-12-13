@@ -14,7 +14,7 @@ import { formatCurrency } from '../utils/formatters';
 const auth = vi.hoisted(() => ({ role: 'FINANCE_MANAGER' }));
 vi.mock('../hooks/useAuth', () => ({ useAuth: () => auth }));
 
-const handoverKey = [...invoicePaymentKeys.all, 'finance-handovers', 1, 'PENDING'];
+const handoverKey = [...invoicePaymentKeys.all, 'finance-handovers', 1, 'PENDING', undefined];
 function seedPeriod(range: DashboardRange, netProfit: string) {
   const periods = financeReportPeriods(range);
   const report = {

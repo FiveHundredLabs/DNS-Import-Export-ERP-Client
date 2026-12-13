@@ -1,5 +1,7 @@
 export type PdcStatus = 'IN_HAND' | 'CLEARED' | 'BOUNCED' | 'CANCELLED';
 
+export type PdcVaultView = 'IN_HAND' | 'MATURED' | 'FUTURE' | 'CLEARED' | 'BOUNCED' | 'ALL';
+
 export interface PdcCustomerSummary {
   id: string;
   name?: string;
@@ -36,6 +38,7 @@ export interface PdcChequeRecord {
   invoiceId?: string | null;
   paymentId?: string | null;
   payment?: { paymentNumber: string } | null;
+  voucher?: { voucherNumber: string; partyName?: string | null } | null;
   allocations?: { invoiceId: string; amount: string | number; invoice?: { invoiceNumber: string } }[];
   receivedDate?: string;
   clearedAt?: string | null;
@@ -55,6 +58,7 @@ export interface PdcChequeRecord {
 }
 
 export interface PdcQueryParams {
+  view?: PdcVaultView;
   status?: PdcStatus;
   customerId?: string;
   drawerBank?: string;
@@ -67,6 +71,7 @@ export interface PdcQueryParams {
 
 export interface PaginatedPdcResponse {
   items: PdcChequeRecord[];
+  summary?: Record<'inHand' | 'matured' | 'future' | 'cleared' | 'bounced', { count: number; amount: string | number }>;
   meta: {
     total: number;
     page: number;

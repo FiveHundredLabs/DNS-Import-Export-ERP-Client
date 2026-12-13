@@ -53,7 +53,7 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
   return (
     <section className="space-y-4">
       {!hideTopSwitcher && (
-        <PageHeader title="Supplier Debit Notes" breadcrumbs={[{ label: 'Finance', href: '/finance' }]} />
+        <PageHeader title="Supplier Debit Notes" backUrl="/finance/expense" backLabel="Expenses & Payables" breadcrumbs={[{ label: 'Finance', href: '/finance' }]} />
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-sm">
@@ -88,7 +88,7 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
         const note = record.debitNote;
         const settlement = settlements[record.id];
         return (
-          <article key={record.id} className="space-y-3 rounded-lg border bg-card p-4">
+          <article key={record.id} className={`space-y-3 rounded-lg border bg-card p-4 ${record.id === focusedReturnId ? 'border-primary' : ''}`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className="font-semibold">{note?.noteNumber ?? record.returnNumber}</h3>

@@ -115,8 +115,8 @@ export function CategoryModal({
     setAccountSubClass(getDefaultSubClassForClass(newClass));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.SyntheticEvent) => {
+    e?.preventDefault();
     if (!code.trim()) {
       setError('Category Code is required (e.g. 1001, 2001).');
       return;
@@ -179,7 +179,15 @@ export function CategoryModal({
   };
 
   // Only master / root categories can be parents
-  const masterCategories = categories.filter((c) => !c.parentId);
+  const parentOptions = (currentParentId: string | null, depth = 0): React.ReactElement[] =>
+    categories
+      .filter((category) => category.parentId === currentParentId && category.id !== categoryToEdit?.id)
+      .flatMap((category) => [
+        <option key={category.id} value={category.id}>
+          {'\u00a0\u00a0'.repeat(depth)}{category.code} — {category.name} ({category.accountClass})
+        </option>,
+        ...parentOptions(category.id, depth + 1),
+      ]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -222,15 +230,7 @@ export function CategoryModal({
             disabled={isLockedSystem}
           >
             <option value="">None (Top-Level Master Category)</option>
-            <optgroup label="Master Account Categories">
-              {masterCategories
-                .filter((c) => !categoryToEdit || c.id !== categoryToEdit.id)
-                .map((mc) => (
-                  <option key={mc.id} value={mc.id}>
-                    {mc.code} — {mc.name} ({mc.accountClass})
-                  </option>
-                ))}
-            </optgroup>
+            {parentOptions(null)}
           </Select>
         </div>
 

@@ -55,8 +55,9 @@ export const invoicePaymentsApi = {
     page: number,
     status?: InvoicePaymentStatus,
     signal?: AbortSignal,
+    handoverNumber?: string,
   ) => apiGet<FinanceHandoverPage>('/invoice-payments/finance-handovers', {
-    params: { page, status },
+    params: { page, status, handoverNumber },
     signal,
   }),
 

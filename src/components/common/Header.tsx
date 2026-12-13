@@ -54,7 +54,13 @@ const ROUTE_TITLES: Record<string, string> = {
   '/finance/expense': 'Expenses & Payables',
   '/finance/ap/bills': 'GRN Costing',
   '/finance/commissions': 'Commission Approvals',
-  '/finance/reports': 'Financial Reports',
+  '/finance/reports': 'Financial Reports Hub',
+  '/finance/reports/monthly-audit': 'Monthly Transactions Audit',
+  '/finance/reports/pnl': 'Profit & Loss',
+  '/finance/reports/balance-sheet': 'Balance Sheet',
+  '/finance/reports/trial-balance': 'Trial Balance',
+  '/finance/reports/general-ledger': 'General Ledger',
+  '/finance/reports/vat': 'VAT Summary',
   '/finance/reconciliation': 'Bank Reconciliation',
   '/warranty': 'Warranty Claim Hub',
   '/my-performance': 'Performance & Incentives',
@@ -164,12 +170,12 @@ export function Header({ onToggleSidebar }: HeaderProps) {
                 const from = returnState?.returnTo;
                 if (from?.startsWith('/finance/') && from !== `${path}${location.search}`) {
                   navigate(from, { state: returnState?.financeParentState });
+                } else if (path.startsWith('/finance/reports/')) {
+                  navigate('/finance/reports');
                 } else if (window.history.state?.idx > 0) {
                   navigate(-1);
                 } else if (path === '/finance/cash-book' && params.get('view') === 'new') {
                   navigate(`/finance/cash-book?type=${params.get('type') === 'receipt' ? 'receipt' : 'payment'}`);
-                } else if (path.startsWith('/finance/reports/')) {
-                  navigate('/finance/reports');
                 } else if (path === '/finance/receipts/new' || path.startsWith('/finance/ar/')) {
                   navigate('/finance/income');
                 } else {

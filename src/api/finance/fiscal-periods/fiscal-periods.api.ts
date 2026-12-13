@@ -43,7 +43,7 @@ export const fiscalPeriodsApi = {
   },
 
   previewYearEndClose: (id: string, signal?: AbortSignal) =>
-    apiGet<YearEndClosePreview>(`/finance/fiscal-periods/${id}/year-end-close/preview`, { signal }),
+    apiGet<YearEndClosePreview>(`/finance/fiscal-periods/${id}/year-end-close/preview`, { signal, suppressErrorRedirect: true, suppressErrorToast: true }),
 
   executeYearEndClose: async (id: string, signal?: AbortSignal): Promise<YearEndCloseResponse> => {
     return apiPost<YearEndCloseResponse>(`/finance/fiscal-periods/${id}/year-end-close`, {}, {

@@ -66,6 +66,8 @@
 .finance-method:has(:focus-visible) { outline: 2px solid var(--tone); outline-offset: 2px; }
 @container finance (min-width: 55rem) {
   .finance-entry-layout { grid-template-columns: minmax(0,1.75fr) minmax(15rem,1fr); align-items: start; }
+  .finance-collection-summary { position: sticky; top: .75rem; }
+  .finance-collection-summary ul { max-height: 9rem; overflow-y: auto; }
 }
 @container finance (max-width: 48rem) {
   .finance-content table.finance-records { display: block; min-width: 0; }
@@ -177,13 +179,15 @@
 .finance-report-tabs > a { white-space: normal; padding-inline: .55rem; }
 .finance-date-range {
   display: grid;
-  grid-template-columns: minmax(0, 9rem) max-content minmax(0, 9rem);
+  grid-template-columns: minmax(0, 9.25rem) max-content minmax(0, 9.25rem);
   align-items: center;
   gap: .35rem;
   min-inline-size: 0;
   max-inline-size: 100%;
 }
-.finance-date-range > input { inline-size: 100%; min-inline-size: 0; padding-inline: .45rem; }
+.finance-date-range > div { min-inline-size: 0; }
+.finance-date-range input[type="date"] { inline-size: 100%; min-inline-size: 0; padding-inline: .45rem; }
+.finance-report-toolbar label > div { inline-size: auto; min-inline-size: 0; max-inline-size: 100%; }
 .finance-date-range > span { white-space: nowrap; }
 .finance-report-scroll { max-inline-size: 100%; overflow-x: auto; }
 @container finance (max-width: 45rem) {
