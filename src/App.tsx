@@ -1,3 +1,4 @@
+import BarcodePrinterSettings from './features/inventory/BarcodePrinterSettings';
 import React, { Suspense } from 'react';
 import { PageLoadingFallback } from './components/common/PageLoadingFallback';
 import { Routes, Route, Navigate } from 'react-router-dom';
@@ -908,6 +909,10 @@ export function App() {
               <CommissionConfigPage />
             </ProtectedRoute>
           }
+        />
+        <Route
+          path="settings/barcode-printer"
+          element={<ProtectedRoute><BarcodePrinterSettings /></ProtectedRoute>}
         />
         <Route
           path="settings/credit-terms"

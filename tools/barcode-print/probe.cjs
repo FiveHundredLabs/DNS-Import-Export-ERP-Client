@@ -1,0 +1,13 @@
+const {spawnSync} = require('node:child_process');
+const path = require('node:path');
+const [operation = 'list', queue] = process.argv.slice(2);
+if (!['list','validate'].includes(operation)) throw Error('Read-only probe supports list and validate.');
+const body = Buffer.from(JSON.stringify({operation,queue}));
+const header = Buffer.alloc(4);
+header.writeUInt32LE(body.length);
+const result = spawnSync(path.join(__dirname,'out','DnsBarcodePrint.exe'), {input: Buffer.concat([header,body])});
+if(result.error) throw result.error;
+if(result.status !== 0 || result.stdout.length < 4) throw Error('Helper startup failed: '+result.stderr);
+const reply = JSON.parse(result.stdout.subarray(4));
+console.log(reply);
+if(reply.error) process.exitCode=1;

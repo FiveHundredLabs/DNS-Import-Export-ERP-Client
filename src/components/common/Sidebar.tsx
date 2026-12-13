@@ -374,6 +374,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   // 5. Administration, Field Management & Intelligence
   const adminItems: SidebarItem[] = [
+    { id: 'barcode-printer', name: 'Barcode Printer Configuration', path: '/settings/barcode-printer', icon: Settings, category: 'admin', allowedRoles: ['STOCK_KEEPER', 'STOCK_MANAGER'] },
     { id: 'teams', name: 'User Management', path: '/teams', icon: Users, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER'] },
     { id: 'areas', name: 'Area Management', path: '/areas', icon: Compass, category: 'admin' },
     { id: 'reports', name: 'Enterprise Reports', path: '/reports', icon: BarChart3, category: 'reports', excludedRoles: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER', 'SALES_MANAGER', 'AREA_MANAGER', 'STOCK_MANAGER', 'STOCK_KEEPER', 'SHOWROOM_MANAGER'] },
