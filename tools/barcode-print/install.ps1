@@ -32,3 +32,6 @@ foreach ($browser in 'Google\Chrome','Microsoft\Edge') {
   New-Item -Path $key -Force | Out-Null
   Set-Item -Path $key -Value $manifest
 }
+$profileKey = 'HKCU:\Software\DNS ERP\BarcodeProfile'
+New-Item -Path $profileKey -Force | Out-Null
+New-ItemProperty -Path $profileKey -Name 'Schema' -Value 1 -PropertyType DWord -Force | Out-Null
