@@ -74,7 +74,8 @@ internal static class Program
             area.OriginHeight + area.ExtentHeight < Height - 1.2*Mm)
             throw new InvalidOperationException("The driver margins would clip the sticker.");
         if (operation == "save") {
-            using var key = Registry.CurrentUser.OpenSubKey(ProfileKey, true) ?? throw new IOException("Install the workstation helper before saving.");
+            using var key = Registry.CurrentUser.CreateSubKey(ProfileKey, true)
+                ?? throw new IOException("Could not create the workstation printer profile.");
             key.SetValue("Profile", JsonSerializer.Serialize(profile));
             return new { profile };
         }
