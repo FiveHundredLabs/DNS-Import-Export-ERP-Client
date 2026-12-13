@@ -1,0 +1,56 @@
+.delivery-note-preview { overflow-x: auto; padding-bottom: 12px; }
+.delivery-print-page { min-height: 296mm; }
+.delivery-note-meta { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.delivery-note-meta dd { overflow-wrap: anywhere; }
+.delivery-continuation-meta { margin-top: 5mm; }
+.delivery-dispatch-note { margin: 4mm 0 0; padding: 2.5mm 3mm; border: 1px solid #d7deeb; border-radius: 2mm; background: #f8fafc; color: #52627e; font-size: 8pt; white-space: pre-wrap; }
+.delivery-dispatch-note strong { color: #243b7a; }
+.delivery-document-status { display: inline-block; padding: 1mm 2.5mm; border: 1px solid; border-radius: 99px; font-size: 7pt; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.delivery-document-status.is-complete { border-color: #a7f3d0; background: #ecfdf5; color: #047857; }
+.delivery-document-status.is-pending { border-color: #fde68a; background: #fffbeb; color: #b45309; }
+.delivery-document-status.is-cancelled { border-color: #fecdd3; background: #fff1f2; color: #be123c; }
+.delivery-document-status.is-transit { border-color: #bae6fd; background: #f0f9ff; color: #0369a1; }
+.delivery-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3mm; margin-top: 5mm; }
+.delivery-summary > div { display: flex; flex-direction: column; gap: 1mm; padding: 2.5mm 3mm; border: 1px solid #d7deeb; border-radius: 2mm; background: #f8fafc; }
+.delivery-summary span { color: #52627e; font-size: 7pt; text-transform: uppercase; letter-spacing: .04em; }
+.delivery-summary strong { color: #172554; font-size: 13pt; font-variant-numeric: tabular-nums; }
+.delivery-unit-table { width: 100%; margin-top: 5mm; border-collapse: collapse; table-layout: fixed; font-size: 8pt; }
+.delivery-unit-table .delivery-number-col { width: 5%; }
+.delivery-unit-table .delivery-product-col { width: 23%; }
+.delivery-unit-table .delivery-batch-col { width: 16%; }
+.delivery-unit-table .delivery-uom-col { width: 7%; }
+.delivery-unit-table .delivery-quantity-col { width: 7%; }
+.delivery-unit-table .delivery-identifier-col { width: 24%; }
+.delivery-unit-table .delivery-status-col { width: 18%; }
+.delivery-unit-table th { padding: 2.2mm 1.7mm; border-block: 1px solid #cbd5e1; background: #eef2fa; color: #243b7a; text-align: left; font-size: 7pt; text-transform: uppercase; }
+.delivery-unit-table td { padding: 2mm 1.7mm; border-bottom: 1px solid #e2e8f0; vertical-align: top; overflow-wrap: anywhere; }
+.delivery-unit-table tr { break-inside: avoid; }
+.delivery-unit-table th:first-child, .delivery-unit-table td:first-child { text-align: center; }
+.delivery-unit-table .numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.delivery-unit-table small { display: block; margin-top: .7mm; color: #52627e; font-size: 7pt; }
+.delivery-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.delivery-unit-status { display: inline-block; padding: .7mm 1.7mm; border: 1px solid; border-radius: 99px; font-size: 7pt; font-weight: 700; white-space: nowrap; }
+.delivery-unit-status.is-delivered { border-color: #a7f3d0; background: #ecfdf5; color: #047857; }
+.delivery-unit-status.is-returned { border-color: #fecdd3; background: #fff1f2; color: #be123c; }
+.delivery-unit-status.is-transit { border-color: #bae6fd; background: #f0f9ff; color: #0369a1; }
+.delivery-empty-units { padding: 8mm !important; color: #64748b; text-align: center; }
+.delivery-confirmed-date { margin: 4mm 0 0; color: #047857; font-size: 8pt; font-weight: 700; }
+.delivery-acknowledgement { margin-top: 6mm; padding: 3mm 4mm; border: 1px solid #d7deeb; border-left: 3px solid #243b7a; border-radius: 1mm; background: #f8fafc; }
+.delivery-acknowledgement h2 { margin: 0 0 1mm; color: #243b7a; font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.delivery-acknowledgement p { margin: 0; color: #52627e; font-size: 8pt; }
+.delivery-signatures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4mm; margin-top: 5mm; break-inside: avoid; }
+.delivery-signatures > div { display: flex; min-height: 30mm; flex-direction: column; gap: 2mm; padding: 3mm; border: 1px solid #d7deeb; border-radius: 2mm; }
+.delivery-signatures h3 { margin: 0; color: #52627e; font-size: 7pt; text-transform: uppercase; letter-spacing: .04em; }
+.delivery-signatures strong { min-height: 4mm; color: #172554; font-size: 8pt; }
+.delivery-signatures span { margin-top: auto; padding-top: 1mm; border-top: 1px solid #94a3b8; color: #64748b; font-size: 7pt; }
+
+@media (max-width: 680px) {
+  .delivery-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media print {
+  .delivery-note-preview { display: none !important; }
+  .delivery-print-page { break-inside: avoid; }
+  .delivery-unit-table thead { display: table-header-group; }
+  .delivery-unit-table tr { break-inside: avoid; }
+}
