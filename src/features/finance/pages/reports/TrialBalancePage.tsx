@@ -1,10 +1,10 @@
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
-import { useTrialBalanceReport } from '../../../../api/finance';
-import { TrialBalanceReport, TrialBalanceItem, AccountClass, AccountSubClass } from '../../api/types';
-import { ReportHeaderNav } from './ReportHeaderNav';
-import { ReportDateFilterBar, DateFilterState } from './ReportDateFilterBar';
+import { ReportHeaderNav, ReportLedgerLink } from './ReportHeaderNav';
+import { isDate, reportToday, useReportData, useReportParams } from './reportFilters';
+import { Input } from '../../../../components/ui/input';
+import { DocumentExportActions } from '../../../../components/common/DocumentExportActions';
 import { trialBalanceDocument } from '../../services/financeExportDocuments';
 import { formatCurrency } from '../../../../utils/formatters';
 import { CheckCircle2, AlertTriangle } from 'lucide-react';
@@ -13,76 +13,12 @@ import { Badge } from '../../../../components/ui/badge';
 import { TableLoadingSkeleton } from '../../../../components/common/LoadingSkeleton';
 
 export function TrialBalancePage() {
-  const { getTrialBalance } = useFinanceLedger();
-  const [localReport, setLocalReport] = useState<TrialBalanceReport | null>(null);
-  const [isLocalLoading, setIsLocalLoading] = useState(false);
-  const [dateFilter, setDateFilter] = useState<DateFilterState>({
-    preset: 'THIS_MONTH',
-    startDate: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`,
-    endDate: new Date().toISOString().slice(0, 10),
-  });
-
-  // TanStack Query Hook for Trial Balance API
-  const { data: apiTrialBalance, isLoading: isApiLoading } = useTrialBalanceReport({
-    asAtDate: dateFilter.endDate,
-  });
-
-  const loading = (isApiLoading && !localReport) || isLocalLoading;
-
-  const activeReport: TrialBalanceReport | null = useMemo(() => {
-    if (apiTrialBalance) {
-      const items: TrialBalanceItem[] = (apiTrialBalance.accounts ?? []).map((r) => {
-        const rootClass = (r.rootClass || 'ASSET') as AccountClass;
-        return {
-          accountId: r.accountId,
-          code: r.accountCode,
-          name: r.accountName,
-          accountClass: rootClass,
-          accountSubClass: (rootClass === 'ASSET'
-            ? 'CURRENT_ASSET'
-            : rootClass === 'LIABILITY'
-            ? 'CURRENT_LIABILITY'
-            : rootClass === 'EQUITY'
-            ? 'EQUITY'
-            : rootClass === 'INCOME'
-            ? 'REVENUE'
-            : 'OPERATING_EXPENSE') as AccountSubClass,
-          debit: parseFloat(r.netDebit) || 0,
-          credit: parseFloat(r.netCredit) || 0,
-        };
-      });
-
-      return {
-        asOfDate: apiTrialBalance.asAtDate,
-        items,
-        totalDebit: parseFloat(apiTrialBalance.summary?.netDebit ?? apiTrialBalance.summary?.totalDebit ?? '0') || 0,
-        totalCredit: parseFloat(apiTrialBalance.summary?.netCredit ?? apiTrialBalance.summary?.totalCredit ?? '0') || 0,
-        isBalanced: apiTrialBalance.summary?.isBalanced ?? true,
-        discrepancy: parseFloat(apiTrialBalance.summary?.difference ?? '0') || 0,
-      };
-    }
-    return localReport;
-  }, [apiTrialBalance, localReport]);
-
-  const report = activeReport;
-
-  const loadReport = useCallback(async () => {
-    setIsLocalLoading(true);
-    try {
-      const data = await getTrialBalance(dateFilter.endDate);
-      setLocalReport(data);
-    } catch {
-      // Handled
-    } finally {
-      setIsLocalLoading(false);
-    }
-  }, [getTrialBalance, dateFilter.endDate]);
-
-  useEffect(() => {
-    loadReport();
-  }, [loadReport]);
-
-
+  const { getTrialBalance } = useFinanceLedger('none');
+  const [params, update] = useReportParams();
+  const asOfDate = params.get('asOf') ?? reportToday();
+  const valid = isDate(asOfDate);
+  const request = useCallback(() => getTrialBalance(asOfDate), [getTrialBalance, asOfDate]);
+  const { data: report, loading, error, retry } = useReportData(valid ? request : null);
 
   return (
     <div className="space-y-6">
@@ -99,24 +35,30 @@ export function TrialBalancePage() {
             </Badge>
           </div>
           <p className="text-sm text-slate-500 mt-0.5">
-            Complete account summary testing mathematical accuracy of the double-entry bookkeeping ledger.
+            Review posted debit and credit balances through the selected date. Open an account to see its ledger entries.
           </p>
         </div>
       </div>
 
       {/* Date Filter & Export Bar */}
-      <ReportDateFilterBar
-        filter={dateFilter}
-        onChange={setDateFilter}
-        exportDisabled={loading || report?.asOfDate.slice(0, 10) !== dateFilter.endDate}
-        exportDocument={() => trialBalanceDocument(report!)}
-      />
+      <div className="finance-report-toolbar rounded-lg border bg-card p-3 print:hidden">
+        <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          As of date
+          <Input type="date" value={asOfDate} onChange={(event) => update({ asOf: event.target.value })} className="w-40" />
+        </label>
+        <DocumentExportActions disabled={loading || !report} load={() => trialBalanceDocument(report!)} />
+      </div>
+      {!valid && <p role="alert" className="text-sm text-destructive">Choose a valid as-of date.</p>}
 
-      {loading ? (
+      {error ? (
+        <FinanceEmptyState title="Could not load the trial balance">
+          <button type="button" onClick={retry} className="font-medium text-primary hover:underline">Retry report</button>
+        </FinanceEmptyState>
+      ) : loading ? (
         <TableLoadingSkeleton rows={10} cols={5} />
       ) : report && report.items.length === 0 ? (
         <FinanceEmptyState title="No trial balance accounts">Choose a different reporting date to review posted balances.</FinanceEmptyState>
-      ) : (
+      ) : report ? (
         <>
           {/* Balancing Status Badge */}
           <Card
@@ -139,7 +81,7 @@ export function TrialBalancePage() {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold">
                       {report?.isBalanced
-                        ? 'Trial Balance Reconciled (Zero Net Difference)'
+                        ? 'Debit and credit totals match'
                         : 'Trial Balance Imbalance Detected'}
                     </span>
                     <Badge
@@ -153,7 +95,7 @@ export function TrialBalancePage() {
                     </Badge>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Total Debits ({formatCurrency(report?.totalDebit || 0)}) === Total Credits (
+                    Total Debits ({formatCurrency(report?.totalDebit || 0)}) · Total Credits (
                     {formatCurrency(report?.totalCredit || 0)})
                   </p>
                 </div>
@@ -178,10 +120,12 @@ export function TrialBalancePage() {
                   {report?.items.map((item) => (
                     <tr key={item.accountId} className="hover:bg-slate-50/60 transition-colors">
                       <td className="px-4 py-3 tabular-nums font-semibold text-primary-text">{item.code}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-900">{item.name}</td>
+                      <td className="px-4 py-3 font-semibold">
+                        <ReportLedgerLink accountId={item.accountId} startDate={asOfDate.slice(0, 4) + '-01-01'} endDate={asOfDate} className="text-primary hover:underline">{item.name}</ReportLedgerLink>
+                      </td>
                       <td className="px-4 py-3">
-                        <Badge variant="outline" className="bg-slate-50 text-slate-600 border-slate-200 text-xs">
-                          {item.accountSubClass.replace(/_/g, ' ')}
+                        <Badge variant="outline" className="bg-slate-50 text-slate-600 border-slate-200 text-xs capitalize">
+                          {item.accountClass.toLowerCase()}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums font-medium text-slate-800">
@@ -210,7 +154,7 @@ export function TrialBalancePage() {
             </div>
           </Card>
         </>
-      )}
+      ) : null}
     </div>
   );
 }

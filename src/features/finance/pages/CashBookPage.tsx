@@ -1,3 +1,4 @@
+import { isCashOrBankAccount } from '../cashBankAccounts';
 import { Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { exportDocument } from '../../../services/documentExport';
@@ -37,6 +38,7 @@ export function CashBookPage() {
   const registry = `/finance/cash-book?type=${typeParam}`;
   const origin = getOriginalReturnTo(location.state, location.pathname + location.search);
   const labelForOrigin = getReturnLabel(location.state, 'previous screen');
+  const returnToVouchers = origin?.split('?')[0] === location.pathname ? origin : registry;
   const draft = new URLSearchParams(params);
   draft.set('view', 'new');
   draft.set('type', typeParam);
@@ -54,12 +56,12 @@ export function CashBookPage() {
         ]}
         actions={
           creating
-            ? <FinanceLink variant="outline" to={registry}>{origin ? 'View vouchers' : 'Back to vouchers'}</FinanceLink>
+            ? <FinanceLink variant="outline" to={returnToVouchers}>{origin && origin !== returnToVouchers ? 'View vouchers' : 'Back to vouchers'}</FinanceLink>
             : <FinanceLink fromLabel="vouchers" to={`${registry.split('?')[0]}?${draft}`}>New {label.toLowerCase()}</FinanceLink>
         }
       />
       {creating ? (
-        <VoucherForm key={type} type={type} />
+        <VoucherForm key={type} type={type} registry={returnToVouchers} />
       ) : (
         <>
           <nav aria-label="Voucher type" className="finance-segmented w-fit">
@@ -125,7 +127,7 @@ export function VoucherRegistry({ type }: { type: FinanceVoucherType }) {
           action={search ? (
             <Button variant="outline" onClick={() => update('search', '')}>Clear search</Button>
           ) : (
-            <FinanceLink to={`${pathname}?${new URLSearchParams({ ...Object.fromEntries(params), view: 'new' })}`}>
+            <FinanceLink fromLabel="vouchers" to={`${pathname}?${new URLSearchParams({ ...Object.fromEntries(params), view: 'new' })}`}>
               {type === 'PAYMENT' ? 'Record expense' : 'Record receipt'}
             </FinanceLink>
           )}>
@@ -146,7 +148,7 @@ export function VoucherRegistry({ type }: { type: FinanceVoucherType }) {
                   <td data-label="Party" className="p-3">{voucher.partyName ?? '—'}</td>
                   <td data-label="Description" className="p-3">{voucher.narration}</td>
                   <td data-label="Accounts" className="p-3">{voucher.liquidAccount.code} · {voucher.offsetAccount.code}</td>
-                  <td data-label="Journal" className="whitespace-nowrap p-3"><div className="flex flex-wrap items-center gap-1.5">{voucher.journalEntry.entryNumber}<Badge variant={voucher.journalEntry.status === 'POSTED' ? 'success' : 'outline'}>{voucher.journalEntry.status}</Badge></div></td>
+                  <td data-label="Journal" className="whitespace-nowrap p-3"><div className="flex flex-wrap items-center gap-1.5"><FinanceLink variant="ghost" fromLabel={type === 'PAYMENT' ? 'Payment vouchers' : 'Receipt vouchers'} className="min-h-0 p-0 text-xs font-semibold text-primary hover:underline" to={`/finance/journal/new?id=${encodeURIComponent(voucher.journalEntryId)}`}>{voucher.journalEntry.entryNumber}</FinanceLink><Badge variant={voucher.journalEntry.status === 'POSTED' ? 'success' : 'outline'}>{voucher.journalEntry.status}</Badge></div></td>
                   <td data-label="Amount" className="whitespace-nowrap p-3">{formatCurrency(Number(voucher.amount))}</td>
                   <td data-label="Download" className="p-3"><VoucherDownload id={voucher.id} number={voucher.voucherNumber} /></td>
                 </tr>
@@ -193,7 +195,7 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Colombo' }).format(new Date());
   const receiptCheque = type === 'RECEIPT' && method === 'CHEQUE';
   const liquidAccounts = (accounts.data ?? []).filter((account) =>
-    receiptCheque ? account.code === '1018' : account.category?.rootClass === 'ASSET' && account.code !== '1018',
+    receiptCheque ? account.code === '1018' : isCashOrBankAccount(account),
   );
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -206,7 +208,7 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
       invalid.focus();
       return;
     }
-    if (!liquidId || !offsetId || offsetId === liquidId) {
+    if (!liquidAccounts.some((account) => account.id === liquidId) || !offsetId || offsetId === liquidId) {
       setFormError('Choose two different ledger accounts.');
       return;
     }
@@ -294,7 +296,7 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
           {accounts.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(accounts.error)} <Button type="button" variant="outline" onClick={() => void accounts.refetch()}>Retry</Button></p>}
           <div className="finance-entry-fields">
             <label className="grid gap-1 text-sm">{receiptCheque ? 'Cheque-in-hand account' : 'Cash or bank account'}
-              <Select value={liquidId} placeholder="Choose account" disabled={accounts.isPending} onValueChange={(id) => {
+              <Select aria-label={receiptCheque ? 'Cheque-in-hand account' : 'Cash or bank account'} value={liquidId} placeholder="Choose account" disabled={accounts.isPending} onValueChange={(id) => {
                 setLiquidId(id);
                 if (id === offsetId) setOffsetId('');
               }}>
@@ -302,7 +304,7 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
               </Select>
             </label>
             <label className="grid gap-1 text-sm">Offset account
-              <Select value={offsetId} placeholder="Choose offset account" disabled={accounts.isPending} onValueChange={setOffsetId}>
+              <Select aria-label="Offset account" value={offsetId} placeholder="Choose offset account" disabled={accounts.isPending} onValueChange={setOffsetId}>
                 {accounts.data?.filter((account) => account.id !== liquidId && account.code !== '1018').map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}
               </Select>
             </label>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowUpDown,
   Building2,
@@ -75,7 +75,11 @@ function SupplierInfo({ label, value }: SupplierInfoProps) {
   );
 }
 
-export function SupplierManagementPage() {
+export function SupplierManagementPage({
+  renderDetailActions,
+}: {
+  renderDetailActions?: (supplierId: string) => ReactNode;
+} = {}) {
   const { currentUser } = useAuth();
   const canManage = Boolean(
     currentUser && hasPermission(currentUser.role, 'purchasing:suppliers_manage'),
@@ -533,6 +537,7 @@ export function SupplierManagementPage() {
           )}
 
           <DialogFooter>
+            {inspectedSupplier && renderDetailActions?.(inspectedSupplier.id)}
             {canManage && inspectedSupplier && (
               <Button
                 type="button"

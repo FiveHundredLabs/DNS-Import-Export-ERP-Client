@@ -274,8 +274,8 @@ describe('Finance Module: Confirmation Popups on Action Buttons', () => {
         />
       );
 
-      fireEvent.change(screen.getByPlaceholderText(/e.g. 1010, 5010/i), { target: { value: '1099' } });
-      fireEvent.change(screen.getByPlaceholderText(/e.g. Cash in Hand, Commercial Bank USD/i), { target: { value: 'Escrow Account' } });
+      fireEvent.change(screen.getByRole('textbox', { name: /account code/i }), { target: { value: '1099' } });
+      fireEvent.change(screen.getByRole('textbox', { name: /account name/i }), { target: { value: 'Escrow Account' } });
 
       const submitBtn = screen.getByRole('button', { name: /create account/i });
       fireEvent.click(submitBtn);

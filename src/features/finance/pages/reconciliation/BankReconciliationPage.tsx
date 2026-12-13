@@ -1,6 +1,5 @@
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { extractErrorMessage } from '../../../../api/client';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
@@ -36,7 +35,6 @@ import {
   Plus,
   ArrowRight,
   ShieldCheck,
-  RotateCcw,
   Sparkles,
   Lock,
   FileText,
@@ -66,7 +64,6 @@ export interface BankStatementTransaction {
 }
 
 export function BankReconciliationPage() {
-  const navigate = useNavigate();
   const {
     accounts,
     fetchAccounts,
@@ -288,13 +285,21 @@ export function BankReconciliationPage() {
     }
   };
 
+  const offsetAccounts = accounts.filter((account) =>
+    account.isActive && account.id !== selectedAccountId &&
+    (adjustmentDirection === 'PAYMENT'
+      ? account.accountClass === 'EXPENSE' || account.accountClass === 'LIABILITY'
+      : account.accountClass === 'INCOME' || account.accountClass === 'ASSET'),
+  );
+  const validOffset = offsetAccounts.some((account) => account.id === offsetAccountId);
+
   const handleSaveAdjustment = async () => {
     if (
       !workspace.data ||
       busy ||
       adjustmentAmount <= 0 ||
       adjustmentDescription.trim().length < 3 ||
-      !offsetAccountId
+      !validOffset
     )
       return;
     try {
@@ -334,7 +339,7 @@ export function BankReconciliationPage() {
       if (manualTypeFilter === 'DEPOSITS' && tx.debit <= 0) return false;
       if (manualTypeFilter === 'PAYMENTS' && tx.credit <= 0) return false;
       if (systemSearch.trim()) {
-        const query = systemSearch.toLowerCase();
+        const query = systemSearch.trim().toLowerCase();
         return (
           tx.reference.toLowerCase().includes(query) ||
           tx.description.toLowerCase().includes(query) ||
@@ -354,7 +359,9 @@ export function BankReconciliationPage() {
           { label: 'Finance', href: '/finance' },
           { label: 'Bank Reconciliation' },
         ]}
-        onBack={() => navigate('/finance')}
+        onBack={isWorkspaceActive ? () => setActiveSessionId('') : undefined}
+        backUrl="/finance"
+        backLabel={isWorkspaceActive ? 'setup' : 'Finance Overview'}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -367,17 +374,6 @@ export function BankReconciliationPage() {
               <span>Audit History</span>
             </Button>
 
-            {isWorkspaceActive && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setActiveSessionId('')}
-                className="text-xs h-8 gap-1.5 font-medium border-border"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Back to setup</span>
-              </Button>
-            )}
           </div>
         }
       />
@@ -480,7 +476,7 @@ export function BankReconciliationPage() {
               </div>
               <div className="text-[11px] text-slate-500 truncate mt-0.5">
                 {isWorkspaceActive && isReconciled
-                  ? 'Balanced 0.00 • Lock Period'
+                  ? 'Balanced 0.00 · Ready to finalize'
                   : 'Bank Fees / Interest & Close'}
               </div>
             </div>
@@ -782,6 +778,9 @@ export function BankReconciliationPage() {
                   onClick={() => {
                     setAdjustmentDirection('DEPOSIT');
                     setAdjustmentType('DIRECT_DEPOSIT');
+                    setAdjustmentAmount(0);
+                    setAdjustmentDescription('');
+                    setOffsetAccountId('');
                     setIsAdjustmentModalOpen(true);
                   }}
                   className="gap-1.5 text-xs text-emerald-800 bg-emerald-50 border-emerald-300 hover:bg-emerald-100 h-8 font-semibold shadow-2xs"
@@ -816,7 +815,10 @@ export function BankReconciliationPage() {
                     onClick={() => {
                       setAdjustmentDirection('PAYMENT');
                       setAdjustmentType('FEE');
-                      setIsAdjustmentModalOpen(true);
+                      setAdjustmentAmount(0);
+                    setAdjustmentDescription('');
+                    setOffsetAccountId('');
+                    setIsAdjustmentModalOpen(true);
                     }}
                     className="gap-1.5 text-xs text-amber-900 bg-amber-50 border-amber-300 hover:bg-amber-100 h-8 font-semibold shadow-2xs"
                   >
@@ -1040,7 +1042,7 @@ export function BankReconciliationPage() {
                     className="text-xs h-7 px-2 text-slate-500 hover:text-slate-800"
                   >
                     <Square className="h-3.5 w-3.5 mr-1" />
-                    <span>Unmark</span>
+                    <span>Unmark All Visible</span>
                   </Button>
                 </div>
               </div>
@@ -1270,6 +1272,7 @@ export function BankReconciliationPage() {
                     adjustmentType === 'DIRECT_PAYMENT'
                   ) {
                     setAdjustmentType('DIRECT_DEPOSIT');
+                    setOffsetAccountId('');
                   }
                 }}
                 className={`p-3 rounded-xl border text-left transition-all ${
@@ -1313,6 +1316,7 @@ export function BankReconciliationPage() {
                     adjustmentType === 'INTEREST'
                   ) {
                     setAdjustmentType('FEE');
+                    setOffsetAccountId('');
                   }
                 }}
                 className={`p-3 rounded-xl border text-left transition-all ${
@@ -1359,6 +1363,7 @@ export function BankReconciliationPage() {
                 onChange={(e) => {
                   const val = e.target.value as any;
                   setAdjustmentType(val);
+                  setOffsetAccountId('');
                   if (val === 'FEE' || val === 'DIRECT_PAYMENT') {
                     setAdjustmentDirection('PAYMENT');
                   } else {
@@ -1408,20 +1413,11 @@ export function BankReconciliationPage() {
               className="h-9 text-xs"
             >
               <option value="choose-offset-account" disabled>Select an offset account</option>
-              {accounts
-                .filter((a) => a.id !== selectedAccountId)
-                .filter((a) =>
-                  adjustmentType === 'FEE' ||
-                  adjustmentType === 'DIRECT_PAYMENT'
-                    ? a.accountClass === 'EXPENSE' ||
-                      a.accountClass === 'LIABILITY'
-                    : a.accountClass === 'INCOME' || a.accountClass === 'ASSET',
-                )
-                .map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.code} - {a.name} ({a.accountClass})
-                  </option>
-                ))}
+              {offsetAccounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.code} - {account.name} ({account.accountClass})
+                </option>
+              ))}
             </Select>
           </div>
 
@@ -1498,7 +1494,7 @@ export function BankReconciliationPage() {
               disabled={
                 adjustmentAmount <= 0 ||
                 adjustmentDescription.trim().length < 3 ||
-                !offsetAccountId ||
+                !validOffset ||
                 busy ||
                 !workspace.data
               }
@@ -1570,9 +1566,9 @@ export function BankReconciliationPage() {
                       <td className="px-3 py-2 text-center">
                         <Badge
                           variant="outline"
-                          className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]"
+                          className={h.status === 'RECONCILED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]' : 'bg-amber-50 text-amber-800 border-amber-200 text-[10px]'}
                         >
-                          {h.status}
+                          {h.status.replace(/_/g, ' ')}
                         </Badge>
                       </td>
                     </tr>

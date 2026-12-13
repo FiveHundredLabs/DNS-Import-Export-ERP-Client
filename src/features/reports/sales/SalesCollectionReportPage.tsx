@@ -111,6 +111,8 @@ function getStatusBadge(status: InvoicePaymentStatus) {
 
 export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { receiptBasePath?: string }) {
   const location = useLocation();
+  const financeReport = receiptBasePath === '/finance/collections';
+  const restored = new URLSearchParams(financeReport ? location.search : '');
   const { currentUser, role } = useAuth();
   const roleCode = currentUser?.role ?? role ?? '';
 
@@ -121,34 +123,41 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
   const canFilterRole = !isSalesRep && !isAreaManager;
   const canFilterArea = !isSalesRep && !isAreaManager;
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => financeReport
+    ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Colombo' }).format(new Date())
+    : new Date().toISOString().split('T')[0], [financeReport]);
   const thirtyDaysAgoStr = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 30);
+    const d = new Date(`${todayStr}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 30);
     return d.toISOString().split('T')[0];
-  }, []);
+  }, [todayStr]);
 
   // Filters
-  const [startDate, setStartDate] = useState(thirtyDaysAgoStr);
-  const [endDate, setEndDate] = useState(todayStr);
-  const [selectedRole, setSelectedRole] = useState<'' | CollectionTrackingRoleFilter>('');
-  const [selectedAreaId, setSelectedAreaId] = useState('');
-  const [selectedCollectorId, setSelectedCollectorId] = useState('');
-  const [selectedStatus, setSelectedStatus] = useState<'' | InvoicePaymentStatus>('');
-  const [selectedMethod, setSelectedMethod] = useState<'' | ApiPaymentMethod>('');
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [startDate, setStartDate] = useState(restored.get('startDate') ?? thirtyDaysAgoStr);
+  const [endDate, setEndDate] = useState(restored.get('endDate') ?? todayStr);
+  const restoredRole = restored.get('role');
+  const [selectedRole, setSelectedRole] = useState<'' | CollectionTrackingRoleFilter>(
+    restoredRole === 'MANAGER' || restoredRole === 'SALES_MANAGER' ||
+      restoredRole === 'AREA_MANAGER' || restoredRole === 'SALES_REP' ? restoredRole : '',
+  );
+  const [selectedAreaId, setSelectedAreaId] = useState(restored.get('area') ?? '');
+  const [selectedCollectorId, setSelectedCollectorId] = useState(restored.get('collector') ?? '');
+  const [selectedStatus, setSelectedStatus] = useState(STATUS_OPTIONS.find(({ value }) => value === restored.get('status'))?.value ?? '');
+  const [selectedMethod, setSelectedMethod] = useState(PAYMENT_METHOD_OPTIONS.find(({ value }) => value === restored.get('method'))?.value ?? '');
+  const [searchInput, setSearchInput] = useState(restored.get('search') ?? '');
+  const [debouncedSearch, setDebouncedSearch] = useState(restored.get('search') ?? '');
 
   // Pagination & Tabs
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const restoredPage = Number(restored.get('page'));
+  const restoredPageSize = Number(restored.get('pageSize'));
+  const [page, setPage] = useState(Number.isSafeInteger(restoredPage) && restoredPage > 0 ? restoredPage : 1);
+  const [pageSize, setPageSize] = useState([15, 25, 50].includes(restoredPageSize) ? restoredPageSize : 25);
   const [activeTab, setActiveTab] = useState<ViewTab>('RECEIPTS');
 
   // Debounce search input to prevent unnecessary API calls while typing
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
-      setPage(1);
     }, 350);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
@@ -223,10 +232,14 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
       selectedCollectorId ||
       selectedStatus ||
       selectedMethod ||
-      debouncedSearch,
+      debouncedSearch || (financeReport && (startDate !== thirtyDaysAgoStr || endDate !== todayStr)),
   );
 
   const handleClearFilters = () => {
+    if (financeReport) {
+      setStartDate(thirtyDaysAgoStr);
+      setEndDate(todayStr);
+    }
     setSelectedRole('');
     setSelectedAreaId('');
     setSelectedCollectorId('');
@@ -243,6 +256,16 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
     setActiveTab('RECEIPTS');
   };
 
+  const receiptReturn = new URLSearchParams({
+    startDate, endDate, role: selectedRole, area: selectedAreaId, collector: selectedCollectorId,
+    status: selectedStatus, method: selectedMethod, search: searchInput.trim(),
+    page: String(page), pageSize: String(pageSize),
+  });
+  const receiptNavigation = buildEntryNavigationState(
+    financeReport ? { pathname: location.pathname, search: `?${receiptReturn}` } : location,
+    'Sales Collection Tracking',
+  );
+
   const kpi = data?.kpi;
   const receipts = data?.detailedPayments.data ?? [];
   const meta = data?.detailedPayments.meta ?? { page: 1, pageSize, total: 0, totalPages: 0 };
@@ -257,7 +280,9 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
         ? 'Track collections made by all Area Managers and Sales Representatives across the system.'
         : isDirector
           ? 'System-wide read-only tracking of all customer payment collections across all roles.'
-          : 'System-wide collection tracking across all users, roles, and dates.';
+          : financeReport
+            ? 'Search receipts and check their status. The default date range covers the last 30 days.'
+            : 'System-wide collection tracking across all users, roles, and dates.';
 
   return (
     <div className="space-y-4">
@@ -585,7 +610,7 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
               <input
                 type="text"
                 value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
+                onChange={(e) => { setSearchInput(e.target.value); setPage(1); }}
                 placeholder="Receipt #, Invoice #, Customer..."
                 className="w-full h-9 pl-8 pr-2.5 rounded-lg border border-slate-300 bg-white text-sm"
               />
@@ -884,7 +909,7 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <Link
                           to={`${receiptBasePath}/${p.id}`}
-                          state={buildEntryNavigationState(location, 'Sales Collection Tracking')}
+                          state={receiptNavigation}
                           className="inline-flex items-center gap-1 text-primary font-semibold hover:underline"
                         >
                           <Eye className="h-3.5 w-3.5" /> View

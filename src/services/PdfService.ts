@@ -5,6 +5,7 @@ import { SalesOrder } from '../types/order';
 import { GRN } from '../types/inventory';
 import { DeliveryNote } from '../types/deliveryNote';
 import { paginatePurchaseOrder } from '../features/purchasing/utils/purchaseOrderPaginator';
+import { getGrnReceivingRemarks } from '../features/inventory/utils/grnDocumentNotes';
 import { numberToWordsLKR, formatDate, formatCurrency } from '../utils/formatters';
 
 export interface CostedPriceItemInfo {
@@ -837,6 +838,17 @@ export class PdfService implements IPdfService {
   // GOODS RECEIVED NOTE (GRN) PDF & PRINT
   // ==========================================
   generateGrnHtml(grn: GRN, pricingData?: CostedPriceItemInfo[]): string {
+    const receivingRemarks = getGrnReceivingRemarks(grn.notes);
+    const escapedReceivingRemarks = receivingRemarks?.replace(/[&<>"']/g, (character) => {
+      switch (character) {
+        case '&': return '&amp;';
+        case '<': return '&lt;';
+        case '>': return '&gt;';
+        case '"': return '&quot;';
+        case "'": return '&#39;';
+        default: return character;
+      }
+    });
     const totalExpected = grn.items?.reduce((sum, i) => sum + (i.expectedQuantity || 0), 0) || 0;
     const totalReceived = grn.items?.reduce((sum, i) => sum + (i.receivedQuantity || 0), 0) || 0;
     const totalDamaged = grn.items?.reduce((sum, i) => sum + (i.damagedQuantity || 0), 0) || 0;
@@ -1045,10 +1057,10 @@ export class PdfService implements IPdfService {
             </tfoot>
           </table>
 
-          ${grn.notes ? `
+          ${escapedReceivingRemarks ? `
           <div style="margin-bottom: 20px; padding: 9px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 10.5px; page-break-inside: avoid; break-inside: avoid;">
-            <strong style="color: #475569; text-transform: uppercase; font-size: 9.5px; display: block; margin-bottom: 2px;">Receiving Remarks / Notes:</strong>
-            <p style="margin: 0; color: #334155; font-style: italic;">${grn.notes}</p>
+            <strong style="color: #475569; text-transform: uppercase; font-size: 9.5px; display: block; margin-bottom: 2px;">Receiving Remarks:</strong>
+            <p style="margin: 0; color: #334155;">${escapedReceivingRemarks}</p>
           </div>` : ''}
 
           <table class="signatures-grid">

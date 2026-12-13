@@ -16,7 +16,10 @@ export async function connectPrinter(configuration: boolean) {
   const authorization = access.config.headers.Authorization;
   return (operation: 'list' | 'save' | 'print' | 'test', profile?: PrinterProfile, image?: string) => new Promise<Reply>((resolve, reject) => {
     runtime.sendMessage(id, { operation, ...profile, image, authorization }, reply => {
-      const error = runtime.lastError?.message || reply?.error;
+      const runtimeError = runtime.lastError?.message;
+      const error = runtimeError?.includes('Receiving end does not exist')
+        ? 'The DNS ERP barcode extension is not installed or enabled in this browser. Install/enable it, then refresh this page.'
+        : runtimeError || reply?.error;
       if (error || !reply) reject(Error(error || 'The Windows print helper could not be reached.'));
       else resolve(reply);
     });

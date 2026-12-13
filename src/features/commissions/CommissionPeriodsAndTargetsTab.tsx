@@ -44,6 +44,7 @@ interface CommissionPeriodsAndTargetsTabProps {
   canEditConfig: boolean;
   canManageTargets: boolean;
   allowCreatePeriod?: boolean;
+  financeReview?: boolean;
 }
 
 const TARGET_SCOPE_LABELS: Record<TargetScopeType, string> = {
@@ -61,6 +62,7 @@ export function CommissionPeriodsAndTargetsTab({
   canEditConfig,
   canManageTargets,
   allowCreatePeriod = true,
+  financeReview = false,
 }: CommissionPeriodsAndTargetsTabProps) {
   const { users } = useUsers();
   const { areas } = useAreas();
@@ -245,19 +247,21 @@ export function CommissionPeriodsAndTargetsTab({
                           type="button"
                           size="xs"
                           variant={isSelected ? 'default' : 'outline'}
+                          disabled={financeReview && isSelected}
                           onClick={() => onSelectPeriod(p.id)}
                         >
-                          {isSelected ? 'Selected' : 'Manage Targets'}
+                          {isSelected ? 'Selected' : financeReview && p.status !== 'OPEN' ? 'View targets' : 'Manage Targets'}
                         </Button>
                         {canEditConfig && p.status === 'OPEN' && (
                           <Button
                             type="button"
-                            size="icon-sm"
+                            size={financeReview ? 'xs' : 'icon-sm'}
                             variant="ghost"
                             onClick={() => openEditPeriod(p)}
                             title="Edit Open Period"
                           >
                             <Edit2 className="h-3.5 w-3.5 text-slate-500" />
+                            {financeReview && <span className="ml-1">Edit period</span>}
                           </Button>
                         )}
                       </TableCell>
@@ -388,7 +392,7 @@ export function CommissionPeriodsAndTargetsTab({
                 <Input
                   type="number"
                   min={0}
-                  step={5000}
+                  step={financeReview ? "any" : 5000}
                   value={targetAmount}
                   onChange={(e) => setTargetAmount(parseFloat(e.target.value) || 0)}
                   className="h-9 text-xs font-mono font-bold bg-white"
@@ -471,13 +475,13 @@ export function CommissionPeriodsAndTargetsTab({
             {editingPeriod ? 'Edit Commission Period' : 'Create Commission Period'}
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-500">
-            Configure the period label and [Start Date, End Date) window.
+            {financeReview ? 'Set the first day of the period and the first day that is outside it.' : 'Configure the period label and date range.'}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2 text-xs">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Period Label *</label>
-            <Input
+            <label htmlFor="commission-period-label" className="block font-semibold text-slate-700 mb-1">Period label *</label>
+            <Input id="commission-period-label" required
               value={periodLabel}
               onChange={(e) => setPeriodLabel(e.target.value)}
               placeholder="e.g. 25 Jan 2026 - 25 Feb 2026"
@@ -486,8 +490,8 @@ export function CommissionPeriodsAndTargetsTab({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Start Date *</label>
-              <Input
+              <label htmlFor="commission-period-start" className="block font-semibold text-slate-700 mb-1">Start date *</label>
+              <Input id="commission-period-start" required
                 type="date"
                 value={periodStart}
                 onChange={(e) => setPeriodStart(e.target.value)}
@@ -495,10 +499,10 @@ export function CommissionPeriodsAndTargetsTab({
               />
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                End Date (Exclusive) *
+              <label htmlFor="commission-period-end" className="block font-semibold text-slate-700 mb-1">
+                End date (excluded) *
               </label>
-              <Input
+              <Input id="commission-period-end" required
                 type="date"
                 value={periodEnd}
                 onChange={(e) => setPeriodEnd(e.target.value)}

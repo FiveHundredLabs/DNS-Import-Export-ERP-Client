@@ -17,9 +17,10 @@ export const openingBalanceKeys = {
   detail: (id: string) => [...openingBalanceKeys.details(), id] as const,
 };
 
-export function useOpeningBalanceBatches(params?: OpeningBalanceQueryParams): UseQueryResult<OpeningBalanceBatch[], Error> {
+export function useOpeningBalanceBatches(params?: OpeningBalanceQueryParams, enabled = true): UseQueryResult<OpeningBalanceBatch[], Error> {
   return useQuery({
     queryKey: openingBalanceKeys.list(params),
+    enabled,
     queryFn: ({ signal }) => openingBalancesApi.list(params, signal),
     staleTime: 0,
   });

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
+import { FinanceLink } from '../finance/components/FinanceLink';
+import { PaginationControls } from '../../components/common/PaginationControls';
 import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
 import { useCustomer, useCustomerFinancials } from '../../api/customers/customers.hooks';
@@ -116,16 +118,21 @@ export function CustomerPaymentDetailPage() {
   const { currentUser, role } = useAuth();
 
   const isDirector = role === 'DIRECTOR';
+  const financeView = role === 'FINANCE_MANAGER' || role === 'FINANCE_OFFICER';
+  const [financeInvoicePage, setFinanceInvoicePage] = useState(1);
   const canCollect = ['SALES_REP', 'AREA_MANAGER', 'SALES_MANAGER', 'MANAGER'].includes(role ?? '');
 
   const { data: customer, isLoading: customerLoading } = useCustomer(effectiveCustomerId);
   const { data: financials } = useCustomerFinancials(effectiveCustomerId);
   const { data: invoicesRes, isLoading: invoicesLoading } = useInvoices({
     customerId: effectiveCustomerId,
-    limit: 100,
+    ...(financeView
+      ? { collectibleOnly: true, page: financeInvoicePage, limit: 10 }
+      : { limit: 100 }),
   });
-  const { data: paymentsRes } = useInvoicePayments({
+  const { data: paymentsRes, isLoading: paymentsLoading, isError: paymentsError, refetch: refetchPayments } = useInvoicePayments({
     limit: 100,
+    ...(financeView && effectiveCustomerId ? { customerId: effectiveCustomerId } : {}),
   });
 
   const bulkMutation = useRecordBulkInvoicePayment();
@@ -614,7 +621,7 @@ export function CustomerPaymentDetailPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Button type="button" variant="outline" size="sm" onClick={goBack} className="h-9 px-2.5">
+          <Button type="button" variant="outline" size="sm" onClick={goBack} aria-label="Back to Customer Collections" className="h-9 px-2.5">
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div className="min-w-0">
@@ -640,6 +647,12 @@ export function CustomerPaymentDetailPage() {
             </div>
           </div>
         </div>
+
+        {financeView && Number(financials?.uncollectedBalance ?? 0) > 0 && (
+          <FinanceLink fromLabel="Customer Collections" to={`/finance/receipts/new?${new URLSearchParams({ customerId: effectiveCustomerId })}`}>
+            Record payment for this customer
+          </FinanceLink>
+        )}
 
         {isDirector && (
           <Badge variant="info" className="gap-1.5 py-1 px-2.5 text-xs">
@@ -708,9 +721,9 @@ export function CustomerPaymentDetailPage() {
               : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
           )}
         >
-          Collection History ({totalHistoryCount})
+          Collection History ({financeView ? (paymentsRes?.meta.total ?? 0) : totalHistoryCount})
         </button>
-        {isDirector && (
+        {(isDirector || financeView) && (
           <button
             type="button"
             onClick={() => setActiveTab('collect')}
@@ -721,7 +734,7 @@ export function CustomerPaymentDetailPage() {
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
             )}
           >
-            Outstanding Invoices ({issuedInvoices.length})
+            Outstanding Invoices ({financeView ? (invoicesRes?.meta.total ?? 0) : issuedInvoices.length})
           </button>
         )}
       </div>
@@ -736,7 +749,7 @@ export function CustomerPaymentDetailPage() {
                 No collectible invoices remaining
               </div>
               <p className="text-xs text-slate-500">
-                All issued invoices for this customer are either collected or paid.
+                {financeView ? 'There is no balance available for a new collection. Review Collection History for recorded payments.' : 'All issued invoices for this customer are either collected or paid.'}
               </p>
             </Card>
           ) : (
@@ -1071,6 +1084,10 @@ export function CustomerPaymentDetailPage() {
               </div>
             </>
           )}
+          {financeView && invoicesRes && invoicesRes.meta.total > 10 && (
+            <PaginationControls currentPage={financeInvoicePage} pageSize={10} totalItems={invoicesRes.meta.total}
+              onPageChange={setFinanceInvoicePage} label="invoices" />
+          )}
         </div>
       )}
 
@@ -1109,7 +1126,12 @@ export function CustomerPaymentDetailPage() {
             </div>
           )}
 
-          {filteredHistoryGroups.length === 0 ? (
+          {financeView && (paymentsRes?.meta.total ?? 0) > 100 && (
+            <p className="text-sm text-muted-foreground">Showing the latest 100 payment allocations. Use Sales Collection Tracking to search older payments.</p>
+          )}
+          {financeView && paymentsLoading ? <p role="status" className="text-sm text-muted-foreground">Loading payment history…</p>
+            : financeView && paymentsError ? <p role="alert" className="text-sm text-destructive">Could not load payment history. <Button variant="outline" onClick={() => void refetchPayments()}>Retry</Button></p>
+            : filteredHistoryGroups.length === 0 ? (
             <Card className="p-8 text-center text-sm text-slate-500">
               {customerPaymentGroups.length === 0
                 ? 'No payment collections recorded for this customer yet.'
