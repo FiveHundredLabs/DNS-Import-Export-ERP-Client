@@ -1,5 +1,5 @@
 ﻿<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="DNS ERP Barcode Printing" Manufacturer="DNS Import and Export" Version="1.0.0" UpgradeCode="E7FF1901-86C6-487E-9945-7AA6E983215F" Scope="perUser">
+  <Package Name="DNS ERP Barcode Printing" Manufacturer="DNS Import and Export" Version="1.0.1" UpgradeCode="E7FF1901-86C6-487E-9945-7AA6E983215F" Scope="perUser">
     <MajorUpgrade DowngradeErrorMessage="A newer version is installed."/>
     <MediaTemplate EmbedCab="yes"/>
     
