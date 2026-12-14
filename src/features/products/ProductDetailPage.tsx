@@ -548,6 +548,7 @@ export function ProductDetailPage() {
                         <th className="py-2.5 px-3 text-center">Initial Qty</th>
                         <th className="py-2.5 px-3 text-center">Available Qty</th>
                         <th className="py-2.5 px-3 text-right">Landed Cost</th>
+                        <th className="py-2.5 px-3 text-right">Minimum Floor Price</th>
                         <th className="py-2.5 px-4 text-right">Selling Price</th>
                         <th className="py-2.5 px-3 text-center">Status</th>
                       </tr>
@@ -577,6 +578,10 @@ export function ProductDetailPage() {
                           </td>
                           <td className="py-3 px-3 text-right font-mono text-slate-600">
                             {formatCurrency(b.unitCost)}
+                          </td>
+                          <td className="py-3 px-3 text-right">
+                            <div className="font-semibold text-indigo-700">{Number(b.minFloorPricePercentage || 0).toLocaleString()}%</div>
+                            <div className="font-mono text-emerald-700">{formatCurrency(b.minimumFloorPrice ?? b.unitCost * (1 + (b.minFloorPricePercentage || 0) / 100))}</div>
                           </td>
                           <td className="py-3 px-4 text-right font-mono font-bold text-emerald-800">
                             {formatCurrency(b.sellingPrice)}
