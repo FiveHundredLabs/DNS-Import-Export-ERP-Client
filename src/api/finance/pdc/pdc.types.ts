@@ -71,7 +71,7 @@ export interface PdcQueryParams {
 
 export interface PaginatedPdcResponse {
   items: PdcChequeRecord[];
-  summary?: Record<'inHand' | 'matured' | 'future' | 'cleared' | 'bounced', { count: number; amount: string | number }>;
+  summary: Record<'inHand' | 'matured' | 'future' | 'cleared' | 'bounced', { count: number; amount: string | number }>;
   meta: {
     total: number;
     page: number;
