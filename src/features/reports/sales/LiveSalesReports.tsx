@@ -2,16 +2,16 @@ import { SalesReportTable, salesAmount, salesInteger, salesPercent, salesText, t
 
 const ORDER_STATUSES: SalesReportFilter = { name: 'status', label: 'Order status', options: [
   'DRAFT', 'PREPARED', 'PENDING_APPROVAL', 'APPROVED', 'DISPATCHED', 'PARTIALLY_DELIVERED', 'DELIVERED', 'COMPLETED', 'REJECTED', 'CANCELLED', 'CLOSED',
-].map(value => ({ value, label: value.replaceAll('_', ' ') })) };
+].map(value => ({ value, label: value.replace(/_/g, ' ') })) };
 const PAYMENT_STATUSES: SalesReportFilter = { name: 'paymentStatus', label: 'Payment status', options: [
   'PENDING', 'APPROVED', 'REJECTED', 'REVERSED', 'BOUNCED',
-].map(value => ({ value, label: value.replaceAll('_', ' ') })) };
+].map(value => ({ value, label: value.replace(/_/g, ' ') })) };
 const PAYMENT_METHODS: SalesReportFilter = { name: 'paymentMethod', label: 'Payment method', options: [
   { value: 'CASH', label: 'Cash' }, { value: 'BANK_TRANSFER', label: 'Bank transfer' }, { value: 'CHEQUE', label: 'Cheque' },
 ] };
 const USER_ROLES: SalesReportFilter = { name: 'roleCode', label: 'Role', options: [
   'DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'AREA_MANAGER', 'SALES_REP', 'SHOWROOM_MANAGER', 'SHOWROOM_CASHIER',
-].map(value => ({ value, label: value.replaceAll('_', ' ') })) };
+].map(value => ({ value, label: value.replace(/_/g, ' ') })) };
 
 export function SalesSummaryReportPage() {
   return <SalesReportTable title="Sales Summary Report" subtitle="Issued B2B invoice revenue and completed Showroom POS sales, discounts, and returns. Period grouping and dates use Asia/Colombo. B2B credit notes are attributed to the original invoice period." endpoint="/reports/sales/summary" groupBy countLabel="periods" summaryLabels={{ b2bGross: { label: 'B2B invoice subtotal', format: 'amount' }, b2bDiscount: { label: 'B2B discounts', format: 'amount' }, b2bReturns: { label: 'B2B credit notes', format: 'amount' }, b2bNetRevenue: { label: 'B2B net revenue', format: 'amount' }, posGross: { label: 'POS subtotal', format: 'amount' }, posDiscount: { label: 'POS discounts', format: 'amount' }, posReturns: { label: 'POS refunds', format: 'amount' }, posNetRevenue: { label: 'POS net revenue', format: 'amount' }, transactions: { label: 'Transactions', format: 'integer' }, netRevenue: { label: 'Combined net revenue', format: 'amount' }, returns: { label: 'Combined returns', format: 'amount' } }} columns={[

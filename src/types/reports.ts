@@ -45,6 +45,14 @@ export interface SalesSummaryReport {
   salesByProduct: SalesByProduct[];
 }
 
+export interface ReportsOverviewMetrics {
+  netRevenue: number;
+  totalCollected: number;
+  totalOutstanding: number;
+  totalOverdue: number;
+  salesTransactions: number;
+}
+
 export interface StockByLocation {
   location: string;
   units: number;

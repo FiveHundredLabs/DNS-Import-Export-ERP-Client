@@ -6,25 +6,25 @@ import {
   TrendingUp,
   CreditCard,
   AlertCircle,
-  ShoppingCart,
   Receipt,
   Store,
   ArrowUpRight,
   ShieldAlert,
 } from 'lucide-react';
-import { ExecutiveKpiSummary, SalesSummaryReport } from '../../types/reports';
+import { Link } from 'react-router-dom';
+import { ReportsOverviewMetrics, SalesSummaryReport } from '../../types/reports';
 import { formatCurrencyLKR, exportToCSV } from '../../utils/exportUtils';
 import { Button } from '../../components/ui/button';
 
 interface ExecutiveOverviewTabProps {
-  kpis: ExecutiveKpiSummary;
+  kpis: ReportsOverviewMetrics;
   salesReport: SalesSummaryReport;
 }
 
 export function ExecutiveOverviewTab({ kpis, salesReport }: ExecutiveOverviewTabProps) {
   const collectionRate =
-    kpis.grossRevenue > 0
-      ? Math.min(100, Math.round((kpis.totalCollected / kpis.grossRevenue) * 10000) / 100)
+    kpis.netRevenue > 0
+      ? Math.min(100, Math.round((kpis.totalCollected / kpis.netRevenue) * 10000) / 100)
       : 0;
 
   const invoiceShare =
@@ -42,8 +42,8 @@ export function ExecutiveOverviewTab({ kpis, salesReport }: ExecutiveOverviewTab
       {/* Executive KPI Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         <StatCard
-          title="Gross Revenue"
-          value={formatCurrencyLKR(kpis.grossRevenue)}
+          title="Net Revenue"
+          value={formatCurrencyLKR(kpis.netRevenue)}
           icon={TrendingUp}
           variant="success"
         />
@@ -66,9 +66,9 @@ export function ExecutiveOverviewTab({ kpis, salesReport }: ExecutiveOverviewTab
           variant="danger"
         />
         <StatCard
-          title="Active Orders"
-          value={kpis.totalOrdersCount}
-          icon={ShoppingCart}
+          title="Sales Transactions"
+          value={kpis.salesTransactions}
+          icon={Receipt}
           variant="default"
         />
       </div>
@@ -93,12 +93,11 @@ export function ExecutiveOverviewTab({ kpis, salesReport }: ExecutiveOverviewTab
                   `Executive_Overview_KPIs_${timestamp}`,
                   ['Metric', 'Value (LKR / Count)'],
                   [
-                    ['Gross Revenue', kpis.grossRevenue],
+                    ['Net Revenue', kpis.netRevenue],
                     ['Total Collections', kpis.totalCollected],
                     ['Outstanding Receivables', kpis.totalOutstanding],
                     ['Overdue Receivables', kpis.totalOverdue],
-                    ['Active Orders', kpis.totalOrdersCount],
-                    ['Active Customers', kpis.activeCustomersCount],
+                    ['Sales Transactions', kpis.salesTransactions],
                   ]
                 );
               }}
@@ -186,8 +185,8 @@ export function ExecutiveOverviewTab({ kpis, salesReport }: ExecutiveOverviewTab
           <CardContent className="space-y-6">
             <div className="space-y-3">
               <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-600">Gross Billed Sales:</span>
-                <span className="font-semibold tabular-nums text-slate-900">{formatCurrencyLKR(kpis.grossRevenue)}</span>
+                <span className="text-slate-600">Net Sales:</span>
+                <span className="font-semibold tabular-nums text-slate-900">{formatCurrencyLKR(kpis.netRevenue)}</span>
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-emerald-700 font-medium">Approved Collections Received:</span>
@@ -227,20 +226,21 @@ export function ExecutiveOverviewTab({ kpis, salesReport }: ExecutiveOverviewTab
         </Card>
       </div>
 
-      {/* Sales Trend by Date */}
+      {/* Server-aggregated Sales Summary */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
           <CardTitle className="text-base font-bold text-slate-900">
-            Daily Sales Activity Ledger
+            Monthly Sales Summary
           </CardTitle>
+          <Link to="/reports/sales/summary" className="text-xs font-medium text-primary hover:underline">Open full report</Link>
           <Button
             variant="outline"
             size="sm"
             onClick={() => {
               const timestamp = new Date().toISOString().split('T')[0];
               exportToCSV(
-                `Daily_Sales_Ledger_${timestamp}`,
-                ['Date', 'Daily Sales Amount (LKR)', 'Share of Total Revenue'],
+                `Monthly_Sales_Summary_${timestamp}`,
+                ['Period', 'Net Sales Amount (LKR)', 'Share of Selected Period Revenue'],
                 salesReport.salesByDate.map((item) => {
                   const pct = salesReport.totalSales > 0 ? Math.round((item.amount / salesReport.totalSales) * 1000) / 10 : 0;
                   return [item.date, item.amount, `${pct}%`];
@@ -254,18 +254,21 @@ export function ExecutiveOverviewTab({ kpis, salesReport }: ExecutiveOverviewTab
           </Button>
         </CardHeader>
         <CardContent>
+          <p className="mb-3 text-xs text-slate-500">
+            The summary covers the selected date range. This table shows up to 25 monthly periods, newest first; open the full report for pagination and exports.
+          </p>
           {salesReport.salesByDate.length === 0 ? (
             <div className="text-center py-8 text-sm text-slate-400">
-              No sales recorded for the selected filter criteria.
+              No sales are recorded for the selected date range.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                   <tr>
-                    <th className="py-2.5 px-4">Date</th>
-                    <th className="py-2.5 px-4 text-right">Daily Sales Amount (LKR)</th>
-                    <th className="py-2.5 px-4 text-right">Share of Total Revenue</th>
+                    <th className="py-2.5 px-4">Period</th>
+                    <th className="py-2.5 px-4 text-right">Net Sales Amount (LKR)</th>
+                    <th className="py-2.5 px-4 text-right">Share of Selected Period Revenue</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">

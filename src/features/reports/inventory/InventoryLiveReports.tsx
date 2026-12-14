@@ -101,7 +101,7 @@ const movementTypes = [
 ];
 const movementFilter: SalesReportFilter = {
   name: 'movementType', label: 'Movement type',
-  options: movementTypes.map(value => ({ value, label: value.replaceAll('_', ' ') })),
+  options: movementTypes.map(value => ({ value, label: value.replace(/_/g, ' ') })),
 };
 
 export function StockMovementReportPage() {
@@ -204,7 +204,7 @@ export function SlowMovingStockReportPage() { return <StockVelocityReport kind="
 
 const activityTypes = movementTypes;
 const activityMovementFilter: SalesReportFilter = {
-  name: 'movementType', label: 'Movement type', options: activityTypes.map(value => ({ value, label: value.replaceAll('_', ' ') })),
+  name: 'movementType', label: 'Movement type', options: activityTypes.map(value => ({ value, label: value.replace(/_/g, ' ') })),
 };
 
 export function StockActivityReportPage() {

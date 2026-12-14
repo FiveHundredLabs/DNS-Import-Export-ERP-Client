@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReportsPage } from '../features/reports/ReportsPage';
+import { apiGet } from '../api/client';
 import { authService } from '../services/AuthService';
 import { reportService } from '../services/ReportService';
 import { advancedReportService } from '../services/AdvancedReportService';
@@ -17,11 +18,27 @@ vi.mock('../hooks/useUsers', () => ({
   useUsers: () => ({ users: [{ id: 'rep-01', role: 'SALES_REP', name: 'Kasun Wickramasinghe' }] }),
 }));
 vi.mock('../api/client', () => ({
-  apiGet: vi.fn(async () => ({
-    rows: [], total: 0, pageSize: 25,
-    summary: { productCount: 0, available: 0, reserved: 0, dispatch: 0, delivered: 0, sold: 0, damaged: 0, scrapOff: 0, outOfStockCount: 0, lowStockCount: 0 },
-    asOf: null,
-  })),
+  apiGet: vi.fn(async (path: string) => {
+    if (path.startsWith('/reports/sales/summary')) {
+      return {
+        rows: [{
+          id: '2026-12', period: '2026-12', b2bNetRevenue: '60.0000', posNetRevenue: '40.0000',
+          netRevenue: '100.0000', transactions: '2',
+        }],
+        total: 1,
+        pageSize: 25,
+        summary: { b2bNetRevenue: '60', posNetRevenue: '40', netRevenue: '100', transactions: '2' },
+      };
+    }
+    return {
+      rows: [], total: 0, pageSize: 25,
+      summary: {
+        productCount: 0, available: 0, reserved: 0, dispatch: 0, delivered: 0,
+        sold: 0, damaged: 0, scrapOff: 0, outOfStockCount: 0, lowStockCount: 0,
+      },
+      asOf: null,
+    };
+  }),
 }));
 
 function renderReportsPage() {
@@ -37,10 +54,10 @@ function renderReportsPage() {
   );
 }
 
-describe('Phase 11 — Enterprise Analytics & Reporting UI Components', () => {
+describe('Reports dashboard integration', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    // Reset to DIRECTOR by default
+    vi.clearAllMocks();
     authService.switchRole('DIRECTOR');
 
     vi.spyOn(reportService, 'getExecutiveKpis').mockResolvedValue({
@@ -49,10 +66,8 @@ describe('Phase 11 — Enterprise Analytics & Reporting UI Components', () => {
     });
     vi.spyOn(reportService, 'getSalesReport').mockResolvedValue({
       totalSales: 100, invoiceSales: 60, posSales: 40, totalOrders: 2, averageOrderValue: 50,
-      salesByDate: [{ date: '2026-12-01', amount: 100 }],
-      salesByRep: [{ repId: 'rep-01', repName: 'Kasun Wickramasinghe', amount: 100, orderCount: 2 }],
-      salesByCategory: [{ category: 'Appliances', amount: 100, quantity: 2 }],
-      salesByProduct: [{ productId: 'product-01', productName: 'Product', sku: 'SKU-1', quantity: 2, totalAmount: 100 }],
+      salesByDate: [{ date: '2026-12', amount: 100 }],
+      salesByRep: [], salesByCategory: [], salesByProduct: [],
     });
     vi.spyOn(reportService, 'getFinanceReport').mockResolvedValue({
       totalReceivables: 25, currentDue: 10, nearDue: 10, overdue: 5,
@@ -77,187 +92,129 @@ describe('Phase 11 — Enterprise Analytics & Reporting UI Components', () => {
     vi.spyOn(advancedReportService, 'getGrnSummary').mockResolvedValue([]);
   });
 
-  it('renders ReportsPage with executive KPIs and tab navigation', async () => {
+  it('renders overview KPIs from server sales summary and finance report', async () => {
     renderReportsPage();
 
-    // Page title and description
     expect(screen.getByText('Enterprise Analytics & Reporting')).toBeInTheDocument();
-    expect(screen.getByText(/Single Source of Truth/i)).toBeInTheDocument();
-
-    // Verify Tab headers
     expect(screen.getByText('Executive Overview')).toBeInTheDocument();
     expect(screen.getByText('Sales Analytics')).toBeInTheDocument();
     expect(screen.getByText('Inventory Analytics')).toBeInTheDocument();
     expect(screen.getByText('Finance & Collections')).toBeInTheDocument();
-    expect(screen.getByText('Area Performance')).toBeInTheDocument();
 
-    // Wait for data load
     await waitFor(() => {
-      expect(screen.getByText('Gross Revenue')).toBeInTheDocument();
+      expect(screen.getByText('Net Revenue')).toBeInTheDocument();
       expect(screen.getByText('Total Collections')).toBeInTheDocument();
       expect(screen.getByText('Receivables')).toBeInTheDocument();
+      expect(screen.getByText('Monthly Sales Summary')).toBeInTheDocument();
     });
+    expect(screen.getAllByText(/100\.00/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/up to 25 monthly periods/i)).toBeInTheDocument();
   });
 
-  it('navigates seamlessly between tabs', async () => {
+  it('shows an error for an incomplete Sales Summary response instead of displaying false zeroes', async () => {
+    vi.mocked(apiGet).mockImplementationOnce(async () => ({} as never));
+    renderReportsPage();
+    expect(await screen.findByText('The sales summary response is incomplete. Please retry.')).toBeInTheDocument();
+    expect(screen.queryByText('Net Revenue')).toBeNull();
+  });
+
+  it('routes legacy dashboard tabs to authoritative report pages', async () => {
     renderReportsPage();
 
-    await waitFor(() => {
-      expect(screen.getByText('Gross Revenue')).toBeInTheDocument();
-    });
+    await waitFor(() => expect(screen.getByText('Net Revenue')).toBeInTheDocument());
 
-    // 1. Switch to Sales Analytics
     fireEvent.click(screen.getByText('Sales Analytics'));
-    await waitFor(() => {
-      expect(screen.getByText('Sales Performance by Representative')).toBeInTheDocument();
-      expect(screen.getByText('Sales by Product Category')).toBeInTheDocument();
-    });
+    expect(await screen.findByText('Sales Reports')).toBeInTheDocument();
+    expect(screen.getByText('Sales Summary')).toBeInTheDocument();
 
-    // 2. Switch to Inventory Analytics
     fireEvent.click(screen.getByText('Inventory Analytics'));
-    await waitFor(() => {
-      expect(screen.getByText('Inventory Overview')).toBeInTheDocument();
-      expect(screen.getByText('Stock Aging')).toBeInTheDocument();
-      expect(screen.getByText('Low Stock & Reorder')).toBeInTheDocument();
-    });
+    expect(await screen.findByText('Inventory Overview')).toBeInTheDocument();
+    expect(screen.getByText('Stock Aging')).toBeInTheDocument();
 
-    // 3. Switch to Finance & Collections
     fireEvent.click(screen.getByText('Finance & Collections'));
-    await waitFor(() => {
-      expect(screen.getByText('Total Trade Receivables')).toBeInTheDocument();
-      expect(screen.getByText('Collections by Settlement Instrument')).toBeInTheDocument();
-    });
+    expect(await screen.findByText('Total Trade Receivables')).toBeInTheDocument();
+    expect(screen.getByText('Collections by Settlement Instrument')).toBeInTheDocument();
 
-    // 4. Switch to Area Performance
     fireEvent.click(screen.getByText('Area Performance'));
-    await waitFor(() => {
-      expect(screen.getByText(/Territory Target/i)).toBeInTheDocument();
-      expect(screen.getByText(/Sales Rep Territory Performance/i)).toBeInTheDocument();
-    });
+    expect(await screen.findByText('Area-wise Sales')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Commission Analytics'));
+    expect(await screen.findByText('Sales Targets')).toBeInTheDocument();
+    expect(screen.getByText('Collection Targets')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('POS Analytics'));
+    expect(await screen.findByText('Showroom Sales')).toBeInTheDocument();
   });
 
-  it('triggers print when clicking Print button', async () => {
-    const printSpy = vi.spyOn(exportUtils, 'triggerPrintReport');
-
+  it('triggers print from the overview toolbar', async () => {
+    const printSpy = vi.spyOn(exportUtils, 'triggerPrintReport').mockImplementation(() => {});
     renderReportsPage();
-
-    // Wait for KPI data to load
-    await waitFor(() => {
-      expect(screen.getByText('Gross Revenue')).toBeInTheDocument();
-    });
-
-    const printBtn = screen.getByText('Print');
-    fireEvent.click(printBtn);
-
+    await waitFor(() => expect(screen.getByText('Net Revenue')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Print'));
     expect(printSpy).toHaveBeenCalled();
-    printSpy.mockRestore();
   });
 
-  it('applies date range filter correctly', async () => {
+  it('applies and resets the overview date range', async () => {
     renderReportsPage();
-
-    await waitFor(() => {
-      expect(screen.getByText('Start Date')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Start Date')).toBeInTheDocument());
+    const dateInputs = screen.getAllByDisplayValue('');
+    await act(async () => {
+      fireEvent.change(dateInputs[0], { target: { value: '2026-01-01' } });
+      await waitFor(() => {
+        expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('from=2026-01-01'));
+      });
     });
-
-    const startDateInputs = screen.getAllByDisplayValue('');
-    const startDateInput = startDateInputs[0];
-    fireEvent.change(startDateInput, { target: { value: '2025-01-01' } });
-
-    await waitFor(() => {
-      expect(screen.getByText('Reset Filters')).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByText('Reset Dates'));
     });
-
-    // Reset filters
-    fireEvent.click(screen.getByText('Reset Filters'));
   });
 
-  it('enforces territory locking for AREA_MANAGER role', async () => {
+  it('does not expose unsupported area filters or the Area Performance tab to AREA_MANAGER', async () => {
     authService.switchRole('AREA_MANAGER');
-
     renderReportsPage();
-
-    await waitFor(() => {
-      expect(screen.getByText(/Territory: (Kelaniya|Western Province Central)/i)).toBeInTheDocument();
-    });
-
-    // Area dropdown should be disabled
-    const areaSelect = screen.getByTestId('area-filter-select');
-    expect(areaSelect).toBeDisabled();
-  });
-
-  it('hides Area Performance tab and locks portfolio for SALES_REP role', async () => {
-    authService.switchRole('SALES_REP');
-
-    renderReportsPage();
-
-    await waitFor(() => {
-      expect(screen.getByText(/Portfolio: Test DIRECTOR \(Sales Rep\)/i)).toBeInTheDocument();
-    });
-
-    // Area Performance tab must NOT be visible for Sales Rep
+    await waitFor(() => expect(screen.getByText('Net Revenue')).toBeInTheDocument());
+    expect(screen.queryByTestId('area-filter-select')).toBeNull();
     expect(screen.queryByText('Area Performance')).toBeNull();
   });
 
-  it('reuses overview requests and avoids loading unrelated reports', async () => {
-    const salesSpy = vi.spyOn(reportService, 'getSalesReport');
-    const financeSpy = vi.spyOn(reportService, 'getFinanceReport');
-    const kpiSpy = vi.spyOn(reportService, 'getExecutiveKpis');
-    const grnSpy = vi.spyOn(advancedReportService, 'getGrnSummary');
+  it('does not call capped or sample-driven legacy services for non-Finance report views', async () => {
+    const salesSpy = vi.mocked(reportService.getSalesReport);
+    const kpiSpy = vi.mocked(reportService.getExecutiveKpis);
+    const financeSpy = vi.mocked(reportService.getFinanceReport);
+    const areaSpy = vi.mocked(reportService.getAreaPerformanceReport);
     const weeklySpy = vi.mocked(advancedReportService.getWeeklySalesPerformance);
-    const creditSpy = vi.mocked(advancedReportService.getCreditExceptions);
-    const chequeAgingSpy = vi.mocked(advancedReportService.getChequeRealizationAndAging);
-    const areaSpy = vi.spyOn(reportService, 'getAreaPerformanceReport');
-    const commissionSalesSpy = vi.mocked(advancedReportService.getCommissionLinkedSales);
-    const performanceCommissionSpy = vi.mocked(advancedReportService.getPerformanceBasedCommission);
-    const commissionAdjustmentSpy = vi.mocked(advancedReportService.getCommissionAdjustments);
-    const tillSpy = vi.mocked(advancedReportService.getCashierTillReconciliation);
-    const showroomSpy = vi.mocked(advancedReportService.getDailyShowroomSummary);
-    const posChequeSpy = vi.mocked(advancedReportService.getPosChequeRegister);
-    const posAuditSpy = vi.mocked(advancedReportService.getPosAuditLog);
+    const commissionSpy = vi.mocked(advancedReportService.getCommissionLinkedSales);
+    const posSpy = vi.mocked(advancedReportService.getDailyShowroomSummary);
 
     renderReportsPage();
-
-    await waitFor(() => expect(screen.getByText('Gross Revenue')).toBeInTheDocument());
-    expect(salesSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByText('Net Revenue')).toBeInTheDocument());
+    expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('/reports/sales/summary'));
+    expect(salesSpy).not.toHaveBeenCalled();
+    expect(kpiSpy).not.toHaveBeenCalled();
     expect(financeSpy).toHaveBeenCalledTimes(1);
-    expect(kpiSpy).toHaveBeenCalledTimes(1);
-    expect(grnSpy).not.toHaveBeenCalled();
+    expect(areaSpy).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByText('Inventory Analytics'));
-    await waitFor(() => expect(screen.getByText('Inventory Overview')).toBeInTheDocument());
-    expect(salesSpy).toHaveBeenCalledTimes(1);
-    expect(financeSpy).toHaveBeenCalledTimes(1);
-
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/reports/inventory/stock-summary?page=1', expect.anything()));
     fireEvent.click(screen.getByText('Sales Analytics'));
-    await waitFor(() => expect(screen.getByText('Sales Performance by Representative')).toBeInTheDocument());
-    expect(salesSpy).toHaveBeenCalledTimes(2);
-    expect(financeSpy).toHaveBeenCalledTimes(1);
-    expect(weeklySpy).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Sales Reports')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Area Performance'));
+    expect(await screen.findByText('Area-wise Sales')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Commission Analytics'));
+    expect(await screen.findByText('Sales Targets')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('POS Analytics'));
+    expect(await screen.findByText('Showroom Sales')).toBeInTheDocument();
+
+    expect(salesSpy).not.toHaveBeenCalled();
+    expect(kpiSpy).not.toHaveBeenCalled();
+    expect(areaSpy).not.toHaveBeenCalled();
+    expect(weeklySpy).not.toHaveBeenCalled();
+    expect(commissionSpy).not.toHaveBeenCalled();
+    expect(posSpy).not.toHaveBeenCalled();
+    expect(vi.mocked(advancedReportService.getGrnSummary)).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByText('Finance & Collections'));
-    await waitFor(() => expect(screen.getByText('Total Trade Receivables')).toBeInTheDocument());
+    expect(await screen.findByText('Total Trade Receivables')).toBeInTheDocument();
     expect(financeSpy).toHaveBeenCalledTimes(2);
-    expect(creditSpy).toHaveBeenCalledTimes(1);
-    expect(chequeAgingSpy).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByText('Area Performance'));
-    await waitFor(() => expect(screen.getByText(/Territory Target/i)).toBeInTheDocument());
-    expect(areaSpy).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByText('Commission Analytics'));
-    await waitFor(() => expect(screen.getByText('Performance Based Commission')).toBeInTheDocument());
-    expect(commissionSalesSpy).toHaveBeenCalledTimes(1);
-    expect(performanceCommissionSpy).toHaveBeenCalledTimes(1);
-    expect(commissionAdjustmentSpy).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByText('POS Analytics'));
-    await waitFor(() => expect(screen.getByText('Daily Showroom Sales Summary')).toBeInTheDocument());
-    expect(tillSpy).toHaveBeenCalledTimes(1);
-    expect(showroomSpy).toHaveBeenCalledTimes(1);
-    expect(posChequeSpy).toHaveBeenCalledTimes(1);
-    expect(posAuditSpy).toHaveBeenCalledTimes(1);
-
-    expect(grnSpy).not.toHaveBeenCalled();
   });
 });

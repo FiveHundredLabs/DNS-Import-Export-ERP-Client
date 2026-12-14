@@ -1,16 +1,63 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { reportService } from '../services/ReportService';
 import { advancedReportService } from '../services/AdvancedReportService';
+import { apiGet } from '../api/client';
 import { useAuth } from './useAuth';
 import {
   ReportFilter,
-  ExecutiveKpiSummary,
+  ReportsOverviewMetrics,
   SalesSummaryReport,
   FinanceReport,
-  AreaPerformanceReport,
 } from '../types/reports';
 
 export type ReportsView = 'overview' | 'sales' | 'inventory' | 'finance' | 'area' | 'commission' | 'pos';
+
+type NumericReportValue = number | string | null | undefined;
+
+interface ServerSalesSummary {
+  rows: Array<{
+    period: string;
+    netRevenue: NumericReportValue;
+  }>;
+  summary: {
+    b2bNetRevenue: NumericReportValue;
+    posNetRevenue: NumericReportValue;
+    netRevenue: NumericReportValue;
+    transactions: NumericReportValue;
+  };
+}
+
+function numericValue(value: NumericReportValue): number {
+  if (value == null || (typeof value === 'string' && value.trim() === '')) {
+    throw new Error('The sales summary response is missing a numeric value.');
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) throw new Error('The sales summary response contains an invalid numeric value.');
+  return parsed;
+}
+
+function mapSalesSummary(result: ServerSalesSummary): SalesSummaryReport {
+  if (!result || !Array.isArray(result.rows) || !result.summary) {
+    throw new Error('The sales summary response is incomplete. Please retry.');
+  }
+  const summary = result.summary;
+  const netRevenue = numericValue(summary.netRevenue);
+  const transactions = numericValue(summary.transactions);
+  return {
+    totalSales: netRevenue,
+    invoiceSales: numericValue(summary.b2bNetRevenue),
+    posSales: numericValue(summary.posNetRevenue),
+    totalOrders: transactions,
+    averageOrderValue: transactions > 0 ? netRevenue / transactions : 0,
+    salesByDate: result.rows.map((row) => {
+      if (!row.period) throw new Error('The sales summary response contains a row without a period.');
+      return { date: row.period, amount: numericValue(row.netRevenue) };
+    }),
+    salesByRep: [],
+    salesByCategory: [],
+    salesByProduct: [],
+  };
+}
 
 export function useReports(activeView: ReportsView, initialFilter: ReportFilter = {}) {
   const { user } = useAuth();
@@ -25,11 +72,9 @@ export function useReports(activeView: ReportsView, initialFilter: ReportFilter 
     return f;
   });
 
-  const [kpis, setKpis] = useState<ExecutiveKpiSummary | null>(null);
+  const [kpis, setKpis] = useState<ReportsOverviewMetrics | null>(null);
   const [salesReport, setSalesReport] = useState<SalesSummaryReport | null>(null);
   const [financeReport, setFinanceReport] = useState<FinanceReport | null>(null);
-  const [areaPerformance, setAreaPerformance] = useState<AreaPerformanceReport | null>(null);
-  const [selectedAreaId, setSelectedAreaId] = useState<string>(user?.areaId || 'area-01');
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -48,36 +93,31 @@ export function useReports(activeView: ReportsView, initialFilter: ReportFilter 
     setKpis(null);
     setSalesReport(null);
     setFinanceReport(null);
-    setAreaPerformance(null);
     setAdvancedReports({});
 
     try {
       switch (activeView) {
         case 'overview': {
-          const salesPromise = reportService.getSalesReport(user, filter);
+          const params = new URLSearchParams({ page: '1', groupBy: 'month' });
+          if (filter.startDate) params.set('from', filter.startDate);
+          if (filter.endDate) params.set('to', filter.endDate);
+          const salesPromise = apiGet<ServerSalesSummary>(`/reports/sales/summary?${params.toString()}`)
+            .then(mapSalesSummary);
           const financePromise = reportService.getFinanceReport(user, filter);
-          const [kpiRes, salesRes, finRes] = await Promise.all([
-            reportService.getExecutiveKpis(user, filter, {
-              salesReport: salesPromise,
-              financeReport: financePromise,
-            }),
+          const [salesRes, finRes] = await Promise.all([
             salesPromise,
             financePromise,
           ]);
           if (version !== requestVersion.current) return;
-          setKpis(kpiRes);
+          setKpis({
+            netRevenue: salesRes.totalSales,
+            totalCollected: finRes.totalCollections,
+            totalOutstanding: finRes.totalReceivables,
+            totalOverdue: finRes.overdue,
+            salesTransactions: salesRes.totalOrders,
+          });
           setSalesReport(salesRes);
           setFinanceReport(finRes);
-          break;
-        }
-        case 'sales': {
-          const [salesRes, weeklySales] = await Promise.all([
-            reportService.getSalesReport(user, filter),
-            advancedReportService.getWeeklySalesPerformance(user, filter),
-          ]);
-          if (version !== requestVersion.current) return;
-          setSalesReport(salesRes);
-          setAdvancedReports({ weeklySalesPerformance: weeklySales });
           break;
         }
         case 'finance': {
@@ -91,38 +131,12 @@ export function useReports(activeView: ReportsView, initialFilter: ReportFilter 
           setAdvancedReports({ creditExceptions, chequeRealizationAndAging });
           break;
         }
-        case 'area': {
-          if (user.role === 'DIRECTOR' || user.role === 'MANAGER') {
-            const areaToFetch = selectedAreaId || filter.areaId || 'area-01';
-            const areaRes = await reportService.getAreaPerformanceReport(areaToFetch, user, filter);
-            if (version !== requestVersion.current) return;
-            setAreaPerformance(areaRes);
-          }
-          break;
-        }
-        case 'commission': {
-          const [commissionLinkedSales, performanceCommission, commissionAdjustments] = await Promise.all([
-            advancedReportService.getCommissionLinkedSales(user, filter),
-            advancedReportService.getPerformanceBasedCommission(user, filter),
-            advancedReportService.getCommissionAdjustments(user, filter),
-          ]);
-          if (version !== requestVersion.current) return;
-          setAdvancedReports({ commissionLinkedSales, performanceCommission, commissionAdjustments });
-          break;
-        }
-        case 'pos': {
-          const [tillReconciliation, dailyShowroomSummary, posChequeRegister, posAuditLog] = await Promise.all([
-            advancedReportService.getCashierTillReconciliation(user, filter),
-            advancedReportService.getDailyShowroomSummary(user, filter),
-            advancedReportService.getPosChequeRegister(user, filter),
-            advancedReportService.getPosAuditLog(user, filter),
-          ]);
-          if (version !== requestVersion.current) return;
-          setAdvancedReports({ tillReconciliation, dailyShowroomSummary, posChequeRegister, posAuditLog });
-          break;
-        }
+        case 'sales':
         case 'inventory':
-          // InventoryAnalyticsTab uses its server-backed StockBalance summary query.
+        case 'area':
+        case 'commission':
+        case 'pos':
+          // These tabs link to dedicated server-backed reports; they need no legacy dashboard query.
           break;
       }
     } catch (err: any) {
@@ -132,7 +146,7 @@ export function useReports(activeView: ReportsView, initialFilter: ReportFilter 
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [user, filter, selectedAreaId, activeView]);
+  }, [user, filter, activeView]);
 
   useEffect(() => {
     void fetchReports();
@@ -150,9 +164,6 @@ export function useReports(activeView: ReportsView, initialFilter: ReportFilter 
       }
       return next;
     });
-    if (updates.areaId && user?.role !== 'AREA_MANAGER') {
-      setSelectedAreaId(updates.areaId);
-    }
   }, [user]);
 
   const resetFilter = useCallback(() => {
@@ -162,8 +173,6 @@ export function useReports(activeView: ReportsView, initialFilter: ReportFilter 
       if (user.areaId) defaultF.areaId = user.areaId;
     } else if (user?.role === 'AREA_MANAGER') {
       if (user.areaId) defaultF.areaId = user.areaId;
-    } else {
-      setSelectedAreaId('area-01');
     }
     setFilter(defaultF);
   }, [user]);
@@ -175,9 +184,6 @@ export function useReports(activeView: ReportsView, initialFilter: ReportFilter 
     kpis,
     salesReport,
     financeReport,
-    areaPerformance,
-    selectedAreaId,
-    setSelectedAreaId,
     loading,
     error,
     refresh: fetchReports,

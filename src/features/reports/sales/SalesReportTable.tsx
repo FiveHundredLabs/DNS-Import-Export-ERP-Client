@@ -67,7 +67,7 @@ function formatCell(value: unknown, format?: 'amount' | 'integer') {
   if (value == null || value === '') return '—';
   if (format === 'amount') return `LKR ${Number(value).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   if (format === 'integer') return Number(value).toLocaleString('en-LK', { maximumFractionDigits: 0 });
-  return String(value).replaceAll('_', ' ');
+  return String(value).replace(/_/g, ' ');
 }
 
 export function SalesReportTable({
@@ -206,7 +206,7 @@ export const salesText = (label: string, key: string, sortKey = key): SalesRepor
   sortKey,
   value: row => {
     const value = row[key];
-    if (key === 'status' || key === 'paymentMethod' || key === 'eventType' || key === 'scenario') return value == null ? '' : String(value).replaceAll('_', ' ');
+    if (key === 'status' || key === 'paymentMethod' || key === 'eventType' || key === 'scenario') return value == null ? '' : String(value).replace(/_/g, ' ');
     return value == null ? '' : String(value);
   },
 });

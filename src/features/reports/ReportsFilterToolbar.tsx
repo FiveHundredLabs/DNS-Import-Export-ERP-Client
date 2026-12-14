@@ -180,3 +180,39 @@ export function ReportsFilterToolbar({
     </div>
   );
 }
+
+interface ReportsDateFilterToolbarProps {
+  filter: ReportFilter;
+  onFilterChange: (updates: Partial<ReportFilter>) => void;
+  onReset: () => void;
+  onPrint: () => void;
+}
+
+export function ReportsDateFilterToolbar({ filter, onFilterChange, onReset, onPrint }: ReportsDateFilterToolbarProps) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-slate-700">Sales summary · Asia/Colombo reporting periods</p>
+        <Button variant="outline" size="sm" onClick={onPrint} className="flex items-center gap-1.5">
+          <Printer className="h-4 w-4" /> Print
+        </Button>
+      </div>
+      <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          Start Date
+          <Input type="date" value={filter.startDate || ''} onChange={(event) => onFilterChange({ startDate: event.target.value || undefined })} className="mt-1 h-9 text-xs" />
+        </label>
+        <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          End Date
+          <Input type="date" value={filter.endDate || ''} onChange={(event) => onFilterChange({ endDate: event.target.value || undefined })} className="mt-1 h-9 text-xs" />
+        </label>
+        <div className="flex items-end">
+          <Button variant="ghost" size="sm" onClick={onReset} className="h-9 w-full gap-1.5 text-xs text-slate-600">
+            <RotateCcw className="h-3.5 w-3.5" /> Reset Dates
+          </Button>
+        </div>
+      </div>
+      <p className="mt-3 text-xs text-slate-500">Use the detailed Sales Summary report for paginated periods and PDF/Excel exports.</p>
+    </div>
+  );
+}
