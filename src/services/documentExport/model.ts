@@ -20,6 +20,7 @@ export interface ExportDocument {
   details?: readonly (readonly [string, ExportValue])[];
   tables: readonly DocumentTable[];
   orientation?: 'portrait' | 'landscape';
+  theme?: { primary: string; soft: string };
 }
 
 export function documentTable<Row>(

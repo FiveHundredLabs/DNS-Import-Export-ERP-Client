@@ -299,6 +299,8 @@ const ShowroomSalesReportPage = React.lazy(() =>
 const PurchasingReportsHubPage = React.lazy(() =>
   import('./features/reports/purchasing/PurchasingReportsHubPage').then(m => ({ default: m.PurchasingReportsHubPage || m.default }))
 );
+const PurchaseByItemPage = React.lazy(() => import('./features/reports/purchasing/PurchaseByItemPage'));
+const OpenPurchaseOrdersPage = React.lazy(() => import('./features/reports/purchasing/OpenPurchaseOrdersPage'));
 const POReportPage = React.lazy(() =>
   import('./features/reports/purchasing/POReportPage').then(m => ({ default: m.POReportPage || m.default }))
 );
@@ -972,6 +974,8 @@ export function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="reports/purchasing/by-item" element={<ProtectedRoute><PurchaseByItemPage /></ProtectedRoute>} />
+        <Route path="reports/purchasing/open-orders" element={<ProtectedRoute><OpenPurchaseOrdersPage /></ProtectedRoute>} />
         <Route path="reports/purchasing/orders" element={<ProtectedRoute><POReportPage /></ProtectedRoute>} />
         <Route path="reports/purchasing/summary" element={<ProtectedRoute><PurchaseSummaryReportPage /></ProtectedRoute>} />
         <Route path="reports/purchasing/suppliers" element={<ProtectedRoute><SupplierPurchaseReportPage /></ProtectedRoute>} />

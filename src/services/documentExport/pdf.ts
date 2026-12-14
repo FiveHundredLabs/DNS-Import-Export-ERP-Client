@@ -15,14 +15,15 @@ export function buildPdf(document: ExportDocument, date = new Date()) {
   const padding = 5;
   const ink = '#202B38';
   const rule = '#CFD6DE';
+  const theme = document.theme;
   let y = margin;
 
-  function paragraph(text: string, size: number, bold = false) {
-    pdf.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size).setTextColor(ink);
+  function paragraph(text: string, size: number, bold = false, color = ink) {
+    pdf.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size).setTextColor(color);
     const lines = pdf.splitTextToSize(text, width) as string[];
     for (const line of lines) {
       if (y + size + 4 > bottom) newPage();
-      pdf.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size).setTextColor(ink);
+      pdf.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size).setTextColor(color);
       pdf.text(line, margin, y + size);
       y += size + 4;
     }
@@ -31,14 +32,18 @@ export function buildPdf(document: ExportDocument, date = new Date()) {
   function newPage() {
     pdf.addPage();
     y = margin;
-    pdf.setFont('helvetica', 'bold').setFontSize(12).setTextColor(ink);
+    pdf.setFont('helvetica', 'bold').setFontSize(12).setTextColor(theme?.primary ?? ink);
     const [title] = pdf.splitTextToSize(document.title, width) as string[];
     pdf.text(title ?? '', margin, y + 12);
     y += 24;
   }
 
-  paragraph(document.company ?? exportCompany, 10, true);
-  paragraph(document.title, 21, true);
+  if (theme) {
+    pdf.setFillColor(theme.primary).rect(margin, y, width, 4, 'F');
+    y += 11;
+  }
+  paragraph(document.company ?? exportCompany, 10, true, theme?.primary ?? ink);
+  paragraph(document.title, 21, true, theme?.primary ?? ink);
   y += 8;
   for (const [label, value] of document.details ?? []) {
     if (value != null && value !== '') paragraph(`${label}: ${displayValue(value)}`, 9);
@@ -52,7 +57,7 @@ export function buildPdf(document: ExportDocument, date = new Date()) {
       throw new Error('This table is too wide for the PDF layout. Reduce the columns or use Excel.');
     }
     const heading = (continued = false) => {
-      paragraph(continued ? `${table.title} (continued)` : table.title, 11, true);
+      paragraph(continued ? `${table.title} (continued)` : table.title, 11, true, theme?.primary ?? ink);
       y += 3;
     };
     const wrap = (row: readonly ExportValue[], header = false) => {
@@ -63,9 +68,10 @@ export function buildPdf(document: ExportDocument, date = new Date()) {
     };
     const draw = (lines: string[][], height: number, header = false, shaded = false) => {
       if (header || shaded) {
-        pdf.setFillColor(header ? '#E8EDF2' : '#F7F9FB').rect(margin, y, width, height, 'F');
+        pdf.setFillColor(header ? (theme?.primary ?? '#E8EDF2') : (theme?.soft ?? '#F7F9FB')).rect(margin, y, width, height, 'F');
       }
-      pdf.setFont('helvetica', header ? 'bold' : 'normal').setFontSize(8.5).setTextColor(ink);
+      pdf.setFont('helvetica', header ? 'bold' : 'normal').setFontSize(8.5)
+        .setTextColor(header && theme ? '#FFFFFF' : ink);
       let x = margin;
       lines.forEach((cell, index) => {
         const numeric = Boolean(table.columns[index].format);

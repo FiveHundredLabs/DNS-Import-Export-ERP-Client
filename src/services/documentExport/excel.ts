@@ -28,27 +28,33 @@ function cell(row: number, column: number, value: ExportValue, style: number): s
   return `<c ${attrs} t="inlineStr"><is><t xml:space="preserve">${text}</t></is></c>`;
 }
 
-const styles = `<styleSheet xmlns="${spreadsheet}">
+function styles(theme?: ExportDocument['theme']) {
+  const primary = (theme?.primary ?? '#E8EDF2').replace('#', '');
+  const titleColor = (theme?.primary ?? '#202B38').replace('#', '');
+  const headerColor = theme ? 'FFFFFF' : '202B38';
+  return `<styleSheet xmlns="${spreadsheet}">
   <numFmts count="1"><numFmt numFmtId="164" formatCode="${exportNumberFormat}"/></numFmts>
-  <fonts count="3">
+  <fonts count="4">
     <font><sz val="10"/><color rgb="FF202B38"/><name val="Calibri"/></font>
-    <font><b/><sz val="14"/><color rgb="FF202B38"/><name val="Calibri"/></font>
+    <font><b/><sz val="14"/><color rgb="FF${titleColor}"/><name val="Calibri"/></font>
     <font><b/><sz val="10"/><color rgb="FF202B38"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FF${headerColor}"/><name val="Calibri"/></font>
   </fonts>
   <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFE8EDF2"/><bgColor indexed="64"/></patternFill></fill></fills>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF${primary}"/><bgColor indexed="64"/></patternFill></fill></fills>
   <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
   <cellXfs count="6">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
-    <xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
     <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="center"/></xf>
     <xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="center"/></xf>
     <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
   </cellXfs>
   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
+}
 
 function worksheet(document: ExportDocument, table: DocumentTable, date: Date) {
   const widths = table.columns.map((column) => Math.max(column.label.length + 4, Math.min(55, 19 * (column.width ?? 1))));
@@ -148,6 +154,6 @@ export function buildExcel(document: ExportDocument, date = new Date()) {
     <sheets>${sheets.map(({ id, name }) => `<sheet name="${name}" sheetId="${id}" r:id="rId${id}"/>`).join('')}</sheets>
     <definedNames>${sheets.map(({ id, name, header }) => `<definedName name="_xlnm.Print_Titles" localSheetId="${id - 1}">'${name}'!$${header}:$${header}</definedName>`).join('')}</definedNames>
   </workbook>`);
-  add('xl/styles.xml', styles);
+  add('xl/styles.xml', styles(document.theme));
   return new Uint8Array(zipSync(files)).buffer;
 }
