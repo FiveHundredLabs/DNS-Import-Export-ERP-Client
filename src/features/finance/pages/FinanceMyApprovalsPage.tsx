@@ -96,18 +96,21 @@ function ApprovalQueue({
 
 const PAGE_SIZE = 10;
 
-function useGrnApprovals({ status, title, page, onPageChange }: QueuePage & { status: 'APPROVED' | 'COSTED'; title: string }, enabled = true): ApprovalQueueData {
-  const grns = useGrns({ page, limit: PAGE_SIZE, status }, enabled);
+function useGrnApprovals({ queue, title, page, onPageChange }: QueuePage & { queue: 'COSTING' | 'COSTED'; title: string }, enabled = true): ApprovalQueueData {
+  const costing = queue === 'COSTING';
+  const grns = useGrns({
+    page, limit: PAGE_SIZE, ...(costing ? { statuses: 'SUBMITTED,APPROVED' } : { status: 'COSTED' }),
+  }, enabled);
   const href = '/finance/ap/bills';
   return {
-    title, href: `${href}?queue=${status}`, page, onPageChange,
+    title, href: `${href}?queue=${queue}`, page, onPageChange,
     count: grns.data?.meta.total,
     hasNext: page * PAGE_SIZE < (grns.data?.meta.total ?? 0),
     pending: grns.isPending, error: grns.error, retry: grns.refetch,
     items: (grns.data?.data ?? []).map((grn) => ({
       id: grn.id, title: grn.grnNumber, detail: grn.supplierName,
-      action: status === 'APPROVED' ? 'Enter costing' : 'Set pricing',
-      href: `${href}?queue=${status}&grnId=${encodeURIComponent(grn.id)}&view=detail`,
+      action: costing ? 'Enter costing' : 'Set pricing',
+      href: `${href}?queue=${queue}&grnId=${encodeURIComponent(grn.id)}&view=detail`,
     })),
   };
 }
@@ -241,8 +244,8 @@ export function FinanceMyApprovalsPage() {
     onPageChange: (page) => setParams({ queue, page: String(page) }, { state: location.state }),
   });
   const handovers = useHandoverApprovals(pageFor('handovers'));
-  const costing = useGrnApprovals({ ...pageFor('costing'), status: 'APPROVED', title: 'Approved GRNs awaiting costing' });
-  const pricing = useGrnApprovals({ ...pageFor('pricing'), status: 'COSTED', title: 'GRNs awaiting pricing and posting' }, canPost);
+  const costing = useGrnApprovals({ ...pageFor('costing'), queue: 'COSTING', title: 'GRNs awaiting costing' });
+  const pricing = useGrnApprovals({ ...pageFor('pricing'), queue: 'COSTED', title: 'GRNs awaiting pricing and posting' }, canPost);
   const commissions = useCommissionApprovals(canPost);
   const debits = useSupplierDebitNoteApprovals(pageFor('debits'), canPost);
   const journals = useJournalApprovals(pageFor('journals'), canPost);

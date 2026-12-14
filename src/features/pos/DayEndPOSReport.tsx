@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Button } from '../../components/ui/button';
+import { DocumentExportActions } from '../../components/common/DocumentExportActions';
+import { posDayEndDocument } from './posExportDocuments';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { posService } from '../../services/POSService';
 import { DayEndClosingSummary } from '../../types/pos';
 import { formatCurrency } from '../../utils/formatters';
-import { Printer } from 'lucide-react';
 
 interface DayEndPOSReportContentProps {
   reportDate: string;
@@ -35,15 +35,9 @@ export function DayEndPOSReportContent({
             onChange={(e) => onReportDateChange(e.target.value)}
             className="w-40 text-xs h-8"
           />
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => window.print()}
-            className="gap-1.5 text-xs text-slate-700 bg-white"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>Print Report</span>
-          </Button>
+          {summary?.date.slice(0, 10) === reportDate && (
+            <DocumentExportActions formats={['print', 'pdf']} load={() => posDayEndDocument(summary)} />
+          )}
         </div>
       </div>
 
