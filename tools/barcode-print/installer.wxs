@@ -1,0 +1,31 @@
+﻿<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="DNS ERP Barcode Printing" Manufacturer="DNS Import and Export" Version="1.0.1" UpgradeCode="E7FF1901-86C6-487E-9945-7AA6E983215F" Scope="perUser">
+    <MajorUpgrade DowngradeErrorMessage="A newer version is installed."/>
+    <MediaTemplate EmbedCab="yes"/>
+    
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLDIR" Name="DNS ERP Barcode Printing">
+        <Component Id="Host" Guid="EA3C2201-65D7-4E55-9DB5-20E9194F1E01">
+          <File Source="out/DnsBarcodePrint.exe" KeyPath="yes"/>
+          <File Source="out/DnsBarcodePrint.dll"/>
+          <File Source="out/DnsBarcodePrint.deps.json"/>
+          <File Source="out/DnsBarcodePrint.runtimeconfig.json"/>
+          <File Source="native-host.json"/>
+          <RegistryValue Root="HKCU" Key="Software\Google\Chrome\NativeMessagingHosts\io.dns500.barcode" Value="[INSTALLDIR]native-host.json" Type="string"/>
+          <RegistryValue Root="HKCU" Key="Software\Microsoft\Edge\NativeMessagingHosts\io.dns500.barcode" Value="[INSTALLDIR]native-host.json" Type="string"/>
+        </Component>
+        <Component Id="Profile" Guid="B6E2441A-8D5E-487B-A9D1-07EE863AA702">
+          <RegistryKey Id="ProfileKey" ForceCreateOnInstall="yes" Root="HKCU" Key="SOFTWARE\DNS ERP\BarcodeProfile">
+            <RegistryValue Name="Schema" Value="1" Type="integer" KeyPath="yes"/>
+          </RegistryKey>
+        </Component>
+        <Directory Id="Extension" Name="extension">
+          <Component Id="Bridge" Guid="FCF0B2E5-A8BA-4D41-B845-51D65595A803"><File Source="extension/manifest.json" KeyPath="yes"/><File Source="extension/worker.js"/></Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Complete"><ComponentRef Id="Host"/><ComponentRef Id="Profile"/><ComponentRef Id="Bridge"/></Feature>
+  </Package>
+</Wix>
+
+

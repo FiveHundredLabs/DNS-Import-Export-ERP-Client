@@ -1,365 +1,280 @@
-import React, { useState } from 'react';
-import { DeliveryNote } from '../../../types/deliveryNote';
+import { useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { useQuery } from '@tanstack/react-query';
+import { AlertCircle, Printer, Truck, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '../../../components/ui/button';
-import { pdfService } from '../../../services/PdfService';
-import { Printer, Download, X, CheckCircle, AlertTriangle, Truck, ShieldCheck, Check } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../../components/ui/dialog';
+import { DOCUMENT_COMPANY } from '../../../constants/documentCompany';
+import { deliveryNotesApi } from '../../../api/delivery-notes/delivery-notes.api';
+import { deliveryNoteQueryKeys } from '../../../api/delivery-notes/delivery-notes.hooks';
+import type { DeliveryNoteApi, DeliveryNoteUnitApi } from '../../../api/delivery-notes/delivery-notes.types';
+import { formatDate } from '../../../utils/formatters';
+import { printInvoiceDocument } from '../../invoices/InvoicePrintDocument';
+import './delivery-note-document.css';
+import '../../invoices/invoice-document.css';
 
 interface PrintableDeliveryNoteProps {
-  note: DeliveryNote;
-  onClose?: () => void;
+  note: DeliveryNoteApi;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
-export const PrintableDeliveryNote: React.FC<PrintableDeliveryNoteProps> = ({ note, onClose }) => {
-  const [isPrinting, setIsPrinting] = useState(false);
-  const [isDownloading, setIsDownloading] = useState(false);
+const UNIT_PAGE_SIZES = { first: 8, continuation: 15 } as const;
 
-  const handlePrint = async () => {
-    try {
-      setIsPrinting(true);
-      await pdfService.printDeliveryNote(note);
-    } catch (e) {
-      console.error('Failed to print delivery note:', e);
-      window.print();
-    } finally {
-      setIsPrinting(false);
+function statusLabel(status: DeliveryNoteUnitApi['status'], condition?: DeliveryNoteUnitApi['returnCondition']) {
+  if (status === 'DELIVERED') return 'Delivered';
+  if (status === 'REJECTED') return condition === 'DAMAGED' ? 'Returned · damaged' : 'Returned';
+  return 'In transit';
+}
+
+function statusClass(status: DeliveryNoteUnitApi['status']) {
+  if (status === 'DELIVERED') return 'delivery-unit-status is-delivered';
+  if (status === 'REJECTED') return 'delivery-unit-status is-returned';
+  return 'delivery-unit-status is-transit';
+}
+
+function documentStatusClass(status: DeliveryNoteApi['status']) {
+  if (status === 'DELIVERED' || status === 'REJECTION_APPROVED') return 'delivery-document-status is-complete';
+  if (status === 'REJECTION_PENDING_APPROVAL' || status === 'CANCELLATION_PENDING') return 'delivery-document-status is-pending';
+  if (status === 'REJECTED' || status === 'CANCELLED') return 'delivery-document-status is-cancelled';
+  return 'delivery-document-status is-transit';
+}
+
+function findOrderLine(note: DeliveryNoteApi, unit: DeliveryNoteUnitApi) {
+  const items = note.order?.items ?? [];
+  if (unit.orderProductId) return items.find((item) => item.id === unit.orderProductId);
+  return items.find((item) => item.productId === unit.unit.product.id &&
+    (!item.stockBatchId || !unit.unit.stockBatchId || item.stockBatchId === unit.unit.stockBatchId));
+}
+
+export function PrintableDeliveryNote({ note, open, onOpenChange }: PrintableDeliveryNoteProps) {
+  const unitQuery = useQuery({
+    queryKey: [...deliveryNoteQueryKeys.detail(note.id), 'print-units'],
+    queryFn: async ({ signal }) => {
+      const firstPage = await deliveryNotesApi.units(note.id, { page: 1, limit: 100 }, signal);
+      const units = [...firstPage.data];
+      for (let page = 2; page <= firstPage.meta.totalPages; page += 1) {
+        const result = await deliveryNotesApi.units(note.id, { page, limit: 100 }, signal);
+        units.push(...result.data);
+      }
+      if (units.length !== firstPage.meta.total) {
+        throw new Error('The complete delivery unit list could not be loaded.');
+      }
+      return units;
+    },
+    enabled: open,
+    staleTime: 30_000,
+  });
+
+  const units = unitQuery.data ?? [];
+  const pages = useMemo(() => {
+    const chunks: DeliveryNoteUnitApi[][] = [];
+    const firstSize = UNIT_PAGE_SIZES.first;
+    chunks.push(units.slice(0, firstSize));
+    for (let offset = firstSize; offset < units.length; offset += UNIT_PAGE_SIZES.continuation) {
+      chunks.push(units.slice(offset, offset + UNIT_PAGE_SIZES.continuation));
     }
-  };
+    return chunks;
+  }, [units]);
 
-  const handleDownload = async () => {
-    try {
-      setIsDownloading(true);
-      await pdfService.downloadDeliveryNotePdf(note);
-    } catch (e) {
-      console.error('Failed to download delivery note:', e);
-    } finally {
-      setIsDownloading(false);
-    }
-  };
+  const deliveredCount = units.filter((unit) => unit.status === 'DELIVERED').length;
+  const returnedCount = units.filter((unit) => unit.status === 'REJECTED').length;
+  const dispatchedAt = note.dispatchedAt ?? note.createdAt;
+  const customer = note.order?.customer;
+  const statusText = note.status.replace(/_/g, ' ');
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 print:p-0 print:bg-white print:static print:inset-auto">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden print:shadow-none print:border-none print:max-h-none print:w-full print:rounded-none">
-        {/* Modal Action Bar (Hidden in Print) */}
-        <div className="flex items-center justify-between px-6 py-3.5 border-b border-slate-200 bg-white print:hidden shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-primary/10 text-primary">
-              <Truck className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="font-bold text-sm text-slate-900 leading-tight">
-                Official Warehouse Delivery Note & Customer Acceptance Slip
-              </div>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-mono font-semibold border border-slate-200">
-                  {note.deliveryNoteNumber}
-                </span>
-                <span className="text-[10px] text-slate-500">
-                  Dispatch Date: {note.dispatchDate}
-                </span>
-              </div>
-            </div>
-          </div>
+  const renderPages = () => pages.map((pageUnits, pageIndex) => {
+    const isFirstPage = pageIndex === 0;
+    const offset = pageIndex === 0 ? 0 : UNIT_PAGE_SIZES.first + (pageIndex - 1) * UNIT_PAGE_SIZES.continuation;
+    const isLastPage = pageIndex === pages.length - 1;
 
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleDownload}
-              disabled={isDownloading}
-              className="gap-1.5 text-xs text-slate-700 border-slate-300 hover:bg-slate-50 font-medium"
-            >
-              <Download className="h-3.5 w-3.5 text-slate-500" />
-              {isDownloading ? 'Generating...' : 'Download PDF'}
-            </Button>
-            <Button
-              size="sm"
-              onClick={handlePrint}
-              disabled={isPrinting}
-              className="gap-1.5 text-xs font-semibold bg-primary hover:bg-primary-hover text-white shadow-xs"
-            >
-              <Printer className="h-4 w-4" />
-              {isPrinting ? 'Printing...' : 'Print Delivery Note (A4)'}
-            </Button>
-            {onClose && (
-              <Button size="sm" variant="ghost" onClick={onClose} className="h-8 w-8 p-0 text-slate-500 hover:text-slate-900 ml-1">
-                <X className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* ── Scrollable Document Preview Container ── */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100/90 print:p-0 print:bg-white">
-          <div className="bg-white border border-slate-200 shadow-xl rounded-md p-8 sm:p-10 mx-auto max-w-[210mm] text-slate-900 font-sans print:shadow-none print:border-none print:p-0 print:m-0" id="delivery-note-print-area">
-            {/* Header & Logo */}
-            <div className="flex justify-between items-start border-b-2 border-slate-900 pb-5 mb-6">
+    return (
+      <article className="invoice-print-page delivery-print-page" key={`page-${pageIndex + 1}`}>
+        <div>
+          <header className="invoice-print-header">
+            <div className="invoice-brand">
+              <img src={DOCUMENT_COMPANY.logoUrl} alt={`${DOCUMENT_COMPANY.name} logo`} />
               <div>
-                <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-md bg-white border border-slate-200 p-0.5 shadow-2xs flex items-center justify-center shrink-0 overflow-hidden">
-                    <img src="/logo.png" alt="DNS Logo" className="h-full w-full object-contain" />
-                  </div>
-                  <div>
-                    <h1 className="text-xl font-black tracking-tight text-slate-950 leading-tight">
-                      DNS IMPORT & EXPORT (PVT) LTD
-                    </h1>
-                    <p className="text-[11px] text-slate-500 font-medium">
-                      Industrial Switchgear, Distribution Boards & Automation Importers
-                    </p>
-                  </div>
-                </div>
-                <p className="text-[10px] text-slate-600 mt-2 max-w-sm leading-relaxed">
-                  Central Logistics Warehouse • Bay 4, Industrial Zone, Orugodawatta, Sri Lanka
-                  <br />
-                  Hotline: +94 11 234 5600 | Dispatch Desk: +94 11 234 5609 | Email: dispatch@dns.lk
-                </p>
-              </div>
-
-              <div className="text-right">
-                <div className="inline-block bg-slate-900 text-white font-extrabold text-sm px-3.5 py-1 uppercase tracking-wider rounded-xs mb-2">
-                  DELIVERY NOTE / DISPATCH RECEIPT
-                </div>
-                <div className="text-lg font-mono font-bold text-slate-900">{note.deliveryNoteNumber}</div>
-                <div className="text-xs text-slate-500 mt-0.5">
-                  Dispatch Date: <span className="font-semibold text-slate-800">{note.dispatchDate}</span>
-                </div>
-                <div className="text-xs text-slate-500">
-                  Invoice Ref: <span className="font-mono font-semibold text-slate-800">{note.invoiceNumber || '—'}</span>
-                </div>
-                {note.orderNumber && (
-                  <div className="text-xs text-slate-500">
-                    Sales Order: <span className="font-mono font-semibold text-slate-800">{note.orderNumber}</span>
-                  </div>
-                )}
+                <h2>{DOCUMENT_COMPANY.name}</h2>
+                {isFirstPage ? (
+                  <>
+                    <p>{DOCUMENT_COMPANY.address}</p>
+                    <p>{DOCUMENT_COMPANY.phone} · {DOCUMENT_COMPANY.email}</p>
+                  </>
+                ) : <p>Delivery Note · {note.deliveryNoteNumber}</p>}
               </div>
             </div>
-
-          {/* Customer & Transport Info Grid */}
-          <div className="grid grid-cols-2 gap-6 mb-6">
-            {/* Deliver To Customer */}
-            <div className="border border-slate-300 rounded-lg p-3.5 bg-slate-50/50">
-              <div className="text-[10.5px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                <span>CONSIGNEE / DELIVER TO:</span>
-              </div>
-              <div className="font-bold text-sm text-slate-950">{note.customerName}</div>
-              <div className="text-xs text-slate-700 font-mono mt-0.5">Code: {note.customerCode}</div>
-              {note.customerAddress && (
-                <div className="text-xs text-slate-600 mt-1 leading-snug">{note.customerAddress}</div>
-              )}
-              {note.customerPhone && (
-                <div className="text-xs text-slate-600 mt-1">Tel / Mobile: {note.customerPhone}</div>
-              )}
-              {note.customerVatNumber && (
-                <div className="text-[11px] text-slate-500 mt-0.5">VAT: {note.customerVatNumber}</div>
-              )}
+            <div className="invoice-title">
+              <h1>Delivery Note</h1>
+              <strong>{note.deliveryNoteNumber}</strong>
+              <small>Dispatch date · {formatDate(dispatchedAt)}</small>
+              {note.order?.orderNumber && <small>Sales order · {note.order.orderNumber}</small>}
+              <span className={documentStatusClass(note.status)}>{statusText}</span>
             </div>
+          </header>
 
-            {/* Transport & Driver Information */}
-            <div className="border border-slate-300 rounded-lg p-3.5 bg-slate-50/50">
-              <div className="text-[10.5px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                <Truck className="h-3.5 w-3.5 text-slate-600" />
-                <span>TRANSPORT & DISPATCH LOGISTICS:</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span className="text-slate-500">Driver Name:</span>
-                  <div className="font-semibold text-slate-900">{note.driverName || '—'}</div>
+          {isFirstPage ? (
+            <>
+              <section className="invoice-parties">
+                <div className="invoice-info-card">
+                  <h2>Customer</h2>
+                  <strong>{customer?.companyName ?? ''}</strong>
+                  {customer?.customerCode && <p>Customer code · {customer.customerCode}</p>}
+                  {customer?.primaryContactNumber && <p>{customer.primaryContactNumber}</p>}
+                  {customer?.registrationAddress && <p>{customer.registrationAddress}</p>}
                 </div>
-                <div>
-                  <span className="text-slate-500">Vehicle / Lorry No:</span>
-                  <div className="font-mono font-bold text-slate-900 uppercase">
-                    {note.vehicleNumber || '—'}
-                  </div>
+                <div className="invoice-info-card">
+                  <h2>Deliver To</h2>
+                  <strong>{customer?.companyName ?? ''}</strong>
+                  <p>{note.deliveryAddress}</p>
                 </div>
-                <div>
-                  <span className="text-slate-500">Driver Contact:</span>
-                  <div className="text-slate-800">{note.driverPhone || '—'}</div>
-                </div>
-                <div>
-                  <span className="text-slate-500">Delivery Route:</span>
-                  <div className="text-slate-800">{note.deliveryRoute || 'Direct Delivery'}</div>
-                </div>
-              </div>
-              {note.notes && (
-                <div className="mt-2 pt-1.5 border-t border-slate-200 text-[11px] text-slate-600 italic">
-                  Note: {note.notes}
-                </div>
-              )}
-            </div>
-          </div>
+              </section>
 
-          {/* Table of Dispatched Goods */}
-          <div className="mb-6">
-            <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center justify-between">
-              <span>SCHEDULE OF GOODS DISPATCHED & PHYSICAL UNIT ALLOCATION</span>
-              <span className="text-slate-500 font-normal">
-                Total Dispatched: <strong className="text-slate-900">{note.totalDispatchedUnits} Units</strong>
-              </span>
-            </div>
+              <dl className="invoice-meta delivery-note-meta">
+                <div><dt>Sales Order</dt><dd>{note.order?.orderNumber ?? ''}</dd></div>
+                <div><dt>Delivery Person</dt><dd>{note.deliveryPerson}</dd></div>
+                <div><dt>Contact</dt><dd>{note.deliveryPersonContact ?? ''}</dd></div>
+                <div><dt>Vehicle</dt><dd>{note.vehicleNumber ?? ''}</dd></div>
+              </dl>
+              {note.dispatchNote && <p className="delivery-dispatch-note"><strong>Dispatch note</strong> · {note.dispatchNote}</p>}
 
-            <table className="w-full text-left text-xs border border-slate-300 border-collapse">
-              <thead>
-                <tr className="bg-slate-100 text-slate-800 font-bold border-b border-slate-300">
-                  <th className="py-2 px-3 w-10 text-center border-r border-slate-300">#</th>
-                  <th className="py-2 px-3 border-r border-slate-300">Product Description & Specification</th>
-                  <th className="py-2 px-3 w-28 border-r border-slate-300">SKU / Item Code</th>
-                  <th className="py-2 px-3 w-16 text-center border-r border-slate-300">UoM</th>
-                  <th className="py-2 px-3 w-20 text-right border-r border-slate-300">Invoiced</th>
-                  <th className="py-2 px-3 w-20 text-right font-black border-r border-slate-300">Dispatched</th>
-                  <th className="py-2 px-3 w-24 text-center">Customer Checked</th>
-                </tr>
-              </thead>
-              <tbody>
-                {note.items.map((item, idx) => (
-                  <React.Fragment key={item.id}>
-                    <tr className="border-b border-slate-300">
-                      <td className="py-2.5 px-3 text-center border-r border-slate-300 font-medium text-slate-500">
-                        {idx + 1}
-                      </td>
-                      <td className="py-2.5 px-3 border-r border-slate-300 font-medium text-slate-950">
-                        <div>{item.productName}</div>
-                        {/* Unit Barcodes Preview */}
-                        <div className="mt-1 flex flex-wrap gap-1 print:gap-0.5">
-                          {item.unitBarcodes.map((barcode, bIdx) => {
-                            const isRejected = item.rejectedUnitBarcodes.includes(barcode);
-                            return (
-                              <span
-                                key={bIdx}
-                                className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded-xs border ${
-                                  isRejected
-                                    ? 'bg-rose-50 border-rose-300 text-rose-800 font-bold'
-                                    : 'bg-slate-50 border-slate-300 text-slate-700'
-                                }`}
-                              >
-                                {barcode}
-                                {isRejected && ' (REJECTED)'}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 border-r border-slate-300 font-mono text-slate-700">
-                        {item.sku}
-                      </td>
-                      <td className="py-2.5 px-3 text-center border-r border-slate-300 font-semibold text-slate-600">
-                        {item.uom || 'PCS'}
-                      </td>
-                      <td className="py-2.5 px-3 text-right border-r border-slate-300 font-medium text-slate-700">
-                        {item.invoicedQuantity}
-                      </td>
-                      <td className="py-2.5 px-3 text-right border-r border-slate-300 font-black text-slate-950 text-sm">
-                        {item.dispatchedQuantity}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <div className="w-4 h-4 border border-slate-400 rounded-xs mx-auto"></div>
-                      </td>
-                    </tr>
-                  </React.Fragment>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="bg-slate-50 font-bold border-t-2 border-slate-400">
-                  <td colSpan={4} className="py-2 px-3 text-right text-slate-700 uppercase">
-                    Total Physical Units Dispatched:
-                  </td>
-                  <td className="py-2 px-3 text-right font-medium text-slate-700">
-                    {note.totalInvoicedUnits}
-                  </td>
-                  <td className="py-2 px-3 text-right font-black text-slate-950 text-sm">
-                    {note.totalDispatchedUnits}
-                  </td>
-                  <td className="py-2 px-3"></td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-
-          {/* Customer Acceptance Acknowledgment Text */}
-          <div className="border border-slate-300 bg-slate-50/70 rounded-lg p-3 mb-6 text-xs text-slate-700 leading-relaxed">
-            <p className="font-bold text-slate-900 mb-0.5">Customer Receipt & Acceptance Declaration:</p>
-            <p className="text-[11px] text-slate-600">
-              I/We hereby acknowledge receipt of the electrical goods enumerated above in complete quantity and good physical condition,
-              free from transit breakages or defects. Any discrepancies, damages, or warranty claims must be reported to DNS Customer
-              Support within 48 hours with corresponding unit serial/barcode references.
-            </p>
-          </div>
-
-          {/* ── Formal 3-Part Signature Blocks (Customer, Driver, Stock Keeper) ── */}
-          <div className="grid grid-cols-3 gap-4 border border-slate-300 rounded-lg p-4 mb-4">
-            {/* 1. Warehouse Stock Keeper */}
-            <div className="flex flex-col justify-between h-32 pr-2 border-r border-slate-200">
-              <div>
-                <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                  1. Dispatched By (Stock Keeper)
-                </div>
-                <div className="text-xs font-semibold text-slate-900">{note.createdBy}</div>
-                <div className="text-[10px] text-slate-500 font-mono">Date: {note.dispatchDate}</div>
-              </div>
-              <div>
-                <div className="border-b border-dashed border-slate-400 w-full mb-1"></div>
-                <div className="text-[10px] text-slate-500 text-center">Store Keeper Signature</div>
-              </div>
-            </div>
-
-            {/* 2. Delivery Driver / Transporter */}
-            <div className="flex flex-col justify-between h-32 px-2 border-r border-slate-200">
-              <div>
-                <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                  2. Handed Over To (Driver)
-                </div>
-                <div className="text-xs font-semibold text-slate-900">{note.driverName}</div>
-                <div className="text-[10px] text-slate-500 font-mono">Vehicle: {note.vehicleNumber}</div>
-              </div>
-              <div>
-                <div className="border-b border-dashed border-slate-400 w-full mb-1"></div>
-                <div className="text-[10px] text-slate-500 text-center">Driver / Courier Signature</div>
-              </div>
-            </div>
-
-            {/* 3. Customer Sign & Stamp Space */}
-            <div className="flex flex-col justify-between h-32 pl-2 bg-amber-50/40 p-2 rounded-xs border border-amber-200/60">
-              <div>
-                <div className="text-[10.5px] font-bold uppercase tracking-wider text-amber-900 flex items-center justify-between">
-                  <span>3. Received By (Customer)</span>
-                  <span className="text-[9px] bg-amber-200/80 text-amber-900 px-1 py-0.2 rounded font-semibold">
-                    Sign & Stamp Required
-                  </span>
-                </div>
-                <div className="text-[10px] text-slate-500 mt-1">
-                  Name: {note.customerSignatureName || '________________________'}
-                </div>
-                <div className="text-[10px] text-slate-500">NIC / ID: _____________________</div>
-                <div className="text-[10px] text-slate-500">Date & Time: _________________</div>
-              </div>
-              <div>
-                <div className="border-b-2 border-slate-700 w-full mb-1"></div>
-                <div className="text-[10px] font-bold text-slate-800 text-center">
-                  Authorized Customer Signature & Official Company Rubber Stamp
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Rejection / Partial Acceptance Footnote (if applicable) */}
-          {note.totalRejectedUnits > 0 && (
-            <div className="mt-3 p-2.5 rounded-lg border border-rose-300 bg-rose-50 text-xs text-rose-900">
-              <div className="font-bold flex items-center gap-1.5 mb-0.5">
-                <AlertTriangle className="h-4 w-4 text-rose-600" />
-                CUSTOMER RETURN / PARTIAL REJECTION RECORDED:
-              </div>
-              <p className="text-[11px] text-rose-800">
-                {note.totalRejectedUnits} physical unit(s) were returned rejected by customer upon delivery.
-                Reason: <strong>{note.items.find((i) => i.rejectedQuantity > 0)?.rejectionReason || 'Damaged'}</strong>.
-                {note.rejectionApprovalRemarks && ` Supervisor Note: ${note.rejectionApprovalRemarks}`}
-              </p>
-            </div>
+              <section className="delivery-summary" aria-label="Delivery quantities">
+                <div><span>Dispatched</span><strong>{units.length}</strong></div>
+                <div><span>Delivered</span><strong>{deliveredCount}</strong></div>
+                <div><span>Returned</span><strong>{returnedCount}</strong></div>
+                <div><span>Awaiting outcome</span><strong>{Math.max(0, units.length - deliveredCount - returnedCount)}</strong></div>
+              </section>
+            </>
+          ) : (
+            <dl className="invoice-meta delivery-note-meta delivery-continuation-meta">
+              <div><dt>Sales Order</dt><dd>{note.order?.orderNumber ?? ''}</dd></div>
+              <div><dt>Customer</dt><dd>{customer?.companyName ?? ''}</dd></div>
+              <div><dt>Dispatch Date</dt><dd>{formatDate(dispatchedAt)}</dd></div>
+              <div><dt>Page</dt><dd>{pageIndex + 1} of {pages.length}</dd></div>
+            </dl>
           )}
 
-          <div className="mt-4 text-[9px] text-slate-400 text-center print:mt-2">
-            Generated via DNS Import & Export ERP • Central Logistics Stock Keeper System • Document ID: {note.id}
-          </div>
+          <table className="delivery-unit-table">
+            <colgroup>
+              <col className="delivery-number-col" />
+              <col className="delivery-product-col" />
+              <col className="delivery-batch-col" />
+              <col className="delivery-uom-col" />
+              <col className="delivery-quantity-col" />
+              <col className="delivery-identifier-col" />
+              <col className="delivery-status-col" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>#</th><th>Product / SKU</th><th>Batch</th><th>UOM</th><th className="numeric">Qty</th><th>Unit barcode / serial</th><th>Delivery status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pageUnits.map((unit, unitIndex) => {
+                const orderLine = findOrderLine(note, unit);
+                const globalIndex = offset + unitIndex + 1;
+                return (
+                  <tr key={unit.id}>
+                    <td>{globalIndex}</td>
+                    <td>{unit.unit.product.name}<small className="delivery-mono">{unit.unit.product.sku}</small></td>
+                    <td>{orderLine?.batchNumberSnapshot ?? ''}</td>
+                    <td>{unit.unit.product.unitOfMeasure ?? orderLine?.product.unitOfMeasure ?? ''}</td>
+                    <td className="numeric">1</td>
+                    <td className="delivery-mono">{unit.unit.barcode}{unit.unit.serialNumber && <small>Serial · {unit.unit.serialNumber}</small>}</td>
+                    <td><span className={statusClass(unit.status)}>{statusLabel(unit.status, unit.returnCondition)}</span>
+                      {unit.rejectionReason && <small>{unit.rejectionReason.replace(/_/g, ' ')}</small>}
+                    </td>
+                  </tr>
+                );
+              })}
+              {pageUnits.length === 0 && (
+                <tr><td colSpan={7} className="delivery-empty-units">No physical unit records are available for this Delivery Note.</td></tr>
+              )}
+            </tbody>
+          </table>
+
+          {isLastPage && (
+            <>
+              {note.deliveredAt && <p className="delivery-confirmed-date">Delivery confirmed · {formatDate(note.deliveredAt)}</p>}
+              <section className="delivery-acknowledgement">
+                <h2>Customer receipt confirmation</h2>
+                <p>Please verify the listed goods and unit identifiers at handover. Record any quantity or condition discrepancy before signing.</p>
+              </section>
+              <section className="delivery-signatures" aria-label="Delivery handover signatures">
+                <div><h3>Prepared / dispatched by</h3><strong>{note.creator?.fullName ?? ''}</strong><span>Signature</span><span>Date</span></div>
+                <div><h3>Delivery person</h3><strong>{note.deliveryPerson}</strong><span>Signature</span><span>Date</span></div>
+                <div><h3>Received by customer</h3><strong>{customer?.companyName ?? ''}</strong><span>Recipient name</span><span>Signature / date</span></div>
+              </section>
+            </>
+          )}
         </div>
-      </div>
-    </div>
-  </div>
+
+        <footer className="invoice-print-footer">
+          <p>Computer-generated Delivery Note · {note.deliveryNoteNumber}</p>
+          <span>Page {pageIndex + 1} of {pages.length}</span>
+        </footer>
+      </article>
+    );
+  });
+
+  const printDocument = async () => {
+    try {
+      await printInvoiceDocument();
+    } catch {
+      toast.error('The Delivery Note could not be prepared for printing. Check the company logo and try again.');
+    }
+  };
+
+  const printOutput = (
+    <section className="invoice-document invoice-print-output" aria-label="Printable Delivery Note">
+      {renderPages()}
+    </section>
   );
-};
+
+  return (
+    <>
+      {open && !unitQuery.isPending && !unitQuery.isError && createPortal(printOutput, document.body)}
+      <Dialog open={open} onOpenChange={onOpenChange} size="full" maxWidth="max-w-5xl" className="p-0 overflow-hidden bg-slate-100 max-h-[94vh] flex flex-col">
+        <DialogContent className="max-w-5xl w-full max-h-[94vh] flex flex-col p-0 overflow-hidden bg-slate-100 space-y-0">
+          <DialogHeader className="px-5 py-3 border-b border-slate-200 bg-white flex flex-row items-center justify-between shrink-0 print:hidden mb-0">
+            <div>
+              <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900"><Truck className="h-4 w-4 text-primary" />Delivery Note preview</DialogTitle>
+              <p className="mt-1 text-xs text-slate-500">{note.deliveryNoteNumber} · {statusText}</p>
+            </div>
+            <div className="flex items-center gap-2 pr-8">
+              <Button type="button" onClick={() => void printDocument()} disabled={unitQuery.isPending || unitQuery.isError || units.length === 0} className="gap-2">
+                <Printer className="h-4 w-4" /> Print / Save PDF
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} aria-label="Close Delivery Note preview">
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto p-3 sm:p-5 print:hidden">
+            {unitQuery.isPending ? (
+              <div className="mx-auto flex min-h-48 max-w-[210mm] items-center justify-center rounded-lg border border-slate-200 bg-white text-sm text-slate-500">Loading delivery unit records…</div>
+            ) : unitQuery.isError ? (
+              <div className="mx-auto flex min-h-48 max-w-[210mm] flex-col items-center justify-center gap-3 rounded-lg border border-rose-200 bg-white p-6 text-center text-rose-800">
+                <AlertCircle className="h-6 w-6" />
+                <p>Delivery unit records could not be loaded completely. The document is not ready to print.</p>
+                <Button variant="outline" onClick={() => void unitQuery.refetch()}>Retry</Button>
+              </div>
+            ) : units.length === 0 ? (
+              <div className="mx-auto flex min-h-48 max-w-[210mm] flex-col items-center justify-center gap-3 rounded-lg border border-amber-200 bg-white p-6 text-center text-amber-900">
+                <AlertCircle className="h-6 w-6" />
+                <p>No physical unit records are linked to this Delivery Note, so an accurate product allocation document cannot be printed.</p>
+              </div>
+            ) : (
+              <section className="invoice-document invoice-preview delivery-note-preview" aria-label="Delivery Note document preview">
+                {renderPages()}
+              </section>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+export default PrintableDeliveryNote;

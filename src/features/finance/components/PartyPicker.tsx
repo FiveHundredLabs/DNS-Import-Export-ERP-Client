@@ -17,9 +17,12 @@ type PickerProps = {
   loading: boolean;
   failed: boolean;
   allowOutside?: boolean;
+  placeholder?: string;
+  emptyMessage?: string;
+  errorMessage?: string;
 };
 
-function PartyPicker({ label, selected, search, onSearch, onSelect, options, loading, failed, allowOutside }: PickerProps) {
+export function PartyPicker({ label, selected, search, onSearch, onSelect, options, loading, failed, allowOutside, placeholder, emptyMessage = 'No matching records.', errorMessage }: PickerProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(-1);
@@ -63,7 +66,7 @@ function PartyPicker({ label, selected, search, onSearch, onSelect, options, loa
           aria-controls={open ? `${id}-list` : undefined}
           aria-activedescendant={active ? `${id}-option-${index}` : undefined}
           autoComplete="off" className="pl-9 pr-8" maxLength={150} value={text}
-          placeholder={allowOutside ? 'Search or enter a name' : 'Search by name or code'}
+          placeholder={placeholder ?? (allowOutside ? 'Search or enter a name' : 'Search by name or code')}
           onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
           onBlur={() => { setOpen(false); setIndex(-1); }} onKeyDown={handleKey}
           onChange={(event) => { onSearch(event.target.value); setOpen(true); setIndex(-1); }} />
@@ -72,8 +75,8 @@ function PartyPicker({ label, selected, search, onSearch, onSelect, options, loa
       {open && (
         <div className="absolute inset-x-0 top-full z-30 mt-1 rounded-lg border bg-white p-1 shadow-lg">
           {loading && <p className="px-2 py-2 text-xs text-muted-foreground" role="status">Searching…</p>}
-          {!loading && failed && <p className="px-2 py-2 text-xs text-destructive" role="status">Directory unavailable. {allowOutside ? 'You can still enter the name.' : 'Type to retry.'}</p>}
-          {!loading && !failed && results.length === 0 && <p className="px-2 py-2 text-xs text-muted-foreground" role="status">No matching records.</p>}
+          {!loading && failed && <p className="px-2 py-2 text-xs text-destructive" role="status">{errorMessage ?? (allowOutside ? 'Directory unavailable. You can still enter the name.' : 'Directory unavailable. Type to retry.')}</p>}
+          {!loading && !failed && results.length === 0 && <p className="px-2 py-2 text-xs text-muted-foreground" role="status">{emptyMessage}</p>}
           <ul id={`${id}-list`} role="listbox" aria-label={label} className="max-h-56 overflow-auto">
             {results.map((party, i) => (
               <li id={`${id}-option-${i}`} key={party.id || 'outside'} role="option" aria-selected={i === index}

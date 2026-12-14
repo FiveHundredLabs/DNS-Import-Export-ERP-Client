@@ -21,9 +21,10 @@ export const journalKeys = {
   activity: (id: string) => [...journalKeys.activities(), id] as const,
 };
 
-export function useJournals(params?: JournalQueryParams): UseQueryResult<JournalEntry[], Error> {
+export function useJournals(params?: JournalQueryParams, enabled = true): UseQueryResult<JournalEntry[], Error> {
   return useAuthorizedQuery({
     queryKey: journalKeys.list(params),
+    enabled,
     queryFn: ({ signal }) => journalsApi.list(params, signal),
     allowedRoles: ROLE_ACCESS.financeLedger,
     staleTime: 0, // Real-time financial transaction data

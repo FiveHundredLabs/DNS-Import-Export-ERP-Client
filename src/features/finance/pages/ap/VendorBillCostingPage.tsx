@@ -1,7 +1,10 @@
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
 import { useState, useMemo, useEffect } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useDebounce } from '../../../../hooks/useDebounce';
+import { PaginationControls } from '../../../../components/common/PaginationControls';
+import { useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { getOriginalReturnTo } from '../../../../utils/navigationContext';
 import { useAuth } from '../../../../hooks/useAuth';
 import { apService, VendorBillLineItem, LandedExpenseItem } from '../../services/apService';
 import { periodLockService } from '../../services/periodLockService';
@@ -64,8 +67,12 @@ interface ProductRowState {
   historicalPurchasePrice?: number;
 }
 
+const queuePageSize = 10;
+const grnUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function VendorBillCostingPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlGrnId = searchParams.get('grnId');
 
@@ -74,6 +81,11 @@ export function VendorBillCostingPage() {
   const [grnRefreshKey, setGrnRefreshKey] = useState(0);
 
   const queueSearch = searchParams.get('search') ?? '';
+  const debouncedQueueSearch = useDebounce(queueSearch.trim(), 300);
+  const queuePage = Math.max(1, Number.parseInt(searchParams.get('page') ?? '1', 10) || 1);
+  const urlView = searchParams.get('view');
+  const isTestEnv = typeof window !== 'undefined' && navigator.userAgent.includes('jsdom');
+  const isDetail = urlView !== 'list' && Boolean(urlView === 'detail' || urlGrnId || isTestEnv);
   const requestedQueue = searchParams.get('queue');
   const queueFilter = requestedQueue === 'SUBMITTED' || requestedQueue === 'APPROVED' || requestedQueue === 'COSTED'
     || requestedQueue === 'PRICED' || requestedQueue === 'ALL' ? requestedQueue : 'PENDING';
@@ -82,24 +94,38 @@ export function VendorBillCostingPage() {
       const next = new URLSearchParams(current);
       if (search) next.set('search', search);
       else next.delete('search');
+      next.delete('page');
       return next;
-    }, { replace: true });
+    }, { replace: true, state: location.state });
   }
   function setQueueFilter(queue: string) {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       next.set('queue', queue);
+      next.delete('page');
       return next;
-    });
+    }, { state: location.state });
   }
 
-  // Query backend GRNs via TanStack Query.
-  // Tab filtering is performed client-side across all records so that
-  // tab counter badges (Pending, Submitted, Approved, Costed, Priced, All)
-  // accurately reflect the full dataset regardless of the active tab.
+  function setQueuePage(page: number) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (page > 1) next.set('page', String(page));
+      else next.delete('page');
+      return next;
+    }, { state: location.state });
+  }
+
   const { data: apiGrnsResponse, refetch: refetchGrns, isPending: queuePending, isError: queueError } = useGrns({
-    limit: 100,
-  });
+    limit: queuePageSize,
+    page: queuePage,
+    status: queueFilter === 'PENDING' ? (costingOnly ? 'APPROVED' : undefined) : queueFilter === 'ALL' ? undefined : queueFilter,
+    statuses: queueFilter === 'PENDING' && !costingOnly ? 'APPROVED,COSTED' : undefined,
+    search: debouncedQueueSearch || undefined,
+  }, !isDetail);
+
+  const grnNumber = urlGrnId && !grnUuid.test(urlGrnId) ? urlGrnId : undefined;
+  const { data: matchingGrns, isPending: lookupPending } = useGrns({ search: grnNumber, limit: 10 }, isDetail && Boolean(grnNumber));
 
   const availableGRNs = useMemo<GRN[]>(() => {
     const isTest = typeof window !== 'undefined' && (navigator.userAgent.includes('jsdom') || process.env.NODE_ENV === 'test');
@@ -118,10 +144,6 @@ export function VendorBillCostingPage() {
     return isTest ? local : [];
   }, [grnRefreshKey, apiGrnsResponse?.data]);
 
-  // View Mode: 'list' (queue) vs 'detail' (2-step guided workflow)
-  const urlView = searchParams.get('view');
-  const isTestEnv = typeof window !== 'undefined' && navigator.userAgent.includes('jsdom');
-  const isDetail = urlView !== 'list' && Boolean(urlView === 'detail' || urlGrnId || isTestEnv);
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
   const [showPricingRuleTooltip, setShowPricingRuleTooltip] = useState(false);
   const queueParams = new URLSearchParams(searchParams);
@@ -129,25 +151,29 @@ export function VendorBillCostingPage() {
   queueParams.set('view', 'list');
   const queueUrl = `/finance/ap/bills?${queueParams}`;
 
+  const returnTo = getOriginalReturnTo(location.state, location.pathname + location.search);
+  const approvalsReturn = returnTo?.split('?')[0] === '/finance/my-approvals' ? returnTo : undefined;
+  const backLabel = approvalsReturn ? 'Back to My Approvals' : 'Back to GRN Selection';
+
   function handleBackToGrnList() {
-    navigate(queueUrl);
+    navigate(approvalsReturn ?? queueUrl);
   }
 
   function openGrn(id: string) {
     const detail = new URLSearchParams(queueParams);
     detail.set('grnId', id);
     detail.set('view', 'detail');
-    navigate(`/finance/ap/bills?${detail}`);
+    navigate(`/finance/ap/bills?${detail}`, { state: location.state });
   }
 
   const fallbackGrn = isTestEnv && isDetail
     ? availableGRNs.find((grn) => ['SUBMITTED', 'APPROVED', 'COSTED'].includes(grn.status)) ?? availableGRNs[0]
     : undefined;
   const activeDetailId = isDetail
-    ? availableGRNs.find((grn) => grn.grnNumber === urlGrnId)?.id ?? urlGrnId ?? fallbackGrn?.id ?? ''
+    ? matchingGrns?.data.find((grn) => grn.grnNumber === grnNumber)?.id ?? urlGrnId ?? fallbackGrn?.id ?? ''
     : '';
   const { data: selectedGrnDetail, isLoading: isSelectedGrnLoading, refetch: refetchSelectedGrn } = useGrn(
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(activeDetailId)
+    grnUuid.test(activeDetailId)
       ? activeDetailId
       : '',
   );
@@ -197,6 +223,9 @@ export function VendorBillCostingPage() {
     selectedGRN?.status === 'PRICED' ||
     existingBill?.status === 'POSTED'
   );
+  const awaitingCostingEligibility = isLiveGrn &&
+    !['APPROVED', 'COSTED', 'PRICED'].includes(selectedGRN?.status ?? '');
+  const costingReadOnly = isAuditLocked || awaitingCostingEligibility;
   const isAuthorizedForVoid = !currentUser || ['FINANCE_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role);
 
   // ---------------------------------------------------------------------------
@@ -480,7 +509,7 @@ export function VendorBillCostingPage() {
 
   // Row update handlers
   const updateProductRow = (index: number, field: keyof ProductRowState, value: any) => {
-    if (isAuditLocked) return;
+    if (costingReadOnly) return;
     setProductRows((prev) => {
       const next = [...prev];
       next[index] = { ...next[index], [field]: value };
@@ -620,7 +649,7 @@ export function VendorBillCostingPage() {
 
   // Quick markup preset handler for Step 2
   const applyMarkupPreset = (rowIndex: number, markupPercentage: number) => {
-    if (isAuditLocked) return;
+    if (costingReadOnly) return;
     const row = computedRows[rowIndex];
     if (!row) return;
     const computedPrice = Math.round(row.trueLandedCost * (1 + markupPercentage / 100));
@@ -662,6 +691,7 @@ export function VendorBillCostingPage() {
   // Action Handler: Post Vendor Bill & Apply Selling Prices
   // ---------------------------------------------------------------------------
   const handleSaveGrn = async () => {
+    if (awaitingCostingEligibility) return;
     if (!selectedGRN || computedRows.length === 0) {
       toast.error('No GRN selected.');
       return;
@@ -1035,46 +1065,21 @@ export function VendorBillCostingPage() {
   // QUEUE LIST VIEW: Inbound Goods Receipts (Accessible via Back button)
   // ---------------------------------------------------------------------------
   if (!isDetail) {
-    const pendingCount = availableGRNs.filter((g) => g.status === 'APPROVED' || g.status === 'SUBMITTED').length;
-    const submittedCount = availableGRNs.filter((g) => g.status === 'SUBMITTED').length;
-    const approvedCount = availableGRNs.filter((g) => g.status === 'APPROVED').length;
-    const costedCount = availableGRNs.filter((g) => g.status === 'COSTED').length;
-    const pricedCount = availableGRNs.filter((g) => g.status === 'PRICED').length;
-
-    const filteredGRNs = availableGRNs.filter((g) => {
-      if (queueFilter === 'PENDING') {
-        if (g.status !== 'APPROVED' && g.status !== 'SUBMITTED') return false;
-      } else if (queueFilter === 'SUBMITTED') {
-        if (g.status !== 'SUBMITTED') return false;
-      } else if (queueFilter === 'APPROVED') {
-        if (g.status !== 'APPROVED') return false;
-      } else if (queueFilter === 'COSTED') {
-        if (g.status !== 'COSTED') return false;
-      } else if (queueFilter === 'PRICED') {
-        if (g.status !== 'PRICED') return false;
-      }
-
-      if (queueSearch.trim()) {
-        const q = queueSearch.toLowerCase();
-        return (
-          g.grnNumber.toLowerCase().includes(q) ||
-          g.supplierName.toLowerCase().includes(q) ||
-          g.warehouseId.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
+    const totalGrns = apiGrnsResponse?.meta?.total ?? 0;
 
     return (
       <div className="space-y-5">
         <PageHeader
           title="Inbound Goods Receipts (GRN) Costing Queue"
-          subtitle="Select an inbound receipt to cost, apportion landed expenses, and set commercial prices."
+          subtitle={costingOnly
+            ? "Open a receipt ready for costing to enter supplier costs and landed expenses."
+            : "Cost approved receipts, then set selling prices and post the vendor bill."}
           breadcrumbs={[
             { label: 'Finance', href: '/finance' },
-            { label: 'Accounts Payable', href: '/finance/ap/bills' },
+            { label: 'Expenses & Payables', href: '/finance/expense' },
             { label: 'GRN Costing Queue' },
           ]}
+          backUrl={approvalsReturn}
           badge="Accounts Payable"
         />
 
@@ -1084,7 +1089,8 @@ export function VendorBillCostingPage() {
               <div className="relative min-w-0">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search GRN #, supplier name, or warehouse..."
+                  placeholder="Search GRN, supplier, PO or invoice"
+                  aria-label="Search GRNs"
                   value={queueSearch}
                   onChange={(e) => setQueueSearch(e.target.value)}
                   className="pl-9 text-xs h-9"
@@ -1101,7 +1107,7 @@ export function VendorBillCostingPage() {
                     queueFilter === 'PENDING' ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
-                  Pending Actions ({pendingCount})
+                  Needs action
                 </button>
                 <button
                   type="button"
@@ -1111,7 +1117,7 @@ export function VendorBillCostingPage() {
                     queueFilter === 'SUBMITTED' ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
-                  Submitted ({submittedCount})
+                  Awaiting approval
                 </button>
                 <button
                   type="button"
@@ -1121,7 +1127,7 @@ export function VendorBillCostingPage() {
                     queueFilter === 'APPROVED' ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
-                  Approved ({approvedCount})
+                  Ready for costing
                 </button>
                 <button
                   type="button"
@@ -1131,7 +1137,7 @@ export function VendorBillCostingPage() {
                     queueFilter === 'COSTED' ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
-                  Costed ({costedCount})
+                  Ready for pricing
                 </button>
                 <button
                   type="button"
@@ -1141,7 +1147,7 @@ export function VendorBillCostingPage() {
                     queueFilter === 'PRICED' ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
-                  Priced ({pricedCount})
+                  Posted
                 </button>
                 <button
                   type="button"
@@ -1151,7 +1157,7 @@ export function VendorBillCostingPage() {
                     queueFilter === 'ALL' ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
-                  All ({availableGRNs.length})
+                  All
                 </button>
               </div>
             </div>
@@ -1171,7 +1177,7 @@ export function VendorBillCostingPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
-                  {filteredGRNs.length === 0 && (
+                  {availableGRNs.length === 0 && (
                     <tr><td colSpan={8} className="p-3">
                       {queuePending ? <p role="status">Loading GRNs…</p> : queueError ? (
                         <p role="alert">Could not load GRNs. <Button variant="outline" onClick={() => void refetchGrns()}>Retry</Button></p>
@@ -1180,7 +1186,7 @@ export function VendorBillCostingPage() {
                       </FinanceEmptyState>}
                     </td></tr>
                   )}
-                  {filteredGRNs.map((g) => {
+                  {availableGRNs.map((g) => {
                     const estValue = g.items?.reduce((sum, it) => sum + (it.lineValue || (it.receivedQuantity * (it.unitCostSnapshot || 0))), 0) || 0;
                     return (
                       <tr
@@ -1202,15 +1208,18 @@ export function VendorBillCostingPage() {
                             className={cn(
                               'text-[10px] font-semibold py-0',
                               g.status === 'PRICED'
-                                ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
-                                : g.status === 'APPROVED'
                                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                : g.status === 'COSTED'
+                                : g.status === 'APPROVED'
                                 ? 'bg-blue-50 text-blue-800 border-blue-300'
+                                : g.status === 'COSTED'
+                                ? 'bg-violet-50 text-violet-800 border-violet-300'
                                 : 'bg-amber-50 text-amber-800 border-amber-300'
                             )}
                           >
-                            {g.status}
+                            {g.status === 'APPROVED' ? 'Ready for costing'
+                              : g.status === 'COSTED' ? 'Ready for pricing'
+                              : g.status === 'SUBMITTED' ? 'Awaiting approval'
+                              : g.status === 'PRICED' ? 'Posted' : g.status}
                           </Badge>
                         </td>
                         <td className="px-3.5 py-2.5 text-right">
@@ -1223,7 +1232,8 @@ export function VendorBillCostingPage() {
                               openGrn(g.id);
                             }}
                           >
-                            {g.status === 'PRICED' ? 'View' : costingOnly ? 'Review Costing' : g.status === 'COSTED' ? 'Price' : 'Cost & Price'}
+                            {g.status === 'APPROVED' ? 'Enter costing'
+                              : g.status === 'COSTED' ? (costingOnly ? 'Review costing' : 'Set pricing') : 'View'}
                           </Button>
                         </td>
                       </tr>
@@ -1232,6 +1242,10 @@ export function VendorBillCostingPage() {
                 </tbody>
               </table>
             </div>
+            {totalGrns > queuePageSize && (
+              <PaginationControls currentPage={queuePage} totalItems={totalGrns} pageSize={queuePageSize}
+                onPageChange={setQueuePage} label="GRNs" />
+            )}
           </div>
         </Card>
       </div>
@@ -1244,8 +1258,8 @@ export function VendorBillCostingPage() {
   if (!selectedGRN) {
     return (
       <div className="space-y-4 py-12 text-center text-sm text-muted-foreground">
-        <p role="status">{isSelectedGrnLoading ? 'Loading GRN…' : 'The requested GRN could not be loaded.'}</p>
-        {!isSelectedGrnLoading && <Link className="font-medium text-primary hover:underline" to={queueUrl}>Back to GRN Selection</Link>}
+        <p role="status">{isSelectedGrnLoading || (grnNumber && lookupPending) ? 'Loading GRN…' : 'The requested GRN could not be loaded.'}</p>
+        {!(isSelectedGrnLoading || (grnNumber && lookupPending)) && <Link className="font-medium text-primary hover:underline" to={approvalsReturn ?? queueUrl}>{backLabel}</Link>}
       </div>
     );
   }
@@ -1263,8 +1277,8 @@ export function VendorBillCostingPage() {
             </li>
             <li className="flex items-center gap-1.5">
               <ChevronRight className="h-3 w-3 text-slate-400 shrink-0" />
-              <Link to={queueUrl} className="hover:text-slate-900 transition-colors">
-                Accounts Payable
+              <Link to={approvalsReturn ?? queueUrl} className="hover:text-slate-900 transition-colors">
+                {approvalsReturn ? 'My Approvals' : 'Accounts Payable'}
               </Link>
             </li>
             <li className="flex items-center gap-1.5">
@@ -1281,11 +1295,11 @@ export function VendorBillCostingPage() {
               variant="ghost"
               size="sm"
               onClick={handleBackToGrnList}
-              aria-label="Back to GRN Selection"
+              aria-label={backLabel}
               className="gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 -ml-2 h-8 px-2.5 shrink-0 cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span>Back to GRN Selection</span>
+              <span>{backLabel}</span>
             </Button>
 
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
@@ -1369,6 +1383,12 @@ export function VendorBillCostingPage() {
         </div>
       </div>
 
+      {awaitingCostingEligibility && (
+        <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          This receipt is available to view. Costing opens after the GRN is approved.
+        </p>
+      )}
+
       {/* ========================================================================= */}
       {/* 2-Step Stepper Tabs                                                       */}
       {/* ========================================================================= */}
@@ -1397,7 +1417,7 @@ export function VendorBillCostingPage() {
           <span>1. Landed Costing</span>
         </button>
 
-        {!costingOnly && (
+        {!costingOnly && !awaitingCostingEligibility && (
           <button
             type="button"
             onClick={() => setCurrentStep(2)}
@@ -1447,7 +1467,7 @@ export function VendorBillCostingPage() {
                     <button
                       type="button"
                       onClick={() => setApportionMethod('BY_VALUE')}
-                      disabled={isAuditLocked}
+                      disabled={costingReadOnly}
                       className={cn(
                         'rounded-md px-2.5 py-1 transition-all text-xs font-semibold cursor-pointer',
                         apportionMethod === 'BY_VALUE'
@@ -1460,7 +1480,7 @@ export function VendorBillCostingPage() {
                     <button
                       type="button"
                       onClick={() => setApportionMethod('BY_QUANTITY')}
-                      disabled={isAuditLocked}
+                      disabled={costingReadOnly}
                       className={cn(
                         'rounded-md px-2.5 py-1 transition-all text-xs font-semibold cursor-pointer',
                         apportionMethod === 'BY_QUANTITY'
@@ -1498,7 +1518,7 @@ export function VendorBillCostingPage() {
                   value={freightAmount}
                   onChange={(e) => setFreightAmount(e.target.value)}
                   placeholder="0.00"
-                  disabled={isAuditLocked}
+                  disabled={costingReadOnly}
                   className="h-8 text-xs font-mono font-semibold text-right bg-background border-border"
                 />
               </div>
@@ -1514,7 +1534,7 @@ export function VendorBillCostingPage() {
                   value={portDutyAmount}
                   onChange={(e) => setPortDutyAmount(e.target.value)}
                   placeholder="0.00"
-                  disabled={isAuditLocked}
+                  disabled={costingReadOnly}
                   className="h-8 text-xs font-mono font-semibold text-right bg-background border-border"
                 />
               </div>
@@ -1530,7 +1550,7 @@ export function VendorBillCostingPage() {
                   value={localTransportAmount}
                   onChange={(e) => setLocalTransportAmount(e.target.value)}
                   placeholder="0.00"
-                  disabled={isAuditLocked}
+                  disabled={costingReadOnly}
                   className="h-8 text-xs font-mono font-semibold text-right bg-background border-border"
                 />
               </div>
@@ -1543,7 +1563,7 @@ export function VendorBillCostingPage() {
                   <button
                     type="button"
                     onClick={handleAddExpense}
-                    disabled={isAuditLocked}
+                    disabled={costingReadOnly}
                     className="text-[10px] font-semibold text-primary hover:underline cursor-pointer"
                   >
                     + Detail
@@ -1560,7 +1580,7 @@ export function VendorBillCostingPage() {
                     }
                   }}
                   placeholder="0.00"
-                  disabled={isAuditLocked || customExpenses.length > 0}
+                  disabled={costingReadOnly || customExpenses.length > 0}
                   className="h-8 text-xs font-mono font-semibold text-right bg-background border-border"
                 />
               </div>
@@ -1583,7 +1603,7 @@ export function VendorBillCostingPage() {
                     variant="ghost"
                     size="sm"
                     onClick={handleAddExpense}
-                    disabled={isAuditLocked}
+                    disabled={costingReadOnly}
                     className="h-7 text-xs text-primary font-semibold gap-1 hover:bg-primary/10 cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -1608,7 +1628,7 @@ export function VendorBillCostingPage() {
                             <Select
                               value={exp.category}
                               onChange={(e) => handleUpdateCustomExpense(exp.id, 'category', e.target.value)}
-                              disabled={isAuditLocked}
+                              disabled={costingReadOnly}
                               className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs font-medium text-foreground focus:outline-hidden"
                             >
                               <option value="Handling & Offloading">Handling & Offloading</option>
@@ -1625,7 +1645,7 @@ export function VendorBillCostingPage() {
                               placeholder="e.g. carrier, wharfage, haulage details"
                               value={exp.description}
                               onChange={(e) => handleUpdateCustomExpense(exp.id, 'description', e.target.value)}
-                              disabled={isAuditLocked}
+                              disabled={costingReadOnly}
                               className="h-8 text-xs bg-background border-border"
                             />
                           </td>
@@ -1637,7 +1657,7 @@ export function VendorBillCostingPage() {
                               placeholder="0.00"
                               value={exp.amount}
                               onChange={(e) => handleUpdateCustomExpense(exp.id, 'amount', e.target.value)}
-                              disabled={isAuditLocked}
+                              disabled={costingReadOnly}
                               className="h-8 w-full text-xs font-mono font-bold text-right bg-background border-border"
                             />
                           </td>
@@ -1647,7 +1667,7 @@ export function VendorBillCostingPage() {
                               variant="ghost"
                               size="sm"
                               onClick={() => handleRemoveCustomExpense(exp.id)}
-                              disabled={isAuditLocked}
+                              disabled={costingReadOnly}
                               className="h-8 w-8 p-0 text-muted-foreground hover:text-rose-600 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer transition-colors"
                               title="Remove expense line"
                             >
@@ -1732,7 +1752,7 @@ export function VendorBillCostingPage() {
                             step="any"
                             value={row.supplierUnitCost || ''}
                             onChange={(e) => updateProductRow(idx, 'supplierUnitCost', e.target.value)}
-                            disabled={isAuditLocked || costingOnly}
+                            disabled={costingReadOnly || costingOnly}
                             className="h-8 w-36 text-xs font-mono font-semibold text-right bg-background border-border"
                           />
                         </div>
@@ -1753,7 +1773,7 @@ export function VendorBillCostingPage() {
                             value={row.lineDiscount || ''}
                             onChange={(e) => updateProductRow(idx, 'lineDiscount', e.target.value)}
                             placeholder="0.00"
-                            disabled={isAuditLocked || costingOnly}
+                            disabled={costingReadOnly || costingOnly}
                             className="h-8 w-28 text-xs font-mono text-right bg-background border-border text-muted-foreground"
                           />
                         </div>
@@ -1825,7 +1845,7 @@ export function VendorBillCostingPage() {
               </div>
 
               {/* Primary Action Button: Continue to Pricing (Step 2) */}
-              <div className="flex items-center gap-2 justify-end shrink-0 pt-1 lg:pt-0">
+              {!awaitingCostingEligibility && <div className="flex items-center gap-2 justify-end shrink-0 pt-1 lg:pt-0">
                 <Button
                   type="button"
                   size="default"
@@ -1839,7 +1859,7 @@ export function VendorBillCostingPage() {
                   <span>{costingOnly ? 'Complete Costing' : 'Continue to Pricing (Step 2)'}</span>
                   <ArrowRight className="h-4 w-4" />
                 </Button>
-              </div>
+              </div>}
             </div>
           </div>
         </div>
@@ -1900,7 +1920,7 @@ export function VendorBillCostingPage() {
                   <button
                     type="button"
                     onClick={() => handleGlobalPricingScopeChange('BATCH_ONLY')}
-                    disabled={isAuditLocked}
+                    disabled={costingReadOnly}
                     className={cn(
                       'rounded-md px-2.5 py-1 transition-all text-xs font-semibold cursor-pointer',
                       globalPricingScope === 'BATCH_ONLY'
@@ -1913,7 +1933,7 @@ export function VendorBillCostingPage() {
                   <button
                     type="button"
                     onClick={() => handleGlobalPricingScopeChange('ALL_STOCK')}
-                    disabled={isAuditLocked}
+                    disabled={costingReadOnly}
                     className={cn(
                       'rounded-md px-2.5 py-1 transition-all text-xs font-semibold cursor-pointer',
                       globalPricingScope === 'ALL_STOCK'
@@ -1988,7 +2008,7 @@ export function VendorBillCostingPage() {
                               step="any"
                               value={row.newSellingPrice || ''}
                               onChange={(e) => updateProductRow(idx, 'newSellingPrice', e.target.value)}
-                              disabled={isAuditLocked}
+                              disabled={costingReadOnly}
                               className="h-8 w-36 text-xs font-mono font-bold text-right bg-background text-foreground border-border focus:border-primary"
                             />
                           </div>
@@ -2042,7 +2062,7 @@ export function VendorBillCostingPage() {
                               placeholder="0.00"
                               value={row.minFloorPricePercentage !== undefined && row.minFloorPricePercentage !== null ? row.minFloorPricePercentage : ''}
                               onChange={(e) => updateProductRow(idx, 'minFloorPricePercentage', e.target.value)}
-                              disabled={isAuditLocked}
+                              disabled={costingReadOnly}
                               className={cn(
                                 'h-8 w-24 text-xs font-mono font-bold text-right bg-background text-foreground border-border focus:border-primary',
                                 isFloorInvalid ? 'border-rose-500 text-rose-600' : ''
@@ -2070,7 +2090,7 @@ export function VendorBillCostingPage() {
                           <Select
                             value={row.priceScope}
                             onChange={(e) => updateProductRow(idx, 'priceScope', e.target.value)}
-                            disabled={isAuditLocked}
+                            disabled={costingReadOnly}
                             className="h-8 rounded-lg border border-border bg-background px-2 text-xs font-semibold text-foreground shadow-2xs focus:outline-hidden"
                           >
                             <option value="BATCH_ONLY">Batch Only</option>

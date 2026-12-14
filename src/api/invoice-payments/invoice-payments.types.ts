@@ -114,6 +114,8 @@ export interface FinanceHandoverPage {
 }
 
 export interface InvoicePaymentQueryParams {
+  customerId?: string;
+  search?: string;
   page?: number;
   limit?: number;
   invoiceId?: string;
@@ -475,6 +477,7 @@ export interface TeamWalletCollectionRecord {
   daysPendingHandover: number;
   isOverdueHandover: boolean;
   handoverStatus: HandoverStatus;
+  handoverNumber?: string | null;
   status: InvoicePaymentStatus;
 }
 

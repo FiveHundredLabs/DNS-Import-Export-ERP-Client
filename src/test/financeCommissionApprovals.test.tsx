@@ -30,7 +30,6 @@ vi.mock('../api/commissions/commissions.api', () => ({
     submitPeriod: vi.fn(),
     approvePeriod: vi.fn(),
     listTargets: vi.fn(),
-    updatePeriod: vi.fn(),
   },
 }));
 vi.mock('../hooks/useUsers', () => ({ useUsers: () => ({ users: [] }) }));
@@ -98,6 +97,8 @@ describe('Finance commission workflow', () => {
   });
 
   it('submits, approves and refreshes a period with the existing commission API', async () => {
+    const otherPending = { ...period, id: 'period-2', label: 'October', status: 'PENDING_APPROVAL' as const };
+    vi.mocked(commissionsApi.listPeriods).mockImplementation(async () => period.status === 'OPEN' ? [period] : [otherPending, period]);
     vi.mocked(commissionsApi.submitPeriod).mockImplementation(async () => {
       period = { ...period, status: 'PENDING_APPROVAL' };
       return period;
@@ -122,12 +123,21 @@ describe('Finance commission workflow', () => {
     await waitFor(() => expect(approve).toBeEnabled());
     fireEvent.click(approve);
     await confirm('Approve & Finalize');
-    await screen.findByText('APPROVED (Frozen Snapshot)');
+    await screen.findByText('Approved · Frozen snapshot');
     expect(commissionsApi.approvePeriod).toHaveBeenCalledWith('period-1');
+    expect(screen.getByRole('combobox', { name: 'Commission period' })).toHaveTextContent('November');
     expect(
       screen.queryByRole('button', { name: 'Approve Commissions' }),
     ).toBeNull();
     expect(screen.queryByRole('button', { name: /edit periods/i })).toBeNull();
+  });
+
+  it('does not silently substitute another period when an approval link is stale', async () => {
+    renderPage('/finance/commissions?periodId=closed-link');
+    expect(await screen.findByText('Commission period unavailable')).toBeInTheDocument();
+    expect(commissionsApi.getPeriodReport).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open available periods' }));
+    expect(await screen.findByRole('button', { name: 'Submit for Approval' })).toBeInTheDocument();
   });
 
   it('keeps submission disabled until the period ends', async () => {
@@ -141,27 +151,13 @@ describe('Finance commission workflow', () => {
     ).toBeInTheDocument();
   });
 
-  it('lets a Manager edit an open period through the existing update API', async () => {
+  it('keeps target management available without exposing manual start/end period editing', async () => {
     auth.role = 'MANAGER';
-    vi.mocked(commissionsApi.updatePeriod).mockImplementation(
-      async (_id, payload) => {
-        period = { ...period, ...payload };
-        return period;
-      },
-    );
     renderPage('/finance/commissions?tab=edit');
-    fireEvent.click(await screen.findByTitle('Edit Open Period'));
-    fireEvent.change(screen.getByDisplayValue('November'), {
-      target: { value: 'November revised' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save Period' }));
-    await waitFor(() =>
-      expect(commissionsApi.updatePeriod).toHaveBeenCalledWith('period-1', {
-        label: 'November revised',
-        startDate: '2020-11-01',
-        endDate: '2020-12-01',
-      }),
-    );
+    expect(await screen.findByLabelText('Target period')).toBeInTheDocument();
+    expect(screen.queryByTitle('Edit Open Period')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Start date *')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('End date (excluded) *')).not.toBeInTheDocument();
   });
 
   it('limits Finance access to roles allowed by the approval API', () => {

@@ -224,6 +224,7 @@ export interface GrnListQueryParams {
   page?: number;
   limit?: number;
   status?: string;
+  statuses?: string;
   poId?: string;
   search?: string;
 }

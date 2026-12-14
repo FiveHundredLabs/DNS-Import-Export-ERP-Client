@@ -100,10 +100,10 @@ function mapApiJournal(je: ApiJournalEntry): JournalEntry {
     id: je.id,
     entryNumber: je.entryNumber,
     date: je.transactionDate.slice(0, 10),
-    reference: je.sourceId || undefined,
+    reference: (je.sourceType === 'MANUAL' ? je.idempotencyKey : je.sourceId) || undefined,
     description: je.description || '',
     source: (je.sourceType || 'MANUAL') as JournalEntry['source'],
-    status: je.status as JournalEntry['status'],
+    status: je.status === 'REVERSED' ? 'VOIDED' : je.status as JournalEntry['status'],
     lines,
     totalDebit: je.totalDebit != null ? Number(je.totalDebit) : computedDebit,
     totalCredit: je.totalCredit != null ? Number(je.totalCredit) : computedCredit,
@@ -112,7 +112,7 @@ function mapApiJournal(je: ApiJournalEntry): JournalEntry {
   };
 }
 
-export function useFinanceLedger() {
+export function useFinanceLedger(initialLoad: 'all' | 'accounts' | 'none' = 'all') {
   const { currentUser, isAuthenticated } = useAuth();
   const canViewFinanceLedger =
     isAuthenticated && Boolean(currentUser) && hasAnyRole(currentUser?.role, ROLE_ACCESS.financeLedger);
@@ -188,8 +188,12 @@ export function useFinanceLedger() {
   }, [fetchAccounts, fetchSuppliers, fetchJournals]);
 
   useEffect(() => {
-    refreshAll();
-  }, [refreshAll]);
+    if (initialLoad === 'all') {
+      void refreshAll();
+    } else if (initialLoad === 'accounts') {
+      void fetchAccounts().finally(() => setLoading(false));
+    }
+  }, [initialLoad, refreshAll, fetchAccounts]);
 
   // Account actions
   const createAccount = async (dto: CreateAccountDTO): Promise<Account> => {
@@ -343,7 +347,11 @@ export function useFinanceLedger() {
     }
     const debitAmt = Number(line.debit ?? 0);
     const creditAmt = Number(line.credit ?? 0);
-    const reclassAmount = params.amount ?? Math.max(debitAmt, creditAmt);
+    const originalAmount = Math.max(debitAmt, creditAmt);
+    const reclassAmount = params.amount ?? originalAmount;
+    if (!Number.isFinite(reclassAmount) || reclassAmount <= 0 || reclassAmount > originalAmount) {
+      throw new Error('Enter an amount between zero and the original line amount.');
+    }
     const isDebit = debitAmt > 0;
     const entry = await journalsApi.postDirect({
       transactionDate: params.date || new Date().toISOString().slice(0, 10),
@@ -482,9 +490,10 @@ export function useFinanceLedger() {
     accountId: string,
     dateRange?: DateRangeFilter,
     includeAllPages = false,
+    page = 1,
   ): Promise<GeneralLedgerAccountReport> => {
-    const params = { accountId, startDate: dateRange?.startDate, endDate: dateRange?.endDate };
-    const res = await reportsApi.getGeneralLedgerPage({ ...params, page: 1 });
+    const params = { accountId, startDate: dateRange?.startDate, endDate: dateRange?.endDate, limit: 20 };
+    const res = await reportsApi.getGeneralLedgerPage({ ...params, page: includeAllPages ? 1 : page });
     const toPage = (result: typeof res, expectedPage: number) => {
       if (!result.meta) {
         if (expectedPage === 1) return { data: result.data, meta: { page: 1, total: result.data.length, pageSize: result.data.length } };
@@ -553,6 +562,7 @@ export function useFinanceLedger() {
         totalDebits,
         totalCredits,
         transactions,
+        pagination: toPage(res, page).meta,
       };
     }
 
@@ -582,6 +592,7 @@ export function useFinanceLedger() {
       totalDebits: Number(summary.periodTotalDebit ?? 0),
       totalCredits: Number(summary.periodTotalCredit ?? 0),
       transactions,
+      pagination: toPage(res, page).meta,
     };
   }, [accounts]);
 
@@ -597,6 +608,16 @@ export function useFinanceLedger() {
       },
       taxableSales: 0,
       vatCollected: Number(res.outputVat?.netOutputVat ?? 0),
+      outputVat: res.outputVat && {
+        accountCode: res.outputVat.accountCode,
+        credits: Number(res.outputVat.collectedTaxCredit),
+        debits: Number(res.outputVat.adjustmentsDebit),
+      },
+      inputVat: res.inputVat && {
+        accountCode: res.inputVat.accountCode,
+        debits: Number(res.inputVat.paidTaxDebit),
+        credits: Number(res.inputVat.adjustmentsCredit),
+      },
       vatPaidOnPurchases: Number(res.inputVat?.netInputVat ?? 0),
       netVatPayable: Number(res.netVatPosition?.netVatPayable ?? 0),
       transactions: [],

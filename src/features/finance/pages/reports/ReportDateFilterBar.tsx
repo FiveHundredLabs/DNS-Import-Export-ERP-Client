@@ -1,19 +1,18 @@
+import type { ReactNode } from 'react';
 import { Calendar } from 'lucide-react';
 import { DocumentExportActions } from '../../../../components/common/DocumentExportActions';
 import type { LoadExportDocument } from '../../../../services/documentExport';
 import { Input } from '../../../../components/ui/input';
 
-export interface DateFilterState {
-  preset: 'TODAY' | 'THIS_MONTH' | 'THIS_QUARTER' | 'THIS_YEAR' | 'CUSTOM';
-  startDate: string;
-  endDate: string;
-}
+import { reportPeriod, validRange, type DateFilterState } from './reportFilters';
+export type { DateFilterState } from './reportFilters';
 
 interface ReportDateFilterBarProps {
   filter: DateFilterState;
   onChange: (filter: DateFilterState) => void;
   exportDocument?: LoadExportDocument;
   exportDisabled?: boolean;
+  children?: ReactNode;
 }
 
 export function ReportDateFilterBar({
@@ -21,28 +20,10 @@ export function ReportDateFilterBar({
   onChange,
   exportDocument,
   exportDisabled,
+  children,
 }: ReportDateFilterBarProps) {
   const handlePreset = (preset: DateFilterState['preset']) => {
-    const today = new Date();
-    const yyyy = today.getFullYear();
-    const mm = String(today.getMonth() + 1).padStart(2, '0');
-    const dd = String(today.getDate()).padStart(2, '0');
-    const todayStr = `${yyyy}-${mm}-${dd}`;
-
-    if (preset === 'TODAY') {
-      onChange({ preset, startDate: todayStr, endDate: todayStr });
-    } else if (preset === 'THIS_MONTH') {
-      const firstDay = `${yyyy}-${mm}-01`;
-      onChange({ preset, startDate: firstDay, endDate: todayStr });
-    } else if (preset === 'THIS_QUARTER') {
-      const qStartMonth = Math.floor(today.getMonth() / 3) * 3 + 1;
-      const firstDayQ = `${yyyy}-${String(qStartMonth).padStart(2, '0')}-01`;
-      onChange({ preset, startDate: firstDayQ, endDate: todayStr });
-    } else if (preset === 'THIS_YEAR') {
-      onChange({ preset, startDate: `${yyyy}-01-01`, endDate: todayStr });
-    } else {
-      onChange({ ...filter, preset: 'CUSTOM' });
-    }
+    onChange(preset === 'CUSTOM' ? { ...filter, preset } : reportPeriod(preset));
   };
 
 
@@ -60,6 +41,7 @@ export function ReportDateFilterBar({
               key={p}
               type="button"
               onClick={() => handlePreset(p)}
+              aria-pressed={filter.preset === p}
               className={`rounded px-2.5 py-1 font-medium transition-colors ${
                 filter.preset === p
                   ? 'bg-white text-primary-text shadow-sm'
@@ -84,7 +66,7 @@ export function ReportDateFilterBar({
       <div className="finance-report-actions">
         <div className="finance-date-range text-xs">
           <Input
-            type="date" aria-label="Start date"
+            type="date" aria-label="Start date" title="Start date"
             value={filter.startDate}
             onChange={(e) =>
               onChange({ ...filter, preset: 'CUSTOM', startDate: e.target.value })
@@ -93,7 +75,7 @@ export function ReportDateFilterBar({
           />
           <span className="text-slate-400 font-medium">to</span>
           <Input
-            type="date" aria-label="End date"
+            type="date" aria-label="End date" title="End date"
             value={filter.endDate}
             onChange={(e) =>
               onChange({ ...filter, preset: 'CUSTOM', endDate: e.target.value })
@@ -102,8 +84,10 @@ export function ReportDateFilterBar({
           />
         </div>
 
-        {exportDocument && <DocumentExportActions load={exportDocument} disabled={exportDisabled} />}
       </div>
+      {children}
+      {exportDocument && <DocumentExportActions load={exportDocument} disabled={exportDisabled || !validRange(filter)} />}
+      {!validRange(filter) && <p role="alert" className="w-full text-xs text-destructive">Choose a start and end date. The end date must be on or after the start date.</p>}
     </div>
   );
 }

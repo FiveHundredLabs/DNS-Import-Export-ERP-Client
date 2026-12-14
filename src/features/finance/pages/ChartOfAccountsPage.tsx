@@ -23,6 +23,7 @@ import { OPENING_BALANCE_DESCRIPTION } from '../openingBalanceSetup';
 import { Account, AccountClass, AccountSubClass } from '../api/types';
 import { AccountModal } from '../components/AccountModal';
 import { CategoryModal } from '../components/CategoryModal';
+import { OpeningBalanceReview } from '../components/OpeningBalanceReview';
 import { OpeningBalanceWizard } from '../components/OpeningBalanceWizard';
 import type { FinanceCategory } from '../services/categoryService';
 import { formatCurrency } from '../../../utils/formatters';
@@ -148,8 +149,8 @@ interface ChartOfAccountsPageProps {
 
 export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccountsPageProps) {
   const navigate = useNavigate();
-  const { data: rawAccounts = [], isLoading: accountsLoading, refetch: refetchAccounts } = useAccounts({ limit: 100 });
-  const { data: apiCategories = [], isLoading: categoriesLoading, refetch: refetchCategories } = useCategories();
+  const { data: rawAccounts = [], isLoading: accountsLoading, isError: accountsError, refetch: refetchAccounts } = useAccounts({ limit: 100 });
+  const { data: apiCategories = [], isLoading: categoriesLoading, isError: categoriesError, refetch: refetchCategories } = useCategories();
   const setupBatches = useOpeningBalanceBatches({ search: OPENING_BALANCE_DESCRIPTION });
   const legacySetup = useJournals({ search: OPENING_BALANCE_DESCRIPTION, status: 'POSTED' });
   const legacyReference = useJournals({ search: 'SETUP-OB-INIT', status: 'POSTED' });
@@ -183,45 +184,14 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
   }, [rawAccounts]);
 
   const location = useLocation();
-  const requestedTab = new URLSearchParams(location.search).get('tab');
+  const params = new URLSearchParams(location.search);
+  const requestedTab = params.get('tab');
   const activeMainView = requestedTab === 'categories' ? 'CATEGORIES' : requestedTab === 'accounts' ? 'ACCOUNTS' : defaultView;
   const handleViewChange = (view: 'ACCOUNTS' | 'CATEGORIES') => {
     if (view !== activeMainView) navigate(view === 'CATEGORIES' ? '/finance/categories' : '/finance/accounts', { state: location.state });
   };
 
   const [search, setSearch] = useState('');
-
-  // Helper to accurately map accounts to categories without cross-bleeding
-  const getAccountsForSubCategory = (sub: FinanceCategory): Account[] => {
-    return accounts.filter((a) => {
-      if (a.accountClass !== sub.accountClass) return false;
-
-      // Direct match if accountSubType matches category name or category code
-      if (
-        (a.accountSubType && a.accountSubType.toLowerCase() === sub.name.toLowerCase()) ||
-        a.accountSubType === sub.code
-      ) {
-        return true;
-      }
-
-      // Check if accountSubType matches any OTHER defined category
-      const matchesOtherCategory = categories.some(
-        (other) =>
-          other.id !== sub.id &&
-          other.parentId &&
-          a.accountSubType &&
-          other.name.toLowerCase() === a.accountSubType.toLowerCase()
-      );
-
-      // Fallback for default system accounts (e.g. 1010 Bank Account)
-      // Only the primary system subcategory for this subClass claims them
-      if (!matchesOtherCategory && sub.isSystem && sub.accountSubClass && a.accountSubClass === sub.accountSubClass) {
-        return true;
-      }
-
-      return false;
-    });
-  };
 
   // Account modal states
   const [modalOpen, setModalOpen] = useState(false);
@@ -344,7 +314,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
       return;
     }
 
-    const linkedAccs = getAccountsForSubCategory(cat);
+    const linkedAccs = accounts.filter((account) => account.parentId === cat.id);
     if (linkedAccs.length > 0) {
       toast.error(`Cannot delete category "${cat.name}". ${linkedAccs.length} account(s) are attached to it.`);
       return;
@@ -472,6 +442,18 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
     refetchAccounts();
   };
 
+  // Master categories list (roots)
+  const masterCategories = categories.filter((c) => !c.parentId);
+  const [categoryTreeFilter, setCategoryTreeFilter] = useState<string>('ALL');
+  const filteredMasterCategories = useMemo(() => {
+    if (categoryTreeFilter === 'ALL') return masterCategories;
+    return masterCategories.filter((m) => m.id === categoryTreeFilter || m.accountClass === categoryTreeFilter);
+  }, [masterCategories, categoryTreeFilter]);
+
+  const reviewBatchId = params.get('openingBatchId');
+  if (reviewBatchId) return <OpeningBalanceReview key={reviewBatchId} batchId={reviewBatchId}
+    canPostSetup={setupVerified && !isObInitLocked && Boolean(setupBatches.data?.some((batch) => batch.id === reviewBatchId && batch.status === 'VALIDATED'))} />;
+
   if (showWizard) {
     return (
       <OpeningBalanceWizard
@@ -481,14 +463,6 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
       />
     );
   }
-
-  // Master categories list (roots)
-  const masterCategories = categories.filter((c) => !c.parentId);
-  const [categoryTreeFilter, setCategoryTreeFilter] = useState<string>('ALL');
-  const filteredMasterCategories = useMemo(() => {
-    if (categoryTreeFilter === 'ALL') return masterCategories;
-    return masterCategories.filter((m) => m.id === categoryTreeFilter || m.accountClass === categoryTreeFilter);
-  }, [masterCategories, categoryTreeFilter]);
 
   return (
     <div className="space-y-6">
@@ -500,7 +474,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
           { label: 'General Ledger', href: '/finance' },
           { label: activeMainView === 'ACCOUNTS' ? 'Chart of Accounts' : 'Categories Registry' },
         ]}
-        onBack={() => navigate('/finance')}
+        backUrl="/finance"
         badge={
           <Badge variant="outline" className="text-xs font-medium bg-primary/5 text-primary border-primary/20">
             Double-Entry General Ledger
@@ -575,7 +549,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
       {(setupBatches.isError || legacySetup.isError || legacyReference.isError) && (
         <p role="alert" className="text-sm text-destructive">Opening balance setup status is unavailable. Reload before posting opening balances.</p>
       )}
-      {setupVerified && !isObInitLocked && validatedSetup && (
+      {activeMainView === 'ACCOUNTS' && !accountsError && !categoriesError && setupVerified && !isObInitLocked && validatedSetup && (
         <ConfirmButton
           disabled={postOpeningBatchMutation.isPending}
           confirmTitle="Post validated opening balances?"
@@ -583,7 +557,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
           onConfirm={async () => { await postOpeningBatchMutation.mutateAsync(validatedSetup.id); }}
         >Post validated opening balances</ConfirmButton>
       )}
-      {setupVerified && !isObInitLocked && !validatedSetup && (
+      {activeMainView === 'ACCOUNTS' && !accountsError && !categoriesError && setupVerified && !isObInitLocked && !validatedSetup && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 bg-white border border-border rounded-xl text-xs">
           <div className="flex items-center gap-2.5">
             <Sparkles className="h-4 w-4 text-sky-600 shrink-0" />
@@ -607,7 +581,10 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
         </div>
       )}
 
-      {activeMainView === 'CATEGORIES' ? (
+      {accountsError || categoriesError ? (
+        <FinanceEmptyState title="Could not load ledger accounts and categories"
+          action={<Button variant="outline" onClick={() => { void refetchAccounts(); void refetchCategories(); }}>Retry</Button>} />
+      ) : activeMainView === 'CATEGORIES' ? (
         /* Al Akleel-Style Category Tree Explorer (/finance/categories - Image 1) */
         <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
@@ -667,6 +644,8 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                       <button
                         type="button"
                         onClick={() => toggleCategoryNode(master.id)}
+                        aria-label={`Toggle ${master.name} category`}
+                        aria-expanded={!isMasterCollapsed}
                         className="text-slate-400 hover:text-slate-700 p-0.5"
                       >
                         {isMasterCollapsed ? (
@@ -743,8 +722,9 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                       {subCats.length === 0 ? (
                         <FinanceEmptyState title={`No sub-categories under ${master.name}`} compact>Use Add Category to create one.</FinanceEmptyState>
                       ) : (
-                        subCats.map((sub) => {
-                          const subAccs = getAccountsForSubCategory(sub);
+                        subCats.map(function renderSubCategory(sub): React.ReactElement {
+                          const subAccs = accounts.filter((account) => account.parentId === sub.id);
+                          const children = categories.filter((category) => category.parentId === sub.id);
                           const subBalance = subAccs.reduce((sum, a) => sum + (a.currentBalance || 0), 0);
 
                           return (
@@ -842,6 +822,11 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                                   ))}
                                 </div>
                               )}
+                              {children.length > 0 && (
+                                <div className="mt-2 space-y-2 border-l border-slate-200 pl-2 sm:pl-4">
+                                  {children.map(renderSubCategory)}
+                                </div>
+                              )}
                             </div>
                           );
                         })
@@ -866,6 +851,7 @@ export function ChartOfAccountsPage({ defaultView = 'ACCOUNTS' }: ChartOfAccount
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
+                  aria-label="Search ledger accounts"
                   placeholder="Search code or name..."
                   className="pl-9 text-xs h-9"
                 />

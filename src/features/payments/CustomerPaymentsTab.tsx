@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { buildEntryNavigationState } from '../../utils/navigationContext';
 import { useAuth } from '../../hooks/useAuth';
 import { useAreas } from '../../hooks/useAreas';
 import { useUsers } from '../../hooks/useUsers';
@@ -124,13 +125,20 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
   const isRep = role === 'SALES_REP';
   const isMobileFieldRole = isRep || isAreaManager;
 
-  const [page, setPage] = useState(1);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedAreaId, setSelectedAreaId] = useState<string>('ALL');
-  const [selectedRepId, setSelectedRepId] = useState<string>('ALL');
-  const [collectionStatus, setCollectionStatus] =
-    useState<CustomerCollectionStatusFilter>('ALL');
-  const [onlyWithOutstanding, setOnlyWithOutstanding] = useState<boolean>(true);
+  const location = useLocation();
+  const financeView = role === 'FINANCE_MANAGER' || role === 'FINANCE_OFFICER';
+  const restored = new URLSearchParams(financeView ? location.search : '');
+  const restoredPage = Number(restored.get('page'));
+  const restoredStatus = restored.get('status');
+  const [page, setPage] = useState(Number.isSafeInteger(restoredPage) && restoredPage > 0 ? restoredPage : 1);
+  const [searchQuery, setSearchQuery] = useState(restored.get('search') ?? '');
+  const [selectedAreaId, setSelectedAreaId] = useState(restored.get('area') ?? 'ALL');
+  const [selectedRepId, setSelectedRepId] = useState(restored.get('rep') ?? 'ALL');
+  const [collectionStatus, setCollectionStatus] = useState<CustomerCollectionStatusFilter>(
+    restoredStatus === 'OVERDUE' || restoredStatus === 'NEAR_DUE' || restoredStatus === 'PENDING' ||
+      restoredStatus === 'PARTIALLY_PAID' || restoredStatus === 'FULLY_PAID' ? restoredStatus : 'ALL',
+  );
+  const [onlyWithOutstanding, setOnlyWithOutstanding] = useState(restored.get('outstanding') !== 'false');
 
   const queryParams = useMemo(
     () => ({
@@ -177,7 +185,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
     partiallyPaid: 0,
     fullyPaid: 0,
   };
-  const canCollect = !isDirector && (data?.permissions?.canCollect ?? true);
+  const canCollect = !isDirector && !financeView && (data?.permissions?.canCollect ?? true);
   const meta = data?.meta ?? { total: 0, page: 1, limit: 20, totalPages: 1 };
 
   const salesReps = useMemo(
@@ -204,7 +212,17 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
       } as unknown as Customer);
       return;
     }
-    navigate(`/payments/collect/${item.id}`);
+    if (financeView) {
+      const saved = new URLSearchParams({
+        page: String(page), search: searchQuery, area: selectedAreaId, rep: selectedRepId,
+        status: collectionStatus, outstanding: String(onlyWithOutstanding),
+      });
+      navigate(`/payments/collect/${item.id}`, {
+        state: buildEntryNavigationState({ pathname: location.pathname, search: `?${saved}` }, 'Customer Collections'),
+      });
+    } else {
+      navigate(`/payments/collect/${item.id}`);
+    }
   };
 
   return (
@@ -233,7 +251,8 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
             )}
             {!isDirector && !isAreaManager && !isRep && (
               <>
-                <strong>All Customers:</strong> Full access to view balances and collect payments.
+                <strong>All Customers:</strong>{' '}
+                {financeView ? 'Review customer balances and collection history. Record Finance payments in Income & Collections.' : 'Full access to view balances and collect payments.'}
               </>
             )}
           </span>
@@ -320,8 +339,8 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
 
       {/* Search & Filters Bar */}
       <Card className="p-3 sm:p-4 border-slate-200 space-y-3">
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
+        <div className={cn("flex flex-col gap-2.5 sm:flex-row", financeView && "sm:flex-wrap")}>
+          <div className={cn("relative flex-1", financeView && "min-w-0 sm:min-w-[14rem]")}>
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
               type="text"
@@ -515,7 +534,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
               'grid gap-3',
               isMobileFieldRole
                 ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
-                : 'grid-cols-1 md:hidden',
+                : financeView ? 'grid-cols-1 sm:grid-cols-2 xl:hidden' : 'grid-cols-1 md:hidden',
             )}
           >
             {customers.map((c) => {
@@ -644,7 +663,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
 
           {/* Desktop Table (for Manager, Sales Manager, Director) */}
           {!isMobileFieldRole && (
-            <Card className="hidden md:block overflow-hidden border-slate-200">
+            <Card className={cn("hidden overflow-hidden border-slate-200", financeView ? "xl:block" : "md:block")}>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
