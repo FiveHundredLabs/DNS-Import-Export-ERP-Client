@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+﻿import { jsPDF } from 'jspdf';
 import { dnsLogo } from './dnsLogo';
 import { displayValue, exportCompany, printedAt } from './model';
 import type { DocumentTable, ExportDocument, ExportValue } from './model';
@@ -12,6 +12,7 @@ const brand = {
 };
 
 export function buildPdf(document: ExportDocument, date = new Date()) {
+  // PDF exports retain the established A4 portrait layout; workbook orientation is handled separately.
   const pdf = new jsPDF({ format: 'a4', unit: 'pt', orientation: 'portrait', compress: true });
   const company = document.company ?? exportCompany;
   const logo = company === exportCompany ? `data:image/jpeg;base64,${dnsLogo}` : null;
@@ -24,6 +25,8 @@ export function buildPdf(document: ExportDocument, date = new Date()) {
   const bottom = pageHeight - 62;
   const lineHeight = 11;
   const padding = 5;
+  const accent = document.theme?.primary ?? brand.accent;
+  const panel = document.theme?.soft ?? brand.panel;
   let y = margin;
 
   function font(size: number, bold = false, color = brand.ink) {
@@ -35,7 +38,7 @@ export function buildPdf(document: ExportDocument, date = new Date()) {
   }
 
   function header(continued = false) {
-    pdf.setDrawColor(brand.accent).setLineWidth(continued ? 0.65 : 1.5).line(margin, y, margin + width, y);
+    pdf.setDrawColor(accent).setLineWidth(continued ? 0.65 : 1.5).line(margin, y, margin + width, y);
     y += continued ? 12 : 16;
 
     const logoSize = continued ? 24 : 36;
@@ -93,7 +96,7 @@ export function buildPdf(document: ExportDocument, date = new Date()) {
   drawDetails();
   if (document.pdfAmount) {
     if (y + 39 > bottom) newPage();
-    pdf.setDrawColor(brand.accent).setLineWidth(0.8).line(margin, y, margin + width, y);
+    pdf.setDrawColor(accent).setLineWidth(0.8).line(margin, y, margin + width, y);
     font(10, true);
     pdf.text(document.pdfAmount.label, margin, y + 23);
     font(17, true);
@@ -120,9 +123,9 @@ export function buildPdf(document: ExportDocument, date = new Date()) {
     };
     const drawRow = (lines: string[][], height: number, heading = false, emphasized = false) => {
       if (heading || emphasized) {
-        pdf.setFillColor(brand.panel).rect(margin, y, width, height, 'F');
+        pdf.setFillColor(heading ? accent : panel).rect(margin, y, width, height, 'F');
       }
-      font(8.5, heading || emphasized);
+      font(8.5, heading || emphasized, heading ? '#FFFFFF' : brand.ink);
       let x = margin;
       lines.forEach((cell, index) => {
         const numeric = Boolean(columns[index].format);
