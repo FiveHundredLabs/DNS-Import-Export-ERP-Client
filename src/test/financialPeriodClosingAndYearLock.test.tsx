@@ -1,10 +1,10 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { periodLockService } from '../features/finance/services/periodLockService';
 import { FinancialPeriodLockPage } from '../features/finance/pages/settings/FinancialPeriodLockPage';
-import { fiscalPeriodsApi, type FiscalPeriod } from '../api/finance';
+import { fiscalPeriodsApi, type FiscalMonth, type FiscalPeriod } from '../api/finance';
 
 vi.mock('../hooks/useAuth', () => ({
   useAuth: () => ({ hasPermission: (permission: string) => permission === 'finance:voucher_approve' }),
@@ -14,6 +14,7 @@ describe('Financial Period Closing & Financial Year Locking (/finance/settings/c
   beforeEach(() => {
     periodLockService.reset();
   });
+  afterEach(() => vi.restoreAllMocks());
 
   describe('1. Monthly Period Closing Configuration & Edit/Void Prevention', () => {
     it('configures monthly closing date and prevents editing and voiding of past transactions on or before that date', () => {
@@ -97,6 +98,74 @@ describe('Financial Period Closing & Financial Year Locking (/finance/settings/c
   });
 
   describe('3. Financial Period Lock Page UI Integration', () => {
+    it('locks and reopens a month using only the monthly endpoints', async () => {
+      const fiscalPeriod: FiscalPeriod = {
+        id: 'fy-2026', name: 'FY 2026', startDate: '2026-01-01', endDate: '2026-12-31',
+        status: 'OPEN', isYearEnd: true, createdAt: '2026-01-01', updatedAt: '2026-01-01',
+      };
+      const month: FiscalMonth = {
+        month: '2026-01', startDate: '2026-01-01', endDate: '2026-01-31',
+        status: 'OPEN', lockedByMonth: false, lockReason: null,
+      };
+      let current = month;
+      vi.spyOn(fiscalPeriodsApi, 'getMonthAutoLock').mockResolvedValue({ enabled: false, dayOfMonth: 5 });
+      vi.spyOn(fiscalPeriodsApi, 'listPage').mockResolvedValue({
+        data: [fiscalPeriod], meta: { page: 1, pageSize: 20, total: 1 },
+      });
+      vi.spyOn(fiscalPeriodsApi, 'listMonths').mockImplementation(async () => [current]);
+      const lock = vi.spyOn(fiscalPeriodsApi, 'lockMonth').mockImplementation(async () => {
+        current = { ...month, status: 'HARD_LOCKED', lockedByMonth: true };
+        return current;
+      });
+      const reopen = vi.spyOn(fiscalPeriodsApi, 'reopenMonth').mockImplementation(async () => {
+        current = month;
+        return current;
+      });
+      const close = vi.spyOn(fiscalPeriodsApi, 'executeYearEndClose');
+
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter><FinancialPeriodLockPage /></MemoryRouter>
+        </QueryClientProvider>
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Monthly locks' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Lock January 2026' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save status' }));
+      expect(lock).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm', exact: true }));
+      expect(await screen.findByRole('button', { name: 'Reopen January 2026' })).toBeInTheDocument();
+      expect(lock).toHaveBeenCalledWith(fiscalPeriod.id, month.month, undefined);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reopen January 2026' }));
+      expect(screen.getByRole('button', { name: 'Save status' })).toBeDisabled();
+      fireEvent.change(screen.getByLabelText(/Reason \(required/), { target: { value: 'Approved correction' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save status' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Approve & Proceed' }));
+      expect(await screen.findByRole('button', { name: 'Lock January 2026' })).toBeInTheDocument();
+      expect(reopen).toHaveBeenCalledWith(fiscalPeriod.id, month.month, 'Approved correction');
+      expect(close).not.toHaveBeenCalled();
+    });
+
+    it('saves a previous-month lock schedule through the Finance API', async () => {
+      vi.spyOn(fiscalPeriodsApi, 'listPage').mockResolvedValue({
+        data: [], meta: { page: 1, pageSize: 20, total: 0 },
+      });
+      vi.spyOn(fiscalPeriodsApi, 'getMonthAutoLock').mockResolvedValue({ enabled: false, dayOfMonth: 5 });
+      const save = vi.spyOn(fiscalPeriodsApi, 'setMonthAutoLock').mockImplementation(async (settings) => settings);
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter><FinancialPeriodLockPage /></MemoryRouter>
+        </QueryClientProvider>
+      );
+      const toggle = await screen.findByRole('checkbox', { name: 'Automatically lock the previous month' });
+      expect(toggle).not.toBeChecked();
+      fireEvent.click(toggle);
+      fireEvent.change(screen.getByRole('spinbutton', { name: 'Day of the month' }), { target: { value: '8' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save schedule' }));
+      await waitFor(() => expect(save.mock.calls[0]?.[0]).toEqual({ enabled: true, dayOfMonth: 8 }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save schedule' })).toBeDisabled());
+    });
+
     it('previews the API closing journal, waits for confirmation and refreshes the closed period', async () => {
       const fiscalPeriod: FiscalPeriod = {
         id: 'fy-2026',
@@ -109,6 +178,7 @@ describe('Financial Period Closing & Financial Year Locking (/finance/settings/c
         updatedAt: '2026-01-01',
       };
       const closed: FiscalPeriod = { ...fiscalPeriod, status: 'CLOSED' };
+      vi.spyOn(fiscalPeriodsApi, 'getMonthAutoLock').mockResolvedValue({ enabled: false, dayOfMonth: 5 });
       const meta = { page: 1, pageSize: 20, total: 1, totalPages: 1 };
       let current = fiscalPeriod;
       const list = vi.spyOn(fiscalPeriodsApi, 'listPage').mockImplementation(async () => ({

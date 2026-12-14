@@ -411,18 +411,6 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
     }));
   };
 
-  const handleApprove = async () => {
-    if (!id || !user) return;
-    try {
-      await grnsApi.approve(id);
-      await refreshAfterGRNAction();
-      toast.success('Goods Received Note approved. Physical stock accepted.');
-      fetchGRN();
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to approve GRN');
-    }
-  };
-
   const handleReject = async () => {
     if (!id || !user) return;
     if (!comment || comment.length < 3) {
@@ -444,7 +432,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
     try {
       await grnsApi.verify(id, { remark: remarks });
       await refreshAfterGRNAction();
-      toast.success('GRN physical verification approved! Forwarded for approval.');
+      toast.success('GRN physical verification approved! Forwarded to Finance for costing.');
       fetchGRN();
     } catch (err: any) {
       toast.error(err.message || 'Failed to verify GRN');
@@ -485,10 +473,9 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
   const isFinanceOfficer = user?.role === 'FINANCE_OFFICER';
   const isManagerOrDirector = user?.role === 'MANAGER' || user?.role === 'DIRECTOR';
   const canVerifyPhysical = isStockManager || isManagerOrDirector;
-  const canApproveCommercial = isFinanceManager; // Strictly Finance side only; Directors and Managers cannot execute Finance approval
   const isStockManagerApproved =
     grn?.stockManagerApproval?.status === 'APPROVED' ||
-    ['APPROVED', 'COSTED', 'PRICED'].includes(grn?.status ?? '');
+    ['SUBMITTED', 'APPROVED', 'COSTED', 'PRICED'].includes(grn?.status ?? '');
   const isFinanceRole = isFinanceManager || isFinanceOfficer;
   const canEditDraft = ['STOCK_KEEPER', 'STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(user?.role || '');
 
@@ -700,7 +687,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
                   size="sm"
                   dialogVariant="success"
                   confirmTitle="Approve Physical Inbound Verification"
-                  confirmMessage={`Confirm physical verification of ${grn.grnNumber || grn.id}? This will approve physical receipt and forward the GRN to Finance for approval. It will NOT be posted to Inventory until Finance approves.`}
+                  confirmMessage={`Confirm physical verification of ${grn.grnNumber || grn.id}? This forwards the verified receipt to Finance for costing. Inventory posts when Finance completes pricing.`}
                   confirmText="Approve & Forward to Finance"
                   onConfirm={() => handleStockManagerApprove(comment || 'Physical quantities & barcode compliance verified by Stock Manager. Forwarded to Finance AP.')}
                   className="gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
@@ -728,60 +715,44 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
             {isStockManager && (grn.status === 'SUBMITTED' || grn.status === 'COSTED') && (
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-300 text-blue-800 text-xs font-semibold select-none">
                 <Clock className="h-3.5 w-3.5 text-blue-600" />
-                <span>Physical Intake Verified • Forwarded to Finance Manager</span>
+                <span>Physical Intake Verified • Forwarded to Finance</span>
               </div>
             )}
 
-            {/* If Director or Manager is viewing a GRN awaiting Finance approval */}
+            {/* If Director or Manager is viewing a GRN awaiting Finance processing */}
             {isManagerOrDirector && (grn.status === 'SUBMITTED' || grn.status === 'COSTED') && (
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-300 text-blue-800 text-xs font-semibold select-none">
                 <Clock className="h-3.5 w-3.5 text-blue-600" />
-                <span>Awaiting Finance Manager Commercial Approval</span>
+                <span>Awaiting Finance Costing and Pricing</span>
               </div>
             )}
 
-            {/* 2. FINANCE SIDE WORKFLOW: Strictly Finance Manager approves and posts to Inventory */}
-            {canApproveCommercial && (grn.status === 'SUBMITTED' || grn.status === 'COSTED') && (
-              <>
-                <ConfirmButton
-                  variant="default"
-                  size="sm"
-                  dialogVariant="success"
-                  confirmTitle="Finance Approval & Inventory Post"
-                  confirmMessage={`Confirm Finance sign-off and approval of ${grn.grnNumber || grn.id}? This will officially approve the GRN and post physical inventory to warehouse balances.`}
-                  confirmText="Approve & Post"
-                  onConfirm={handleApprove}
-                  className="gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Finance Approval &amp; Post to Inventory
-                </ConfirmButton>
-                <ConfirmButton
-                  variant="outline"
-                  size="sm"
-                  dialogVariant="destructive"
-                  confirmTitle="Reject Goods Received Note"
-                  confirmMessage={`Are you sure you want to reject ${grn.grnNumber || grn.id}? The shipment will be marked rejected and returned for inspection resolution.`}
-                  confirmText="Reject GRN"
-                  onConfirm={handleReject}
-                  className="gap-1.5 text-xs font-semibold text-rose-700 border-rose-300 hover:bg-rose-50"
-                >
-                  <XCircle className="h-3.5 w-3.5" />
-                  Reject GRN
-                </ConfirmButton>
-              </>
+            {isFinanceManager && (grn.status === 'SUBMITTED' || grn.status === 'COSTED') && (
+              <ConfirmButton
+                variant="outline"
+                size="sm"
+                dialogVariant="destructive"
+                confirmTitle="Reject Goods Received Note"
+                confirmMessage={`Are you sure you want to reject ${grn.grnNumber || grn.id}? The shipment will be marked rejected and returned for inspection resolution.`}
+                confirmText="Reject GRN"
+                onConfirm={handleReject}
+                className="gap-1.5 text-xs font-semibold text-rose-700 border-rose-300 hover:bg-rose-50"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Reject GRN
+              </ConfirmButton>
             )}
 
-            {/* If GRN is already approved and posted to inventory */}
-            {grn.status === 'APPROVED' && (
+            {/* Legacy approval and final inventory posting */}
+            {(grn.status === 'APPROVED' || grn.status === 'PRICED') && (
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold select-none">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Approved by Finance • Posted to Inventory</span>
+                <span>{grn.status === 'PRICED' ? 'Pricing Completed • Posted to Inventory' : 'Ready for Finance Costing'}</span>
               </div>
             )}
 
             {/* Finance Costing Redirect */}
-            {isFinanceRole && (
+            {isFinanceRole && isStockManagerApproved && (
               <Button
                 variant="default"
                 size="sm"
@@ -789,7 +760,8 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
                 className="gap-1.5 text-xs font-semibold bg-indigo-700 hover:bg-indigo-800 text-white shadow-xs"
               >
                 <DollarSign className="h-3.5 w-3.5" />
-                Cost in Finance (AP)
+                {grn.status === 'PRICED' ? 'View Vendor Bill'
+                  : grn.status === 'COSTED' && isFinanceManager ? 'Set Pricing in Finance' : 'Cost in Finance (AP)'}
               </Button>
             )}
 
@@ -821,19 +793,19 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               2. Warehouse Intake &amp; Barcodes
             </span>
             <span className="text-slate-300">→</span>
-            <span className={cn('flex items-center gap-1.5', ['SUBMITTED', 'APPROVED', 'COSTED'].includes(grn.status) ? 'text-emerald-700 font-semibold' : grn.status === 'PENDING_STOCK_MANAGER_APPROVAL' ? 'text-amber-700 font-semibold' : 'text-slate-400')}>
-              {['SUBMITTED', 'APPROVED', 'COSTED'].includes(grn.status) ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <Clock className="h-3.5 w-3.5" />}
+            <span className={cn('flex items-center gap-1.5', isStockManagerApproved ? 'text-emerald-700 font-semibold' : grn.status === 'PENDING_STOCK_MANAGER_APPROVAL' ? 'text-amber-700 font-semibold' : 'text-slate-400')}>
+              {isStockManagerApproved ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <Clock className="h-3.5 w-3.5" />}
               3. Stock Manager Physical Verification
             </span>
             <span className="text-slate-300">→</span>
-            <span className={cn('flex items-center gap-1.5', grn.status === 'APPROVED' || grn.status === 'COSTED' ? 'text-emerald-700 font-semibold' : 'text-slate-400')}>
-              {grn.status === 'APPROVED' || grn.status === 'COSTED' ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <Clock className="h-3.5 w-3.5" />}
-              4. Finance Manager Commercial Approval
+            <span className={cn('flex items-center gap-1.5', ['COSTED', 'PRICED'].includes(grn.status) ? 'text-emerald-700 font-semibold' : 'text-slate-400')}>
+              {['COSTED', 'PRICED'].includes(grn.status) ? <CheckCircle2 className="h-3.5 w-3.5" /> : <DollarSign className="h-3.5 w-3.5" />}
+              4. Landed Cost in AP
             </span>
             <span className="text-slate-300">→</span>
-            <span className={cn('flex items-center gap-1.5', grn.status === 'COSTED' ? 'text-emerald-700 font-semibold' : 'text-slate-400')}>
-              {grn.status === 'COSTED' ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <DollarSign className="h-3.5 w-3.5" />}
-              5. Landed Cost in AP
+            <span className={cn('flex items-center gap-1.5', grn.status === 'PRICED' ? 'text-emerald-700 font-semibold' : 'text-slate-400')}>
+              {grn.status === 'PRICED' ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+              5. Final Pricing &amp; Posting
             </span>
           </div>
         </div>

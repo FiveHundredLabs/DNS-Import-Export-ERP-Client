@@ -564,7 +564,7 @@ export const GRNStockManagerVerificationPanel: React.FC<GRNStockManagerVerificat
                     size="sm"
                     dialogVariant="success"
                     confirmTitle="Approve Physical Inbound Verification"
-                    confirmMessage={`Confirm physical stock verification for ${grn.grnNumber}? This will forward the GRN directly to Finance for approval and landed costing. Physical inventory will NOT be posted until Finance approves.`}
+                    confirmMessage={`Confirm physical stock verification for ${grn.grnNumber}? This forwards the GRN to Finance for landed costing. Inventory posts when Finance completes pricing.`}
                     confirmText="Verify & Forward to Finance"
                     onConfirm={() => onApprove(approvalRemarks)}
                     disabled={isSubmitting}

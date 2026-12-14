@@ -228,7 +228,7 @@ export function ManualJournalPage() {
     createReclassificationEntry,
     fetchAccounts,
     fetchJournals,
-  } = useFinanceLedger();
+  } = useFinanceLedger('all', 'MANUAL');
 
   const journalIdParam = searchParams.get('id');
   const [loadedJournal, setLoadedJournal] = useState<JournalEntry | null>(null);
@@ -2103,7 +2103,7 @@ export function ManualJournalPage() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-primary" />
             <h2 className="text-base font-bold text-slate-900">
-              Recent Journal Vouchers
+              Recent Manual Journal Vouchers
             </h2>
           </div>
           <FinanceLink variant="outline" fromLabel="Journal Entry Voucher" to="/finance/reports/monthly-audit">Open Monthly Journal Audit</FinanceLink>
@@ -2126,7 +2126,7 @@ export function ManualJournalPage() {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {journals.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-slate-400"><FinanceEmptyState title="No journals recorded" compact /></td>
+                    <td colSpan={7} className="p-6 text-center text-slate-400"><FinanceEmptyState title="No manual journals recorded" compact /></td>
                   </tr>
                 ) : (
                   journals.slice(0, 8).map((je) => (

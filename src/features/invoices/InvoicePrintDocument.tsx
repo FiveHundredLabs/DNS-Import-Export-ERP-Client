@@ -21,6 +21,13 @@ export function InvoicePrintDocument({ data, variant = 'invoice', preview = fals
   const { company, invoice } = data;
   const isProForma = variant === 'proforma';
   const title = isProForma ? 'Pro Forma Invoice' : 'Invoice';
+  const meta = ([
+    ['Purchase order', invoice.poNumber],
+    ['Payment terms', invoice.terms],
+    ['Rep', invoice.representative],
+    ['Due date', !isProForma && invoice.dueDate && formatDate(invoice.dueDate)],
+    [isProForma ? 'Requested delivery' : 'Ship date', invoice.shipDate && formatDate(invoice.shipDate)],
+  ] as const).filter(([, value]) => Boolean(value));
   const pages = [invoice.items.slice(0, 10)];
   for (let offset = 10; offset < invoice.items.length; offset += 15) {
     pages.push(invoice.items.slice(offset, offset + 15));
@@ -58,17 +65,19 @@ export function InvoicePrintDocument({ data, variant = 'invoice', preview = fals
                 {invoice.billingAddress && <p>{invoice.billingAddress}</p>}
                 {invoice.customerPhone && <p>{invoice.customerPhone}</p>}
               </div>
-              <div className="invoice-info-card">
-                <h2>Ship To</h2>
-                {invoice.shippingAddress && <><strong>{invoice.customerName}</strong><p>{invoice.shippingAddress}</p></>}
-              </div>
+              {invoice.shippingAddress && invoice.shippingAddress !== invoice.billingAddress && (
+                <div className="invoice-info-card">
+                  <h2>Ship To</h2>
+                  <strong>{invoice.customerName}</strong>
+                  <p>{invoice.shippingAddress}</p>
+                </div>
+              )}
             </section>
-            <dl className="invoice-meta">
-              <div><dt>P.O. Number</dt><dd>{invoice.poNumber}</dd></div>
-              <div><dt>Terms</dt><dd>{invoice.terms}</dd></div>
-              <div><dt>Rep</dt><dd>{invoice.representative}</dd></div>
-              <div><dt>{isProForma ? 'Requested delivery' : 'Ship'}</dt><dd>{invoice.shipDate && formatDate(invoice.shipDate)}</dd></div>
-            </dl>
+            {meta.length > 0 && (
+              <dl className="invoice-meta invoice-meta--compact">
+                {meta.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+              </dl>
+            )}
           </>
         )}
 
