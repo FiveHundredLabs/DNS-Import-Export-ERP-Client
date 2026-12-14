@@ -33,7 +33,6 @@ export function ReportsPage() {
     resetFilter,
     kpis,
     salesReport,
-    inventoryReport,
     financeReport,
     areaPerformance,
     selectedAreaId,
@@ -188,12 +187,7 @@ export function ReportsPage() {
             <SalesAnalyticsTab salesReport={salesReport} advancedReports={advancedReports} />
           )}
 
-          {activeTab === 'inventory' && inventoryReport && (
-            <InventoryAnalyticsTab 
-              inventoryReport={inventoryReport}
-              advancedReports={advancedReports} 
-            />
-          )}
+          {activeTab === 'inventory' && <InventoryAnalyticsTab />}
 
           {activeTab === 'finance' && financeReport && (
             <FinanceCollectionsTab financeReport={financeReport} advancedReports={advancedReports} />

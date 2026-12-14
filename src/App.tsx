@@ -287,6 +287,12 @@ const ProductSalesReportPage = React.lazy(() =>
 const SalesCollectionReportPage = React.lazy(() =>
   import('./features/reports/sales/SalesCollectionReportPage').then(m => ({ default: m.SalesCollectionReportPage }))
 );
+const CustomerPaymentHistoryReportPage = React.lazy(() =>
+  import('./features/reports/sales/CustomerPaymentHistoryReportPage').then(m => ({ default: m.CustomerPaymentHistoryReportPage }))
+);
+const CollectionTargetsReportPage = React.lazy(() =>
+  import('./features/reports/sales/CollectionTargetsReportPage').then(m => ({ default: m.CollectionTargetsReportPage }))
+);
 const SalesOutstandingReportPage = React.lazy(() =>
   import('./features/reports/sales/SalesOutstandingReportPage').then(m => ({ default: m.SalesOutstandingReportPage || m.default }))
 );
@@ -339,6 +345,18 @@ const StockValuationReportPage = React.lazy(() =>
 );
 const LowStockReportPage = React.lazy(() =>
   import('./features/reports/inventory/LowStockReportPage').then(m => ({ default: m.LowStockReportPage || m.default }))
+);
+const StockAgingReportPage = React.lazy(() =>
+  import('./features/reports/inventory/InventoryLiveReports').then(m => ({ default: m.StockAgingReportPage }))
+);
+const FastMovingStockReportPage = React.lazy(() =>
+  import('./features/reports/inventory/InventoryLiveReports').then(m => ({ default: m.FastMovingStockReportPage }))
+);
+const SlowMovingStockReportPage = React.lazy(() =>
+  import('./features/reports/inventory/InventoryLiveReports').then(m => ({ default: m.SlowMovingStockReportPage }))
+);
+const StockActivityReportPage = React.lazy(() =>
+  import('./features/reports/inventory/InventoryLiveReports').then(m => ({ default: m.StockActivityReportPage }))
 );
 const LoginPage = React.lazy(() =>
   import('./features/auth/LoginPage').then(m => ({ default: m.LoginPage || m.default }))
@@ -961,6 +979,8 @@ export function App() {
         <Route path="reports/sales/products" element={<ProtectedRoute><ProductSalesReportPage /></ProtectedRoute>} />
         <Route path="payments/collection-tracking" element={<ProtectedRoute><SalesCollectionReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/collections" element={<ProtectedRoute><SalesCollectionReportPage /></ProtectedRoute>} />
+        <Route path="reports/sales/customer-payments" element={<ProtectedRoute><CustomerPaymentHistoryReportPage /></ProtectedRoute>} />
+        <Route path="reports/sales/collection-targets" element={<ProtectedRoute><CollectionTargetsReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/outstanding" element={<ProtectedRoute><SalesOutstandingReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/profitability" element={<ProtectedRoute><SalesProfitabilityReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/showroom" element={<ProtectedRoute><ShowroomSalesReportPage /></ProtectedRoute>} />
@@ -999,6 +1019,10 @@ export function App() {
         <Route path="reports/inventory/valuation" element={<ProtectedRoute><StockValuationReportPage /></ProtectedRoute>} />
         <Route path="reports/inventory/low-stock" element={<ProtectedRoute><LowStockReportPage /></ProtectedRoute>} />
         <Route path="reports/inventory/reorder" element={<ProtectedRoute><LowStockReportPage /></ProtectedRoute>} />
+        <Route path="reports/inventory/aging" element={<ProtectedRoute><StockAgingReportPage /></ProtectedRoute>} />
+        <Route path="reports/inventory/fast-moving" element={<ProtectedRoute><FastMovingStockReportPage /></ProtectedRoute>} />
+        <Route path="reports/inventory/slow-moving" element={<ProtectedRoute><SlowMovingStockReportPage /></ProtectedRoute>} />
+        <Route path="reports/inventory/activity" element={<ProtectedRoute><StockActivityReportPage /></ProtectedRoute>} />
 
         <Route
           path="reports/finance"

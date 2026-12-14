@@ -113,7 +113,6 @@ export interface ExecutiveKpiSummary {
   totalCollected: number;
   totalOutstanding: number;
   totalOverdue: number;
-  totalInventoryValue: number;
   totalOrdersCount: number;
   activeCustomersCount: number;
 }

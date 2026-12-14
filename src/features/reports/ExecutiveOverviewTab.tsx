@@ -6,7 +6,6 @@ import {
   TrendingUp,
   CreditCard,
   AlertCircle,
-  Package,
   ShoppingCart,
   Receipt,
   Store,
@@ -40,8 +39,8 @@ export function ExecutiveOverviewTab({ kpis, salesReport }: ExecutiveOverviewTab
 
   return (
     <div className="space-y-6">
-      {/* 6 Executive KPI Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      {/* Executive KPI Metric Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         <StatCard
           title="Gross Revenue"
           value={formatCurrencyLKR(kpis.grossRevenue)}
@@ -65,12 +64,6 @@ export function ExecutiveOverviewTab({ kpis, salesReport }: ExecutiveOverviewTab
           value={formatCurrencyLKR(kpis.totalOverdue)}
           icon={ShieldAlert}
           variant="danger"
-        />
-        <StatCard
-          title="Inventory Valuation"
-          value={formatCurrencyLKR(kpis.totalInventoryValue)}
-          icon={Package}
-          variant="indigo"
         />
         <StatCard
           title="Active Orders"
@@ -104,7 +97,6 @@ export function ExecutiveOverviewTab({ kpis, salesReport }: ExecutiveOverviewTab
                     ['Total Collections', kpis.totalCollected],
                     ['Outstanding Receivables', kpis.totalOutstanding],
                     ['Overdue Receivables', kpis.totalOverdue],
-                    ['Inventory Valuation', kpis.totalInventoryValue],
                     ['Active Orders', kpis.totalOrdersCount],
                     ['Active Customers', kpis.activeCustomersCount],
                   ]

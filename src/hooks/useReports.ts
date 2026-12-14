@@ -6,7 +6,6 @@ import {
   ReportFilter,
   ExecutiveKpiSummary,
   SalesSummaryReport,
-  InventoryReport,
   FinanceReport,
   AreaPerformanceReport,
 } from '../types/reports';
@@ -26,7 +25,6 @@ export function useReports(initialFilter: ReportFilter = {}) {
 
   const [kpis, setKpis] = useState<ExecutiveKpiSummary | null>(null);
   const [salesReport, setSalesReport] = useState<SalesSummaryReport | null>(null);
-  const [inventoryReport, setInventoryReport] = useState<InventoryReport | null>(null);
   const [financeReport, setFinanceReport] = useState<FinanceReport | null>(null);
   const [areaPerformance, setAreaPerformance] = useState<AreaPerformanceReport | null>(null);
   const [selectedAreaId, setSelectedAreaId] = useState<string>(user?.areaId || 'area-01');
@@ -43,21 +41,18 @@ export function useReports(initialFilter: ReportFilter = {}) {
 
     try {
       const [
-        kpiRes, salesRes, invRes, finRes, 
-        creditExc, commLinked, perfComm, tillRec, dailyShowroom, oldStock, slowMoving,
-        commAdj, weeklySales, posCheque, posAudit, grnSum, batchExp, stockVar, stockMov, chequeReal
+        kpiRes, salesRes, finRes,
+        creditExc, commLinked, perfComm, tillRec, dailyShowroom,
+        commAdj, weeklySales, posCheque, posAudit, grnSum, batchExp, stockVar, chequeReal
       ] = await Promise.all([
         reportService.getExecutiveKpis(user, filter),
         reportService.getSalesReport(user, filter),
-        reportService.getInventoryReport(user, filter),
         reportService.getFinanceReport(user, filter),
         advancedReportService.getCreditExceptions(user, filter),
         advancedReportService.getCommissionLinkedSales(user, filter),
         advancedReportService.getPerformanceBasedCommission(user, filter),
         advancedReportService.getCashierTillReconciliation(user, filter),
         advancedReportService.getDailyShowroomSummary(user, filter),
-        advancedReportService.getOldStockTracking(user, filter),
-        advancedReportService.getSlowMovingProducts(user, filter),
         advancedReportService.getCommissionAdjustments(user, filter),
         advancedReportService.getWeeklySalesPerformance(user, filter),
         advancedReportService.getPosChequeRegister(user, filter),
@@ -65,13 +60,11 @@ export function useReports(initialFilter: ReportFilter = {}) {
         advancedReportService.getGrnSummary(user, filter),
         advancedReportService.getBatchExpiration(user, filter),
         advancedReportService.getStockVariance(user, filter),
-        advancedReportService.getStockMovement(user, filter),
         advancedReportService.getChequeRealizationAndAging(user, filter),
       ]);
 
       setKpis(kpiRes);
       setSalesReport(salesRes);
-      setInventoryReport(invRes);
       setFinanceReport(finRes);
       setAdvancedReports({
         creditExceptions: creditExc,
@@ -79,8 +72,6 @@ export function useReports(initialFilter: ReportFilter = {}) {
         performanceCommission: perfComm,
         tillReconciliation: tillRec,
         dailyShowroomSummary: dailyShowroom,
-        oldStockTracking: oldStock,
-        slowMovingProducts: slowMoving,
         commissionAdjustments: commAdj,
         weeklySalesPerformance: weeklySales,
         posChequeRegister: posCheque,
@@ -88,7 +79,6 @@ export function useReports(initialFilter: ReportFilter = {}) {
         grnSummary: grnSum,
         batchExpiration: batchExp,
         stockVariance: stockVar,
-        stockMovement: stockMov,
         chequeRealizationAndAging: chequeReal,
       });
 
@@ -152,7 +142,6 @@ export function useReports(initialFilter: ReportFilter = {}) {
     resetFilter,
     kpis,
     salesReport,
-    inventoryReport,
     financeReport,
     areaPerformance,
     selectedAreaId,
