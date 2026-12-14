@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import React from 'react';
 import { render as renderWithTestingLibrary, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -64,35 +64,62 @@ describe('Unified Income & Expense Desks & Navigation Grouping Overhaul', () => 
       handoverStatus: 'HANDOVER_REQUESTED',
       handoverRequestedAt: '2026-12-09T09:00:00Z',
       collectedBy: 'collector',
+      collector: { id: 'collector', fullName: 'Nimal Perera', displayName: 'Nimal' },
       collectionDate: '2026-12-09T08:00:00Z',
       createdAt: '2026-12-09T08:00:00Z',
       updatedAt: '2026-12-09T09:00:00Z',
     }));
 
-    async function openHandover(items = payments) {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    async function openHandover(items = payments, path = '/finance/income?tab=handovers') {
+      vi.spyOn(invoicePaymentsApi, 'listFinanceHandoverCollectors').mockResolvedValue([
+        { id: 'collector', fullName: 'Nimal Perera' },
+        { id: 'manager', fullName: 'Sanduni Silva' },
+      ]);
       const list = vi.spyOn(invoicePaymentsApi, 'listFinanceHandovers').mockResolvedValue({
         groups: [{ handoverNumber, items }],
         hasNextPage: false,
       });
       render(
-        <MemoryRouter initialEntries={['/finance/income']}>
+        <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/finance/income" element={<IncomeDeskPage />} />
           </Routes>
         </MemoryRouter>
       );
-      fireEvent.click(await screen.findByText(handoverNumber));
+      await screen.findByText(handoverNumber);
       return list;
     }
 
     it('groups real queue results by handover and shows the invoice allocations when expanded', async () => {
       const list = await openHandover();
-      expect(list).toHaveBeenCalledWith(1, 'PENDING', expect.anything());
-      expect(screen.getByRole('button', { name: /Rep Handovers & Approvals/i })).toBeInTheDocument();
+      expect(list).toHaveBeenCalledWith(1, 'PENDING', expect.any(AbortSignal), undefined, undefined);
+      expect(screen.getByRole('button', { name: 'Finance handovers' })).toBeInTheDocument();
+      expect(screen.getByText('Handed over by Nimal Perera')).toBeVisible();
       expect(screen.getByText('INV-9001')).toBeVisible();
       expect(screen.getByText('INV-9002')).toBeVisible();
       expect(screen.getByText('2 pending')).toBeInTheDocument();
       list.mockRestore();
+    });
+
+    it('filters handovers by user and resets to page one', async () => {
+      const list = await openHandover(payments, '/finance/income?tab=handovers&handoverPage=2');
+      expect(list).toHaveBeenLastCalledWith(2, 'PENDING', expect.any(AbortSignal), undefined, undefined);
+      const filter = await screen.findByRole('combobox', { name: 'Filter by user' });
+      fireEvent.keyDown(filter, { key: 'Enter' });
+      expect(await screen.findByRole('option', { name: 'Nimal Perera' })).toBeVisible();
+      fireEvent.click(screen.getByRole('option', { name: 'Sanduni Silva' }));
+      await waitFor(() =>
+        expect(list).toHaveBeenLastCalledWith(1, 'PENDING', expect.any(AbortSignal), undefined, 'manager'),
+      );
+      fireEvent.keyDown(filter, { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('option', { name: 'All users' }));
+      await waitFor(() =>
+        expect(list).toHaveBeenLastCalledWith(1, 'PENDING', expect.any(AbortSignal), undefined, undefined),
+      );
     });
 
     it('approves only the chosen invoice allocation', async () => {

@@ -6,7 +6,7 @@ import { buildPdf } from '../services/documentExport/pdf';
 import { displayValue } from '../services/documentExport/model';
 import type { ExportDocument } from '../services/documentExport';
 import { collectPages } from '../utils/collectPages';
-import { paymentVoucherDocument, printableFinanceVoucher, profitLossDocument } from '../features/finance/services/financeExportDocuments';
+import { journalAuditDocument, paymentVoucherDocument, printableFinanceVoucher, profitLossDocument } from '../features/finance/services/financeExportDocuments';
 
 const printed = new Date('2026-12-12T07:35:27.000Z');
 const report: ExportDocument = {
@@ -45,6 +45,23 @@ describe('Finance document exports', () => {
     expect(text).toContain('END-OF-LONG-ROW');
     expect(text).not.toMatch(/Signature|Prepared By|Board Seal/);
     expect(displayValue(-2150.25, 'amount')).toBe('(2,150.25)');
+  });
+
+  it('keeps wide PDF exports in A4 portrait even when the workbook uses landscape', () => {
+    const columns = Array.from({ length: 8 }, (_, index) => ({
+      label: `Field ${index + 1}`,
+      value: (row: string[]) => row[index],
+    }));
+    const wideReport: ExportDocument = {
+      title: 'Wide Finance Report',
+      filename: 'Wide_Report',
+      orientation: 'landscape',
+      tables: [documentTable('Transactions', [Array.from({ length: 8 }, (_, index) => `Value ${index + 1}`)], columns)],
+    };
+    const pdf = buildPdf(wideReport, printed);
+    expect(pdf.internal.pageSize.getWidth()).toBeCloseTo(595.28);
+    expect(pdf.internal.pageSize.getHeight()).toBeCloseTo(841.89);
+    expect(pdf.internal.pages[1].join('\n')).toContain('Value 8');
   });
 
   it('writes a real workbook with all rows, numeric amounts and printable repeating headers', () => {
@@ -88,6 +105,28 @@ describe('Finance document exports', () => {
     expect(document.tables[0].rows).toEqual([
       ['Bill settlement', '1017 Settlement Account', '2010 Accounts Payable', 2500.75],
     ]);
+  });
+
+  it('prints readable journal references and account lines while preserving raw workbook references', () => {
+    const internalId = 'fc0680be-5aae-4649-9328-a416b1c0de67';
+    const first = {
+      id: 'internal-journal', entryNumber: 'JE-20261209-00005', date: '2026-12-09',
+      source: 'SALES', status: 'POSTED', description: 'Customer invoice INV-20261209-00005',
+      reference: internalId, totalDebit: 1803.7, totalCredit: 1803.7,
+      createdBy: 'finance', createdAt: '2026-12-09',
+      lines: [{ id: 'line', accountId: 'account', accountCode: '1020', accountName: 'Trade Debtors', debit: 1803.7, credit: 0 }],
+    } as const;
+    const document = journalAuditDocument([
+      { ...first, lines: [...first.lines] },
+      { ...first, id: 'second', entryNumber: 'JE-20261209-00006', reference: 'BANK-123', lines: [...first.lines] },
+    ], '2026-12', []);
+    const pdf = buildPdf(document, printed);
+    const body = pdf.internal.pages.slice(1).flat().join('\n');
+    expect(body).not.toContain(internalId);
+    expect(body).toContain('Ref BANK-123');
+    expect(body).toContain('1020 Trade Debtors');
+    expect(body).toContain('1,803.70');
+    expect(document.tables[0].rows[0]).toContain(internalId);
   });
 
   it('keeps rows present only in the prior reporting period', () => {

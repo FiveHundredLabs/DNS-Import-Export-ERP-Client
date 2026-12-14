@@ -57,7 +57,7 @@ beforeEach(() => {
     }],
     hasNextPage: true,
   });
-  client.setQueryData(grnKeys.list({ page: 1, limit: 4, status: 'APPROVED' }), {
+  client.setQueryData(grnKeys.list({ page: 1, limit: 4, statuses: 'SUBMITTED,APPROVED' }), {
     data: [{ id: 'grn-12', grnNumber: 'GRN-12', supplierName: 'Test Supplier' }], meta: { total: 7 },
   });
   client.setQueryData(grnKeys.list({ page: 1, limit: 4, status: 'COSTED' }), {
@@ -117,7 +117,7 @@ describe('Finance Overview', () => {
 
   it('replaces the empty cards with one confirmation when all queues are clear', () => {
     client.setQueryData(handoverKey, { groups: [], hasNextPage: false });
-    client.setQueryData(grnKeys.list({ page: 1, limit: 4, status: 'APPROVED' }), {
+    client.setQueryData(grnKeys.list({ page: 1, limit: 4, statuses: 'SUBMITTED,APPROVED' }), {
       data: [], meta: { total: 0 },
     });
     client.setQueryData(journalKey, { data: [], meta: { total: 0 } });
@@ -129,7 +129,7 @@ describe('Finance Overview', () => {
   });
 
   it('keeps retry and pending work visible when a queue cannot be checked', () => {
-    const costingKey = grnKeys.list({ page: 1, limit: 4, status: 'APPROVED' });
+    const costingKey = grnKeys.list({ page: 1, limit: 4, statuses: 'SUBMITTED,APPROVED' });
     client.setQueryData(handoverKey, { groups: [], hasNextPage: false });
     client.getQueryCache().find({ queryKey: costingKey, exact: true })?.setState({
       status: 'error', data: undefined, error: new Error('Costing queue unavailable'),

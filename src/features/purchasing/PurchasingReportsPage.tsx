@@ -9,7 +9,6 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 import {
   BarChart3,
   Download,
-  Printer,
   Calendar,
   Filter,
   Search,
@@ -21,6 +20,8 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
+import { DocumentExportActions } from '../../components/common/DocumentExportActions';
+import { documentTable, type ExportDocument } from '../../services/documentExport';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
@@ -197,8 +198,56 @@ export function PurchasingReportsPage() {
     document.body.removeChild(link);
   };
 
-  const handlePrint = () => {
-    window.print();
+  const loadReport = (): ExportDocument => {
+    const supplierName = selectedSupplierId === 'ALL'
+      ? undefined
+      : filteredOrders[0]?.supplierName ?? suppliers.find((supplier) => supplier.id === selectedSupplierId)?.name;
+    const common = {
+      filename: `Procurement_${activeReport}`,
+      details: [
+        ['From', startDate], ['To', endDate],
+        ['Supplier', supplierName],
+        ['Status', statusFilter !== 'ALL' ? statusFilter.replace(/_/g, ' ') : undefined],
+        ['Search', search.trim()],
+      ] as const,
+    };
+    if (activeReport === 'SUPPLIER_WISE') {
+      return { ...common, title: 'Purchasing by Supplier', tables: [documentTable('Supplier Orders', supplierReportData, [
+        { label: 'Supplier / Code', value: (row) => [row.supplierName, row.supplierCode].filter(Boolean).join('\n'), width: 2.4 },
+        { label: 'Orders', value: (row) => row.poCount, format: 'integer' },
+        { label: 'Completed / Active', value: (row) => row.completedCount, format: 'integer' },
+        { label: 'Pending approval', value: (row) => row.pendingCount, format: 'integer' },
+        { label: 'Order value (LKR)', value: (row) => row.totalSpend, format: 'amount' },
+      ])] };
+    }
+    if (activeReport === 'PRODUCT_WISE') {
+      return { ...common, title: 'Purchasing by Product', tables: [documentTable('Product Costs', productReportData, [
+        { label: 'Product / Code', value: (row) => [row.productName, row.productCode].filter(Boolean).join('\n'), width: 2.4 },
+        { label: 'Units ordered', value: (row) => row.totalQuantity, format: 'integer' },
+        { label: 'Avg. unit cost (LKR)', value: (row) => row.averageUnitPrice, format: 'amount' },
+        { label: 'Order value (LKR)', value: (row) => row.totalValue, format: 'amount' },
+      ])] };
+    }
+    if (activeReport === 'COST_SUMMARY') {
+      return { ...common, title: 'Procurement Cost and Tax', pdfAmount: { label: 'Total order value', amount: overallTotals.totalSpend },
+        tables: [documentTable('Purchase Order Costs', filteredOrders, [
+          { label: 'Order / Date', value: (row) => [row.poNumber, row.orderDate.slice(0, 10)].join('\n'), width: 1.5 },
+          { label: 'Supplier', value: (row) => row.supplierName, width: 1.8 },
+          { label: 'Subtotal (LKR)', value: (row) => row.subtotal, format: 'amount' },
+          { label: 'Discount (LKR)', value: (row) => row.totalDiscount, format: 'amount' },
+          { label: 'Tax (LKR)', value: (row) => row.taxTotal, format: 'amount' },
+          { label: 'Total (LKR)', value: (row) => row.grandTotal, format: 'amount' },
+        ])] };
+    }
+    const pending = activeReport === 'PENDING_DELIVERIES';
+    return { ...common, title: pending ? 'Expected Purchase Deliveries' : 'Purchase Order Summary',
+      tables: [documentTable('Purchase Orders', filteredOrders, [
+        { label: 'Order / Date', value: (row) => [row.poNumber, row.orderDate.slice(0, 10)].join('\n'), width: 1.5 },
+        { label: 'Supplier', value: (row) => row.supplierName, width: 2 },
+        { label: 'Status', value: (row) => row.status.replace(/_/g, ' '), width: 1.25 },
+        { label: 'Expected delivery', value: (row) => row.expectedDeliveryDate?.slice(0, 10) },
+        { label: 'Order value (LKR)', value: (row) => row.grandTotal, format: 'amount', width: 1.15 },
+      ])] };
   };
 
   if (loading && purchaseOrders.length === 0) {
@@ -226,15 +275,7 @@ export function PurchasingReportsPage() {
           ]}
           actions={
             <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handlePrint}
-                className="gap-1.5 text-xs bg-white hover:bg-slate-50"
-              >
-                <Printer className="h-3.5 w-3.5 text-slate-600" />
-                <span>Print Report</span>
-              </Button>
+              <DocumentExportActions formats={['print', 'pdf']} load={loadReport} disabled={loading} />
 
               <Button
                 variant="default"

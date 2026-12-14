@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDebounce } from '../../hooks/useDebounce';
 import {
+  inventoryQueryKeys,
   useDamagedStock,
   useDamagedUnits,
   useRecoverDamagedStock,
@@ -12,7 +14,6 @@ import {
 } from '../../api/inventory/inventory.hooks';
 import type { DamagedPhysicalUnitItem } from '../../api/inventory/inventory.types';
 import { extractErrorMessage } from '../../api/client';
-import { useSuppliers } from '../../api/suppliers/suppliers.hooks';
 import { StockBalance } from '../../types/inventory';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
@@ -50,6 +51,10 @@ import {
 import { toast } from 'sonner';
 import { cn } from '../../utils/cn';
 
+function needsFinanceValuation(unit: DamagedPhysicalUnitItem) {
+  return unit.status !== 'WARRANTY_CLAIMED' && unit.quarantineCost == null;
+}
+
 function DamagedBarcodeSelectorPanel({
   productId,
   productName,
@@ -62,8 +67,8 @@ function DamagedBarcodeSelectorPanel({
   productId: string;
   productName: string;
   selectedBarcodes: string[];
-  onToggleBarcode: (barcode: string) => void;
-  onSelectMany: (barcodes: string[]) => void;
+  onToggleBarcode: (unit: DamagedPhysicalUnitItem) => void;
+  onSelectMany: (units: DamagedPhysicalUnitItem[]) => void;
   onClearProduct: () => void;
   initialSearch?: string;
 }) {
@@ -82,6 +87,7 @@ function DamagedBarcodeSelectorPanel({
   );
 
   const units: DamagedPhysicalUnitItem[] = unitsQuery.data?.data ?? [];
+  const selectableUnits = units.filter((unit) => !needsFinanceValuation(unit));
   const meta = unitsQuery.data?.meta;
   const selectedSet = useMemo(() => new Set(selectedBarcodes), [selectedBarcodes]);
 
@@ -116,15 +122,15 @@ function DamagedBarcodeSelectorPanel({
               className="h-7 pl-8 text-[11px] bg-white font-mono"
             />
           </div>
-          {units.length > 0 && (
+          {selectableUnits.length > 0 && (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => onSelectMany(units.map((u) => u.barcode))}
+              onClick={() => onSelectMany(selectableUnits)}
               className="h-7 px-2 text-[11px] bg-white"
             >
-              Select Page ({units.length})
+              Select Eligible Units ({selectableUnits.length})
             </Button>
           )}
           {selectedBarcodes.length > 0 && (
@@ -151,6 +157,7 @@ function DamagedBarcodeSelectorPanel({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
           {units.map((u) => {
             const checked = selectedSet.has(u.barcode);
+            const blocked = needsFinanceValuation(u);
             return (
               <label
                 key={u.id}
@@ -159,12 +166,14 @@ function DamagedBarcodeSelectorPanel({
                   checked
                     ? 'bg-indigo-50/80 border-indigo-400 ring-1 ring-indigo-300'
                     : 'bg-white border-slate-200 hover:border-slate-300',
+                  blocked && !checked && 'cursor-not-allowed',
                 )}
               >
                 <input
                   type="checkbox"
                   checked={checked}
-                  onChange={() => onToggleBarcode(u.barcode)}
+                  disabled={blocked && !checked}
+                  onChange={() => onToggleBarcode(u)}
                   className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                 />
                 <div className="min-w-0 flex-1">
@@ -174,9 +183,12 @@ function DamagedBarcodeSelectorPanel({
                   {u.status === 'WARRANTY_CLAIMED' ? (
                     <span className="text-[10px] text-amber-700">Expensed via 5030</span>
                   ) : (
-                    u.quarantineCost === null && (
-                      <span className="text-xs text-amber-700">Finance valuation needed</span>
+                    blocked && (
+                      <span className="text-xs text-amber-700">On hold — Finance needs to confirm this barcode’s damaged-stock value.</span>
                     )
+                  )}
+                  {u.returnSupplier && (
+                    <div className="text-[11px] text-slate-600">{u.returnSupplier.name}</div>
                   )}
                   {u.serialNumber && (
                     <div className="font-mono text-[10px] text-slate-500 truncate">
@@ -265,9 +277,7 @@ function ScrapOffBarcodePanel({ productId, productName }: { productId: string; p
 }
 
 export function DamagedStockPage() {
-  const { data: suppliersData } = useSuppliers({ limit: 100 });
-  const suppliers = suppliersData?.data ?? [];
-
+  const queryClient = useQueryClient();
   // Pagination & Search
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebounce(searchQuery, 300);
@@ -290,32 +300,35 @@ export function DamagedStockPage() {
   // Barcode selection & expanded rows per product
   const [expandedProducts, setExpandedProducts] = useState<Record<string, boolean>>({});
   const [expandedScrapProducts, setExpandedScrapProducts] = useState<Record<string, boolean>>({});
-  const [selectedBarcodesByProduct, setSelectedBarcodesByProduct] = useState<Record<string, string[]>>({});
-  const [actionBarcodes, setActionBarcodes] = useState<string[]>([]);
+  const [selectedUnitsByProduct, setSelectedUnitsByProduct] = useState<Record<string, DamagedPhysicalUnitItem[]>>({});
+  const [actionUnits, setActionUnits] = useState<DamagedPhysicalUnitItem[]>([]);
+  const actionBarcodes = actionUnits.map((unit) => unit.barcode);
 
   const toggleExpandedProduct = (productId: string) => {
     setExpandedProducts((prev) => ({ ...prev, [productId]: !prev[productId] }));
   };
 
-  const toggleBarcodeForProduct = (productId: string, barcode: string) => {
-    setSelectedBarcodesByProduct((prev) => {
-      const existing = prev[productId] || [];
-      const next = existing.includes(barcode)
-        ? existing.filter((b) => b !== barcode)
-        : [...existing, barcode];
-      return { ...prev, [productId]: next };
+  const toggleBarcodeForProduct = (productId: string, unit: DamagedPhysicalUnitItem) => {
+    setSelectedUnitsByProduct((prev) => {
+      const selected = prev[productId] || [];
+      return {
+        ...prev,
+        [productId]: selected.some(({ barcode }) => barcode === unit.barcode)
+          ? selected.filter(({ barcode }) => barcode !== unit.barcode)
+          : [...selected, unit],
+      };
     });
   };
 
-  const selectManyBarcodesForProduct = (productId: string, barcodes: string[]) => {
-    setSelectedBarcodesByProduct((prev) => ({
+  const selectManyBarcodesForProduct = (productId: string, units: DamagedPhysicalUnitItem[]) => {
+    setSelectedUnitsByProduct((prev) => ({
       ...prev,
-      [productId]: Array.from(new Set([...(prev[productId] || []), ...barcodes])),
+      [productId]: [...new Map([...(prev[productId] || []), ...units].map((unit) => [unit.barcode, unit])).values()],
     }));
   };
 
   const clearBarcodesForProduct = (productId: string) => {
-    setSelectedBarcodesByProduct((prev) => ({ ...prev, [productId]: [] }));
+    setSelectedUnitsByProduct((prev) => ({ ...prev, [productId]: [] }));
   };
 
   // Modal States
@@ -334,13 +347,20 @@ export function DamagedStockPage() {
   } | null>(null);
 
   // Modal Form Inputs
-  const [actionQuantity, setActionQuantity] = useState<number>(1);
   const [actionReason, setActionReason] = useState<string>('');
-  const [actionSupplierId, setActionSupplierId] = useState<string>('');
   const [processing, setProcessing] = useState(false);
+  const returnSupplier = actionUnits[0]?.returnSupplier;
+  const returnHold = actionUnits.some((unit) => unit.status !== 'DAMAGED' || unit.quarantineCost == null)
+    ? 'Supplier returns require damaged barcodes with a recorded Finance valuation. Remove any ineligible barcodes.'
+    : actionUnits.some((unit) => !unit.returnSupplier)
+      ? 'An active supplier could not be verified from the original goods receipt for every barcode. Remove the affected barcodes or check the receipt.'
+      : actionUnits.some((unit) => unit.returnSupplier?.id !== returnSupplier?.id)
+        ? 'These barcodes came from different suppliers. Record one return per supplier.'
+        : null;
 
   const loadData = () => {
-    void damagedQuery.refetch();
+    setSelectedUnitsByProduct({});
+    void queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.damaged() });
     void supplierReturnsQuery.refetch();
   };
 
@@ -395,11 +415,11 @@ export function DamagedStockPage() {
   const pendingSupplierReturns = supplierReturnsQuery.data?.data ?? [];
   const pendingSupplierReturnCount = supplierReturnsQuery.data?.meta.total ?? 0;
 
-  const ensureBarcodesSelected = (item: (typeof damagedItems)[0]): string[] | null => {
-    const selected = selectedBarcodesByProduct[item.product.id] || [];
+  const ensureBarcodesSelected = (item: (typeof damagedItems)[0]) => {
+    const selected = selectedUnitsByProduct[item.product.id] || [];
     if (selected.length === 0) {
       setExpandedProducts((prev) => ({ ...prev, [item.product.id]: true }));
-      toast.info(`Please select one or more damaged unit barcodes for ${item.product.name} first.`);
+      toast.info(`Select eligible barcodes for ${item.product.name}. Barcodes awaiting Finance valuation are on hold.`);
       return null;
     }
     return selected;
@@ -410,10 +430,8 @@ export function DamagedStockPage() {
     const selected = ensureBarcodesSelected(item);
     if (!selected) return;
     setActiveItem(item);
-    setActionBarcodes(selected);
-    setActionQuantity(selected.length);
+    setActionUnits(selected);
     setActionReason('');
-    setActionSupplierId('');
     setReturnModalOpen(true);
   };
 
@@ -422,8 +440,7 @@ export function DamagedStockPage() {
     const selected = ensureBarcodesSelected(item);
     if (!selected) return;
     setActiveItem(item);
-    setActionBarcodes(selected);
-    setActionQuantity(selected.length);
+    setActionUnits(selected);
     setActionReason('');
     setScrapModalOpen(true);
   };
@@ -433,8 +450,7 @@ export function DamagedStockPage() {
     const selected = ensureBarcodesSelected(item);
     if (!selected) return;
     setActiveItem(item);
-    setActionBarcodes(selected);
-    setActionQuantity(selected.length);
+    setActionUnits(selected);
     setActionReason('');
     setRepairModalOpen(true);
   };
@@ -442,12 +458,12 @@ export function DamagedStockPage() {
   // 1. Submit Return to Supplier (Barcode-Level)
   const handleSubmitReturn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeItem || actionBarcodes.length === 0 || !actionSupplierId || !actionReason.trim()) return;
+    if (!activeItem || !returnSupplier || returnHold || !actionReason.trim()) return;
     try {
       setProcessing(true);
       const supplierReturn = await returnToSupplierMutation.mutateAsync({
         productId: activeItem.product.id,
-        supplierId: actionSupplierId,
+        supplierId: returnSupplier.id,
         unitBarcodes: actionBarcodes,
         reason: actionReason.trim(),
       });
@@ -594,7 +610,7 @@ export function DamagedStockPage() {
           <CardContent className="p-4 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-amber-700 uppercase tracking-wider">
-                Damaged Valuation on This Page
+                Estimated Damaged Stock Value on This Page
               </p>
               <p className="text-2xl font-bold font-mono text-amber-900 mt-1">
                 {formatCurrency(totalDamagedValuation)}
@@ -709,11 +725,11 @@ export function DamagedStockPage() {
 
                   <div className="grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-lg text-xs">
                     <div>
-                      <span className="text-[10px] text-slate-400 block uppercase font-medium">Unit Cost</span>
+                      <span className="text-[10px] text-slate-400 block uppercase font-medium">Standard Unit Cost</span>
                       <span className="font-mono font-semibold text-slate-700">{formatCurrency(item.unitCost)}</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-slate-400 block uppercase font-medium">Total Loss Value</span>
+                      <span className="text-[10px] text-slate-400 block uppercase font-medium">Estimated Value</span>
                       <span className="font-mono font-bold text-rose-700">{formatCurrency(item.totalValuation)}</span>
                     </div>
                   </div>
@@ -758,7 +774,7 @@ export function DamagedStockPage() {
                         >
                           <span className="inline-flex items-center gap-1.5">
                             <Barcode className="h-3.5 w-3.5 text-rose-600" />
-                            Select Barcodes ({(selectedBarcodesByProduct[item.product.id] || []).length} selected)
+                            Select Barcodes ({(selectedUnitsByProduct[item.product.id] || []).length} selected)
                           </span>
                           {expandedProducts[item.product.id] ? (
                             <ChevronUp className="h-3.5 w-3.5" />
@@ -771,7 +787,7 @@ export function DamagedStockPage() {
                             <DamagedBarcodeSelectorPanel
                               productId={item.product.id}
                               productName={item.product.name}
-                              selectedBarcodes={selectedBarcodesByProduct[item.product.id] || []}
+                              selectedBarcodes={(selectedUnitsByProduct[item.product.id] || []).map((unit) => unit.barcode)}
                               onToggleBarcode={(barcode) => toggleBarcodeForProduct(item.product.id, barcode)}
                               onSelectMany={(barcodes) => selectManyBarcodesForProduct(item.product.id, barcodes)}
                               onClearProduct={() => clearBarcodesForProduct(item.product.id)}
@@ -823,8 +839,8 @@ export function DamagedStockPage() {
                   <th className="py-2.5 px-3 text-left min-w-[180px]">Product / SKU</th>
                   <th className="py-2.5 px-3 text-left w-24">Location</th>
                   <th className="py-2.5 px-3 text-right w-24">Damaged Qty</th>
-                  <th className="py-2.5 px-3 text-right w-28">Unit Cost</th>
-                  <th className="py-2.5 px-3 text-right w-28">Total Valuation</th>
+                  <th className="py-2.5 px-3 text-right w-28">Standard Unit Cost</th>
+                  <th className="py-2.5 px-3 text-right w-28">Estimated Value</th>
                   <th className="py-2.5 px-3 text-left w-24">Last Audit</th>
                   <th className="py-2.5 px-3 text-center min-w-[280px]">Action Flows</th>
                 </tr>
@@ -846,7 +862,7 @@ export function DamagedStockPage() {
                   </tr>
                 ) : (
                   filteredDamagedItems.map((item) => {
-                    const selectedForProduct = selectedBarcodesByProduct[item.product.id] || [];
+                    const selectedForProduct = (selectedUnitsByProduct[item.product.id] || []).map((unit) => unit.barcode);
                     const isExpanded = Boolean(expandedProducts[item.product.id]);
                     return (
                       <React.Fragment key={`${item.balance.productId}-${item.balance.locationId}`}>
@@ -1086,21 +1102,19 @@ export function DamagedStockPage() {
                 Selected Barcodes ({actionBarcodes.length} unit{actionBarcodes.length === 1 ? '' : 's'}):
               </div>
               <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                {actionBarcodes.map((bc) => (
+                {actionUnits.map(({ barcode: bc, returnSupplier: receiptSupplier }) => (
                   <Badge
                     key={bc}
                     variant="outline"
                     className="font-mono text-[10px] bg-white border-indigo-200 text-indigo-800 gap-1"
                   >
                     {bc}
+                    {returnHold && <span className="font-sans">{receiptSupplier?.name ?? 'Supplier unavailable'}</span>}
                     {actionBarcodes.length > 1 && (
                       <button
                         type="button"
-                        onClick={() => {
-                          const next = actionBarcodes.filter((b) => b !== bc);
-                          setActionBarcodes(next);
-                          setActionQuantity(next.length);
-                        }}
+                        aria-label={`Remove barcode ${bc}`}
+                        onClick={() => setActionUnits((units) => units.filter((unit) => unit.barcode !== bc))}
                         className="hover:text-rose-600"
                       >
                         <X className="h-2.5 w-2.5" />
@@ -1113,22 +1127,15 @@ export function DamagedStockPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="font-semibold text-slate-700">
-                  Target Supplier <span className="text-rose-500">*</span>
+                <label htmlFor="damaged-return-supplier" className="font-semibold text-slate-700">
+                  Supplier from Original Receipt
                 </label>
-                <select
-                  value={actionSupplierId}
-                  onChange={(e) => setActionSupplierId(e.target.value)}
-                  required
-                  className="w-full h-8 rounded border border-slate-200 px-2 text-xs bg-white text-slate-800"
-                >
-                  <option value="">-- Select Supplier --</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                <Input
+                  id="damaged-return-supplier"
+                  value={returnHold ? '' : returnSupplier?.name ?? ''}
+                  readOnly
+                  className="h-8 text-xs bg-slate-100"
+                />
               </div>
 
               <div className="space-y-1">
@@ -1144,11 +1151,16 @@ export function DamagedStockPage() {
               </div>
             </div>
 
+            {returnHold && (
+              <p role="status" className="rounded border border-amber-200 bg-amber-50 p-2 text-amber-900">{returnHold}</p>
+            )}
+
             <div className="space-y-1">
-              <label className="font-semibold text-slate-700">
+              <label htmlFor="damaged-return-reason" className="font-semibold text-slate-700">
                 RMA / Return Justification <span className="text-rose-500">*</span>
               </label>
               <Input
+                id="damaged-return-reason"
                 value={actionReason}
                 onChange={(e) => setActionReason(e.target.value)}
                 placeholder="e.g. Factory warranty return for manufacturing trip defect"
@@ -1159,7 +1171,7 @@ export function DamagedStockPage() {
 
             <div className="p-2.5 rounded bg-indigo-50/60 border border-indigo-200 text-[11px] font-mono text-indigo-900 space-y-0.5">
               <div className="font-bold pb-1 text-indigo-950 uppercase">Finance Status: Pending Review</div>
-              <div>Unit costs are captured from backend receipt and batch records as an estimate. No debit note or journal is posted.</div>
+              <div>The return estimate uses the recorded damaged-stock value of each barcode. Finance reviews the debit note after dispatch.</div>
             </div>
 
             <DialogFooter className="pt-2 border-t border-slate-100">
@@ -1175,7 +1187,7 @@ export function DamagedStockPage() {
               <Button
                 type="submit"
                 size="sm"
-                disabled={processing || !actionSupplierId}
+                disabled={processing || !returnSupplier || Boolean(returnHold) || !actionReason.trim()}
                 className="bg-indigo-600 hover:bg-indigo-700 text-white"
               >
                 {processing ? 'Recording...' : 'Record Return for Finance Review'}
@@ -1246,7 +1258,7 @@ export function DamagedStockPage() {
             </div>
 
             <div className="p-2.5 rounded bg-rose-50/60 border border-rose-200 text-[11px] text-rose-900">
-              ⚠️ <span className="font-semibold">{actionQuantity} units</span> will be permanently removed from damaged stock quarantine. A <span className="font-mono">DAMAGE_WRITE_OFF</span> movement log will be immutably recorded.
+              ⚠️ <span className="font-semibold">{actionBarcodes.length} units</span> will be permanently removed from damaged stock quarantine. A <span className="font-mono">DAMAGE_WRITE_OFF</span> movement log will be immutably recorded.
             </div>
 
             <DialogFooter className="pt-2 border-t border-slate-100">
@@ -1333,7 +1345,7 @@ export function DamagedStockPage() {
             </div>
 
             <div className="p-2.5 rounded bg-emerald-50/60 border border-emerald-200 text-[11px] text-emerald-900">
-              ✅ <span className="font-semibold">{actionQuantity} units</span> will be decremented from damaged quarantine and added back to <span className="font-semibold">{activeItem.balance.locationId}</span> available saleable inventory.
+              ✅ <span className="font-semibold">{actionBarcodes.length} units</span> will be decremented from damaged quarantine and added back to <span className="font-semibold">{activeItem.balance.locationId}</span> available saleable inventory.
             </div>
 
             <DialogFooter className="pt-2 border-t border-slate-100">
