@@ -144,6 +144,7 @@ export interface InvoiceDocumentData {
     customerCode?: string | null;
     billingAddress?: string | null;
     orderNumber: string;
+    dueDate?: string;
     poNumber?: string | null;
     terms: string;
     representative: string;

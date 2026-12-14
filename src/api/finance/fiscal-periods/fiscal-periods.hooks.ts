@@ -16,6 +16,7 @@ export const periodKeys = {
   list: (params?: FiscalPeriodQueryParams) => [...periodKeys.lists(), params] as const,
   details: () => [...periodKeys.all, 'detail'] as const,
   detail: (id: string) => [...periodKeys.details(), id] as const,
+  months: (id: string) => [...periodKeys.detail(id), 'months'] as const,
 };
 
 export function useFiscalPeriods(params?: FiscalPeriodQueryParams): UseQueryResult<FiscalPeriod[], Error> {
@@ -66,6 +67,29 @@ export function useReopenFiscalPeriod() {
       queryClient.invalidateQueries({ queryKey: periodKeys.all });
       queryClient.setQueryData(periodKeys.detail(updated.id), updated);
     },
+  });
+}
+
+export function useFiscalMonths(id: string) {
+  return useQuery({
+    queryKey: periodKeys.months(id),
+    queryFn: ({ signal }) => fiscalPeriodsApi.listMonths(id, signal),
+    enabled: Boolean(id),
+  });
+}
+
+export function useChangeFiscalMonthLock() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, month, reopen, reason }: {
+      id: string;
+      month: string;
+      reopen: boolean;
+      reason: string;
+    }) => reopen
+      ? fiscalPeriodsApi.reopenMonth(id, month, reason)
+      : fiscalPeriodsApi.lockMonth(id, month, reason || undefined),
+    onSuccess: (_, { id }) => queryClient.invalidateQueries({ queryKey: periodKeys.months(id) }),
   });
 }
 

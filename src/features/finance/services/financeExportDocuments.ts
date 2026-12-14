@@ -11,13 +11,13 @@ type AccountAmount = ProfitLossReport['revenueItems'][number];
 type SummaryRow = readonly [string, number, number?];
 const periodText = (range: Period) => `${range.start.slice(0, 10)} to ${range.end.slice(0, 10)}`;
 
-function totals(title: string, rows: readonly SummaryRow[], compare = false) {
+function totals(title: string, rows: readonly SummaryRow[], compare = false, emphasizeRows?: number[]) {
   const columns: DocumentColumn<SummaryRow>[] = [
     { label: 'Measure', value: ([label]) => label, width: 3 },
     { label: 'Amount (LKR)', value: ([, amount]) => amount, format: 'amount' },
   ];
   if (compare) columns.push({ label: 'Prior (LKR)', value: ([,, prior]) => prior, format: 'amount' });
-  return documentTable(title, rows, columns);
+  return { ...documentTable(title, rows, columns), emphasizeRows };
 }
 
 function accountAmounts(title: string, current: AccountAmount[], prior?: AccountAmount[]) {
@@ -45,7 +45,7 @@ export function profitLossDocument(report: ProfitLossReport, prior?: ProfitLossR
         ['Gross profit', report.grossProfit, prior?.grossProfit],
         ['Operating expenses', report.totalOperatingExpenses, prior?.totalOperatingExpenses],
         ['Net operating profit', report.netOperatingProfit, prior?.netOperatingProfit],
-      ], Boolean(prior)),
+      ], Boolean(prior), [2, 4]),
       accountAmounts('Revenue', report.revenueItems, prior?.revenueItems),
       accountAmounts('Cost of Goods Sold', report.cogsItems, prior?.cogsItems),
       accountAmounts('Operating Expenses', report.expenseItems, prior?.expenseItems),
@@ -70,7 +70,7 @@ export function balanceSheetDocument(report: BalanceSheetReport, prior?: Balance
         ['Total equity', report.totalEquity, prior?.totalEquity],
         ['Total liabilities and equity', report.totalLiabilitiesAndEquity, prior?.totalLiabilitiesAndEquity],
         ['Difference', report.discrepancy, prior?.discrepancy],
-      ], Boolean(prior)),
+      ], Boolean(prior), [2, 5, 7, 8, 9]),
       accountAmounts('Current Assets', report.currentAssets, prior?.currentAssets),
       accountAmounts('Non-current Assets', report.nonCurrentAssets, prior?.nonCurrentAssets),
       accountAmounts('Current Liabilities', report.currentLiabilities, prior?.currentLiabilities),
@@ -93,7 +93,7 @@ export function trialBalanceDocument(report: TrialBalanceReport): ExportDocument
         { label: 'Debit (LKR)', value: (row) => row.debit, format: 'amount' },
         { label: 'Credit (LKR)', value: (row) => row.credit, format: 'amount' },
       ]),
-      totals('Trial Balance Totals', [['Debit', report.totalDebit], ['Credit', report.totalCredit], ['Difference', report.discrepancy]]),
+      totals('Trial Balance Totals', [['Debit', report.totalDebit], ['Credit', report.totalCredit], ['Difference', report.discrepancy]], false, [2]),
     ],
   };
 }
@@ -107,12 +107,14 @@ export function ledgerDocument(report: GeneralLedgerAccountReport): ExportDocume
       totals('Account Summary', [
         ['Opening balance', report.openingBalance], ['Period debits', report.totalDebits],
         ['Period credits', report.totalCredits], ['Closing balance', report.closingBalance],
-      ]),
+      ], false, [3]),
       documentTable('Transactions', report.transactions, [
-        { label: 'Date', value: (row) => row.date },
-        { label: 'Journal', value: (row) => row.entryNumber, width: 1.2 },
-        { label: 'Source', value: (row) => row.source.replace(/_/g, ' '), width: 1.2 },
-        { label: 'Description', value: (row) => row.description, width: 2.5 },
+        { label: 'Date', value: (row) => row.date, pdf: false },
+        { label: 'Journal', value: (row) => row.entryNumber, width: 1.2,
+          pdf: { label: 'Journal / Date', width: 1.55, value: (row) => [row.entryNumber, row.date].join('\n') } },
+        { label: 'Source', value: (row) => row.source.replace(/_/g, ' '), width: 1.2, pdf: false },
+        { label: 'Description', value: (row) => row.description, width: 2.5,
+          pdf: { width: 3.1, value: (row) => [row.source.replace(/_/g, ' '), row.description].filter(Boolean).join('\n') } },
         { label: 'Debit (LKR)', value: (row) => row.debit, format: 'amount' },
         { label: 'Credit (LKR)', value: (row) => row.credit, format: 'amount' },
         { label: 'Balance (LKR)', value: (row) => row.runningBalance, format: 'amount', width: 1.15 },
@@ -132,7 +134,7 @@ export function vatDocument(report: VatReport): ExportDocument {
     title: 'VAT Summary', filename: `VAT_Summary_${report.dateRange.start}_to_${report.dateRange.end}`,
     details: [['Period', periodText(report.dateRange)]],
     tables: [
-      totals('VAT Position', summary),
+      totals('VAT Position', summary, false, [summary.length - 1]),
       ...(report.outputVat && report.inputVat ? [totals('VAT account movements', [
         ['Output VAT credits', report.outputVat.credits],
         ['Output VAT debit adjustments', report.outputVat.debits],
@@ -140,25 +142,38 @@ export function vatDocument(report: VatReport): ExportDocument {
         ['Input VAT credit adjustments', report.inputVat.credits],
       ])] : []),
       ...(sales.length ? [documentTable('Sales and Output VAT', sales, [
-        { label: 'Date', value: (row) => row.date },
-        { label: 'Invoice', value: (row) => row.invoiceNumber },
-        { label: 'Customer', value: (row) => row.customerName, width: 2 },
-        { label: 'TIN', value: (row) => row.customerTin },
+        { label: 'Date', value: (row) => row.date, pdf: false },
+        { label: 'Invoice', value: (row) => row.invoiceNumber,
+          pdf: { label: 'Invoice / Date', width: 1.6, value: (row) => [row.invoiceNumber, row.date].join('\n') } },
+        { label: 'Customer', value: (row) => row.customerName, width: 2,
+          pdf: { label: 'Customer / TIN', width: 2.3,
+            value: (row) => [row.customerName, row.customerTin && `TIN ${row.customerTin}`].filter(Boolean).join('\n') } },
+        { label: 'TIN', value: (row) => row.customerTin, pdf: false },
         { label: 'Taxable (LKR)', value: (row) => row.taxableAmount, format: 'amount' },
         { label: 'VAT (LKR)', value: (row) => row.vatAmount, format: 'amount' },
         { label: 'SVAT (LKR)', value: (row) => row.svatAmount, format: 'amount' },
       ])] : []),
       ...(purchases.length ? [documentTable('Purchases and Input VAT', purchases, [
-        { label: 'Date', value: (row) => row.date },
-        { label: 'Bill', value: (row) => row.billNumber },
-        { label: 'Supplier', value: (row) => row.supplierName, width: 2 },
-        { label: 'TIN', value: (row) => row.supplierTin },
+        { label: 'Date', value: (row) => row.date, pdf: false },
+        { label: 'Bill', value: (row) => row.billNumber,
+          pdf: { label: 'Bill / Date', width: 1.6, value: (row) => [row.billNumber, row.date].join('\n') } },
+        { label: 'Supplier', value: (row) => row.supplierName, width: 2,
+          pdf: { label: 'Supplier / TIN', width: 2.3,
+            value: (row) => [row.supplierName, row.supplierTin && `TIN ${row.supplierTin}`].filter(Boolean).join('\n') } },
+        { label: 'TIN', value: (row) => row.supplierTin, pdf: false },
         { label: 'Taxable (LKR)', value: (row) => row.taxableAmount, format: 'amount' },
         { label: 'VAT (LKR)', value: (row) => row.vatAmount, format: 'amount' },
         { label: 'SVAT (LKR)', value: (row) => row.svatAmount, format: 'amount' },
       ])] : []),
     ],
   };
+}
+
+function journalNarration(row: JournalEntry) {
+  const reference = row.reference?.trim();
+  const internalId = reference && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(reference);
+  const visibleReference = reference && !internalId && !row.description?.includes(reference);
+  return [row.description, visibleReference && `Ref ${reference}`].filter(Boolean).join('\n');
 }
 
 export function journalAuditDocument(
@@ -169,19 +184,23 @@ export function journalAuditDocument(
     details: [['Month', month], ['Matching journals', journals.length], ...filters ?? []],
     tables: [
       documentTable('Journal Entries', journals, [
-        { label: 'Date', value: (row) => row.date },
-        { label: 'Journal', value: (row) => row.entryNumber, width: 1.2 },
-        { label: 'Source', value: (row) => row.source.replace(/_/g, ' '), width: 1.3 },
-        { label: 'Status', value: (row) => row.status === 'VOIDED' ? 'Reversed' : row.status.replace(/_/g, ' ') },
-        { label: 'Reference', value: (row) => row.reference },
-        { label: 'Description', value: (row) => row.description, width: 2.2 },
+        { label: 'Date', value: (row) => row.date, pdf: false },
+        { label: 'Journal', value: (row) => row.entryNumber, width: 1.2,
+          pdf: { label: 'Journal / Date', width: 1.55, value: (row) => [row.entryNumber, row.date].join('\n') } },
+        { label: 'Source', value: (row) => row.source.replace(/_/g, ' '), width: 1.3, pdf: false },
+        { label: 'Status', value: (row) => row.status === 'VOIDED' ? 'Reversed' : row.status.replace(/_/g, ' '),
+          pdf: { label: 'Source / Status', width: 1.4,
+            value: (row) => [row.source.replace(/_/g, ' '), row.status === 'VOIDED' ? 'Reversed' : row.status.replace(/_/g, ' ')].join('\n') } },
+        { label: 'Reference', value: (row) => row.reference, pdf: false },
+        { label: 'Description', value: (row) => row.description, width: 2.2, pdf: { width: 3, value: journalNarration } },
         { label: 'Debit (LKR)', value: (row) => row.totalDebit, format: 'amount' },
         { label: 'Credit (LKR)', value: (row) => row.totalCredit, format: 'amount' },
       ]),
       documentTable('Journal Lines', journals.flatMap((journal) => journal.lines.map((line) => ({ journal, line }))), [
         { label: 'Journal', value: ({ journal }) => journal.entryNumber, width: 1.2 },
-        { label: 'Account code', value: ({ line }) => line.accountCode },
-        { label: 'Account', value: ({ line }) => line.accountName, width: 2 },
+        { label: 'Account code', value: ({ line }) => line.accountCode, pdf: false },
+        { label: 'Account', value: ({ line }) => line.accountName, width: 2,
+          pdf: { value: ({ line }) => [line.accountCode, line.accountName].filter(Boolean).join(' ') } },
         { label: 'Description', value: ({ line }) => line.description, width: 2 },
         { label: 'Debit (LKR)', value: ({ line }) => line.debit, format: 'amount' },
         { label: 'Credit (LKR)', value: ({ line }) => line.credit, format: 'amount' },
@@ -228,6 +247,7 @@ export function paymentVoucherDocument(voucher: PrintableVoucherData, draftPrevi
   return {
     title: draftPreview ? 'Draft Payment Voucher' : voucher.voucherType === 'PAYMENT' ? 'Payment Voucher' : 'Cash Receipt Voucher',
     filename: voucher.voucherNumber,
+    pdfAmount: { label: 'Voucher amount', amount: voucher.amount },
     details: [
       ['Voucher', voucher.voucherNumber], ['Date', voucher.date.slice(0, 10)], ['Status', draftPreview ? 'Draft' : voucher.status.replace(/_/g, ' ')],
       [voucher.voucherType === 'PAYMENT' ? 'Payee' : 'Payer', voucher.payeeOrPayer],
@@ -238,7 +258,7 @@ export function paymentVoucherDocument(voucher: PrintableVoucherData, draftPrevi
       { label: 'Description', value: (row) => row.description, width: 2.4 },
       { label: 'Cash / Bank account', value: (row) => `${row.cashAccountCode} ${row.cashAccountName}`, width: 1.5 },
       { label: 'Offset account', value: (row) => `${row.offsetAccountCode} ${row.offsetAccountName}`, width: 1.5 },
-      { label: 'Amount (LKR)', value: (row) => row.amount, format: 'amount' },
+      { label: 'Amount (LKR)', value: (row) => row.amount, format: 'amount', pdf: false },
     ])],
   };
 }
@@ -256,6 +276,6 @@ export function receiptApprovalDocument(receipt: {
       ['Status', receipt.status.replace(/_/g, ' ')], ['Method', receipt.paymentMethod.replace(/_/g, ' ')],
       ['Bank', receipt.bankName], ['Cheque number', receipt.chequeNumber], ['Rejection reason', receipt.rejectionReason],
     ],
-    tables: [totals('Receipt Totals', [['Collected', receipt.amount]])],
+    tables: [totals('Receipt Totals', [['Collected', receipt.amount]], false, [0])],
   };
 }

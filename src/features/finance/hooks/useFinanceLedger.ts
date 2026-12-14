@@ -19,6 +19,7 @@ import {
   FinanceAccount,
   journalsApi,
   JournalEntry as ApiJournalEntry,
+  type JournalSourceType,
   reportsApi,
 } from '../../../api/finance';
 import { suppliersApi } from '../../../api/suppliers/suppliers.api';
@@ -102,6 +103,7 @@ function mapApiJournal(je: ApiJournalEntry): JournalEntry {
     date: je.transactionDate.slice(0, 10),
     reference: (je.sourceType === 'MANUAL' ? je.idempotencyKey : je.sourceId) || undefined,
     description: je.description || '',
+    sourceDetails: je.sourceDetails,
     source: (je.sourceType || 'MANUAL') as JournalEntry['source'],
     status: je.status === 'REVERSED' ? 'VOIDED' : je.status as JournalEntry['status'],
     lines,
@@ -112,7 +114,10 @@ function mapApiJournal(je: ApiJournalEntry): JournalEntry {
   };
 }
 
-export function useFinanceLedger(initialLoad: 'all' | 'accounts' | 'none' = 'all') {
+export function useFinanceLedger(
+  initialLoad: 'all' | 'accounts' | 'none' = 'all',
+  journalSourceType?: JournalSourceType,
+) {
   const { currentUser, isAuthenticated } = useAuth();
   const canViewFinanceLedger =
     isAuthenticated && Boolean(currentUser) && hasAnyRole(currentUser?.role, ROLE_ACCESS.financeLedger);
@@ -165,7 +170,7 @@ export function useFinanceLedger(initialLoad: 'all' | 'accounts' | 'none' = 'all
       return [];
     }
     try {
-      const data = await journalsApi.list({ limit: 100 });
+      const data = await journalsApi.list({ limit: 100, sourceType: journalSourceType });
       const mapped = (data || []).map(mapApiJournal);
       setJournals(mapped);
       return mapped;
@@ -175,7 +180,7 @@ export function useFinanceLedger(initialLoad: 'all' | 'accounts' | 'none' = 'all
       setError(msg);
       return [];
     }
-  }, [canViewFinanceLedger]);
+  }, [canViewFinanceLedger, journalSourceType]);
 
   const refreshAll = useCallback(async () => {
     setLoading(true);
@@ -481,7 +486,7 @@ export function useFinanceLedger(initialLoad: 'all' | 'accounts' | 'none' = 'all
   }, []);
 
   const getAuditJournals = useCallback(async (startDate: string, endDate: string) => {
-    const fetchPage = (page: number) => journalsApi.listPage({ startDate, endDate, page, limit: 100 });
+    const fetchPage = (page: number) => journalsApi.listPage({ startDate, endDate, page, limit: 100, includeSourceDetails: true });
     const journals = await collectPages(await fetchPage(1), fetchPage, (entry) => entry.id);
     return journals.map(mapApiJournal);
   }, []);

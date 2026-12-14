@@ -30,11 +30,17 @@ export interface JournalLineItem {
   description?: string;
 }
 
+export interface JournalSourceDetail {
+  label: string;
+  value: string;
+}
+
 export interface JournalEntry {
   id: string;
   entryNumber: string;
   sourceType: JournalSourceType;
   sourceId?: string | null;
+  sourceDetails?: JournalSourceDetail[];
   status: JournalStatus;
   transactionDate: string;
   description: string;
@@ -93,6 +99,7 @@ export interface ReverseJournalPayload {
 }
 
 export interface JournalQueryParams {
+  includeSourceDetails?: boolean;
   page?: number;
   limit?: number;
   status?: JournalStatus;

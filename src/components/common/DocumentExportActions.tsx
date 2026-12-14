@@ -9,6 +9,7 @@ import { Button } from '../ui/button';
 interface DocumentExportActionsProps {
   load: LoadExportDocument;
   disabled?: boolean;
+  formats?: readonly ExportFormat[];
 }
 
 const actions = [
@@ -17,7 +18,7 @@ const actions = [
   { format: 'excel', label: 'Export Excel', Icon: Sheet },
 ] as const;
 
-export function DocumentExportActions({ load, disabled }: DocumentExportActionsProps) {
+export function DocumentExportActions({ load, disabled, formats }: DocumentExportActionsProps) {
   const [busy, setBusy] = useState<ExportFormat | null>(null);
 
   const run = async (format: ExportFormat) => {
@@ -33,7 +34,7 @@ export function DocumentExportActions({ load, disabled }: DocumentExportActionsP
 
   return (
     <div className="flex flex-wrap items-center gap-2 print:hidden" aria-label="Document exports" aria-busy={Boolean(busy)}>
-      {actions.map(({ format, label, Icon }) => (
+      {actions.filter(({ format }) => !formats || formats.includes(format)).map(({ format, label, Icon }) => (
         <Button key={format} type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs"
           disabled={disabled || Boolean(busy)} onClick={() => void run(format)}>
           <Icon className="h-3.5 w-3.5" aria-hidden="true" />

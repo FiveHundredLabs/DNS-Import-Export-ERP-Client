@@ -16,6 +16,15 @@ export interface FiscalPeriod {
   updatedAt: string;
 }
 
+export interface FiscalMonth {
+  month: string;
+  startDate: string;
+  endDate: string;
+  status: FiscalPeriodStatus;
+  lockedByMonth: boolean;
+  lockReason: string | null;
+}
+
 export interface CreateFiscalPeriodPayload {
   name: string;
   startDate: string;
@@ -52,4 +61,9 @@ export interface YearEndCloseResponse {
   closingJournal: { id: string; entryNumber: string } | null;
   netProfit: string;
   accountsCleared: number;
+}
+
+export interface FiscalMonthAutoLock {
+  enabled: boolean;
+  dayOfMonth: number;
 }

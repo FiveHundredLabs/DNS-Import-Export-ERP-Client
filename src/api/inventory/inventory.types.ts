@@ -183,6 +183,7 @@ export interface PaginatedStockMovementsResponse {
 
 export interface DamagedPhysicalUnitItem {
   quarantineCost?: string | null;
+  returnSupplier?: { id: string; name: string } | null;
   id: string;
   barcode: string;
   serialNumber?: string | null;

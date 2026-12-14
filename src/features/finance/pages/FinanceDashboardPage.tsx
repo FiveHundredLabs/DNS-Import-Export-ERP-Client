@@ -253,10 +253,12 @@ function PendingQueue({ title, icon: Icon, rows, loading, error, retry, total, m
   );
 }
 
-function useGrnQueue(status: 'APPROVED' | 'COSTED', enabled = true): Queue {
-  const grns = useGrns({ page: 1, limit: previewSize, status }, enabled);
+function useGrnQueue(queue: 'COSTING' | 'COSTED', enabled = true): Queue {
+  const costing = queue === 'COSTING';
+  const grns = useGrns({
+    page: 1, limit: previewSize, ...(costing ? { statuses: 'SUBMITTED,APPROVED' } : { status: 'COSTED' }),
+  }, enabled);
   const total = grns.data?.meta.total;
-  const costing = status === 'APPROVED';
   return {
     title: costing ? 'GRNs awaiting costing' : 'GRNs awaiting pricing and posting',
     icon: costing ? PackageCheck : ClipboardCheck,
@@ -267,7 +269,7 @@ function useGrnQueue(status: 'APPROVED' | 'COSTED', enabled = true): Queue {
       href: `/finance/ap/bills?grnId=${encodeURIComponent(grn.id)}&view=detail`,
     })),
     total,
-    moreHref: (total ?? 0) > previewSize ? `/finance/ap/bills?queue=${status}` : undefined,
+    moreHref: (total ?? 0) > previewSize ? `/finance/ap/bills?queue=${queue}` : undefined,
     loading: grns.isPending,
     error: grns.isError,
     retry: grns.refetch,
@@ -378,7 +380,7 @@ export function FinanceOverview() {
   const { role } = useAuth();
   const canPost = role === 'FINANCE_MANAGER';
   const hasLedgerAccess = canPost || role === 'DIRECTOR';
-  const costing = useGrnQueue('APPROVED');
+  const costing = useGrnQueue('COSTING');
   const posting = useGrnQueue('COSTED', canPost);
   const journals = useJournalQueue(canPost);
   const handovers = useFinanceHandovers(1, 'PENDING');
