@@ -1,4 +1,4 @@
-export type ExportValue = string | number | boolean | null | undefined;
+﻿export type ExportValue = string | number | boolean | null | undefined;
 
 interface ColumnLayout {
   label: string;
@@ -29,6 +29,7 @@ export interface ExportDocument {
   details?: readonly (readonly [string, ExportValue])[];
   tables: readonly DocumentTable[];
   orientation?: 'portrait' | 'landscape';
+  theme?: { primary: string; soft: string };
   pdfAmount?: { label: string; amount: number };
 }
 

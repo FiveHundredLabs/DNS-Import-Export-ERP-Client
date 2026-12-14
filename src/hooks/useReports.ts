@@ -1,17 +1,65 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { reportService } from '../services/ReportService';
 import { advancedReportService } from '../services/AdvancedReportService';
+import { apiGet } from '../api/client';
 import { useAuth } from './useAuth';
 import {
   ReportFilter,
-  ExecutiveKpiSummary,
+  ReportsOverviewMetrics,
   SalesSummaryReport,
-  InventoryReport,
   FinanceReport,
-  AreaPerformanceReport,
 } from '../types/reports';
 
-export function useReports(initialFilter: ReportFilter = {}) {
+export type ReportsView = 'overview' | 'sales' | 'inventory' | 'finance' | 'area' | 'commission' | 'pos';
+
+type NumericReportValue = number | string | null | undefined;
+
+interface ServerSalesSummary {
+  rows: Array<{
+    period: string;
+    netRevenue: NumericReportValue;
+  }>;
+  summary: {
+    b2bNetRevenue: NumericReportValue;
+    posNetRevenue: NumericReportValue;
+    netRevenue: NumericReportValue;
+    transactions: NumericReportValue;
+  };
+}
+
+function numericValue(value: NumericReportValue): number {
+  if (value == null || (typeof value === 'string' && value.trim() === '')) {
+    throw new Error('The sales summary response is missing a numeric value.');
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) throw new Error('The sales summary response contains an invalid numeric value.');
+  return parsed;
+}
+
+function mapSalesSummary(result: ServerSalesSummary): SalesSummaryReport {
+  if (!result || !Array.isArray(result.rows) || !result.summary) {
+    throw new Error('The sales summary response is incomplete. Please retry.');
+  }
+  const summary = result.summary;
+  const netRevenue = numericValue(summary.netRevenue);
+  const transactions = numericValue(summary.transactions);
+  return {
+    totalSales: netRevenue,
+    invoiceSales: numericValue(summary.b2bNetRevenue),
+    posSales: numericValue(summary.posNetRevenue),
+    totalOrders: transactions,
+    averageOrderValue: transactions > 0 ? netRevenue / transactions : 0,
+    salesByDate: result.rows.map((row) => {
+      if (!row.period) throw new Error('The sales summary response contains a row without a period.');
+      return { date: row.period, amount: numericValue(row.netRevenue) };
+    }),
+    salesByRep: [],
+    salesByCategory: [],
+    salesByProduct: [],
+  };
+}
+
+export function useReports(activeView: ReportsView, initialFilter: ReportFilter = {}) {
   const { user } = useAuth();
   const [filter, setFilter] = useState<ReportFilter>(() => {
     const f: ReportFilter = { ...initialFilter };
@@ -24,97 +72,85 @@ export function useReports(initialFilter: ReportFilter = {}) {
     return f;
   });
 
-  const [kpis, setKpis] = useState<ExecutiveKpiSummary | null>(null);
+  const [kpis, setKpis] = useState<ReportsOverviewMetrics | null>(null);
   const [salesReport, setSalesReport] = useState<SalesSummaryReport | null>(null);
-  const [inventoryReport, setInventoryReport] = useState<InventoryReport | null>(null);
   const [financeReport, setFinanceReport] = useState<FinanceReport | null>(null);
-  const [areaPerformance, setAreaPerformance] = useState<AreaPerformanceReport | null>(null);
-  const [selectedAreaId, setSelectedAreaId] = useState<string>(user?.areaId || 'area-01');
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const [advancedReports, setAdvancedReports] = useState<any>({});
+  const requestVersion = useRef(0);
 
   const fetchReports = useCallback(async () => {
-    if (!user) return;
+    const version = ++requestVersion.current;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
+    setKpis(null);
+    setSalesReport(null);
+    setFinanceReport(null);
+    setAdvancedReports({});
 
     try {
-      const [
-        kpiRes, salesRes, invRes, finRes, 
-        creditExc, commLinked, perfComm, tillRec, dailyShowroom, oldStock, slowMoving,
-        commAdj, weeklySales, posCheque, posAudit, grnSum, batchExp, stockVar, stockMov, chequeReal
-      ] = await Promise.all([
-        reportService.getExecutiveKpis(user, filter),
-        reportService.getSalesReport(user, filter),
-        reportService.getInventoryReport(user, filter),
-        reportService.getFinanceReport(user, filter),
-        advancedReportService.getCreditExceptions(user, filter),
-        advancedReportService.getCommissionLinkedSales(user, filter),
-        advancedReportService.getPerformanceBasedCommission(user, filter),
-        advancedReportService.getCashierTillReconciliation(user, filter),
-        advancedReportService.getDailyShowroomSummary(user, filter),
-        advancedReportService.getOldStockTracking(user, filter),
-        advancedReportService.getSlowMovingProducts(user, filter),
-        advancedReportService.getCommissionAdjustments(user, filter),
-        advancedReportService.getWeeklySalesPerformance(user, filter),
-        advancedReportService.getPosChequeRegister(user, filter),
-        advancedReportService.getPosAuditLog(user, filter),
-        advancedReportService.getGrnSummary(user, filter),
-        advancedReportService.getBatchExpiration(user, filter),
-        advancedReportService.getStockVariance(user, filter),
-        advancedReportService.getStockMovement(user, filter),
-        advancedReportService.getChequeRealizationAndAging(user, filter),
-      ]);
-
-      setKpis(kpiRes);
-      setSalesReport(salesRes);
-      setInventoryReport(invRes);
-      setFinanceReport(finRes);
-      setAdvancedReports({
-        creditExceptions: creditExc,
-        commissionLinkedSales: commLinked,
-        performanceCommission: perfComm,
-        tillReconciliation: tillRec,
-        dailyShowroomSummary: dailyShowroom,
-        oldStockTracking: oldStock,
-        slowMovingProducts: slowMoving,
-        commissionAdjustments: commAdj,
-        weeklySalesPerformance: weeklySales,
-        posChequeRegister: posCheque,
-        posAuditLog: posAudit,
-        grnSummary: grnSum,
-        batchExpiration: batchExp,
-        stockVariance: stockVar,
-        stockMovement: stockMov,
-        chequeRealizationAndAging: chequeReal,
-      });
-
-      // Area performance (visible for DIRECTOR, MANAGER, AREA_MANAGER)
-      const allowedAreaRoles = ['DIRECTOR', 'MANAGER'];
-      if (allowedAreaRoles.includes(user.role)) {
-        const areaToFetch =
-          user.role === 'AREA_MANAGER'
-            ? user.areaId || 'area-01'
-            : selectedAreaId || filter.areaId || 'area-01';
-        try {
-          const areaRes = await reportService.getAreaPerformanceReport(areaToFetch, user, filter);
-          setAreaPerformance(areaRes);
-        } catch (err: any) {
-          console.warn('Could not fetch area performance report:', err);
+      switch (activeView) {
+        case 'overview': {
+          const params = new URLSearchParams({ page: '1', groupBy: 'month' });
+          if (filter.startDate) params.set('from', filter.startDate);
+          if (filter.endDate) params.set('to', filter.endDate);
+          const salesPromise = apiGet<ServerSalesSummary>(`/reports/sales/summary?${params.toString()}`)
+            .then(mapSalesSummary);
+          const financePromise = reportService.getFinanceReport(user, filter);
+          const [salesRes, finRes] = await Promise.all([
+            salesPromise,
+            financePromise,
+          ]);
+          if (version !== requestVersion.current) return;
+          setKpis({
+            netRevenue: salesRes.totalSales,
+            totalCollected: finRes.totalCollections,
+            totalOutstanding: finRes.totalReceivables,
+            totalOverdue: finRes.overdue,
+            salesTransactions: salesRes.totalOrders,
+          });
+          setSalesReport(salesRes);
+          setFinanceReport(finRes);
+          break;
         }
+        case 'finance': {
+          const [finRes, creditExceptions, chequeRealizationAndAging] = await Promise.all([
+            reportService.getFinanceReport(user, filter),
+            advancedReportService.getCreditExceptions(user, filter),
+            advancedReportService.getChequeRealizationAndAging(user, filter),
+          ]);
+          if (version !== requestVersion.current) return;
+          setFinanceReport(finRes);
+          setAdvancedReports({ creditExceptions, chequeRealizationAndAging });
+          break;
+        }
+        case 'sales':
+        case 'inventory':
+        case 'area':
+        case 'commission':
+        case 'pos':
+          // These tabs link to dedicated server-backed reports; they need no legacy dashboard query.
+          break;
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to load enterprise reports');
+      if (version === requestVersion.current) {
+        setError(err?.message || 'Failed to load enterprise reports');
+      }
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [user, filter, selectedAreaId]);
+  }, [user, filter, activeView]);
 
   useEffect(() => {
-    fetchReports();
+    void fetchReports();
+    return () => { requestVersion.current += 1; };
   }, [fetchReports]);
 
   const updateFilter = useCallback((updates: Partial<ReportFilter>) => {
@@ -128,9 +164,6 @@ export function useReports(initialFilter: ReportFilter = {}) {
       }
       return next;
     });
-    if (updates.areaId && user?.role !== 'AREA_MANAGER') {
-      setSelectedAreaId(updates.areaId);
-    }
   }, [user]);
 
   const resetFilter = useCallback(() => {
@@ -140,8 +173,6 @@ export function useReports(initialFilter: ReportFilter = {}) {
       if (user.areaId) defaultF.areaId = user.areaId;
     } else if (user?.role === 'AREA_MANAGER') {
       if (user.areaId) defaultF.areaId = user.areaId;
-    } else {
-      setSelectedAreaId('area-01');
     }
     setFilter(defaultF);
   }, [user]);
@@ -152,11 +183,7 @@ export function useReports(initialFilter: ReportFilter = {}) {
     resetFilter,
     kpis,
     salesReport,
-    inventoryReport,
     financeReport,
-    areaPerformance,
-    selectedAreaId,
-    setSelectedAreaId,
     loading,
     error,
     refresh: fetchReports,
