@@ -299,6 +299,25 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(canAccessRoute('MANAGER', '/payments')).toBe(true);
     });
 
+    it('allows Manager quotation navigation without exposing it to stock roles', () => {
+      expect(canAccessRoute('MANAGER', '/quotations')).toBe(true);
+      expect(canAccessRoute('STOCK_KEEPER', '/quotations')).toBe(false);
+      expect(canAccessRoute('STOCK_MANAGER', '/quotations')).toBe(false);
+    });
+
+    it('denies Sales Manager access to GRNs while preserving Inventory Hub access', () => {
+      expect(canAccessRoute('SALES_MANAGER', '/inventory')).toBe(true);
+      expect(canAccessRoute('SALES_MANAGER', '/inventory/grn')).toBe(false);
+      expect(canAccessRoute('SALES_MANAGER', '/inventory/grn/123')).toBe(false);
+      expect(canAccessRoute('SALES_MANAGER', '/purchasing/grn')).toBe(false);
+      expect(canAccessRoute('STOCK_MANAGER', '/inventory/grn')).toBe(true);
+      expect(canAccessRoute('MANAGER', '/inventory/grn')).toBe(true);
+
+      setupSidebarForRole('SALES_MANAGER');
+      fireEvent.click(screen.getByTitle('Inventory & Products'));
+      expect(screen.queryByText('GRN')).not.toBeInTheDocument();
+    });
+
     it('removes Purchasing Dashboard and Purchase Reports from navigation bar for PURCHASING_OFFICER', () => {
       setupSidebarForRole('PURCHASING_OFFICER');
 
