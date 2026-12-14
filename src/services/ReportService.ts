@@ -62,10 +62,17 @@ export class ReportService {
   /**
    * Returns executive summary KPI metrics, respecting the user's role scope.
    */
-  async getExecutiveKpis(user: User, filter?: ReportFilter): Promise<ExecutiveKpiSummary> {
+  async getExecutiveKpis(
+    user: User,
+    filter?: ReportFilter,
+    preloaded?: {
+      salesReport?: Promise<SalesSummaryReport>;
+      financeReport?: Promise<FinanceReport>;
+    }
+  ): Promise<ExecutiveKpiSummary> {
     const [salesReport, financeReport, customerResult, orderResult] = await Promise.all([
-      this.getSalesReport(user, filter),
-      this.getFinanceReport(user, filter),
+      preloaded?.salesReport ?? this.getSalesReport(user, filter),
+      preloaded?.financeReport ?? this.getFinanceReport(user, filter),
       this.customerSvc.listCustomers({ page: 1, pageSize: 100 }),
       this.orderSvc.listOrders({ page: 1, pageSize: 100 }),
     ]);

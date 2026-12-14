@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { reportService } from '../services/ReportService';
 import { advancedReportService } from '../services/AdvancedReportService';
 import { useAuth } from './useAuth';
@@ -10,7 +10,9 @@ import {
   AreaPerformanceReport,
 } from '../types/reports';
 
-export function useReports(initialFilter: ReportFilter = {}) {
+export type ReportsView = 'overview' | 'sales' | 'inventory' | 'finance' | 'area' | 'commission' | 'pos';
+
+export function useReports(activeView: ReportsView, initialFilter: ReportFilter = {}) {
   const { user } = useAuth();
   const [filter, setFilter] = useState<ReportFilter>(() => {
     const f: ReportFilter = { ...initialFilter };
@@ -33,78 +35,108 @@ export function useReports(initialFilter: ReportFilter = {}) {
   const [error, setError] = useState<string | null>(null);
 
   const [advancedReports, setAdvancedReports] = useState<any>({});
+  const requestVersion = useRef(0);
 
   const fetchReports = useCallback(async () => {
-    if (!user) return;
+    const version = ++requestVersion.current;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
+    setKpis(null);
+    setSalesReport(null);
+    setFinanceReport(null);
+    setAreaPerformance(null);
+    setAdvancedReports({});
 
     try {
-      const [
-        kpiRes, salesRes, finRes,
-        creditExc, commLinked, perfComm, tillRec, dailyShowroom,
-        commAdj, weeklySales, posCheque, posAudit, grnSum, batchExp, stockVar, chequeReal
-      ] = await Promise.all([
-        reportService.getExecutiveKpis(user, filter),
-        reportService.getSalesReport(user, filter),
-        reportService.getFinanceReport(user, filter),
-        advancedReportService.getCreditExceptions(user, filter),
-        advancedReportService.getCommissionLinkedSales(user, filter),
-        advancedReportService.getPerformanceBasedCommission(user, filter),
-        advancedReportService.getCashierTillReconciliation(user, filter),
-        advancedReportService.getDailyShowroomSummary(user, filter),
-        advancedReportService.getCommissionAdjustments(user, filter),
-        advancedReportService.getWeeklySalesPerformance(user, filter),
-        advancedReportService.getPosChequeRegister(user, filter),
-        advancedReportService.getPosAuditLog(user, filter),
-        advancedReportService.getGrnSummary(user, filter),
-        advancedReportService.getBatchExpiration(user, filter),
-        advancedReportService.getStockVariance(user, filter),
-        advancedReportService.getChequeRealizationAndAging(user, filter),
-      ]);
-
-      setKpis(kpiRes);
-      setSalesReport(salesRes);
-      setFinanceReport(finRes);
-      setAdvancedReports({
-        creditExceptions: creditExc,
-        commissionLinkedSales: commLinked,
-        performanceCommission: perfComm,
-        tillReconciliation: tillRec,
-        dailyShowroomSummary: dailyShowroom,
-        commissionAdjustments: commAdj,
-        weeklySalesPerformance: weeklySales,
-        posChequeRegister: posCheque,
-        posAuditLog: posAudit,
-        grnSummary: grnSum,
-        batchExpiration: batchExp,
-        stockVariance: stockVar,
-        chequeRealizationAndAging: chequeReal,
-      });
-
-      // Area performance (visible for DIRECTOR, MANAGER, AREA_MANAGER)
-      const allowedAreaRoles = ['DIRECTOR', 'MANAGER'];
-      if (allowedAreaRoles.includes(user.role)) {
-        const areaToFetch =
-          user.role === 'AREA_MANAGER'
-            ? user.areaId || 'area-01'
-            : selectedAreaId || filter.areaId || 'area-01';
-        try {
-          const areaRes = await reportService.getAreaPerformanceReport(areaToFetch, user, filter);
-          setAreaPerformance(areaRes);
-        } catch (err: any) {
-          console.warn('Could not fetch area performance report:', err);
+      switch (activeView) {
+        case 'overview': {
+          const salesPromise = reportService.getSalesReport(user, filter);
+          const financePromise = reportService.getFinanceReport(user, filter);
+          const [kpiRes, salesRes, finRes] = await Promise.all([
+            reportService.getExecutiveKpis(user, filter, {
+              salesReport: salesPromise,
+              financeReport: financePromise,
+            }),
+            salesPromise,
+            financePromise,
+          ]);
+          if (version !== requestVersion.current) return;
+          setKpis(kpiRes);
+          setSalesReport(salesRes);
+          setFinanceReport(finRes);
+          break;
         }
+        case 'sales': {
+          const [salesRes, weeklySales] = await Promise.all([
+            reportService.getSalesReport(user, filter),
+            advancedReportService.getWeeklySalesPerformance(user, filter),
+          ]);
+          if (version !== requestVersion.current) return;
+          setSalesReport(salesRes);
+          setAdvancedReports({ weeklySalesPerformance: weeklySales });
+          break;
+        }
+        case 'finance': {
+          const [finRes, creditExceptions, chequeRealizationAndAging] = await Promise.all([
+            reportService.getFinanceReport(user, filter),
+            advancedReportService.getCreditExceptions(user, filter),
+            advancedReportService.getChequeRealizationAndAging(user, filter),
+          ]);
+          if (version !== requestVersion.current) return;
+          setFinanceReport(finRes);
+          setAdvancedReports({ creditExceptions, chequeRealizationAndAging });
+          break;
+        }
+        case 'area': {
+          if (user.role === 'DIRECTOR' || user.role === 'MANAGER') {
+            const areaToFetch = selectedAreaId || filter.areaId || 'area-01';
+            const areaRes = await reportService.getAreaPerformanceReport(areaToFetch, user, filter);
+            if (version !== requestVersion.current) return;
+            setAreaPerformance(areaRes);
+          }
+          break;
+        }
+        case 'commission': {
+          const [commissionLinkedSales, performanceCommission, commissionAdjustments] = await Promise.all([
+            advancedReportService.getCommissionLinkedSales(user, filter),
+            advancedReportService.getPerformanceBasedCommission(user, filter),
+            advancedReportService.getCommissionAdjustments(user, filter),
+          ]);
+          if (version !== requestVersion.current) return;
+          setAdvancedReports({ commissionLinkedSales, performanceCommission, commissionAdjustments });
+          break;
+        }
+        case 'pos': {
+          const [tillReconciliation, dailyShowroomSummary, posChequeRegister, posAuditLog] = await Promise.all([
+            advancedReportService.getCashierTillReconciliation(user, filter),
+            advancedReportService.getDailyShowroomSummary(user, filter),
+            advancedReportService.getPosChequeRegister(user, filter),
+            advancedReportService.getPosAuditLog(user, filter),
+          ]);
+          if (version !== requestVersion.current) return;
+          setAdvancedReports({ tillReconciliation, dailyShowroomSummary, posChequeRegister, posAuditLog });
+          break;
+        }
+        case 'inventory':
+          // InventoryAnalyticsTab uses its server-backed StockBalance summary query.
+          break;
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to load enterprise reports');
+      if (version === requestVersion.current) {
+        setError(err?.message || 'Failed to load enterprise reports');
+      }
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [user, filter, selectedAreaId]);
+  }, [user, filter, selectedAreaId, activeView]);
 
   useEffect(() => {
-    fetchReports();
+    void fetchReports();
+    return () => { requestVersion.current += 1; };
   }, [fetchReports]);
 
   const updateFilter = useCallback((updates: Partial<ReportFilter>) => {

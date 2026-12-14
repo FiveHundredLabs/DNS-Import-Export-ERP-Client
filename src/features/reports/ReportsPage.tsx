@@ -41,7 +41,7 @@ export function ReportsPage() {
     error,
     refresh,
     advancedReports,
-  } = useReports();
+  } = useReports(activeTab);
 
   const isAreaPerformanceAllowed =
     user?.role === 'DIRECTOR' || user?.role === 'MANAGER';
