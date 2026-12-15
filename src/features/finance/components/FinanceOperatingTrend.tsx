@@ -181,17 +181,17 @@ export function FinanceOperatingTrend({ periods, report, className }: {
   let graph: ReactNode;
 
   if (failed.length) {
-    graph = <p role="alert" className="px-1 py-8 text-sm text-rose-700">Could not load the operating trend. <button type="button" className="font-semibold underline" onClick={() => failed.forEach(({ refetch }) => void refetch())}>Retry trend</button></p>;
+    graph = <p role="alert" className="px-1 py-6 text-xs text-rose-700">Could not load the operating trend. <button type="button" className="font-semibold underline" onClick={() => failed.forEach(({ refetch }) => void refetch())}>Retry trend</button></p>;
   } else if (loading) {
-    graph = <div role="status" className="h-[295px] animate-pulse rounded-xl bg-slate-50 p-5 text-sm text-slate-600 motion-reduce:animate-none">Loading operating trend…</div>;
+    graph = <div role="status" className="h-[225px] animate-pulse rounded-xl bg-slate-50 p-4 text-xs text-slate-600 motion-reduce:animate-none">Loading operating trend…</div>;
   } else if (data.every(({ revenue, costs, profit }) => revenue === 0 && costs === 0 && profit === 0)) {
     graph = (
-      <div className="flex min-h-36 flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-center">
-        <span className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500">
-          <ChartNoAxesCombined className="size-5" aria-hidden />
+      <div className="flex min-h-32 flex-1 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-5 text-center">
+        <span className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500">
+          <ChartNoAxesCombined className="size-4" aria-hidden />
         </span>
-        <p className="text-sm font-semibold text-slate-700">No posted activity</p>
-        <p className="text-xs text-slate-500">Revenue and costs will appear here when entries are posted in this period.</p>
+        <p className="text-xs font-semibold text-slate-700">No posted activity</p>
+        <p className="text-[11px] text-slate-500">Revenue and costs will appear here when entries are posted in this period.</p>
       </div>
     );
   } else {
@@ -200,14 +200,14 @@ export function FinanceOperatingTrend({ periods, report, className }: {
         {view === 'all' ? (
           <>
             <TrendPlot data={data} metrics={[series[0], series[1]]}
-              className="h-[196px] sm:h-[213px] lg:min-h-[213px] lg:flex-1" hideDates />
-            <div className="mt-2 rounded-xl bg-slate-50/70 py-2 ring-1 ring-inset ring-slate-200/80">
-              <p className="px-3 text-xs font-semibold text-slate-700">Net profit / loss by period</p>
-              <TrendPlot data={data} metrics={[series[2]]} className="h-[120px] sm:h-[126px]" />
+              className="h-[155px] sm:h-[172px] lg:min-h-[172px] lg:flex-1" hideDates />
+            <div className="mt-2 rounded-xl bg-slate-50/70 py-1.5 ring-1 ring-inset ring-slate-200/80">
+              <p className="px-3 text-[11px] font-semibold text-slate-700">Net profit / loss by period</p>
+              <TrendPlot data={data} metrics={[series[2]]} className="h-[96px] sm:h-[104px]" />
             </div>
           </>
         ) : (
-          <TrendPlot data={data} metrics={visible} className="h-[265px] sm:h-[310px] lg:min-h-[310px] lg:flex-1" />
+          <TrendPlot data={data} metrics={visible} className="h-[215px] sm:h-[245px] lg:min-h-[245px] lg:flex-1" />
         )}
         <div className="sr-only">
           <table>
@@ -222,21 +222,21 @@ export function FinanceOperatingTrend({ periods, report, className }: {
 
   return (
     <section aria-label="Operating performance" className={cn('min-w-0', className)}>
-      <ExecutiveChartCard className="h-full" title="Operating performance"
+      <ExecutiveChartCard className="h-full" icon={ChartNoAxesCombined} iconTone="indigo" title="Operating performance"
         subtitle={`${formatDate(periods[0].startDate)} – ${formatDate(periods[periods.length - 1].endDate)}`}
         headerRight={
-          <div role="group" aria-label="Operating performance series" className="inline-flex flex-wrap items-center gap-0.5 rounded-xl border border-slate-200/80 bg-slate-50 p-1">
+          <div role="group" aria-label="Operating performance series" className="inline-flex flex-wrap items-center gap-0.5 rounded-xl border border-slate-200/80 bg-slate-50 p-0.5">
             {views.map(({ id, label }) => (
               <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}
-                className="rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-sm aria-pressed:ring-1 aria-pressed:ring-slate-200/70">
+                className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-xs aria-pressed:ring-1 aria-pressed:ring-slate-200/70">
                 {label}
               </button>
             ))}
           </div>
         }
-        contentClassName="flex min-w-0 flex-col px-2 py-4 sm:px-4"
+        contentClassName="flex min-w-0 flex-col px-2.5 py-3 sm:px-3.5"
       >
-        <dl className="mb-3 flex flex-wrap justify-between gap-x-5 gap-y-2 rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
+        <dl className="mb-2.5 flex flex-wrap justify-between gap-x-4 gap-y-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
           {visible.map(({ id, label, color }) => {
             const metricColor = id === 'profit' && totals && totals.profit < 0 ? financeChartColors.loss : color;
             return (
