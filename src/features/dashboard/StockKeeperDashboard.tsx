@@ -1,6 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { StatCard } from '../../components/common/StatCard';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -20,6 +19,7 @@ import {
   DashboardErrorState,
   DashboardLoadingSkeleton,
 } from './components/executive/DashboardStateViews';
+import { ModernKpiCard } from './components/executive/ModernKpiCard';
 
 export function StockKeeperDashboard() {
   const { currentUser } = useAuth();
@@ -87,38 +87,80 @@ export function StockKeeperDashboard() {
         </div>
       </div>
 
-      {/* 4 Operational KPI Cards — Physical Unit & Document Counts Only */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
+      {/* 4 Modern Operational KPI Cards — Physical Unit & Document Counts Only */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <ModernKpiCard
           title="Available Stock"
-          value={`${kpis.availableUnits.toLocaleString()} Units`}
-          subtitle={`${kpis.activeSkusCount} active SKUs · ${kpis.reservedUnits} reserved`}
-          variant="indigo"
+          subtitle={`${kpis.activeSkusCount} active SKUs · ${kpis.reservedUnits.toLocaleString()} reserved`}
+          value={kpis.availableUnits.toLocaleString()}
+          valueSuffix="units"
           icon={Package}
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={lowStockWatch.map((item) => item.availableQuantity)}
+          secondaryCaption="Main Warehouse floor balance"
+          infoTooltip="Physical good stock units currently available in the Main Warehouse for picking and dispatch."
           onClick={() => navigate('/inventory')}
         />
-        <StatCard
-          title="Draft / Rejected GRNs"
-          value={`${kpis.draftOrRejectedGrnsCount ?? 0} GRNs`}
+
+        <ModernKpiCard
+          title="Draft & Rejected GRNs"
           subtitle="Awaiting submission or revision"
-          variant="warning"
+          value={String(kpis.draftOrRejectedGrnsCount ?? 0)}
+          valueSuffix="GRNs"
           icon={Clock}
+          theme="amber"
+          sparklineVariant="bars"
+          sparklineData={keeperGrns.map((grn) => grn.itemsCount)}
+          trend={{
+            text:
+              (kpis.draftOrRejectedGrnsCount ?? 0) > 0
+                ? 'Needs warehouse action'
+                : 'All GRNs submitted',
+            direction: (kpis.draftOrRejectedGrnsCount ?? 0) > 0 ? 'up' : 'neutral',
+            tone: (kpis.draftOrRejectedGrnsCount ?? 0) > 0 ? 'warning' : 'positive',
+          }}
+          infoTooltip="Draft or rejected Goods Received Notes requiring Stock Keeper completion or correction."
           onClick={() => navigate('/inventory/grn')}
         />
-        <StatCard
+
+        <ModernKpiCard
           title="Orders Ready to Dispatch"
-          value={`${kpis.ordersReadyToDispatchCount ?? 0} Orders`}
           subtitle="Approved & eligible for picking"
-          variant="blue"
+          value={String(kpis.ordersReadyToDispatchCount ?? 0)}
+          valueSuffix="orders"
           icon={ShoppingCart}
+          theme="coral"
+          sparklineVariant="softArea"
+          sparklineData={eligibleOrdersToDispatch.map((order) => order.remainingUnits)}
+          trend={{
+            text:
+              (kpis.ordersReadyToDispatchCount ?? 0) > 0
+                ? 'Ready for barcode scanning'
+                : 'No pending picks',
+            direction: (kpis.ordersReadyToDispatchCount ?? 0) > 0 ? 'up' : 'neutral',
+            tone: (kpis.ordersReadyToDispatchCount ?? 0) > 0 ? 'warning' : 'positive',
+          }}
+          infoTooltip="Approved Sales Orders with reserved quantities ready to scan and dispatch via Delivery Notes."
           onClick={() => navigate('/inventory/delivery-notes/new')}
         />
-        <StatCard
+
+        <ModernKpiCard
           title="In-Transit Deliveries"
-          value={`${kpis.inTransitDeliveryNotesCount ?? 0} DNs`}
           subtitle="Dispatched · awaiting confirmation"
-          variant="success"
+          value={String(kpis.inTransitDeliveryNotesCount ?? 0)}
+          valueSuffix="notes"
           icon={Truck}
+          theme="teal"
+          sparklineVariant="dottedArea"
+          sparklineData={[
+            kpis.availableUnits > 0 ? 1 : 0,
+            kpis.ordersReadyToDispatchCount ?? 0,
+            kpis.inTransitDeliveryNotesCount ?? 0,
+            kpis.draftOrRejectedGrnsCount ?? 0,
+          ]}
+          secondaryCaption="Active delivery notes"
+          infoTooltip="Dispatched Delivery Notes currently out with drivers awaiting customer delivery confirmation."
           onClick={() => navigate('/inventory/delivery-notes')}
         />
       </div>

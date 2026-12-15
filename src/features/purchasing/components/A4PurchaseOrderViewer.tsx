@@ -3,6 +3,7 @@ import { PurchaseOrder } from '../../../types/purchasing';
 import { StandardPurchaseOrderTemplate } from './StandardPurchaseOrderTemplate';
 import { paginatePurchaseOrder } from '../utils/purchaseOrderPaginator';
 import { Button } from '../../../components/ui/button';
+import { SendWhatsAppButton } from '../../../components/common/SendWhatsAppButton';
 import {
   Printer,
   FileText,
@@ -175,6 +176,15 @@ export function A4PurchaseOrderViewer({
             </div>
 
             {/* Browser print can send to a printer or save this template as PDF. */}
+            {['APPROVED', 'PARTIALLY_RECEIVED', 'COMPLETED', 'SENT_TO_SUPPLIER'].includes(purchaseOrder.status) && (
+              <SendWhatsAppButton
+                documentType="PURCHASE_ORDER"
+                documentId={purchaseOrder.id}
+                fallbackPhone={purchaseOrder.supplierPhone}
+                fallbackRecipientName={purchaseOrder.supplierContactPerson || purchaseOrder.supplierName}
+                size="sm"
+              />
+            )}
             <Button
               variant="outline"
               size="sm"

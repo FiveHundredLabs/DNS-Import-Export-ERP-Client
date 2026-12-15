@@ -8,7 +8,7 @@ import type { TimelineEntry } from '../../components/approval/ApprovalTimeline';
 import { ApprovalTimeline } from '../../components/approval/ApprovalTimeline';
 import { PurchaseOrderStatusBadge } from './components/PurchaseOrderStatusBadge';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import { AlertCircle, ArrowLeft, CheckCircle2, Edit, Package, Printer, Send, ShieldCheck, Truck, XCircle } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Edit, Package, Printer, Send, ShieldCheck, XCircle } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { ConfirmButton } from '../../components/ui/confirm-button';
 import { Dialog, DialogDescription, DialogFooter, DialogTitle } from '../../components/ui/dialog';
@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/ca
 import { Textarea } from '../../components/ui/textarea';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { PageHeader } from '../../components/common/PageHeader';
+import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 import { toast } from 'sonner';
 
 function statusFrom(value: unknown): string | undefined {
@@ -65,7 +66,7 @@ export function PurchaseOrderDetailPage() {
   const { currentUser } = useAuth();
   const { purchaseOrder: po, loading, error, refetch } = usePurchaseOrder(id);
   const activityQuery = usePurchaseOrderActivity(id);
-  const { submitPO, verifyPO, approvePO, rejectPO, issuePO } = usePurchaseOrderActions();
+  const { submitPO, verifyPO, approvePO, rejectPO } = usePurchaseOrderActions();
   const [comment, setComment] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
@@ -75,8 +76,10 @@ export function PurchaseOrderDetailPage() {
   const role = currentUser?.role;
   const isManagerOrDirector = role === 'MANAGER' || role === 'DIRECTOR';
   const canManageOrders = role === 'PURCHASING_OFFICER' || role === 'PURCHASING_MANAGER' || isManagerOrDirector;
-  const canIssueOrders = role === 'PURCHASING_MANAGER' || isManagerOrDirector;
   const isCreator = Boolean(po && currentUser?.id === po.createdBy);
+  const canShareWhatsApp = Boolean(
+    po && ['APPROVED', 'PARTIALLY_RECEIVED', 'COMPLETED', 'SENT_TO_SUPPLIER'].includes(po.status),
+  );
 
   const canVerify = role === 'PURCHASING_MANAGER' && po?.status === 'PENDING_VERIFICATION' && !isCreator;
   const canStageReject = role === 'PURCHASING_MANAGER' && po?.status === 'PENDING_VERIFICATION' && !isCreator;
@@ -127,8 +130,16 @@ export function PurchaseOrderDetailPage() {
       backUrl={returnTo}
       backLabel={getReturnLabel('Orders')}
       breadcrumbs={[{ label: 'Purchasing', href: '/purchasing' }, { label: 'Purchase Orders', href: '/purchasing/orders' }, { label: po.poNumber }]}
-      actions={<div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => navigate(`/purchasing/orders/${po.id}/print`, { state: getChildState() })}><Printer className="mr-2 h-4 w-4" />Print / PDF</Button>
+      actions={<div className="flex flex-wrap items-center gap-2">
+        {canShareWhatsApp && (
+          <SendWhatsAppButton
+            documentType="PURCHASE_ORDER"
+            documentId={po.id}
+            fallbackPhone={po.supplierPhone}
+            fallbackRecipientName={po.supplierContactPerson || po.supplierName}
+          />
+        )}
+        <Button variant="outline" onClick={() => navigate(`/purchasing/orders/${po.id}/print`, { state: getChildState() })}><Printer className="mr-2 h-4 w-4" />Print</Button>
         {canManageOrders && (po.status === 'DRAFT' || po.status === 'REJECTED') && <Button variant="outline" onClick={() => navigate(`/purchasing/orders/${po.id}/edit`, { state: getChildState() })}><Edit className="mr-2 h-4 w-4" />{po.status === 'REJECTED' ? 'Create revision' : 'Edit draft'}</Button>}
         {canManageOrders && po.status === 'DRAFT' && (
           <ConfirmButton
@@ -230,7 +241,6 @@ export function PurchaseOrderDetailPage() {
             Reject
           </Button>
         )}
-        {canIssueOrders && po.status === 'APPROVED' && <ConfirmButton variant="default" dialogVariant="warning" confirmTitle="Issue to supplier" confirmMessage={`Record ${po.poNumber} as issued to ${po.supplierName}? This does not update inventory.`} confirmText="Issue to supplier" disabled={actionLoading || Boolean(po.sentAt)} onConfirm={() => runAction(() => issuePO(po.id, comment), `${po.poNumber} issued to supplier.`)}><Truck className="mr-2 h-4 w-4" />{po.sentAt ? 'Issued to supplier' : 'Issue to supplier'}</ConfirmButton>}
       </div>}
     />
 
