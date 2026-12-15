@@ -77,8 +77,8 @@ export function StockMovementsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Movement History</CardTitle>
-          <div className="grid gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="flex flex-col gap-1 text-sm font-medium">
+          <div className="grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
               Movement Type
               <select
                 value={typeFilter}
@@ -86,7 +86,7 @@ export function StockMovementsPage() {
                   setTypeFilter(event.target.value);
                   resetPage();
                 }}
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="ALL">All Types</option>
                 {MOVEMENT_TYPES.map((type) => (
@@ -96,7 +96,7 @@ export function StockMovementsPage() {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
               Product ID
               <Input
                 value={productId}
@@ -105,10 +105,10 @@ export function StockMovementsPage() {
                   resetPage();
                 }}
                 placeholder="Filter by product UUID"
-                className="h-10"
+                className="h-10 w-full min-w-0"
               />
             </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
               From Date
               <Input
                 type="date"
@@ -117,10 +117,10 @@ export function StockMovementsPage() {
                   setDateFrom(event.target.value);
                   resetPage();
                 }}
-                className="h-10"
+                className="h-10 w-full min-w-0"
               />
             </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
               To Date
               <Input
                 type="date"
@@ -129,7 +129,7 @@ export function StockMovementsPage() {
                   setDateTo(event.target.value);
                   resetPage();
                 }}
-                className="h-10"
+                className="h-10 w-full min-w-0"
               />
             </label>
           </div>

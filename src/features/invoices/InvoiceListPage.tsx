@@ -64,12 +64,70 @@ export function InvoiceListPage() {
       <PageHeader title="Invoices" subtitle="Draft, issue, and review invoices generated from delivered Sales Order quantities." breadcrumbs={[{ label: 'Sales', href: '/sales' }, { label: 'Invoices' }]} actions={canCreate ? <Button onClick={() => navigate('/invoices/new')}><Plus className="mr-2 h-4 w-4" />Create Draft Invoice</Button> : undefined} />
       <Card>
         <CardContent className="pt-5">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(200px,1fr)_170px_180px_160px_160px]">
-            <label className="relative"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><input value={search} onChange={(event) => resetPage(() => setSearch(event.target.value))} placeholder="Search invoice or customer" aria-label="Search invoices" className="h-9 w-full rounded-md border border-slate-200 bg-white pl-9 pr-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20" /></label>
-            <select value={status} onChange={(event) => resetPage(() => setStatus(event.target.value as InvoiceStatus | ''))} className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700" aria-label="Filter invoice status">{filters.map((value) => <option key={value || 'ALL'} value={value}>{value ? value.replace(/_/g, ' ') : 'All accounting statuses'}</option>)}</select>
-            <select value={collectionStatus} onChange={(event) => resetPage(() => setCollectionStatus(event.target.value as InvoiceCollectionStatus | ''))} className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700" aria-label="Filter collection status">{collectionFilters.map((value) => <option key={value || 'ALL_COLL'} value={value}>{value ? value.replace(/_/g, ' ') : 'All collection statuses'}</option>)}</select>
-            <label className="flex items-center gap-2 text-xs text-slate-500">From<input type="date" value={startDate} onChange={(event) => resetPage(() => setStartDate(event.target.value))} className="h-9 min-w-0 flex-1 rounded-md border border-slate-200 px-2 text-sm text-slate-700" aria-label="Start date" /></label>
-            <label className="flex items-center gap-2 text-xs text-slate-500">To<input type="date" value={endDate} onChange={(event) => resetPage(() => setEndDate(event.target.value))} className="h-9 min-w-0 flex-1 rounded-md border border-slate-200 px-2 text-sm text-slate-700" aria-label="End date" /></label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6 2xl:grid-cols-12">
+            <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-slate-500 sm:col-span-2 lg:col-span-2 2xl:col-span-4">
+              <span>Search</span>
+              <span className="relative block">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={(event) => resetPage(() => setSearch(event.target.value))}
+                  placeholder="Search invoice or customer"
+                  aria-label="Search invoices"
+                  className="h-9 w-full min-w-0 rounded-md border border-slate-200 bg-white pl-9 pr-3 text-sm font-normal text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </span>
+            </label>
+            <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-slate-500 lg:col-span-2 2xl:col-span-2">
+              <span>Accounting Status</span>
+              <select
+                value={status}
+                onChange={(event) => resetPage(() => setStatus(event.target.value as InvoiceStatus | ''))}
+                className="h-9 w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 text-sm font-normal text-slate-700"
+                aria-label="Filter invoice status"
+              >
+                {filters.map((value) => (
+                  <option key={value || 'ALL'} value={value}>
+                    {value ? value.replace(/_/g, ' ') : 'All accounting statuses'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-slate-500 lg:col-span-2 2xl:col-span-2">
+              <span>Collection Status</span>
+              <select
+                value={collectionStatus}
+                onChange={(event) => resetPage(() => setCollectionStatus(event.target.value as InvoiceCollectionStatus | ''))}
+                className="h-9 w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 text-sm font-normal text-slate-700"
+                aria-label="Filter collection status"
+              >
+                {collectionFilters.map((value) => (
+                  <option key={value || 'ALL_COLL'} value={value}>
+                    {value ? value.replace(/_/g, ' ') : 'All collection statuses'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-slate-500 lg:col-span-3 2xl:col-span-2">
+              <span>From Date</span>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(event) => resetPage(() => setStartDate(event.target.value))}
+                className="h-9 w-full min-w-0 rounded-md border border-slate-200 bg-white px-2.5 text-sm font-normal text-slate-700"
+                aria-label="Start date"
+              />
+            </label>
+            <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-slate-500 lg:col-span-3 2xl:col-span-2">
+              <span>To Date</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(event) => resetPage(() => setEndDate(event.target.value))}
+                className="h-9 w-full min-w-0 rounded-md border border-slate-200 bg-white px-2.5 text-sm font-normal text-slate-700"
+                aria-label="End date"
+              />
+            </label>
           </div>
         </CardContent>
       </Card>
