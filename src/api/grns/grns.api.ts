@@ -54,6 +54,10 @@ function mapGrnProduct(record: GrnProductApiRecord, batch?: GrnStockBatchItem): 
         record.product?.minFloorPricePercentage !== null
       ? Number(record.product.minFloorPricePercentage)
       : undefined;
+  const resolvedMinimumSellingPrice =
+    record.product?.minimumSellingPrice !== undefined && record.product.minimumSellingPrice !== null
+      ? Number(record.product.minimumSellingPrice)
+      : undefined;
 
   return {
     id: record.id,
@@ -65,6 +69,9 @@ function mapGrnProduct(record: GrnProductApiRecord, batch?: GrnStockBatchItem): 
     acceptedQuantity,
     damagedQuantity: record.damagedQuantity,
     unitCostSnapshot: unitCost,
+    ...(batch?.unitCost !== undefined && batch.unitCost !== null
+      ? { landedUnitCost: Number(batch.unitCost) }
+      : {}),
     lineValue: unitCost * acceptedQuantity,
     serialNumbers,
     unitBarcodes,
@@ -75,6 +82,9 @@ function mapGrnProduct(record: GrnProductApiRecord, batch?: GrnStockBatchItem): 
     cableSpecs: record.cableSpecs as GRNItem['cableSpecs'],
     ...(resolvedSellingPrice !== undefined ? { currentSellingPrice: resolvedSellingPrice } : {}),
     ...(resolvedMinFloor !== undefined ? { minFloorPricePercentage: resolvedMinFloor } : {}),
+    ...(resolvedMinimumSellingPrice !== undefined
+      ? { minimumSellingPrice: resolvedMinimumSellingPrice }
+      : {}),
   } as GRNItem;
 }
 
