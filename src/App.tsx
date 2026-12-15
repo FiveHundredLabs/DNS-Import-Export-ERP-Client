@@ -418,6 +418,9 @@ const NotFoundPage = React.lazy(() =>
 const ServerErrorPage = React.lazy(() =>
   import('./features/errors/ServerErrorPage').then(m => ({ default: m.ServerErrorPage || m.default }))
 );
+const PublicDocumentPage = React.lazy(() =>
+  import('./features/public-documents/PublicDocumentPage').then(m => ({ default: m.PublicDocumentPage || m.default }))
+);
 
 export function App() {
   return (
@@ -426,6 +429,7 @@ export function App() {
       <Suspense fallback={null}>
         <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/public/documents/:token" element={<PublicDocumentPage />} />
         <Route path="/404" element={<NotFoundPage />} />
         <Route path="/500" element={<ServerErrorPage />} />
       <Route
