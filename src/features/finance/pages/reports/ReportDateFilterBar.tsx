@@ -71,7 +71,7 @@ export function ReportDateFilterBar({
             onChange={(e) =>
               onChange({ ...filter, preset: 'CUSTOM', startDate: e.target.value })
             }
-            className="h-9 w-[8.25rem] text-xs"
+            className="h-9 w-full min-w-0 text-xs"
           />
           <span className="text-slate-400 font-medium">to</span>
           <Input
@@ -80,7 +80,7 @@ export function ReportDateFilterBar({
             onChange={(e) =>
               onChange({ ...filter, preset: 'CUSTOM', endDate: e.target.value })
             }
-            className="h-9 w-[8.25rem] text-xs"
+            className="h-9 w-full min-w-0 text-xs"
           />
         </div>
 

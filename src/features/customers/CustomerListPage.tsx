@@ -110,10 +110,14 @@ export function CustomerListPage() {
             </Badge>
           )
         }
-        breadcrumbs={[
-          { label: 'Sales & Orders', href: '/orders' },
-          { label: 'Customer Master' },
-        ]}
+        breadcrumbs={
+          role === 'FINANCE_MANAGER' || role === 'FINANCE_OFFICER'
+            ? [{ label: 'Customer Master' }]
+            : [
+                { label: 'Sales & Orders', href: '/orders' },
+                { label: 'Customer Master' },
+              ]
+        }
         actions={
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-1.5 h-9">
