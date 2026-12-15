@@ -57,20 +57,24 @@ export function collectionReceiptDocument(receipt: CollectionReceiptPayload): Ex
     ],
     tables: [
       documentTable('Payment Allocations', receipt.lines, [
-        { label: 'Invoice', value: (row) => row.invoiceNumber },
-        { label: 'Payment', value: (row) => row.paymentNumber },
-        { label: 'Method', value: (row) => row.paymentMethod.replace(/_/g, ' ') },
-        { label: 'Reference / Cheque', value: (row) => row.referenceNumber || row.chequeNumber, width: 1.5 },
-        { label: 'Value date', value: (row) => (row.chequeDate || row.transferDate)?.slice(0, 10) },
+        { label: 'Invoice', value: (row) => row.invoiceNumber,
+          pdf: { label: 'Invoice / Payment', width: 2, value: (row) => [row.invoiceNumber, row.paymentNumber].filter(Boolean).join('\n') } },
+        { label: 'Payment', value: (row) => row.paymentNumber, pdf: false },
+        { label: 'Method', value: (row) => row.paymentMethod.replace(/_/g, ' '),
+          pdf: { width: 1.3, value: (row) => formatMethodLabel(row.paymentMethod) } },
+        { label: 'Reference / Cheque', value: (row) => row.referenceNumber || row.chequeNumber, width: 1.5,
+          pdf: { label: 'Reference / Value date', width: 2,
+            value: (row) => [row.referenceNumber || row.chequeNumber, (row.chequeDate || row.transferDate)?.slice(0, 10)].filter(Boolean).join('\n') } },
+        { label: 'Value date', value: (row) => (row.chequeDate || row.transferDate)?.slice(0, 10), pdf: false },
         { label: 'Amount (LKR)', value: (row) => row.amount, format: 'amount' },
       ]),
-      documentTable('Receipt Totals', [
+      { ...documentTable('Receipt Totals', [
         ['Collected', receipt.totalAmount],
         ...(receipt.remainingCustomerBalance != null ? [['Remaining balance', receipt.remainingCustomerBalance] as const] : []),
       ], [
         { label: 'Measure', value: ([label]) => label, width: 3 },
         { label: 'Amount (LKR)', value: ([, amount]) => amount, format: 'amount' },
-      ]),
+      ]), emphasizeRows: [0] },
     ],
   };
 }

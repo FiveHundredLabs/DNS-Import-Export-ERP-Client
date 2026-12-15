@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import {
   getChequeAllocationKey,
   useApproveInvoicePayment,
+  useFinanceHandoverCollectors,
   useFinanceHandovers,
   useRejectInvoicePayment,
 } from '../../../../api/invoice-payments';
@@ -41,11 +42,15 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
   const location = useLocation();
   const [status, setStatus] = useState<InvoicePaymentStatus | 'ALL'>(focusedHandover ? 'ALL' : 'PENDING');
   const [page, setPage] = useState(focusedHandover ? 1 : initialPage);
+  const [collectedBy, setCollectedBy] = useState('');
   const [decision, setDecision] = useState<Decision | null>(null);
   const [reason, setReason] = useState('');
   const [disposition, setDisposition] = useState<PaymentRejectionDisposition | null>(null);
   const [decisionError, setDecisionError] = useState('');
-  const handovers = useFinanceHandovers(page, status === 'ALL' ? undefined : status, focusedHandover);
+  const handovers = useFinanceHandovers(
+    page, status === 'ALL' ? undefined : status, focusedHandover, true, collectedBy || undefined,
+  );
+  const collectors = useFinanceHandoverCollectors(!focusedHandover);
   const approve = useApproveInvoicePayment();
   const reject = useRejectInvoicePayment();
   const saving = approve.isPending || reject.isPending;
@@ -91,33 +96,59 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
             <span className="text-sm font-semibold">Handover {focusedHandover}</span>
             <FinanceLink variant="outline" state={location.state} to="/finance/income?tab=handovers">Show all handovers</FinanceLink>
           </div>
-        ) : <div className="flex min-w-0 items-center gap-2">
-          <label htmlFor="handover-status" className="shrink-0 text-sm font-medium">Status</label>
-          <Select
-            id="handover-status"
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={status}
-            onChange={(event) => {
-              setPage(1);
-              setStatus(event.target.value as InvoicePaymentStatus | 'ALL');
-            }}
-          >
-            <option value="PENDING">Pending allocations</option>
-            <option value="APPROVED">Approved allocations</option>
-            <option value="REJECTED">Rejected allocations</option>
-            <option value="ALL">Any status</option>
-          </Select>
+        ) : <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <label htmlFor="handover-status" className="shrink-0 text-sm font-medium">Status</label>
+            <Select
+              id="handover-status"
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              value={status}
+              onChange={(event) => {
+                setPage(1);
+                setStatus(event.target.value as InvoicePaymentStatus | 'ALL');
+              }}
+            >
+              <option value="PENDING">Pending allocations</option>
+              <option value="APPROVED">Approved allocations</option>
+              <option value="REJECTED">Rejected allocations</option>
+              <option value="ALL">Any status</option>
+            </Select>
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="handover-user" className="shrink-0 text-sm font-medium">Filter by user</label>
+            <Select
+              id="handover-user"
+              className="w-48"
+              value={collectedBy}
+              disabled={!collectors.data}
+              onValueChange={(value) => {
+                setPage(1);
+                setCollectedBy(value);
+              }}
+            >
+              <option value="">{collectors.isPending ? 'Loading users…' : 'All users'}</option>
+              {collectors.data?.map((user) => (
+                <option key={user.id} value={user.id}>{user.fullName}</option>
+              ))}
+            </Select>
+          </div>
         </div>}
-        <Button variant="outline" size="sm" onClick={() => void handovers.refetch()} disabled={handovers.isFetching}>
+        <Button variant="outline" size="sm" onClick={() => {
+          void handovers.refetch();
+          if (!focusedHandover) void collectors.refetch();
+        }} disabled={handovers.isFetching || collectors.isFetching}>
           <RefreshCw className="mr-2 h-4 w-4" />
           Refresh
         </Button>
       </div>
 
+      {!focusedHandover && collectors.isError && (
+        <p role="alert" className="text-sm text-destructive">Could not load users. Select Refresh to try again.</p>
+      )}
       {handovers.isPending && <p role="status" className="py-8 text-center text-sm text-muted-foreground">Loading handovers…</p>}
       {handovers.isError && <p role="alert" className="py-8 text-center text-sm text-destructive">{handovers.error.message}</p>}
       {handovers.data?.groups.length === 0 && (
-        <FinanceEmptyState title="No matching handovers">Change the status filter or check again after a payment is handed over.</FinanceEmptyState>
+        <FinanceEmptyState title="No matching handovers">Change the filters or check again after a payment is handed over.</FinanceEmptyState>
       )}
 
       {!focusedHandover && handovers.data?.groups.length && handovers.data.groups.length > 1 ? (
@@ -126,6 +157,8 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
 
       {handovers.data?.groups.map(({ handoverNumber, items }) => {
         const first = items[0];
+        const collector = first?.collector;
+        const submitterName = collector?.fullName?.trim() || collector?.displayName?.trim() || 'Unknown user';
         const pending = items.filter((item) => item.status === 'PENDING' && item.handoverStatus === 'HANDOVER_REQUESTED').length;
         const total = items.reduce((sum, item) => sum + Number(item.amount), 0);
 
@@ -135,10 +168,10 @@ export function FinanceHandoverQueue({ focusedHandover, initialPage = 1 }: { foc
               <ChevronRight className="h-4 w-4 shrink-0 text-indigo-600 transition-transform group-open:rotate-90" aria-hidden />
               <div className="min-w-40">
                 <div className="font-semibold">{handoverNumber}</div>
-                <div className="text-xs text-muted-foreground">
-                  {first?.collector?.displayName || first?.collector?.fullName}
-                  {first?.handoverRequestedAt && ` · ${formatDateTime(first.handoverRequestedAt)}`}
-                </div>
+                <div className="text-sm font-medium">Handed over by {submitterName}</div>
+                {first?.handoverRequestedAt && (
+                  <div className="text-xs text-muted-foreground">{formatDateTime(first.handoverRequestedAt)}</div>
+                )}
               </div>
               <div className="text-xs text-muted-foreground sm:ml-auto">
                 {items.length} {items.length === 1 ? 'allocation' : 'allocations'}

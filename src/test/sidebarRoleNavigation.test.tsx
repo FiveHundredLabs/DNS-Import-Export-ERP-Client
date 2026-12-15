@@ -413,7 +413,8 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.getByText('Bank Reconciliation')).toBeInTheDocument();
       expect(screen.getByText('Period Closing Lock')).toBeInTheDocument();
       expect(screen.queryByText('Income & Collections')).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Credit & Debit Notes' })).toHaveAttribute('href', '/finance/notes');
+      expect(screen.queryByRole('link', { name: 'Credit & Debit Notes' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Finance Overview' })).not.toBeInTheDocument();
       fireEvent.click(screen.getByTitle('Sales & Orders'));
       expect(screen.getByText('Income & Collections')).toBeInTheDocument();
       expect(screen.queryByText('Customer Credit Notes')).not.toBeInTheDocument();

@@ -36,6 +36,10 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
       expect(screen.getByText(/Commercial Price & Margin Assignment/i)).toBeDefined();
     });
 
+    for (const price of screen.getAllByRole('spinbutton', { name: /new selling price for/i })) {
+      fireEvent.change(price, { target: { value: '100000' } });
+    }
+
     // Check that Post Bill & Apply Prices button is enabled and works
     const postBillBtn = screen.getByRole('button', { name: /post bill & apply prices/i });
     expect(postBillBtn.hasAttribute('disabled')).toBe(false);
@@ -158,6 +162,10 @@ describe('Vendor Bill 2-Step Guided Workflow: Costing to Pricing & Redirection P
     // Navigate to Step 2
     const continueBtn = screen.getByRole('button', { name: /continue to pricing \(step 2\)/i });
     fireEvent.click(continueBtn);
+
+    for (const price of screen.getAllByRole('spinbutton', { name: /new selling price for/i })) {
+      fireEvent.change(price, { target: { value: '100000' } });
+    }
 
     // Post bill & apply prices
     const postBillBtn = await screen.findByRole('button', { name: /post bill & apply prices/i });

@@ -1,16 +1,25 @@
-export type ExportValue = string | number | boolean | null | undefined;
+﻿export type ExportValue = string | number | boolean | null | undefined;
 
-export interface DocumentColumn<Row> {
+interface ColumnLayout {
   label: string;
-  value: (row: Row) => ExportValue;
   width?: number;
   format?: 'amount' | 'integer';
 }
 
-export interface DocumentTable {
-  title: string;
-  columns: readonly Omit<DocumentColumn<never>, 'value'>[];
+export interface DocumentColumn<Row> extends ColumnLayout {
+  value: (row: Row) => ExportValue;
+  pdf?: false | Partial<ColumnLayout & { value: (row: Row) => ExportValue }>;
+}
+
+type TableContent = {
+  columns: readonly ColumnLayout[];
   rows: readonly (readonly ExportValue[])[];
+};
+
+export interface DocumentTable extends TableContent {
+  title: string;
+  pdf?: TableContent;
+  emphasizeRows?: readonly number[];
 }
 
 export interface ExportDocument {
@@ -20,6 +29,8 @@ export interface ExportDocument {
   details?: readonly (readonly [string, ExportValue])[];
   tables: readonly DocumentTable[];
   orientation?: 'portrait' | 'landscape';
+  theme?: { primary: string; soft: string };
+  pdfAmount?: { label: string; amount: number };
 }
 
 export function documentTable<Row>(
@@ -27,11 +38,20 @@ export function documentTable<Row>(
   rows: readonly Row[],
   columns: readonly DocumentColumn<Row>[],
 ): DocumentTable {
-  return {
-    title,
-    columns: columns.map(({ label, width, format }) => ({ label, width, format })),
-    rows: rows.map((row) => columns.map(({ value }) => value(row))),
-  };
+  function content(layout: readonly DocumentColumn<Row>[]): TableContent {
+    return {
+      columns: layout.map(({ label, width, format }) => ({ label, width, format })),
+      rows: rows.map((row) => layout.map(({ value }) => value(row))),
+    };
+  }
+
+  const table = { title, ...content(columns) };
+  if (!columns.some((column) => column.pdf !== undefined)) return table;
+  const pdfColumns = columns.filter(({ pdf }) => pdf !== false).map(({ pdf, ...column }) => ({
+    ...column,
+    ...(pdf || {}),
+  }));
+  return { ...table, pdf: content(pdfColumns) };
 }
 
 export const exportCompany = 'DNS Import & Export (Pvt) Ltd';

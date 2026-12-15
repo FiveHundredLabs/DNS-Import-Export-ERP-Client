@@ -45,6 +45,7 @@ export interface StockBatchItem {
   unitCost: number;
   sellingPrice: number;
   minFloorPricePercentage: number;
+  minimumFloorPrice?: number;
   initialQuantity: number;
   availableQuantity: number;
   status: 'ACTIVE' | 'HOLD' | 'DEPLETED';

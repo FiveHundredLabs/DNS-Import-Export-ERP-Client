@@ -14,7 +14,6 @@ import {
   AlertTriangle,
   Receipt,
   X,
-  Printer,
   TrendingUp,
   Banknote,
   CreditCard,
@@ -22,6 +21,8 @@ import {
   Store,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
+import { DocumentExportActions } from '../../components/common/DocumentExportActions';
+import { posShiftDocument } from './posExportDocuments';
 import { Badge } from '../../components/ui/badge';
 
 export function POSSessionsPage() {
@@ -39,10 +40,6 @@ export function POSSessionsPage() {
     } finally {
       setLoadingSummary(false);
     }
-  };
-
-  const printSummary = () => {
-    window.print();
   };
 
   return (
@@ -401,10 +398,7 @@ export function POSSessionsPage() {
               <Button variant="outline" size="sm" onClick={() => setSelectedSessionSummary(null)}>
                 Close
               </Button>
-              <Button size="sm" onClick={printSummary} className="bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-1.5">
-                <Printer className="h-4 w-4" />
-                Print Shift Report
-              </Button>
+              <DocumentExportActions formats={['print', 'pdf']} load={() => posShiftDocument(selectedSessionSummary)} />
             </div>
           </div>
         </div>

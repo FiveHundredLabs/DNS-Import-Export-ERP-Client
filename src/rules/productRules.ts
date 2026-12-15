@@ -12,6 +12,7 @@ export function validateProductData(input: {
   uomId?: string;
   barcode?: string;
   pricing: ProductPricing;
+  existingProducts?: Array<{ id?: string; name: string }>;
 }): ProductValidationResult {
   const errors: Record<string, string> = {};
 
@@ -21,6 +22,12 @@ export function validateProductData(input: {
 
   if (!input.name || input.name.trim().length < 2) {
     errors.name = 'Product name is required and must be at least 2 characters.';
+  } else {
+    const normalizedName = input.name.trim().toLowerCase();
+    const duplicate = input.existingProducts?.some(
+      (product) => product.name.trim().toLowerCase() === normalizedName,
+    );
+    if (duplicate) errors.name = 'A product with this name already exists.';
   }
 
   if (!input.categoryId) {

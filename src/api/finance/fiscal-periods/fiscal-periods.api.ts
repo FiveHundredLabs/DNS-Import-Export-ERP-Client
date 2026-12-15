@@ -1,6 +1,8 @@
-import { apiGet, apiGetPaginated, apiPost } from '../../client';
+import { apiGet, apiGetPaginated, apiPost, apiPut } from '../../client';
 import type {
   FiscalPeriod,
+  FiscalMonth,
+  FiscalMonthAutoLock,
   CreateFiscalPeriodPayload,
   LockFiscalPeriodPayload,
   ReopenFiscalPeriodPayload,
@@ -41,6 +43,27 @@ export const fiscalPeriodsApi = {
       successMessage: 'Fiscal period reopened successfully',
     });
   },
+
+  getMonthAutoLock: (signal?: AbortSignal) =>
+    apiGet<FiscalMonthAutoLock>('/finance/fiscal-periods/monthly-auto-lock', { signal, suppressErrorRedirect: true, suppressErrorToast: true }),
+
+  setMonthAutoLock: (settings: FiscalMonthAutoLock) =>
+    apiPut<FiscalMonthAutoLock>('/finance/fiscal-periods/monthly-auto-lock', settings, {
+      successMessage: 'Automatic monthly lock settings saved',
+    }),
+
+  listMonths: (id: string, signal?: AbortSignal) =>
+    apiGet<FiscalMonth[]>(`/finance/fiscal-periods/${id}/months`, { signal, suppressErrorRedirect: true }),
+
+  lockMonth: (id: string, month: string, lockReason?: string) =>
+    apiPost<Pick<FiscalMonth, 'month' | 'status'>>(
+      `/finance/fiscal-periods/${id}/months/${month}/lock`, { lockReason },
+    ),
+
+  reopenMonth: (id: string, month: string, reopenReason: string) =>
+    apiPost<Pick<FiscalMonth, 'month' | 'status'>>(
+      `/finance/fiscal-periods/${id}/months/${month}/reopen`, { reopenReason },
+    ),
 
   previewYearEndClose: (id: string, signal?: AbortSignal) =>
     apiGet<YearEndClosePreview>(`/finance/fiscal-periods/${id}/year-end-close/preview`, { signal, suppressErrorRedirect: true, suppressErrorToast: true }),

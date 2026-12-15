@@ -353,7 +353,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   // 4. Finance, Banking & Ledger Core (arranged in logical lifecycle order)
   const financeItems: SidebarItem[] = [
-    { id: 'finance-workspace', name: 'Finance Overview', path: '/finance', icon: LayoutDashboard, category: 'finance', exact: true, allowedRoles: ['FINANCE_MANAGER'] },
     { id: 'finance-my-approvals', name: 'My Approvals', path: '/finance/my-approvals', icon: CheckSquare, category: 'approvals', allowedRoles: ['FINANCE_OFFICER', 'FINANCE_MANAGER'] },
     { id: 'accounts', name: 'Chart of Accounts', path: '/finance/accounts', icon: BookOpen, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'categories', name: 'Categories Registry', path: '/finance/categories', icon: FolderTree, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
@@ -363,7 +362,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'expense-desk', name: 'Expense & Payables', path: '/finance/expense', icon: CreditCard, category: 'purchasing', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'cash-book', name: 'Cash Book & Vouchers', path: '/finance/cash-book', icon: Landmark, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'ap-bills', name: 'Vendor Bill Costing (AP)', path: '/finance/ap/bills', icon: Receipt, category: 'purchasing', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'commercial-notes', name: 'Credit & Debit Notes', path: '/finance/notes', icon: RotateCcw, category: 'finance', allowedRoles: ['FINANCE_MANAGER'] },
     { id: 'finance-suppliers', name: 'Supplier Accounts', path: '/finance/suppliers', icon: Store, category: 'purchasing', allowedRoles: ['FINANCE_MANAGER'] },
     { id: 'journal', name: 'Journal Entry Voucher', path: '/finance/journal/new', icon: Zap, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'ar-pdc', name: 'PDC Vault (1018)', path: '/finance/ar/pdc-vault', icon: Clock, category: 'sales', excludedRoles: ['MANAGER', 'DIRECTOR'] },
@@ -556,7 +554,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     if (item.path === '/finance/income' && ['/finance/receipts/new', '/finance/ar/allocate'].includes(effectivePath)) {
       return true;
     }
-    if (item.id === 'commercial-notes' && ['/finance/ar/credit-notes', '/finance/ap/debit-notes'].includes(effectivePath)) return true;
     if (item.path === '/finance/expense' && ['/finance/ap/payments/new', '/finance/ap/advances'].includes(effectivePath)) {
       return true;
     }
