@@ -16,6 +16,8 @@ export type QuotationStatus =
 export interface QuotationItem {
   id: string;
   productId: string;
+  stockBatchId?: string | null;
+  batchNumberSnapshot?: string | null;
   skuSnapshot: string;
   productNameSnapshot: string;
   uomSnapshot: string;
@@ -37,6 +39,7 @@ export interface QuotationItem {
 }
 
 export interface Quotation extends BaseEntity {
+  version?: number;
   quotationNumber: string;
   customerId: string;
   areaId?: string;
@@ -98,6 +101,7 @@ export interface QuotationFilters {
 
 export interface CreateQuotationItemInput {
   productId: string;
+  stockBatchId: string;
   quantity: number;
   requestedDiscountPercentage?: number;
 }
@@ -142,6 +146,8 @@ export interface ConvertedOrderPayload {
   discountAmount: number;
   taxAmount: number;
   totalAmount: number;
+  commercialRevision?: number;
+  requiresPriceConfirmation?: boolean;
   taxEnabled?: boolean;
   taxRatePercentage?: number;
   deliveryAddress?: string;

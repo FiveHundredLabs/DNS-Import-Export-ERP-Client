@@ -104,17 +104,15 @@ export function QuotationCreateEditPage() {
 
   const loadActiveBatchesForProduct = async (product: Product): Promise<StockBatch[]> => {
     try {
-      const res = await productsApi.getBatchPricing(product.id);
-      const activeOnly: StockBatch[] = (res.batches ?? [])
-        .filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0)
-        .map((b) => ({
+      const res = await productsApi.getOrderableBatches(product.id);
+      const activeOnly: StockBatch[] = (res.batches ?? []).map((b) => ({
           id: b.id,
           batchNumber: b.batchNumber,
           productId: product.id,
           productName: product.name,
           sku: product.sku,
-          grnId: b.grnId,
-          grnNumber: b.grnNumber,
+          grnId: '',
+          grnNumber: b.grn.grnNumber,
           warehouseId: 'WH-MAIN',
           receivedDate: b.receivedDate,
           initialQuantity: b.initialQuantity,
@@ -179,6 +177,8 @@ export function QuotationCreateEditPage() {
                 product: prod,
                 quantity: it.quantity,
                 discountPercentage: it.discountPercentage,
+                selectedBatchId: it.stockBatchId ?? undefined,
+                selectedBatchNumber: it.batchNumberSnapshot ?? undefined,
               });
             }
           }
@@ -244,27 +244,18 @@ export function QuotationCreateEditPage() {
   };
 
   const handleAddProduct = async (product: Product) => {
-    const existingIndex = items.findIndex((it) => it.product.id === product.id);
-    if (existingIndex >= 0) {
-      const updated = [...items];
-      updated[existingIndex].quantity += 1;
-      setItems(updated);
-    } else {
-      const activeBatches = await loadActiveBatchesForProduct(product);
-      const defaultBatch = activeBatches[0];
-
-      setItems([
-        ...items,
-        {
-          id: `tmp-${Date.now()}-${items.length}`,
-          product,
-          quantity: 1,
-          discountPercentage: 0,
-          selectedBatchId: defaultBatch?.id,
-          selectedBatchNumber: defaultBatch?.batchNumber,
-        },
-      ]);
-    }
+    const activeBatches = await loadActiveBatchesForProduct(product);
+    setItems([
+      ...items,
+      {
+        id: `tmp-${Date.now()}-${items.length}`,
+        product,
+        quantity: 1,
+        discountPercentage: 0,
+        selectedBatchId: undefined,
+        selectedBatchNumber: undefined,
+      },
+    ]);
   };
 
   const handleSelectBatch = (index: number, batchId: string) => {
@@ -308,7 +299,11 @@ export function QuotationCreateEditPage() {
   // Calculations & Validations per line item
   const calculatedItems = useMemo(() => {
     return items.map((it) => {
-      const unitPrice = it.product.pricing.currentSellingPrice;
+      const productBatches = liveBatchesByProduct[it.product.id] ?? [];
+      const selectedBatch = it.selectedBatchId
+        ? productBatches.find((b) => b.id === it.selectedBatchId) ?? null
+        : null;
+      const unitPrice = selectedBatch?.sellingPrice ?? 0;
       const subtotal = unitPrice * it.quantity;
       const discountRate = Math.max(0, Math.min(100, it.discountPercentage || 0));
       const discountAmount = (subtotal * discountRate) / 100;
@@ -332,10 +327,6 @@ export function QuotationCreateEditPage() {
         requiresSpecialApproval: loyaltyEval.requiresApproval,
       };
 
-      const productBatches = liveBatchesByProduct[it.product.id] ?? [];
-      const selectedBatch = it.selectedBatchId
-        ? productBatches.find((b) => b.id === it.selectedBatchId) ?? null
-        : null;
       const availableStock = selectedBatch
         ? selectedBatch.availableQuantity
         : Math.max(0, (it.product.stockOnHand ?? 0) - (it.product.damagedStock ?? 0));
@@ -400,9 +391,22 @@ export function QuotationCreateEditPage() {
 
       const itemsPayload = items.map((it) => ({
         productId: it.product.id,
+        stockBatchId: it.selectedBatchId || '',
         quantity: Math.max(1, it.quantity),
         requestedDiscountPercentage: Math.max(0, it.discountPercentage),
       }));
+
+      if (items.some((it) => !it.selectedBatchId)) {
+        setFormError('Select an eligible stock batch for every product line.');
+        setIsSubmitting(false);
+        return;
+      }
+      const lineKeys = items.map((it) => `${it.product.id}:${it.selectedBatchId}`);
+      if (new Set(lineKeys).size !== lineKeys.length) {
+        setFormError('Each product and batch combination can appear once. Combine quantities on the same batch line or choose a different batch.');
+        setIsSubmitting(false);
+        return;
+      }
 
       if (isEdit && id) {
         await updateQuotation(id, {
@@ -626,24 +630,22 @@ export function QuotationCreateEditPage() {
                           <div className="mt-1 flex items-center gap-1">
                             <Boxes className="h-3 w-3 text-primary shrink-0" />
                             <select
-                              value={it.selectedBatchId || 'DEFAULT'}
+                              value={it.selectedBatchId || ''}
                               onChange={(e) => handleSelectBatch(idx, e.target.value)}
                               className="text-[11px] h-6 px-1 py-0 bg-white border border-slate-200 rounded font-mono text-slate-800 focus:ring-1 focus:ring-primary max-w-[200px]"
                               title="Select stock batch lot"
                             >
+                              {!it.selectedBatchId && <option value="" disabled>Select batch</option>}
                               {it.productBatches.map((b) => (
                                 <option key={b.id} value={b.id}>
-                                  {b.batchNumber} ({b.warehouseId} • {b.availableQuantity} avail)
+                                  {b.batchNumber} ({b.availableQuantity} avail)
                                 </option>
                               ))}
-                              <option value="DEFAULT">
-                                Catalog Stock ({it.product.stockOnHand})
-                              </option>
                             </select>
                           </div>
                         ) : (
                           <span className="text-[10px] text-slate-400 font-mono mt-0.5 block">
-                            General Inventory
+                            No eligible batch is currently available.
                           </span>
                         )}
                       </td>

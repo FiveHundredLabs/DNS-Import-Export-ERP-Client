@@ -3,6 +3,8 @@ import type { Quotation, QuotationItem, QuotationStatus, QuotationSummary } from
 export interface ApiQuotationItem {
   id: string;
   productId: string;
+  stockBatchId?: string | null;
+  batchNumberSnapshot?: string | null;
   skuSnapshot: string;
   productNameSnapshot: string;
   uomSnapshot: string;
@@ -69,6 +71,17 @@ export interface ApiQuotation {
   _count?: { items: number };
 }
 
+export interface ApiQuotationDocumentData {
+  company: {
+    name: string;
+    address: string;
+    phone: string;
+    email: string;
+    logoUrl: string;
+  };
+  quotation: ApiQuotation;
+}
+
 export interface QuotationListParams {
   page?: number;
   pageSize?: number;
@@ -89,6 +102,7 @@ export interface CreateQuotationPayload {
   customerId: string;
   items: Array<{
     productId: string;
+    stockBatchId: string;
     quantity: number;
     requestedDiscountPercentage?: number;
   }>;
@@ -105,6 +119,7 @@ export interface CreateQuotationPayload {
 export interface UpdateQuotationPayload {
   items?: Array<{
     productId: string;
+    stockBatchId: string;
     quantity: number;
     requestedDiscountPercentage?: number;
   }>;
@@ -120,6 +135,8 @@ export interface UpdateQuotationPayload {
 }
 
 export interface ConvertQuotationPayload {
+  expectedVersion?: number;
+  batchSelections?: Array<{ quotationItemId: string; stockBatchId: string }>;
   creditDays?: number;
   deliveryDate?: string;
   poId?: string;
@@ -129,10 +146,17 @@ export interface ConvertQuotationPayload {
 
 export interface ApiQuotationSummary extends QuotationSummary {}
 
+export interface QuotationDocumentData {
+  company: ApiQuotationDocumentData['company'];
+  quotation: Quotation;
+}
+
 export function mapApiQuotationItemToQuotationItem(item: ApiQuotationItem): QuotationItem {
   return {
     id: item.id,
     productId: item.productId,
+    stockBatchId: item.stockBatchId,
+    batchNumberSnapshot: item.batchNumberSnapshot,
     skuSnapshot: item.skuSnapshot,
     productNameSnapshot: item.productNameSnapshot,
     uomSnapshot: item.uomSnapshot,
@@ -158,6 +182,7 @@ export function mapApiQuotationItemToQuotationItem(item: ApiQuotationItem): Quot
 export function mapApiQuotationToQuotation(q: ApiQuotation): Quotation {
   return {
     id: q.id,
+    version: q.version,
     quotationNumber: q.quotationNumber,
     customerId: q.customerId,
     areaId: q.areaId ?? undefined,

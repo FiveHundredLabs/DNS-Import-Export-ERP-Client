@@ -311,6 +311,7 @@ export interface CreateWarrantyClaimPayload {
   defectiveBarcode: string;
   complaintReason: string;
   replacementProductId: string;
+  replacementBatchId: string;
   notes?: string;
 }
 
@@ -333,6 +334,7 @@ export interface WarrantyClaimRecord {
   complaintDate: string;
   approvedAt: string;
   replacementProductId: string | null;
+  replacementBatchId?: string | null;
   replacementUnitId: string | null;
   replacementBarcode: string | null;
   replacementSerialNumber: string | null;

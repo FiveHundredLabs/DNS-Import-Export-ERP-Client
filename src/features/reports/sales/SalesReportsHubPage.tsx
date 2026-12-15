@@ -1,6 +1,6 @@
 import {
   TrendingUp, FileSpreadsheet, Users2, MapPin, Target, UserCheck,
-  Package, Banknote, AlertCircle, BarChart3, ShoppingBag, Store,
+  Package, Banknote, AlertCircle, BarChart3, Store, ReceiptText, HandCoins,
 } from 'lucide-react';
 import { ReportHubLayout, ReportCardDef } from '../shared/ReportSharedUI';
 
@@ -9,7 +9,7 @@ const SALES_REPORT_CARDS: ReportCardDef[] = [
     id: 'sales-summary',
     title: 'Sales Summary Report',
     category: 'Sales Overview',
-    description: 'Daily, monthly, quarterly and yearly sales totals including total revenue, delivered orders, and performance trends.',
+    description: 'B2B invoices and showroom POS sales, discounts, credit notes, refunds, and period trends.',
     path: '/reports/sales/summary',
     icon: TrendingUp,
     badge: 'Period Trends',
@@ -20,7 +20,7 @@ const SALES_REPORT_CARDS: ReportCardDef[] = [
     id: 'sales-orders',
     title: 'Sales Order Report',
     category: 'Order Management',
-    description: 'Complete order lifecycle view — created, approved, pending, dispatched, delivered, rejected and cancelled orders with status breakdown.',
+    description: 'Current sales order status and value, grouped by order creation date.',
     path: '/reports/sales/orders',
     icon: FileSpreadsheet,
     badge: 'Order Status',
@@ -31,7 +31,7 @@ const SALES_REPORT_CARDS: ReportCardDef[] = [
     id: 'rep-performance',
     title: 'Sales Rep Performance Report',
     category: 'Team Performance',
-    description: 'Sales representative-wise delivered sales, customer coverage, revenue, order counts, and individual performance comparisons.',
+    description: 'Issued invoice sales attributed to the order creator, associated returns, customer coverage, and collections.',
     path: '/reports/sales/rep-performance',
     icon: Users2,
     badge: 'Rep Analytics',
@@ -42,7 +42,7 @@ const SALES_REPORT_CARDS: ReportCardDef[] = [
     id: 'area-sales',
     title: 'Area-wise Sales Report',
     category: 'Geographic Performance',
-    description: 'Area-wise total sales, delivered orders, revenue, and performance comparisons across all distribution areas.',
+    description: 'Issued invoice totals grouped by the order creator’s current assigned area.',
     path: '/reports/sales/area',
     icon: MapPin,
     badge: 'Area Breakdown',
@@ -53,7 +53,7 @@ const SALES_REPORT_CARDS: ReportCardDef[] = [
     id: 'target-achievement',
     title: 'Sales Target Achievement Report',
     category: 'Targets & KPIs',
-    description: 'Rep-wise and area-wise assigned targets vs actual achievement, percentages, remaining targets, and monthly comparisons.',
+    description: 'Sales targets and qualifying sales from existing commission period configuration.',
     path: '/reports/sales/targets',
     icon: Target,
     badge: 'Target vs Actual',
@@ -64,7 +64,7 @@ const SALES_REPORT_CARDS: ReportCardDef[] = [
     id: 'customer-sales',
     title: 'Customer-wise Sales Report',
     category: 'Customer Analytics',
-    description: 'Customer purchase history, total purchase value, order counts, frequency, and customer-wise sales trends.',
+    description: 'Customer invoice totals, credit notes, current outstanding balances, and last invoice date.',
     path: '/reports/sales/customers',
     icon: UserCheck,
     badge: 'Customer Insights',
@@ -75,7 +75,7 @@ const SALES_REPORT_CARDS: ReportCardDef[] = [
     id: 'product-sales',
     title: 'Product-wise Sales Report',
     category: 'Product Performance',
-    description: 'Product-wise sold quantities, total sales revenue, top-selling products, and product performance comparisons.',
+    description: 'Product quantities and revenue from invoices and POS, including POS return events.',
     path: '/reports/sales/products',
     icon: Package,
     badge: 'SKU Analytics',
@@ -86,7 +86,7 @@ const SALES_REPORT_CARDS: ReportCardDef[] = [
     id: 'collections',
     title: 'Sales Collection Report',
     category: 'Collections & Payments',
-    description: 'Rep-wise, area-wise, and customer-wise collections with payment method breakdown, total collected amounts, and history.',
+    description: 'Existing collection tracking view for receipt review and collector monitoring.',
     path: '/reports/sales/collections',
     icon: Banknote,
     badge: 'Collections',
@@ -94,10 +94,32 @@ const SALES_REPORT_CARDS: ReportCardDef[] = [
     features: ['By Rep / Area / Customer', 'Payment Method Split', 'Cheque & Transfer'],
   },
   {
+    id: 'customer-payment-history',
+    title: 'Customer Payment History',
+    category: 'Collections & Payments',
+    description: 'Customer invoice payment receipts with collector, method, approval status, and references.',
+    path: '/reports/sales/customer-payments',
+    icon: ReceiptText,
+    badge: 'Payment History',
+    badgeColor: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+    features: ['Receipt History', 'Payment Method & Status', 'PDF and Excel Export'],
+  },
+  {
+    id: 'collection-targets',
+    title: 'Collection Targets vs Actual',
+    category: 'Targets & KPIs',
+    description: 'Collection targets and qualifying collections from the existing collection-based commission approach.',
+    path: '/reports/sales/collection-targets',
+    icon: HandCoins,
+    badge: 'Collections Target',
+    badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    features: ['Configured Users Only', 'Period Target vs Actual', 'Explicit Missing Configuration Notice'],
+  },
+  {
     id: 'outstanding',
     title: 'Sales Outstanding Report',
     category: 'Receivables',
-    description: 'Customer-wise unpaid invoice amounts, outstanding balances, overdue balances, credit periods and due dates.',
+    description: 'Current positive issued invoice balances with due-date aging.',
     path: '/reports/sales/outstanding',
     icon: AlertCircle,
     badge: 'Aging Analysis',
@@ -108,7 +130,7 @@ const SALES_REPORT_CARDS: ReportCardDef[] = [
     id: 'profitability',
     title: 'Sales Profitability Report',
     category: 'Profitability',
-    description: 'Product-wise revenue vs landed cost, COGS, gross profit, and gross profit margins with area and product-wise breakdown.',
+    description: 'Historical recorded landed cost and revenue with cost-coverage limitations shown explicitly.',
     path: '/reports/sales/profitability',
     icon: BarChart3,
     badge: 'Gross Margin',
@@ -119,7 +141,7 @@ const SALES_REPORT_CARDS: ReportCardDef[] = [
     id: 'showroom-sales',
     title: 'Showroom Sales Report',
     category: 'POS & Showroom',
-    description: 'Total showroom POS sales, daily revenue, transaction history, payment method breakdown (cash, card, cheque), and product-wise showroom sales.',
+    description: 'POS sale and processed-refund events with cash/card impact, filtered by event date.',
     path: '/reports/sales/showroom',
     icon: Store,
     badge: 'POS Showroom',
@@ -133,7 +155,7 @@ export function SalesReportsHubPage() {
     <ReportHubLayout
       title="Sales Reports"
       subtitle="Comprehensive sales analytics — orders, rep performance, collections, profitability, and showroom POS."
-      badgeLabel="11 Reports"
+      badgeLabel="13 Reports"
       cards={SALES_REPORT_CARDS}
       searchPlaceholder="Search sales reports by title or category..."
       countLabel="Sales Reports"

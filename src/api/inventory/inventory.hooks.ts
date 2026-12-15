@@ -24,6 +24,8 @@ import type {
   ProductInventoryDetailsResponse,
   ListSupplierReturnsParams,
   PaginatedSupplierReturnsResponse,
+  StockBalanceSummary,
+  StockValuationResponse,
 } from './inventory.types';
 
 export const inventoryQueryKeys = {
@@ -31,12 +33,17 @@ export const inventoryQueryKeys = {
   balances: () => [...inventoryQueryKeys.all, 'balances'] as const,
   balancesList: (params?: ListStockBalancesParams) =>
     [...inventoryQueryKeys.balances(), params] as const,
+  summary: (params?: Omit<ListStockBalancesParams, 'page' | 'pageSize' | 'lowStockOnly'>) =>
+    [...inventoryQueryKeys.balances(), 'summary', params] as const,
+  valuation: (params?: ListStockBalancesParams) => [...inventoryQueryKeys.all, 'valuation', params] as const,
   balanceDetail: (productId: string) =>
     [...inventoryQueryKeys.balances(), productId] as const,
-  productDetails: (productId: string) =>
-    [...inventoryQueryKeys.all, 'product-details', productId] as const,
+  productDetails: (productId: string, page?: number) =>
+    [...inventoryQueryKeys.all, 'product-details', productId, page] as const,
   availableUnits: (productId: string, params?: ListAvailableInventoryUnitsParams) =>
     [...inventoryQueryKeys.all, 'available-units', productId, params] as const,
+  inHouseUnits: (productId: string, params?: ListAvailableInventoryUnitsParams) =>
+    [...inventoryQueryKeys.all, 'in-house-units', productId, params] as const,
   movements: () => [...inventoryQueryKeys.all, 'movements'] as const,
   movementsList: (params?: ListStockMovementsParams) =>
     [...inventoryQueryKeys.movements(), params] as const,
@@ -52,13 +59,35 @@ export const inventoryQueryKeys = {
     [...inventoryQueryKeys.all, 'scrap-off-units', productId, params] as const,
 };
 
+export function useStockBalanceSummary(
+  params: Omit<ListStockBalancesParams, 'page' | 'pageSize' | 'lowStockOnly'> = {},
+): UseQueryResult<StockBalanceSummary, Error> {
+  return useQuery({
+    queryKey: inventoryQueryKeys.summary(params),
+    queryFn: ({ signal }) => inventoryApi.getStockBalanceSummary(params, signal),
+    staleTime: 15_000,
+    gcTime: 300_000,
+  });
+}
+
+export function useStockValuation(params: ListStockBalancesParams = {}) : UseQueryResult<StockValuationResponse, Error> {
+  return useQuery({
+    queryKey: inventoryQueryKeys.valuation(params),
+    queryFn: ({ signal }) => inventoryApi.getStockValuation(params, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+    gcTime: 300_000,
+  });
+}
+
 export function useProductInventoryDetails(
   productId: string | undefined,
+  page = 1,
   enabled = true,
 ): UseQueryResult<ProductInventoryDetailsResponse, Error> {
   return useQuery({
-    queryKey: inventoryQueryKeys.productDetails(productId ?? ''),
-    queryFn: ({ signal }) => inventoryApi.getProductInventoryDetails(productId!, signal),
+    queryKey: inventoryQueryKeys.productDetails(productId ?? '', page),
+    queryFn: ({ signal }) => inventoryApi.getProductInventoryDetails(productId!, page, 20, signal),
     enabled: Boolean(productId) && enabled,
     staleTime: 15_000,
     gcTime: 300_000,
@@ -74,6 +103,35 @@ export function useAvailableInventoryUnits(
     queryKey: inventoryQueryKeys.availableUnits(productId ?? '', params),
     queryFn: ({ signal }) => inventoryApi.getAvailableUnits(productId!, params, signal),
     enabled: Boolean(productId) && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    gcTime: 300_000,
+  });
+}
+
+export function useInHouseInventoryUnits(
+  productId: string | undefined,
+  params: ListAvailableInventoryUnitsParams = {},
+  enabled = true,
+): UseQueryResult<PaginatedAvailableInventoryUnitsResponse, Error> {
+  return useQuery({
+    queryKey: inventoryQueryKeys.inHouseUnits(productId ?? '', params),
+    queryFn: ({ signal }) => inventoryApi.getInHouseUnits(productId!, params, signal),
+    enabled: Boolean(productId) && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    gcTime: 300_000,
+  });
+}
+
+export function useInventoryUnitIdentifiers(
+  params: ListAvailableInventoryUnitsParams = {},
+  enabled = true,
+): UseQueryResult<PaginatedAvailableInventoryUnitsResponse, Error> {
+  return useQuery({
+    queryKey: inventoryQueryKeys.inHouseUnits('all', params),
+    queryFn: ({ signal }) => inventoryApi.getInHouseUnits(undefined, params, signal),
+    enabled,
     placeholderData: keepPreviousData,
     staleTime: 15_000,
     gcTime: 300_000,

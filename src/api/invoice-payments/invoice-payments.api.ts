@@ -6,6 +6,7 @@ import type {
   CollectionSummaryResponse,
   FinanceHandoverPage,
   FinanceRecipient,
+  InvoicePaymentActorSummary,
   InvoicePaymentStatus,
   InvoicePaymentQueryParams,
   InvoicePaymentRecord,
@@ -55,10 +56,18 @@ export const invoicePaymentsApi = {
     page: number,
     status?: InvoicePaymentStatus,
     signal?: AbortSignal,
+    handoverNumber?: string,
+    collectedBy?: string,
   ) => apiGet<FinanceHandoverPage>('/invoice-payments/finance-handovers', {
-    params: { page, status },
+    params: { page, status, handoverNumber, collectedBy },
     signal,
   }),
+
+  listFinanceHandoverCollectors: (signal?: AbortSignal) =>
+    apiGet<Pick<InvoicePaymentActorSummary, 'id' | 'fullName'>[]>('/invoice-payments/finance-handover-collectors', {
+      signal,
+      suppressErrorToast: true,
+    }),
 
   getById: async (id: string, signal?: AbortSignal): Promise<InvoicePaymentRecord> => {
     return apiGet<InvoicePaymentRecord>(`/invoice-payments/${encodeURIComponent(id)}`, { signal });

@@ -29,6 +29,7 @@ import { useUsers } from "../../hooks/useUsers";
 import { useAreas } from "../../hooks/useAreas";
 import { rolesApi } from "../../api/roles/roles.api";
 import { Role } from "../../api/roles/roles.types";
+import { usersApi } from "../../api/users/users.api";
 import {
   CreateUserPayload,
   UpdateUserPayload,
@@ -60,6 +61,11 @@ function isAreaApplicableRole(roleCode?: string): boolean {
   if (!roleCode) return false;
   const normalized = roleCode.toUpperCase().replace(/\s+/g, "_");
   return normalized === "SALES_REP" || normalized === "AREA_MANAGER";
+}
+
+function isCashierRole(roleCode?: string): boolean {
+  const normalized = roleCode?.toUpperCase();
+  return normalized === 'SHOWROOM_CASHIER' || normalized === 'CASHIER';
 }
 
 const DEFAULT_ASSIGNABLE_ROLES: Role[] = [
@@ -191,6 +197,7 @@ export function TeamListPage() {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCheckingCashierPrerequisite, setIsCheckingCashierPrerequisite] = useState(false);
 
   // Edit form state
   const [editForm, setEditForm] = useState({
@@ -220,6 +227,21 @@ export function TeamListPage() {
       (a) => (a.status || "ACTIVE") === "ACTIVE" || a.id === quickAreaId,
     );
   }, [areas, quickAreaId]);
+
+  const verifyShowroomManagerExists = useCallback(async (): Promise<boolean> => {
+    try {
+      const response = await usersApi.listUsers({ roleCode: 'SHOWROOM_MANAGER', page: 1, pageSize: 1 });
+      const existingCount = response.meta?.total ?? response.data?.length ?? 0;
+      if (existingCount < 1) {
+        toast.error('Create a Showroom Manager account before creating a Cashier account.');
+        return false;
+      }
+      return true;
+    } catch {
+      toast.error('Could not verify whether a Showroom Manager exists. Refresh and try again before creating a Cashier account.');
+      return false;
+    }
+  }, []);
 
   // Check which active user with role AREA_MANAGER is currently assigned to each area
   const getAreaManagerOccupant = useCallback(
@@ -314,6 +336,7 @@ export function TeamListPage() {
       joinedDate: new Date().toISOString().split("T")[0],
     });
     setShowPassword(false);
+    setIsCheckingCashierPrerequisite(false);
     setIsCreateModalOpen(true);
   };
 
@@ -342,6 +365,10 @@ export function TeamListPage() {
 
     setIsSubmitting(true);
     try {
+      if (isCashierRole(selectedCreateRole?.code) && !(await verifyShowroomManagerExists())) {
+        return;
+      }
+
       const payload: CreateUserPayload = {
         fullName: createForm.fullName.trim(),
         displayName:
@@ -395,6 +422,20 @@ export function TeamListPage() {
   const handleEditSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedUser) return;
+    const rawUser = rawUsers.find((r) => r.id === selectedUser.id);
+    const originalRoleId =
+      (typeof rawUser?.role === "object" && rawUser.role ? rawUser.role.id : rawUser?.roleId) ||
+      selectedUser.roleId ||
+      "";
+    const selectedEditRole = assignableRoles.find((role) => role.id === editForm.roleId);
+    if (editForm.roleId !== originalRoleId && isCashierRole(selectedEditRole?.code)) {
+      setIsCheckingCashierPrerequisite(true);
+      try {
+        if (!(await verifyShowroomManagerExists())) return;
+      } finally {
+        setIsCheckingCashierPrerequisite(false);
+      }
+    }
     const isEditingAM = ((typeof selectedUser.role === 'object' && selectedUser.role ? (selectedUser.role as any).code : selectedUser.role) === 'AREA_MANAGER' || (selectedUser as any).roleCode === 'AREA_MANAGER');
     if (isEditingAM && editForm.areaId && editForm.areaId !== selectedUser.areaId) {
       const occupant = getAreaManagerOccupant(editForm.areaId, selectedUser.id);
@@ -406,7 +447,6 @@ export function TeamListPage() {
 
     setIsSubmitting(true);
     try {
-      const rawUser = rawUsers.find((r) => r.id === selectedUser.id);
       const updatedAt =
         rawUser?.updatedAt ||
         selectedUser.updatedAt ||
@@ -423,10 +463,6 @@ export function TeamListPage() {
       };
 
       const updatedUser = await updateUser(selectedUser.id, payload);
-      const originalRoleId =
-        (typeof rawUser?.role === "object" && rawUser.role ? rawUser.role.id : rawUser?.roleId) ||
-        selectedUser.roleId ||
-        "";
       if (
         editForm.roleId &&
         editForm.roleId !== originalRoleId &&
@@ -696,6 +732,7 @@ export function TeamListPage() {
             ) : (
               filteredUsers.map((user) => {
                 const isSalesRepOrAreaMgr = isAreaApplicableRole(user.role);
+                const isSeededDirectorAdmin = user.role === "DIRECTOR";
                 const roleBadgeClass = getRoleBadgeClasses(user.role);
                 const formattedRole = user.role.replace(/_/g, " ");
 
@@ -796,42 +833,46 @@ export function TeamListPage() {
                           <Edit3 className="h-3.5 w-3.5" />
                         </Button>
 
-                        {/* Toggle Status (Active / Inactive) */}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleToggleStatus(user)}
-                          title={
-                            user.isActive
-                              ? "Deactivate Account"
-                              : "Activate Account"
-                          }
-                          className={`h-8 w-8 ${
-                            user.isActive
-                              ? "text-slate-400 hover:text-amber-600 hover:bg-amber-50"
-                              : "text-slate-400 hover:text-emerald-600 hover:bg-emerald-50"
-                          }`}
-                        >
-                          {user.isActive ? (
-                            <XCircle className="h-3.5 w-3.5" />
-                          ) : (
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                          )}
-                        </Button>
+                        {!isSeededDirectorAdmin && (
+                          <>
+                            {/* Toggle Status (Active / Inactive) */}
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleToggleStatus(user)}
+                              title={
+                                user.isActive
+                                  ? "Deactivate Account"
+                                  : "Activate Account"
+                              }
+                              className={`h-8 w-8 ${
+                                user.isActive
+                                  ? "text-slate-400 hover:text-amber-600 hover:bg-amber-50"
+                                  : "text-slate-400 hover:text-emerald-600 hover:bg-emerald-50"
+                              }`}
+                            >
+                              {user.isActive ? (
+                                <XCircle className="h-3.5 w-3.5" />
+                              ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
 
-                        {/* Soft Delete User */}
-                        <ConfirmButton
-                          variant="ghost"
-                          size="icon"
-                          confirmTitle="Delete User Account?"
-                          confirmMessage={`Are you sure you want to deactivate and remove ${user.name}? This will revoke all active sessions.`}
-                          confirmLabel="Delete User"
-                          confirmVariant="destructive"
-                          onConfirm={() => handleDeleteUser(user.id, user.name)}
-                          className="h-8 w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </ConfirmButton>
+                            {/* Soft Delete User */}
+                            <ConfirmButton
+                              variant="ghost"
+                              size="icon"
+                              confirmTitle="Delete User Account?"
+                              confirmMessage={`Are you sure you want to deactivate and remove ${user.name}? This will revoke all active sessions.`}
+                              confirmLabel="Delete User"
+                              confirmVariant="destructive"
+                              onConfirm={() => handleDeleteUser(user.id, user.name)}
+                              className="h-8 w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </ConfirmButton>
+                          </>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -965,12 +1006,22 @@ export function TeamListPage() {
                   System Role *
                 </label>
                 <Select
+                  aria-label="System Role"
                   value={createForm.roleId}
-                  onChange={(e) => {
+                  disabled={isCheckingCashierPrerequisite || isSubmitting}
+                  onChange={async (e) => {
                     const newRoleId = e.target.value;
                     const r = assignableRoles.find(
                       (role) => role.id === newRoleId,
                     );
+                    if (isCashierRole(r?.code)) {
+                      setIsCheckingCashierPrerequisite(true);
+                      try {
+                        if (!(await verifyShowroomManagerExists())) return;
+                      } finally {
+                        setIsCheckingCashierPrerequisite(false);
+                      }
+                    }
                     const isArea = isAreaApplicableRole(r?.code);
                     setCreateForm((prev) => ({
                       ...prev,
@@ -986,6 +1037,11 @@ export function TeamListPage() {
                     </option>
                   ))}
                 </Select>
+                {isCheckingCashierPrerequisite && (
+                  <p className="text-[11px] text-slate-500" role="status">
+                    Checking Showroom Manager availability…
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1">
@@ -1046,14 +1102,14 @@ export function TeamListPage() {
                 type="button"
                 variant="outline"
                 onClick={() => setIsCreateModalOpen(false)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isCheckingCashierPrerequisite}
               >
                 Cancel
               </Button>
               <Button
                 type="button"
                 onClick={handleCreateSubmit}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isCheckingCashierPrerequisite}
                 className="bg-blue-600 hover:bg-blue-700 text-white font-semibold"
               >
                 {isSubmitting ? "Creating User..." : "Create User"}
@@ -1125,10 +1181,22 @@ export function TeamListPage() {
                   Role
                 </label>
                 <Select
+                  aria-label="User role"
                   value={editForm.roleId}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, roleId: e.target.value })
-                  }
+                  disabled={isCheckingCashierPrerequisite || isSubmitting}
+                  onChange={async (e) => {
+                    const nextRoleId = e.target.value;
+                    const nextRole = assignableRoles.find((role) => role.id === nextRoleId);
+                    if (nextRoleId !== editForm.roleId && isCashierRole(nextRole?.code)) {
+                      setIsCheckingCashierPrerequisite(true);
+                      try {
+                        if (!(await verifyShowroomManagerExists())) return;
+                      } finally {
+                        setIsCheckingCashierPrerequisite(false);
+                      }
+                    }
+                    setEditForm((previous) => ({ ...previous, roleId: nextRoleId }));
+                  }}
                   className="h-9 text-sm bg-white"
                 >
                   {!assignableRoles.some((r) => r.id === editForm.roleId) && editForm.roleId && (
@@ -1140,6 +1208,11 @@ export function TeamListPage() {
                     </option>
                   ))}
                 </Select>
+                {isCheckingCashierPrerequisite && (
+                  <p className="text-[11px] text-slate-500" role="status">
+                    Checking Showroom Manager availability…
+                  </p>
+                )}
               </div>
             )}
 
@@ -1182,13 +1255,13 @@ export function TeamListPage() {
                 type="button"
                 variant="outline"
                 onClick={() => setIsEditModalOpen(false)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isCheckingCashierPrerequisite}
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || isCheckingCashierPrerequisite}
                 className="bg-blue-600 hover:bg-blue-700 text-white font-semibold"
               >
                 {isSubmitting ? "Saving..." : "Save Changes"}

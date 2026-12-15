@@ -324,7 +324,7 @@ describe('Stock Roles: Approval Confirmation Popups & Reports Deduplication', ()
       // ConfirmDialog appears
       await waitFor(() => {
         expect(screen.getByRole('heading', { name: /Approve Physical Inbound Verification/i })).toBeInTheDocument();
-        expect(screen.getByText(/This will forward the GRN directly to Finance for approval and landed costing/i)).toBeInTheDocument();
+        expect(screen.getByText(/This forwards the GRN to Finance for landed costing/i)).toBeInTheDocument();
       });
 
       // Confirm in dialog

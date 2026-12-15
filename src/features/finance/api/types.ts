@@ -1,3 +1,5 @@
+import type { JournalSourceDetail } from '../../../api/finance/journals/journals.types';
+
 import { z } from 'zod';
 
 export type AccountClass = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
@@ -199,6 +201,7 @@ export interface JournalEntry {
   date: string;
   description: string;
   reference?: string;
+  sourceDetails?: JournalSourceDetail[];
   source: JournalSource;
   status: JournalEntryStatus;
   lines: JournalLine[];
@@ -338,6 +341,7 @@ export interface GeneralLedgerTransaction {
   date: string;
   description: string;
   reference?: string;
+  sourceDetails?: JournalSourceDetail[];
   source: JournalSource;
   debit: number;
   credit: number;
@@ -349,6 +353,7 @@ export interface GeneralLedgerAccountReport {
   dateRange: { start: string; end: string };
   openingBalance: number;
   transactions: GeneralLedgerTransaction[];
+  pagination?: { page: number; total: number; pageSize: number };
   closingBalance: number;
   totalDebits: number;
   totalCredits: number;
@@ -383,7 +388,9 @@ export interface VatPurchaseTransaction {
 export interface VatReport {
   dateRange: { start: string; end: string };
   taxableSales: number;
-  vatCollected: number; // 18%
+  vatCollected: number;
+  outputVat?: { accountCode: string; credits: number; debits: number };
+  inputVat?: { accountCode: string; debits: number; credits: number };
   vatPaidOnPurchases: number;
   netVatPayable: number;
   transactions: VatSalesTransaction[];

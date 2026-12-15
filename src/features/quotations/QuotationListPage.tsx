@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useQuotations } from '../../hooks/useQuotations';
 import { useAuth } from '../../hooks/useAuth';
@@ -27,7 +28,9 @@ import { StatCard } from '../../components/common/StatCard';
 import { PageHeader } from '../../components';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { whatsAppService } from '../../services/WhatsAppService';
-import { printerService } from '../../services/PrinterService';
+import { quotationsApi } from '../../api/quotations/quotations.api';
+import type { QuotationDocumentData } from '../../api/quotations/quotations.types';
+import { QuotationPrintDocument, printQuotationDocument } from './QuotationPrintDocument';
 import {
   FileSpreadsheet,
   Plus,
@@ -81,6 +84,17 @@ export function QuotationListPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [convertingId, setConvertingId] = useState<string | null>(null);
   const [convertingQuotation, setConvertingQuotation] = useState<Quotation | null>(null);
+  const [printData, setPrintData] = useState<QuotationDocumentData | null>(null);
+
+  const handlePrintQuotation = async (quotation: Quotation) => {
+    try {
+      const documentData = await quotationsApi.getDocumentData(quotation.id);
+      flushSync(() => setPrintData(documentData));
+      await printQuotationDocument();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Quotation document could not be loaded for printing.');
+    }
+  };
 
   const handleConvertToOrder = async (q: Quotation) => {
     try {
@@ -404,7 +418,7 @@ export function QuotationListPage() {
                           size="sm"
                           onClick={(e) => {
                             e.stopPropagation();
-                            printerService.printQuotation(q);
+                            void handlePrintQuotation(q);
                           }}
                           className="h-8 px-2 text-xs text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                           title="Print Quotation"
@@ -523,7 +537,7 @@ export function QuotationListPage() {
                               size="icon-sm"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                printerService.printQuotation(q);
+                                void handlePrintQuotation(q);
                               }}
                               className="text-slate-600 hover:bg-slate-100"
                               title="Print Quotation"
@@ -597,11 +611,18 @@ export function QuotationListPage() {
               customerNameSnapshot: convertingQuotation.customerNameSnapshot,
               salesRepId: convertingQuotation.salesRepId,
               salesRepNameSnapshot: convertingQuotation.salesRepNameSnapshot,
-              items: convertingQuotation.items,
+              items: convertingQuotation.items.map((item, index) => ({
+                ...item,
+                unitPriceSnapshot: order.items?.[index]?.unitPriceSnapshot ?? item.unitPriceSnapshot,
+                stockBatchId: order.items?.[index]?.stockBatchId ?? item.stockBatchId,
+                batchNumberSnapshot: order.items?.[index]?.batchNumberSnapshot ?? item.batchNumberSnapshot,
+              })),
               subtotal: convertingQuotation.subtotal,
               discountAmount: convertingQuotation.discountAmount,
               taxAmount: convertingQuotation.taxAmount,
-              totalAmount: convertingQuotation.totalAmount,
+              totalAmount: order.totalAmount,
+              commercialRevision: order.commercialRevision,
+              requiresPriceConfirmation: order.requiresPriceConfirmation,
               taxEnabled: convertingQuotation.taxEnabled,
               taxRatePercentage: convertingQuotation.taxRatePercentage,
               deliveryAddress: details.deliveryAddress,
@@ -612,6 +633,7 @@ export function QuotationListPage() {
           }}
         />
       )}
+      {printData && <QuotationPrintDocument data={printData} />}
     </div>
   );
 }

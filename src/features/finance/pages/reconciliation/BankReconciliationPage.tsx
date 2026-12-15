@@ -1,5 +1,5 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { extractErrorMessage } from '../../../../api/client';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
@@ -35,7 +35,6 @@ import {
   Plus,
   ArrowRight,
   ShieldCheck,
-  RotateCcw,
   Sparkles,
   Lock,
   FileText,
@@ -65,7 +64,6 @@ export interface BankStatementTransaction {
 }
 
 export function BankReconciliationPage() {
-  const navigate = useNavigate();
   const {
     accounts,
     fetchAccounts,
@@ -287,13 +285,21 @@ export function BankReconciliationPage() {
     }
   };
 
+  const offsetAccounts = accounts.filter((account) =>
+    account.isActive && account.id !== selectedAccountId &&
+    (adjustmentDirection === 'PAYMENT'
+      ? account.accountClass === 'EXPENSE' || account.accountClass === 'LIABILITY'
+      : account.accountClass === 'INCOME' || account.accountClass === 'ASSET'),
+  );
+  const validOffset = offsetAccounts.some((account) => account.id === offsetAccountId);
+
   const handleSaveAdjustment = async () => {
     if (
       !workspace.data ||
       busy ||
       adjustmentAmount <= 0 ||
       adjustmentDescription.trim().length < 3 ||
-      !offsetAccountId
+      !validOffset
     )
       return;
     try {
@@ -333,7 +339,7 @@ export function BankReconciliationPage() {
       if (manualTypeFilter === 'DEPOSITS' && tx.debit <= 0) return false;
       if (manualTypeFilter === 'PAYMENTS' && tx.credit <= 0) return false;
       if (systemSearch.trim()) {
-        const query = systemSearch.toLowerCase();
+        const query = systemSearch.trim().toLowerCase();
         return (
           tx.reference.toLowerCase().includes(query) ||
           tx.description.toLowerCase().includes(query) ||
@@ -353,17 +359,11 @@ export function BankReconciliationPage() {
           { label: 'Finance', href: '/finance' },
           { label: 'Bank Reconciliation' },
         ]}
-        onBack={() => navigate('/finance')}
-        badge={
-          <Badge
-            variant="outline"
-            className="bg-primary/10 text-primary border-primary/20 text-xs"
-          >
-            Phase 4 Treasury & Audit Control
-          </Badge>
-        }
+        onBack={isWorkspaceActive ? () => setActiveSessionId('') : undefined}
+        backUrl="/finance"
+        backLabel={isWorkspaceActive ? 'setup' : 'Finance Overview'}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -374,17 +374,6 @@ export function BankReconciliationPage() {
               <span>Audit History</span>
             </Button>
 
-            {isWorkspaceActive && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setActiveSessionId('')}
-                className="text-xs h-8 gap-1.5 font-medium border-border"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Back to setup</span>
-              </Button>
-            )}
           </div>
         }
       />
@@ -487,7 +476,7 @@ export function BankReconciliationPage() {
               </div>
               <div className="text-[11px] text-slate-500 truncate mt-0.5">
                 {isWorkspaceActive && isReconciled
-                  ? 'Balanced 0.00 • Lock Period'
+                  ? 'Balanced 0.00 · Ready to finalize'
                   : 'Bank Fees / Interest & Close'}
               </div>
             </div>
@@ -514,7 +503,7 @@ export function BankReconciliationPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge
                 variant="outline"
                 className="bg-emerald-50 text-emerald-800 border-emerald-200 text-xs py-1 px-2.5 flex items-center gap-1.5"
@@ -525,9 +514,14 @@ export function BankReconciliationPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             {/* Statement details */}
-            <div className="lg:col-span-7 space-y-5">
+            <div className="xl:col-span-7 space-y-5">
+              {!loading && !accountsError && bankAccounts.length === 0 && (
+                <FinanceEmptyState title="No bank accounts available" compact>
+                  Configure a bank account in Chart of Accounts to start a reconciliation.
+                </FinanceEmptyState>
+              )}
               {/* Bank Account dropdown */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -617,10 +611,10 @@ export function BankReconciliationPage() {
             </div>
 
             {/* Right Column (5 cols): Locked Prior Balance Card */}
-            <div className="lg:col-span-5 space-y-4">
+            <div className="xl:col-span-5 space-y-4">
               <div className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3.5 h-full flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex flex-wrap items-center justify-between mb-2">
                     <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                       <Lock className="h-3.5 w-3.5 text-amber-600" />
                       Locked Prior Balance (Beginning Balance)
@@ -707,7 +701,7 @@ export function BankReconciliationPage() {
           )}
           {/* Header Status Bar */}
           <Card className="p-4 border-slate-200 bg-slate-50 shadow-xs">
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-xs">
+            <div className="finance-metrics gap-3 text-xs">
               {/* Beginning Balance */}
               <div>
                 <span className="text-slate-400 block text-[10.5px] font-semibold uppercase flex items-center gap-1">
@@ -776,7 +770,7 @@ export function BankReconciliationPage() {
             {/* Right Cluster: Adjustments & Completion */}
             <div className="flex flex-wrap items-center gap-2">
               {/* Direct Debit vs Credit Adjustment Action Buttons */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {/* 1. Deposit / Money In (DEBIT Bank) */}
                 <Button
                   size="sm"
@@ -784,6 +778,9 @@ export function BankReconciliationPage() {
                   onClick={() => {
                     setAdjustmentDirection('DEPOSIT');
                     setAdjustmentType('DIRECT_DEPOSIT');
+                    setAdjustmentAmount(0);
+                    setAdjustmentDescription('');
+                    setOffsetAccountId('');
                     setIsAdjustmentModalOpen(true);
                   }}
                   className="gap-1.5 text-xs text-emerald-800 bg-emerald-50 border-emerald-300 hover:bg-emerald-100 h-8 font-semibold shadow-2xs"
@@ -818,7 +815,10 @@ export function BankReconciliationPage() {
                     onClick={() => {
                       setAdjustmentDirection('PAYMENT');
                       setAdjustmentType('FEE');
-                      setIsAdjustmentModalOpen(true);
+                      setAdjustmentAmount(0);
+                    setAdjustmentDescription('');
+                    setOffsetAccountId('');
+                    setIsAdjustmentModalOpen(true);
                     }}
                     className="gap-1.5 text-xs text-amber-900 bg-amber-50 border-amber-300 hover:bg-amber-100 h-8 font-semibold shadow-2xs"
                   >
@@ -829,7 +829,7 @@ export function BankReconciliationPage() {
               </div>
 
               {/* Completion Action Button: Strictly disabled unless Difference === 0.00 */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <DoubleEntryHoverBadge
                   lines={[
                     {
@@ -905,7 +905,7 @@ export function BankReconciliationPage() {
             {/* Table Subheader & Filters */}
             <div className="p-3.5 bg-white border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-sm text-slate-900">
                     System Records (GL {selectedBankAccount?.code}) — Manual
                     Statement Verification
@@ -1042,7 +1042,7 @@ export function BankReconciliationPage() {
                     className="text-xs h-7 px-2 text-slate-500 hover:text-slate-800"
                   >
                     <Square className="h-3.5 w-3.5 mr-1" />
-                    <span>Unmark</span>
+                    <span>Unmark All Visible</span>
                   </Button>
                 </div>
               </div>
@@ -1113,7 +1113,7 @@ export function BankReconciliationPage() {
                           {formatDate(tx.date)}
                         </td>
                         <td className="px-4 py-3 font-mono font-bold text-slate-900 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span>{tx.reference}</span>
                           </div>
                         </td>
@@ -1173,9 +1173,7 @@ export function BankReconciliationPage() {
                       <td
                         colSpan={8}
                         className="px-4 py-10 text-center text-xs text-slate-400"
-                      >
-                        No transactions found matching your criteria.
-                      </td>
+                      ><FinanceEmptyState title="No transactions found matching your criteria" compact /></td>
                     </tr>
                   )}
                 </tbody>
@@ -1183,7 +1181,7 @@ export function BankReconciliationPage() {
             </div>
 
             {/* Comprehensive Bank Reconciliation Statement Breakdown Footer */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-slate-50 border-t border-slate-200 text-xs">
+            <div className="finance-metrics gap-4 p-4 bg-slate-50 border-t border-slate-200 text-xs">
               <div>
                 <span className="text-slate-400 block text-[10px] font-semibold uppercase">
                   Bank Statement Ending Target
@@ -1274,6 +1272,7 @@ export function BankReconciliationPage() {
                     adjustmentType === 'DIRECT_PAYMENT'
                   ) {
                     setAdjustmentType('DIRECT_DEPOSIT');
+                    setOffsetAccountId('');
                   }
                 }}
                 className={`p-3 rounded-xl border text-left transition-all ${
@@ -1282,7 +1281,7 @@ export function BankReconciliationPage() {
                     : 'bg-white border-slate-200 hover:bg-slate-50 opacity-70 hover:opacity-100'
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <div
                     className={`p-1.5 rounded-lg ${
                       adjustmentDirection === 'DEPOSIT'
@@ -1317,6 +1316,7 @@ export function BankReconciliationPage() {
                     adjustmentType === 'INTEREST'
                   ) {
                     setAdjustmentType('FEE');
+                    setOffsetAccountId('');
                   }
                 }}
                 className={`p-3 rounded-xl border text-left transition-all ${
@@ -1325,7 +1325,7 @@ export function BankReconciliationPage() {
                     : 'bg-white border-slate-200 hover:bg-slate-50 opacity-70 hover:opacity-100'
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <div
                     className={`p-1.5 rounded-lg ${
                       adjustmentDirection === 'PAYMENT'
@@ -1363,6 +1363,7 @@ export function BankReconciliationPage() {
                 onChange={(e) => {
                   const val = e.target.value as any;
                   setAdjustmentType(val);
+                  setOffsetAccountId('');
                   if (val === 'FEE' || val === 'DIRECT_PAYMENT') {
                     setAdjustmentDirection('PAYMENT');
                   } else {
@@ -1412,20 +1413,11 @@ export function BankReconciliationPage() {
               className="h-9 text-xs"
             >
               <option value="choose-offset-account" disabled>Select an offset account</option>
-              {accounts
-                .filter((a) => a.id !== selectedAccountId)
-                .filter((a) =>
-                  adjustmentType === 'FEE' ||
-                  adjustmentType === 'DIRECT_PAYMENT'
-                    ? a.accountClass === 'EXPENSE' ||
-                      a.accountClass === 'LIABILITY'
-                    : a.accountClass === 'INCOME' || a.accountClass === 'ASSET',
-                )
-                .map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.code} - {a.name} ({a.accountClass})
-                  </option>
-                ))}
+              {offsetAccounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.code} - {account.name} ({account.accountClass})
+                </option>
+              ))}
             </Select>
           </div>
 
@@ -1443,7 +1435,7 @@ export function BankReconciliationPage() {
           </div>
         </div>
 
-        <DialogFooter className="flex items-center justify-between sm:justify-between w-full">
+        <DialogFooter className="flex flex-wrap items-center justify-between sm:justify-between w-full">
           <Button
             variant="outline"
             size="sm"
@@ -1451,7 +1443,7 @@ export function BankReconciliationPage() {
           >
             Cancel
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <DoubleEntryHoverBadge
               lines={
                 adjustmentType === 'FEE' || adjustmentType === 'DIRECT_PAYMENT'
@@ -1502,7 +1494,7 @@ export function BankReconciliationPage() {
               disabled={
                 adjustmentAmount <= 0 ||
                 adjustmentDescription.trim().length < 3 ||
-                !offsetAccountId ||
+                !validOffset ||
                 busy ||
                 !workspace.data
               }
@@ -1530,16 +1522,16 @@ export function BankReconciliationPage() {
         </DialogHeader>
 
         <div className="py-2 space-y-3 text-xs max-h-[450px] overflow-y-auto">
-          {reconciliationHistory.length === 0 ? (
+          {reconciliationHistory.length === 0 && !history.isError && !history.isFetching ? (
+            <FinanceEmptyState title="No completed reconciliations" compact>Reconciled periods for this bank account will appear here.</FinanceEmptyState>
+          ) : reconciliationHistory.length === 0 ? (
             <p
               className="text-slate-500 py-6 text-center"
               role={history.isError ? 'alert' : 'status'}
             >
               {history.isError
                 ? extractErrorMessage(history.error)
-                : history.isFetching
-                  ? 'Loading history…'
-                  : 'No reconciliations found for this account.'}
+                : 'Loading history…'}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-md border border-slate-200 w-full">
@@ -1574,9 +1566,9 @@ export function BankReconciliationPage() {
                       <td className="px-3 py-2 text-center">
                         <Badge
                           variant="outline"
-                          className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]"
+                          className={h.status === 'RECONCILED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]' : 'bg-amber-50 text-amber-800 border-amber-200 text-[10px]'}
                         >
-                          {h.status}
+                          {h.status.replace(/_/g, ' ')}
                         </Badge>
                       </td>
                     </tr>

@@ -1,3 +1,4 @@
+import { collectPages } from '../../../utils/collectPages';
 import { useState, useEffect, useCallback } from 'react';
 import {
   Account,
@@ -18,6 +19,7 @@ import {
   FinanceAccount,
   journalsApi,
   JournalEntry as ApiJournalEntry,
+  type JournalSourceType,
   reportsApi,
 } from '../../../api/finance';
 import { suppliersApi } from '../../../api/suppliers/suppliers.api';
@@ -99,10 +101,11 @@ function mapApiJournal(je: ApiJournalEntry): JournalEntry {
     id: je.id,
     entryNumber: je.entryNumber,
     date: je.transactionDate.slice(0, 10),
-    reference: je.sourceId || undefined,
+    reference: (je.sourceType === 'MANUAL' ? je.idempotencyKey : je.sourceId) || undefined,
     description: je.description || '',
+    sourceDetails: je.sourceDetails,
     source: (je.sourceType || 'MANUAL') as JournalEntry['source'],
-    status: je.status as JournalEntry['status'],
+    status: je.status === 'REVERSED' ? 'VOIDED' : je.status as JournalEntry['status'],
     lines,
     totalDebit: je.totalDebit != null ? Number(je.totalDebit) : computedDebit,
     totalCredit: je.totalCredit != null ? Number(je.totalCredit) : computedCredit,
@@ -111,7 +114,10 @@ function mapApiJournal(je: ApiJournalEntry): JournalEntry {
   };
 }
 
-export function useFinanceLedger() {
+export function useFinanceLedger(
+  initialLoad: 'all' | 'accounts' | 'none' = 'all',
+  journalSourceType?: JournalSourceType,
+) {
   const { currentUser, isAuthenticated } = useAuth();
   const canViewFinanceLedger =
     isAuthenticated && Boolean(currentUser) && hasAnyRole(currentUser?.role, ROLE_ACCESS.financeLedger);
@@ -164,7 +170,7 @@ export function useFinanceLedger() {
       return [];
     }
     try {
-      const data = await journalsApi.list({ limit: 100 });
+      const data = await journalsApi.list({ limit: 100, sourceType: journalSourceType });
       const mapped = (data || []).map(mapApiJournal);
       setJournals(mapped);
       return mapped;
@@ -174,7 +180,7 @@ export function useFinanceLedger() {
       setError(msg);
       return [];
     }
-  }, [canViewFinanceLedger]);
+  }, [canViewFinanceLedger, journalSourceType]);
 
   const refreshAll = useCallback(async () => {
     setLoading(true);
@@ -187,8 +193,12 @@ export function useFinanceLedger() {
   }, [fetchAccounts, fetchSuppliers, fetchJournals]);
 
   useEffect(() => {
-    refreshAll();
-  }, [refreshAll]);
+    if (initialLoad === 'all') {
+      void refreshAll();
+    } else if (initialLoad === 'accounts') {
+      void fetchAccounts().finally(() => setLoading(false));
+    }
+  }, [initialLoad, refreshAll, fetchAccounts]);
 
   // Account actions
   const createAccount = async (dto: CreateAccountDTO): Promise<Account> => {
@@ -342,7 +352,11 @@ export function useFinanceLedger() {
     }
     const debitAmt = Number(line.debit ?? 0);
     const creditAmt = Number(line.credit ?? 0);
-    const reclassAmount = params.amount ?? Math.max(debitAmt, creditAmt);
+    const originalAmount = Math.max(debitAmt, creditAmt);
+    const reclassAmount = params.amount ?? originalAmount;
+    if (!Number.isFinite(reclassAmount) || reclassAmount <= 0 || reclassAmount > originalAmount) {
+      throw new Error('Enter an amount between zero and the original line amount.');
+    }
     const isDebit = debitAmt > 0;
     const entry = await journalsApi.postDirect({
       transactionDate: params.date || new Date().toISOString().slice(0, 10),
@@ -471,17 +485,31 @@ export function useFinanceLedger() {
     };
   }, []);
 
+  const getAuditJournals = useCallback(async (startDate: string, endDate: string) => {
+    const fetchPage = (page: number) => journalsApi.listPage({ startDate, endDate, page, limit: 100, includeSourceDetails: true });
+    const journals = await collectPages(await fetchPage(1), fetchPage, (entry) => entry.id);
+    return journals.map(mapApiJournal);
+  }, []);
+
   const getGeneralLedger = useCallback(async (
     accountId: string,
     dateRange?: DateRangeFilter,
+    includeAllPages = false,
+    page = 1,
   ): Promise<GeneralLedgerAccountReport> => {
-    const res = await reportsApi.getGeneralLedger({
-      accountId,
-      startDate: dateRange?.startDate,
-      endDate: dateRange?.endDate,
-    });
-
-    const rawLines = Array.isArray(res) ? res : (res.data ?? []);
+    const params = { accountId, startDate: dateRange?.startDate, endDate: dateRange?.endDate, limit: 20 };
+    const res = await reportsApi.getGeneralLedgerPage({ ...params, page: includeAllPages ? 1 : page });
+    const toPage = (result: typeof res, expectedPage: number) => {
+      if (!result.meta) {
+        if (expectedPage === 1) return { data: result.data, meta: { page: 1, total: result.data.length, pageSize: result.data.length } };
+        throw new Error('General Ledger did not return pagination information.');
+      }
+      return { data: result.data, meta: { page: result.meta.page, total: result.meta.total, pageSize: result.meta.limit } };
+    };
+    const rawLines = includeAllPages
+      ? await collectPages(toPage(res, 1), async (page) => toPage(await reportsApi.getGeneralLedgerPage({ ...params, page }), page), (line) => line.id)
+      : res.data;
+    const summary = res.summary;
     const transactions = rawLines.map((l) => ({
       journalId: l.journalEntryId || l.id,
       entryNumber: l.entryNumber,
@@ -496,7 +524,7 @@ export function useFinanceLedger() {
 
     const matchedAccount = accounts.find((a) => a.id === accountId);
 
-    if (Array.isArray(res)) {
+    if (!summary) {
       const totalDebits = transactions.reduce((s, t) => s + t.debit, 0);
       const totalCredits = transactions.reduce((s, t) => s + t.credit, 0);
       const closingBalance =
@@ -539,22 +567,23 @@ export function useFinanceLedger() {
         totalDebits,
         totalCredits,
         transactions,
+        pagination: toPage(res, page).meta,
       };
     }
 
     return {
       account: {
-        id: res.account.id,
-        code: res.account.code,
-        name: res.account.name,
-        classification: (res.account.category?.rootClass || 'ASSET') as Account['accountClass'],
-        accountClass: (res.account.category?.rootClass || 'ASSET') as Account['accountClass'],
-        accountType: res.account.category?.name || 'ASSET',
+        id: summary.account.id,
+        code: summary.account.code,
+        name: summary.account.name,
+        classification: (summary.account.category?.rootClass || 'ASSET') as Account['accountClass'],
+        accountClass: (summary.account.category?.rootClass || 'ASSET') as Account['accountClass'],
+        accountType: summary.account.category?.name || 'ASSET',
         accountSubClass: 'CURRENT_ASSET',
-        accountSubType: res.account.category?.name || '',
+        accountSubType: summary.account.category?.name || '',
         isSystem: false,
         isActive: true,
-        currentBalance: Number(res.closingBalance),
+        currentBalance: Number(summary.closingBalance),
         currency: 'LKR',
         createdAt: '',
         updatedAt: '',
@@ -563,11 +592,12 @@ export function useFinanceLedger() {
         start: dateRange?.startDate || '',
         end: dateRange?.endDate || '',
       },
-      openingBalance: Number(res.openingBalance ?? 0),
-      closingBalance: Number(res.closingBalance ?? 0),
-      totalDebits: Number(res.periodTotalDebit ?? 0),
-      totalCredits: Number(res.periodTotalCredit ?? 0),
+      openingBalance: Number(summary.openingBalance ?? 0),
+      closingBalance: Number(summary.closingBalance ?? 0),
+      totalDebits: Number(summary.periodTotalDebit ?? 0),
+      totalCredits: Number(summary.periodTotalCredit ?? 0),
       transactions,
+      pagination: toPage(res, page).meta,
     };
   }, [accounts]);
 
@@ -583,6 +613,16 @@ export function useFinanceLedger() {
       },
       taxableSales: 0,
       vatCollected: Number(res.outputVat?.netOutputVat ?? 0),
+      outputVat: res.outputVat && {
+        accountCode: res.outputVat.accountCode,
+        credits: Number(res.outputVat.collectedTaxCredit),
+        debits: Number(res.outputVat.adjustmentsDebit),
+      },
+      inputVat: res.inputVat && {
+        accountCode: res.inputVat.accountCode,
+        debits: Number(res.inputVat.paidTaxDebit),
+        credits: Number(res.inputVat.adjustmentsCredit),
+      },
       vatPaidOnPurchases: Number(res.inputVat?.netInputVat ?? 0),
       netVatPayable: Number(res.netVatPosition?.netVatPayable ?? 0),
       transactions: [],
@@ -614,6 +654,7 @@ export function useFinanceLedger() {
     getBalanceSheet,
     getTrialBalance,
     getGeneralLedger,
+    getAuditJournals,
     getVatSummary,
   };
 }

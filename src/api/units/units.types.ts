@@ -2,6 +2,7 @@ export interface InventoryUnitApi {
   id: string;
   barcode: string;
   productId: string;
+  stockBatchId?: string | null;
   status: string;
   allocatedOrderId?: string | null;
   serialNumber?: string | null;

@@ -131,8 +131,8 @@ export function useCancelWarrantyClaim() {
 export function useReissueWarrantyClaim() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, replacementProductId }: { id: string; replacementProductId?: string }) =>
-      warrantyApi.reissueClaim(id, replacementProductId),
+    mutationFn: ({ id, replacementProductId, replacementBatchId }: { id: string; replacementProductId?: string; replacementBatchId?: string }) =>
+      warrantyApi.reissueClaim(id, replacementProductId, replacementBatchId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: warrantyQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });

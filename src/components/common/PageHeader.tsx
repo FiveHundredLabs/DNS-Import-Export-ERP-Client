@@ -3,7 +3,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { Button } from '../ui/button';
 import { cn } from '../../utils/cn';
-import { getOriginalReturnTo } from '../../utils/navigationContext';
+import { getOriginalReturnTo, getReturnLabel } from '../../utils/navigationContext';
 
 export interface BreadcrumbItem {
   label: string;
@@ -53,13 +53,19 @@ export function PageHeader({
   const navigate = useNavigate();
   const location = useLocation();
   const hasBackAction = Boolean(backUrl || onBack);
+  const preserved = getOriginalReturnTo(location.state, location.pathname + location.search);
+  const visibleBackLabel = location.pathname.startsWith('/finance') && preserved
+    ? getReturnLabel(location.state, backLabel ?? 'previous screen')
+    : backLabel;
 
   const handleBack = () => {
     if (onBack) {
       onBack();
     } else if (backUrl) {
-      const preserved = getOriginalReturnTo(location.state, location.pathname);
-      navigate(preserved || backUrl);
+      const parentState = location.pathname.startsWith('/finance') && preserved
+        ? (location.state as { financeParentState?: unknown } | null)?.financeParentState
+        : undefined;
+      navigate(preserved || backUrl, { state: parentState });
     }
   };
 
@@ -70,21 +76,21 @@ export function PageHeader({
         variant="ghost"
         size="sm"
         onClick={handleBack}
-        aria-label={backLabel ? `Back to ${backLabel}` : 'Go back'}
+        aria-label={visibleBackLabel ? `Back to ${visibleBackLabel}` : 'Go back'}
         className="gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 -ml-2 h-8 px-2.5 shrink-0"
       >
         <ArrowLeft className="h-4 w-4" />
-        {backLabel && <span>{backLabel}</span>}
+        {visibleBackLabel && <span className="erp-page-back-label">{visibleBackLabel}</span>}
       </Button>
     );
   };
 
   return (
-    <header className={cn('space-y-2', className)}>
+    <header className={cn('erp-page-header space-y-2', className)}>
       {/* Optional Breadcrumb Trail */}
       {breadcrumbs && breadcrumbs.length > 0 && (
         <nav aria-label="Breadcrumb">
-          <ol className="flex items-center gap-1.5 text-xs text-slate-500">
+          <ol className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
             {breadcrumbs.map((crumb, idx) => {
               const isLast = idx === breadcrumbs.length - 1;
               return (
@@ -124,20 +130,20 @@ export function PageHeader({
       )}
 
       {/* Main Header Row: Title & Badges + Actions Toolbar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="erp-page-header-row flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3 min-w-0">
           {hasBackAction && backPlacement === 'inline' && renderBackButton()}
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 truncate">
+              <h1 className="erp-page-heading text-2xl font-bold tracking-tight text-slate-900 truncate">
                 {title}
               </h1>
               {badge && <div className="shrink-0">{badge}</div>}
             </div>
 
             {subtitle && (
-              <p className="text-sm text-slate-500 mt-1 hidden sm:block">
+              <p className="erp-page-subtitle text-sm text-slate-500 mt-1 hidden sm:block">
                 {subtitle}
               </p>
             )}
@@ -146,7 +152,7 @@ export function PageHeader({
 
         {/* Right-aligned action buttons / toolbar */}
         {actions && (
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+          <div className="erp-page-header-actions flex min-w-0 max-w-full flex-wrap items-center gap-2 self-start sm:self-center">
             {actions}
           </div>
         )}

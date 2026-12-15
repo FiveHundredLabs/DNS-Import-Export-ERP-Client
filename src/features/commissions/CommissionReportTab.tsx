@@ -1,3 +1,12 @@
+import { Select } from '../../components/ui/select';
+import { FinanceEmptyState } from '../finance/components/FinanceEmptyState';
+import { useDebounce } from '../../hooks/useDebounce';
+import { commissionReviewState } from './commissionReviewState';
+import { commissionsApi } from '../../api/commissions/commissions.api';
+import { DocumentExportActions } from '../../components/common/DocumentExportActions';
+import { documentTable } from '../../services/documentExport';
+import { collectPages } from '../../utils/collectPages';
+import { extractErrorMessage } from '../../api/client';
 import React, { useState } from 'react';
 import {
   COMMISSION_ROLES,
@@ -38,39 +47,42 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Download,
   Eye,
   Info,
-  Printer,
   Search,
   Send,
   Sparkles,
 } from 'lucide-react';
-import { toast } from 'sonner';
 
 interface CommissionReportTabProps {
   periods: CommissionPeriodRecord[];
   selectedPeriodId: string;
   onSelectPeriod: (periodId: string) => void;
-  canApprove: boolean;
+  canApprove?: boolean;
+  financeReview?: boolean;
 }
 
 export function CommissionReportTab({
   periods,
   selectedPeriodId,
   onSelectPeriod,
-  canApprove,
+  canApprove = false,
+  financeReview = false,
 }: CommissionReportTabProps) {
   const [roleFilter, setRoleFilter] = useState<'ALL' | CommissionRoleCode>('ALL');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search.trim(), 250);
+  const currentSearch = financeReview ? debouncedSearch : search.trim();
+  const searching = financeReview && debouncedSearch !== search.trim();
+  const Picker = financeReview ? Select : 'select';
   const [page, setPage] = useState(1);
   const [breakdownItem, setBreakdownItem] = useState<CommissionReportRow | null>(null);
 
-  const { data: report, isLoading } = useCommissionReport(
+  const { data: report, isLoading, error, refetch } = useCommissionReport(
     {
       periodId: selectedPeriodId || undefined,
       roleCode: roleFilter === 'ALL' ? undefined : roleFilter,
-      search: search.trim() || undefined,
+      search: currentSearch || undefined,
       page,
       limit: 25,
     },
@@ -82,52 +94,73 @@ export function CommissionReportTab({
 
   const activePeriod = report?.period ?? periods.find((p) => p.id === selectedPeriodId) ?? null;
 
+  const reviewState = activePeriod && commissionReviewState(activePeriod);
+  const canSubmit = reviewState === 'ready-to-submit';
+  const actionError = submitPeriod.error ?? approvePeriod.error;
+  const filtersActive = Boolean(search || roleFilter !== 'ALL');
+  const stateLabel = {
+    'in-progress': 'In progress',
+    'ready-to-submit': 'Ready to submit',
+    'ready-to-approve': 'Awaiting approval',
+    approved: 'Approved',
+  };
+  const isSaving = submitPeriod.isPending || approvePeriod.isPending;
+
   const reportItems = report?.items ?? [];
   const reportSummary = report?.summary;
   const reportMeta = report?.meta;
 
-  const handleExportCSV = () => {
-    if (!report || reportItems.length === 0) {
-      toast.error('No report data to export.');
-      return;
-    }
-    const headers = [
-      'Employee',
-      'Role',
-      'Scope',
-      'Scenario',
-      'Effective Start',
-      'Qualifying Sales (LKR)',
-      'Qualifying Collections (LKR)',
-      'Target (LKR)',
-      'Rate / Tier',
-      'Commission Earned (LKR)',
-    ];
-    const rows = reportItems.map((item) => [
-      `"${item.userName}"`,
-      `"${COMMISSION_ROLE_LABELS[item.roleCode] || item.roleCode}"`,
-      item.scopeType,
-      item.scenarioUsed,
-      item.effectiveStartDate,
-      item.qualifyingSales,
-      item.qualifyingCollections,
-      item.targetAmount,
-      `"${item.applicableRateOrTier}"`,
-      item.commissionEarned,
-    ]);
-    const csvContent =
-      'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const link = document.createElement('a');
-    link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute('download', `Commission_Report_${activePeriod?.startDate ?? 'period'}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Commission report CSV downloaded.');
+  const loadExport = async () => {
+    const fetchReport = (page: number) => commissionsApi.getPeriodReport({
+      periodId: selectedPeriodId,
+      roleCode: roleFilter === 'ALL' ? undefined : roleFilter,
+      search: search.trim() || undefined,
+      page,
+      limit: 100,
+    });
+    const toPage = (data: Awaited<ReturnType<typeof fetchReport>>) => ({
+      data: data.items,
+      meta: { page: data.meta.page, total: data.meta.total, pageSize: data.meta.limit },
+    });
+    const first = await fetchReport(1);
+    const items = await collectPages(toPage(first), async (page) => toPage(await fetchReport(page)), (item) => item.userId);
+    const start = first.period.startDate.slice(0, 10);
+    const end = first.period.endDate.slice(0, 10);
+    return {
+      title: 'Commission Report',
+      filename: `Commission_Report_${start}_to_${end}`,
+      details: [
+        ['Period', `${start} to ${end}`],
+        ['Status', `${first.period.status.replace(/_/g, ' ')} / ${first.isSnapshot ? 'Frozen snapshot' : 'Live calculation'}`],
+        ['Role', roleFilter === 'ALL' ? null : COMMISSION_ROLE_LABELS[roleFilter]],
+        ['Search', search.trim()],
+      ] as const,
+      tables: [documentTable('Employee Commissions', items, [
+        { label: 'Employee', value: (row) => row.userName, width: 1.55,
+          pdf: { width: 2.15, value: (row) => [
+            row.userName, COMMISSION_ROLE_LABELS[row.roleCode] || row.roleCode, row.areaName,
+          ].filter(Boolean).join('\n') } },
+        { label: 'Role', value: (row) => COMMISSION_ROLE_LABELS[row.roleCode] || row.roleCode, width: 1.25, pdf: false },
+        { label: 'Scope', value: (row) => row.areaName || row.scopeType, pdf: false },
+        { label: 'Scenario', value: (row) => row.scenarioUsed.replace(/_/g, ' '), pdf: false },
+        { label: 'Effective start', value: (row) => row.effectiveStartDate.slice(0, 10), pdf: false },
+        { label: 'Sales (LKR)', value: (row) => row.qualifyingSales, format: 'amount', width: 1.2 },
+        { label: 'Collections (LKR)', value: (row) => row.qualifyingCollections, format: 'amount', width: 1.25 },
+        { label: 'Target (LKR)', value: (row) => row.targetAmount, format: 'amount', width: 1.2 },
+        { label: 'Rate / tier', value: (row) => row.applicableRateOrTier },
+        { label: 'Commission (LKR)', value: (row) => row.commissionEarned, format: 'amount', width: 1.25 },
+      ])],
+    };
   };
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div role="alert" className="flex items-center gap-3">
+          <p>{extractErrorMessage(error) || 'Could not load the commission report.'}</p>
+          <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
+        </div>
+      )}
       {/* Period Selector, Approval Controls & Export */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
         <div className="flex flex-wrap items-center gap-3">
@@ -135,7 +168,8 @@ export function CommissionReportTab({
             <Calendar className="h-4 w-4 text-primary" />
             Period:
           </span>
-          <select
+          <Picker
+            aria-label="Commission period"
             value={selectedPeriodId}
             onChange={(e) => {
               onSelectPeriod(e.target.value);
@@ -145,10 +179,10 @@ export function CommissionReportTab({
           >
             {periods.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.label} ({p.startDate} → {p.endDate}) [{p.status}]
+                {p.label} ({p.startDate.slice(0, 10)} – {p.endDate.slice(0, 10)}) · {financeReview ? stateLabel[commissionReviewState(p)] : p.status}
               </option>
             ))}
-          </select>
+          </Picker>
 
           {activePeriod && (
             <Badge
@@ -161,23 +195,28 @@ export function CommissionReportTab({
                     : 'bg-blue-50 text-blue-700 border-blue-200 text-xs font-bold'
               }
             >
-              {activePeriod.status}
-              {report?.isSnapshot ? ' (Frozen Snapshot)' : ' (Live Calculation)'}
+              {financeReview && reviewState ? stateLabel[reviewState] : activePeriod.status}
+              {financeReview
+                ? report && (report.isSnapshot ? ' · Frozen snapshot' : ' · Live calculation')
+                : report?.isSnapshot ? ' (Frozen Snapshot)' : ' (Live Calculation)'}
             </Badge>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canApprove && activePeriod?.status === 'OPEN' && !canSubmit && (
+            <p className="text-xs text-slate-600">Available for submission on {activePeriod.endDate.slice(0, 10)}.</p>
+          )}
           {canApprove && activePeriod?.status === 'OPEN' && (
             <ConfirmButton
               type="button"
               size="sm"
               variant="outline"
               confirmTitle="Submit Commission Period for Approval?"
-              confirmMessage="This will freeze a snapshot of all eligible employees' calculated commissions for review. You can only submit after the period end date."
-              confirmLabel="Submit for Approval"
-              onConfirm={() => submitPeriod.mutateAsync(activePeriod.id)}
-              disabled={submitPeriod.isPending}
+              confirmMessage={financeReview ? "Freeze the commission calculations for the entire period. The next step is approval. No journal is created." : "Freeze the commission calculations for this period and submit them for review."}
+              confirmText="Submit for Approval"
+              onConfirm={async () => { await submitPeriod.mutateAsync(activePeriod.id); }}
+              disabled={!canSubmit || isSaving || !report || Boolean(error)}
               className="text-xs h-8 gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50"
             >
               <Send className="h-3.5 w-3.5" />
@@ -190,10 +229,10 @@ export function CommissionReportTab({
               type="button"
               size="sm"
               confirmTitle="Approve Period Commissions?"
-              confirmMessage="Approving permanently finalizes and locks all commission calculations for this period. No further edits or workflow actions can occur afterward."
-              confirmLabel="Approve & Finalize"
-              onConfirm={() => approvePeriod.mutateAsync(activePeriod.id)}
-              disabled={approvePeriod.isPending}
+              confirmMessage={financeReview ? "Finalize the frozen calculations for the entire period. No journal or payment is created." : "Approving permanently finalizes and locks all commission calculations for this period."}
+              confirmText="Approve & Finalize"
+              onConfirm={async () => { await approvePeriod.mutateAsync(activePeriod.id); }}
+              disabled={isSaving || !report || Boolean(error)}
               className="text-xs h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
@@ -201,28 +240,19 @@ export function CommissionReportTab({
             </ConfirmButton>
           )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => window.print()}
-            className="text-xs h-8 gap-1.5 text-slate-700"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            Print
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleExportCSV}
-            className="text-xs h-8 gap-1.5 text-slate-700"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </Button>
+          <DocumentExportActions disabled={!report || isLoading || searching || Boolean(error)} load={loadExport} />
         </div>
       </div>
+
+      {financeReview && reviewState && (
+        <div className="rounded-lg border bg-card px-4 py-3 text-sm" aria-live="polite">
+          {reviewState === 'in-progress' && 'Review the live calculation while the period is open.'}
+          {reviewState === 'ready-to-submit' && 'Review the totals and employee breakdowns, then submit the full period for approval.'}
+          {reviewState === 'ready-to-approve' && 'Review the frozen snapshot, then approve the full period. Search and role filters only change the employee list.'}
+          {reviewState === 'approved' && 'This period is finalized. You can still open breakdowns and export the approved snapshot.'}
+        </div>
+      )}
+      {financeReview && actionError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(actionError)}</p>}
 
       {/* Summary KPI Cards */}
       {reportSummary && (
@@ -236,7 +266,7 @@ export function CommissionReportTab({
                 {formatCurrency(reportSummary.totalCommissionAmount)}
               </div>
               <span className="text-[11px] text-slate-400 mt-0.5 block">
-                Across {reportSummary.beneficiariesCount} qualifying staff
+                {reportSummary.beneficiariesCount} staff earned commission {financeReview && 'in the full period'}
               </span>
             </CardContent>
           </Card>
@@ -310,7 +340,8 @@ export function CommissionReportTab({
 
         <div className="flex items-center gap-2">
           <span className="text-xs text-slate-400 font-semibold shrink-0">Filter Role:</span>
-          <select
+          <Picker
+            aria-label="Employee role"
             value={roleFilter}
             onChange={(e) => {
               setRoleFilter(e.target.value as 'ALL' | CommissionRoleCode);
@@ -324,9 +355,20 @@ export function CommissionReportTab({
                 {COMMISSION_ROLE_LABELS[r]}
               </option>
             ))}
-          </select>
+          </Picker>
         </div>
       </div>
+
+      {financeReview && filtersActive && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <span>Employee filters do not change the period totals.</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => {
+            setSearch('');
+            setRoleFilter('ALL');
+            setPage(1);
+          }}>Clear filters</Button>
+        </div>
+      )}
 
       {/* Report Table */}
       <Card className="border border-slate-200/90 shadow-2xs overflow-hidden">
@@ -345,16 +387,20 @@ export function CommissionReportTab({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading ? (
+              {isLoading || searching ? (
                 <TableRow>
                   <TableCell colSpan={8} className="text-center py-12 text-xs text-slate-400">
                     Calculating period commissions...
                   </TableCell>
                 </TableRow>
-              ) : reportItems.length === 0 ? (
+              ) : financeReview && error ? null : reportItems.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} className="text-center py-12 text-xs text-slate-400">
-                    No eligible employees with an active commission scheme found for this period.
+                    {financeReview ? (
+                      <FinanceEmptyState compact title={filtersActive ? 'No employees match these filters' : 'No eligible employees in this period'}>
+                        {filtersActive ? 'Clear the filters to see everyone in the period.' : 'Employees with an active commission scheme will appear here.'}
+                      </FinanceEmptyState>
+                    ) : 'No eligible employees with an active commission scheme found for this period.'}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -395,6 +441,7 @@ export function CommissionReportTab({
                         type="button"
                         variant="ghost"
                         size="xs"
+                        aria-label={financeReview ? `View breakdown for ${item.userName}` : undefined}
                         onClick={() => setBreakdownItem(item)}
                         className="font-semibold text-primary gap-1"
                       >

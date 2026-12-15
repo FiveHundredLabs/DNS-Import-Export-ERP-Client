@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPatch, apiDelete } from '../../client';
+import { apiGet, apiGetPaginated, apiPost, apiPatch, apiDelete, type ApiRequestConfig } from '../../client';
 import type {
   JournalEntry,
   CreateJournalPayload,
@@ -12,8 +12,15 @@ export const journalsApi = {
     return apiGet<JournalEntry[]>('/finance/journals', { params, signal });
   },
 
-  getById: async (id: string, signal?: AbortSignal): Promise<JournalEntry> => {
-    return apiGet<JournalEntry>(`/finance/journals/${id}`, { signal });
+  listPage: (params: JournalQueryParams, signal?: AbortSignal) =>
+    apiGetPaginated<JournalEntry>('/finance/journals', { params, signal }),
+
+  getById: async (
+    id: string,
+    signal?: AbortSignal,
+    errors?: Pick<ApiRequestConfig, 'suppressErrorRedirect' | 'suppressErrorToast'>,
+  ): Promise<JournalEntry> => {
+    return apiGet<JournalEntry>(`/finance/journals/${id}`, { signal, ...errors });
   },
 
   createDraft: async (payload: CreateJournalPayload, signal?: AbortSignal): Promise<JournalEntry> => {

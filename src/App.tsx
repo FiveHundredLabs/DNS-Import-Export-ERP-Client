@@ -1,3 +1,4 @@
+import BarcodePrinterSettings from './features/inventory/BarcodePrinterSettings';
 import React, { Suspense } from 'react';
 import { PageLoadingFallback } from './components/common/PageLoadingFallback';
 import { Routes, Route, Navigate } from 'react-router-dom';
@@ -166,6 +167,9 @@ const CustomerCreditTermsSettings = React.lazy(() =>
 const FinanceLayout = React.lazy(() =>
   import('./features/finance/FinanceLayout').then(m => ({ default: m.FinanceLayout || m.default }))
 );
+const FinanceMyApprovalsPage = React.lazy(() =>
+  import('./features/finance/pages/FinanceMyApprovalsPage').then(m => ({ default: m.FinanceMyApprovalsPage }))
+);
 const FinanceDashboardPage = React.lazy(() =>
   import('./features/finance/pages/FinanceDashboardPage').then(m => ({ default: m.FinanceDashboardPage }))
 );
@@ -179,7 +183,7 @@ const PaymentApprovalPage = React.lazy(() =>
   import('./features/finance/pages/PaymentApprovalPage').then(m => ({ default: m.PaymentApprovalPage || m.default }))
 );
 const FinanceCommissionsPage = React.lazy(() =>
-  import('./features/finance/pages/FinanceCommissionsPage').then(m => ({ default: m.FinanceCommissionsPage || m.default }))
+  import('./features/finance/pages/FinanceCommissionsPage').then(m => ({ default: m.FinanceCommissionsPage }))
 );
 const FinanceDeskPage = React.lazy(() =>
   import('./features/finance/pages/FinanceDeskPage').then(m => ({ default: m.FinanceDeskPage || m.default }))
@@ -188,22 +192,22 @@ const FinanceReportsHubPage = React.lazy(() =>
   import('./features/finance/pages/reports/FinanceReportsHubPage').then(m => ({ default: m.FinanceReportsHubPage }))
 );
 const ProfitLossPage = React.lazy(() =>
-  import('./features/finance/pages/reports/ProfitLossPage').then(m => ({ default: m.ProfitLossPage || m.default }))
+  import('./features/finance/pages/reports/ProfitLossPage').then(m => ({ default: m.ProfitLossPage }))
 );
 const BalanceSheetPage = React.lazy(() =>
-  import('./features/finance/pages/reports/BalanceSheetPage').then(m => ({ default: m.BalanceSheetPage || m.default }))
+  import('./features/finance/pages/reports/BalanceSheetPage').then(m => ({ default: m.BalanceSheetPage }))
 );
 const TrialBalancePage = React.lazy(() =>
-  import('./features/finance/pages/reports/TrialBalancePage').then(m => ({ default: m.TrialBalancePage || m.default }))
+  import('./features/finance/pages/reports/TrialBalancePage').then(m => ({ default: m.TrialBalancePage }))
 );
 const GeneralLedgerPage = React.lazy(() =>
-  import('./features/finance/pages/reports/GeneralLedgerPage').then(m => ({ default: m.GeneralLedgerPage || m.default }))
+  import('./features/finance/pages/reports/GeneralLedgerPage').then(m => ({ default: m.GeneralLedgerPage }))
 );
 const VatSummaryPage = React.lazy(() =>
-  import('./features/finance/pages/reports/VatSummaryPage').then(m => ({ default: m.VatSummaryPage || m.default }))
+  import('./features/finance/pages/reports/VatSummaryPage').then(m => ({ default: m.VatSummaryPage }))
 );
 const MonthlyTransactionsAuditPage = React.lazy(() =>
-  import('./features/finance/pages/reports/MonthlyTransactionsAuditPage').then(m => ({ default: m.MonthlyTransactionsAuditPage || m.default }))
+  import('./features/finance/pages/reports/MonthlyTransactionsAuditPage').then(m => ({ default: m.MonthlyTransactionsAuditPage }))
 );
 const VendorBillCostingPage = React.lazy(() =>
   import('./features/finance/pages/ap/VendorBillCostingPage').then(m => ({ default: m.VendorBillCostingPage }))
@@ -230,10 +234,10 @@ const CustomerCreditNotesPage = React.lazy(() =>
   import('./features/finance/pages/ar/CustomerCreditNotesPage').then(m => ({ default: m.CustomerCreditNotesPage }))
 );
 const CommercialNotesPage = React.lazy(() =>
-  import('./features/finance/pages/CommercialNotesPage').then(m => ({ default: m.CommercialNotesPage || m.default }))
+  import('./features/finance/pages/CommercialNotesPage').then(m => ({ default: m.CommercialNotesPage }))
 );
 const ManualJournalPage = React.lazy(() =>
-  import('./features/finance/pages/journal/ManualJournalPage').then(m => ({ default: m.ManualJournalPage || m.default }))
+  import('./features/finance/pages/journal/ManualJournalPage').then(m => ({ default: m.ManualJournalPage }))
 );
 const BankReconciliationPage = React.lazy(() =>
   import('./features/finance/pages/reconciliation/BankReconciliationPage').then(m => ({ default: m.BankReconciliationPage }))
@@ -251,88 +255,108 @@ const ExpenseDeskPage = React.lazy(() =>
   import('./features/finance/pages/ExpenseDeskPage').then(m => ({ default: m.ExpenseDeskPage }))
 );
 const ReportsPage = React.lazy(() =>
-  import('./features/reports/ReportsPage').then(m => ({ default: m.ReportsPage || m.default }))
+  import('./features/reports/ReportsPage').then(m => ({ default: m.ReportsPage }))
 );
 const ReportsHubDispatcher = React.lazy(() =>
-  import('./features/reports/ReportsHubDispatcher').then(m => ({ default: m.ReportsHubDispatcher || m.default }))
+  import('./features/reports/ReportsHubDispatcher').then(m => ({ default: m.ReportsHubDispatcher }))
 );
 const SalesReportsHubPage = React.lazy(() =>
-  import('./features/reports/sales/SalesReportsHubPage').then(m => ({ default: m.SalesReportsHubPage || m.default }))
+  import('./features/reports/sales/SalesReportsHubPage').then(m => ({ default: m.SalesReportsHubPage }))
 );
 const SalesSummaryReportPage = React.lazy(() =>
-  import('./features/reports/sales/SalesSummaryReportPage').then(m => ({ default: m.SalesSummaryReportPage || m.default }))
+  import('./features/reports/sales/SalesSummaryReportPage').then(m => ({ default: m.SalesSummaryReportPage }))
 );
 const SalesOrderReportPage = React.lazy(() =>
-  import('./features/reports/sales/SalesOrderReportPage').then(m => ({ default: m.SalesOrderReportPage || m.default }))
+  import('./features/reports/sales/SalesOrderReportPage').then(m => ({ default: m.SalesOrderReportPage }))
 );
 const SalesRepPerformanceReportPage = React.lazy(() =>
-  import('./features/reports/sales/SalesRepPerformanceReportPage').then(m => ({ default: m.SalesRepPerformanceReportPage || m.default }))
+  import('./features/reports/sales/SalesRepPerformanceReportPage').then(m => ({ default: m.SalesRepPerformanceReportPage }))
 );
 const AreaSalesReportPage = React.lazy(() =>
-  import('./features/reports/sales/AreaSalesReportPage').then(m => ({ default: m.AreaSalesReportPage || m.default }))
+  import('./features/reports/sales/AreaSalesReportPage').then(m => ({ default: m.AreaSalesReportPage }))
 );
 const SalesTargetReportPage = React.lazy(() =>
-  import('./features/reports/sales/SalesTargetReportPage').then(m => ({ default: m.SalesTargetReportPage || m.default }))
+  import('./features/reports/sales/SalesTargetReportPage').then(m => ({ default: m.SalesTargetReportPage }))
 );
 const CustomerSalesReportPage = React.lazy(() =>
-  import('./features/reports/sales/CustomerSalesReportPage').then(m => ({ default: m.CustomerSalesReportPage || m.default }))
+  import('./features/reports/sales/CustomerSalesReportPage').then(m => ({ default: m.CustomerSalesReportPage }))
 );
 const ProductSalesReportPage = React.lazy(() =>
-  import('./features/reports/sales/ProductSalesReportPage').then(m => ({ default: m.ProductSalesReportPage || m.default }))
+  import('./features/reports/sales/ProductSalesReportPage').then(m => ({ default: m.ProductSalesReportPage }))
 );
 const SalesCollectionReportPage = React.lazy(() =>
   import('./features/reports/sales/SalesCollectionReportPage').then(m => ({ default: m.SalesCollectionReportPage }))
 );
+const CustomerPaymentHistoryReportPage = React.lazy(() =>
+  import('./features/reports/sales/CustomerPaymentHistoryReportPage').then(m => ({ default: m.CustomerPaymentHistoryReportPage }))
+);
+const CollectionTargetsReportPage = React.lazy(() =>
+  import('./features/reports/sales/CollectionTargetsReportPage').then(m => ({ default: m.CollectionTargetsReportPage }))
+);
 const SalesOutstandingReportPage = React.lazy(() =>
-  import('./features/reports/sales/SalesOutstandingReportPage').then(m => ({ default: m.SalesOutstandingReportPage || m.default }))
+  import('./features/reports/sales/SalesOutstandingReportPage').then(m => ({ default: m.SalesOutstandingReportPage }))
 );
 const SalesProfitabilityReportPage = React.lazy(() =>
-  import('./features/reports/sales/SalesProfitabilityReportPage').then(m => ({ default: m.SalesProfitabilityReportPage || m.default }))
+  import('./features/reports/sales/SalesProfitabilityReportPage').then(m => ({ default: m.SalesProfitabilityReportPage }))
 );
 const ShowroomSalesReportPage = React.lazy(() =>
-  import('./features/reports/sales/ShowroomSalesReportPage').then(m => ({ default: m.ShowroomSalesReportPage || m.default }))
+  import('./features/reports/sales/ShowroomSalesReportPage').then(m => ({ default: m.ShowroomSalesReportPage }))
 );
 const PurchasingReportsHubPage = React.lazy(() =>
-  import('./features/reports/purchasing/PurchasingReportsHubPage').then(m => ({ default: m.PurchasingReportsHubPage || m.default }))
+  import('./features/reports/purchasing/PurchasingReportsHubPage').then(m => ({ default: m.PurchasingReportsHubPage }))
 );
+const PurchaseByItemPage = React.lazy(() => import('./features/reports/purchasing/PurchaseByItemPage'));
+const OpenPurchaseOrdersPage = React.lazy(() => import('./features/reports/purchasing/OpenPurchaseOrdersPage'));
 const POReportPage = React.lazy(() =>
-  import('./features/reports/purchasing/POReportPage').then(m => ({ default: m.POReportPage || m.default }))
+  import('./features/reports/purchasing/POReportPage').then(m => ({ default: m.POReportPage }))
 );
 const PurchaseSummaryReportPage = React.lazy(() =>
-  import('./features/reports/purchasing/PurchaseSummaryReportPage').then(m => ({ default: m.PurchaseSummaryReportPage || m.default }))
+  import('./features/reports/purchasing/PurchaseSummaryReportPage').then(m => ({ default: m.PurchaseSummaryReportPage }))
 );
 const SupplierPurchaseReportPage = React.lazy(() =>
-  import('./features/reports/purchasing/SupplierPurchaseReportPage').then(m => ({ default: m.SupplierPurchaseReportPage || m.default }))
+  import('./features/reports/purchasing/SupplierPurchaseReportPage').then(m => ({ default: m.SupplierPurchaseReportPage }))
 );
 const GRNReportPage = React.lazy(() =>
-  import('./features/reports/purchasing/GRNReportPage').then(m => ({ default: m.GRNReportPage || m.default }))
+  import('./features/reports/purchasing/GRNReportPage').then(m => ({ default: m.GRNReportPage }))
 );
 const PurchaseReturnReportPage = React.lazy(() =>
-  import('./features/reports/purchasing/PurchaseReturnReportPage').then(m => ({ default: m.PurchaseReturnReportPage || m.default }))
+  import('./features/reports/purchasing/PurchaseReturnReportPage').then(m => ({ default: m.PurchaseReturnReportPage }))
 );
 const PurchaseCostAnalysisPage = React.lazy(() =>
-  import('./features/reports/purchasing/PurchaseCostAnalysisPage').then(m => ({ default: m.PurchaseCostAnalysisPage || m.default }))
+  import('./features/reports/purchasing/PurchaseCostAnalysisPage').then(m => ({ default: m.PurchaseCostAnalysisPage }))
 );
 const SupplierPaymentReportPage = React.lazy(() =>
-  import('./features/reports/purchasing/SupplierPaymentReportPage').then(m => ({ default: m.SupplierPaymentReportPage || m.default }))
+  import('./features/reports/purchasing/SupplierPaymentReportPage').then(m => ({ default: m.SupplierPaymentReportPage }))
 );
 const PurchaseOutstandingReportPage = React.lazy(() =>
-  import('./features/reports/purchasing/PurchaseOutstandingReportPage').then(m => ({ default: m.PurchaseOutstandingReportPage || m.default }))
+  import('./features/reports/purchasing/PurchaseOutstandingReportPage').then(m => ({ default: m.PurchaseOutstandingReportPage }))
 );
 const InventoryReportsHubPage = React.lazy(() =>
-  import('./features/reports/inventory/InventoryReportsHubPage').then(m => ({ default: m.InventoryReportsHubPage || m.default }))
+  import('./features/reports/inventory/InventoryReportsHubPage').then(m => ({ default: m.InventoryReportsHubPage }))
 );
 const StockSummaryReportPage = React.lazy(() =>
-  import('./features/reports/inventory/StockSummaryReportPage').then(m => ({ default: m.StockSummaryReportPage || m.default }))
+  import('./features/reports/inventory/StockSummaryReportPage').then(m => ({ default: m.StockSummaryReportPage }))
 );
 const StockMovementReportPage = React.lazy(() =>
-  import('./features/reports/inventory/StockMovementReportPage').then(m => ({ default: m.StockMovementReportPage || m.default }))
+  import('./features/reports/inventory/StockMovementReportPage').then(m => ({ default: m.StockMovementReportPage }))
 );
 const StockValuationReportPage = React.lazy(() =>
-  import('./features/reports/inventory/StockValuationReportPage').then(m => ({ default: m.StockValuationReportPage || m.default }))
+  import('./features/reports/inventory/StockValuationReportPage').then(m => ({ default: m.StockValuationReportPage }))
 );
 const LowStockReportPage = React.lazy(() =>
-  import('./features/reports/inventory/LowStockReportPage').then(m => ({ default: m.LowStockReportPage || m.default }))
+  import('./features/reports/inventory/LowStockReportPage').then(m => ({ default: m.LowStockReportPage }))
+);
+const StockAgingReportPage = React.lazy(() =>
+  import('./features/reports/inventory/InventoryLiveReports').then(m => ({ default: m.StockAgingReportPage }))
+);
+const FastMovingStockReportPage = React.lazy(() =>
+  import('./features/reports/inventory/InventoryLiveReports').then(m => ({ default: m.FastMovingStockReportPage }))
+);
+const SlowMovingStockReportPage = React.lazy(() =>
+  import('./features/reports/inventory/InventoryLiveReports').then(m => ({ default: m.SlowMovingStockReportPage }))
+);
+const StockActivityReportPage = React.lazy(() =>
+  import('./features/reports/inventory/InventoryLiveReports').then(m => ({ default: m.StockActivityReportPage }))
 );
 const LoginPage = React.lazy(() =>
   import('./features/auth/LoginPage').then(m => ({ default: m.LoginPage || m.default }))
@@ -907,6 +931,10 @@ export function App() {
           }
         />
         <Route
+          path="settings/barcode-printer"
+          element={<ProtectedRoute><BarcodePrinterSettings /></ProtectedRoute>}
+        />
+        <Route
           path="settings/credit-terms"
           element={
             <ProtectedRoute>
@@ -951,6 +979,8 @@ export function App() {
         <Route path="reports/sales/products" element={<ProtectedRoute><ProductSalesReportPage /></ProtectedRoute>} />
         <Route path="payments/collection-tracking" element={<ProtectedRoute><SalesCollectionReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/collections" element={<ProtectedRoute><SalesCollectionReportPage /></ProtectedRoute>} />
+        <Route path="reports/sales/customer-payments" element={<ProtectedRoute><CustomerPaymentHistoryReportPage /></ProtectedRoute>} />
+        <Route path="reports/sales/collection-targets" element={<ProtectedRoute><CollectionTargetsReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/outstanding" element={<ProtectedRoute><SalesOutstandingReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/profitability" element={<ProtectedRoute><SalesProfitabilityReportPage /></ProtectedRoute>} />
         <Route path="reports/sales/showroom" element={<ProtectedRoute><ShowroomSalesReportPage /></ProtectedRoute>} />
@@ -964,6 +994,8 @@ export function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="reports/purchasing/by-item" element={<ProtectedRoute><PurchaseByItemPage /></ProtectedRoute>} />
+        <Route path="reports/purchasing/open-orders" element={<ProtectedRoute><OpenPurchaseOrdersPage /></ProtectedRoute>} />
         <Route path="reports/purchasing/orders" element={<ProtectedRoute><POReportPage /></ProtectedRoute>} />
         <Route path="reports/purchasing/summary" element={<ProtectedRoute><PurchaseSummaryReportPage /></ProtectedRoute>} />
         <Route path="reports/purchasing/suppliers" element={<ProtectedRoute><SupplierPurchaseReportPage /></ProtectedRoute>} />
@@ -987,6 +1019,10 @@ export function App() {
         <Route path="reports/inventory/valuation" element={<ProtectedRoute><StockValuationReportPage /></ProtectedRoute>} />
         <Route path="reports/inventory/low-stock" element={<ProtectedRoute><LowStockReportPage /></ProtectedRoute>} />
         <Route path="reports/inventory/reorder" element={<ProtectedRoute><LowStockReportPage /></ProtectedRoute>} />
+        <Route path="reports/inventory/aging" element={<ProtectedRoute><StockAgingReportPage /></ProtectedRoute>} />
+        <Route path="reports/inventory/fast-moving" element={<ProtectedRoute><FastMovingStockReportPage /></ProtectedRoute>} />
+        <Route path="reports/inventory/slow-moving" element={<ProtectedRoute><SlowMovingStockReportPage /></ProtectedRoute>} />
+        <Route path="reports/inventory/activity" element={<ProtectedRoute><StockActivityReportPage /></ProtectedRoute>} />
 
         <Route
           path="reports/finance"
@@ -1188,6 +1224,7 @@ export function App() {
           {/* Executive Dashboard as central landing page */}
           <Route index element={<FinanceDashboardPage />} />
           <Route path="dashboard" element={<FinanceDashboardPage />} />
+          <Route path="my-approvals" element={<FinanceMyApprovalsPage />} />
 
           {/* Legacy route redirections to unified workflows */}
           <Route path="desk" element={<Navigate to="/finance/journal/new" replace />} />

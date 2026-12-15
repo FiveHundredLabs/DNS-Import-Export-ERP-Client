@@ -6,13 +6,11 @@ import { financeRepository } from '../features/finance/api';
 import { periodLockService } from '../features/finance/services/periodLockService';
 import { yearEndCloseService } from '../features/finance/services/yearEndCloseService';
 import { ramisExportService } from '../features/finance/services/ramisExportService';
-import { reportPdfService } from '../features/finance/services/reportPdfService';
 import { FinancialPeriodLockPage } from '../features/finance/pages/settings/FinancialPeriodLockPage';
 import { ProfitLossPage } from '../features/finance/pages/reports/ProfitLossPage';
 import { BalanceSheetPage } from '../features/finance/pages/reports/BalanceSheetPage';
 import { VatSummaryPage } from '../features/finance/pages/reports/VatSummaryPage';
 import { CorporateReportHeader } from '../features/finance/components/CorporateReportHeader';
-import { CorporateSignatureBlock } from '../features/finance/components/CorporateSignatureBlock';
 
 describe('Phase 5 Master Test Suite: Period Control, Year-End Close & Reporting', () => {
   beforeEach(async () => {
@@ -266,30 +264,6 @@ describe('Phase 5 Master Test Suite: Period Control, Year-End Close & Reporting'
       expect(screen.getByText(/Company Reg: PV 0029384/)).toBeDefined();
       expect(screen.getByText(/VAT Reg No: VAT-102938475/)).toBeDefined();
       expect(screen.getByText('Statement of Comprehensive Income (Profit & Loss)')).toBeDefined();
-    });
-
-    it('renders CorporateSignatureBlock with 3-tier governance and board seal', () => {
-      render(<CorporateSignatureBlock date="2026-09-30" />);
-
-      expect(screen.getByTestId('corporate-signature-block')).toBeDefined();
-      expect(screen.getByText('1. Prepared By')).toBeDefined();
-      expect(screen.getByText('2. Reviewed & Verified By')).toBeDefined();
-      expect(screen.getByText('3. Approved By')).toBeDefined();
-      expect(screen.getByText('Board Seal')).toBeDefined();
-      expect(screen.getAllByText('D. N. Senanayake').length).toBeGreaterThan(0);
-    });
-
-    it('triggers native print/PDF export service without crashing', () => {
-      const originalPrint = window.print;
-      let printCalled = false;
-      window.print = () => {
-        printCalled = true;
-      };
-
-      reportPdfService.triggerPrint('DNS_Financial_Statement_Test');
-      expect(printCalled).toBe(true);
-
-      window.print = originalPrint;
     });
 
     it('renders ProfitLossPage and enables Prior Period Comparison with variance calculations', async () => {

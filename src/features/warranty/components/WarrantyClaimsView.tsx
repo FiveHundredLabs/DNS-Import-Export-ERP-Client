@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   useCreateWarrantyClaim,
   useReplacementProducts,
   useWarrantyClaimLookup,
 } from '../../../api/warranty/warranty.hooks';
 import { warrantyApi } from '../../../api/warranty/warranty.api';
+import { productsApi } from '../../../api/products/products.api';
 import type {
   WarrantyClaimCandidate,
   WarrantyClaimRecord,
@@ -52,6 +54,7 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
   const [productSearch, setProductSearch] = useState('');
   const debouncedProductSearch = useDebounce(productSearch.trim(), 250);
   const [selectedReplacementProductId, setSelectedReplacementProductId] = useState('');
+  const [selectedReplacementBatchId, setSelectedReplacementBatchId] = useState('');
   const [notes, setNotes] = useState('');
   const [createdClaim, setCreatedClaim] = useState<WarrantyClaimRecord | null>(null);
 
@@ -61,6 +64,11 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
     resolutionOption === 'DIFFERENT' && Boolean(lookup?.canClaim),
   );
   const createClaimMutation = useCreateWarrantyClaim();
+  const replacementBatches = useQuery({
+    queryKey: ['orderable-batches', selectedReplacementProductId],
+    queryFn: ({ signal }) => productsApi.getOrderableBatches(selectedReplacementProductId, signal),
+    enabled: Boolean(selectedReplacementProductId && lookup?.canClaim),
+  });
 
   // Default to Same Product when eligible unit loads
   useEffect(() => {
@@ -117,6 +125,7 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
         defectiveBarcode: lookup.unit.barcode,
         complaintReason: complaintReason.trim(),
         replacementProductId: targetProductId,
+        replacementBatchId: selectedReplacementBatchId,
         notes: notes.trim() || undefined,
       });
       setCreatedClaim(claim);
@@ -470,6 +479,7 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
                       onClick={() => {
                         setResolutionOption('SAME');
                         setSelectedReplacementProductId(lookup.product!.id);
+                        setSelectedReplacementBatchId('');
                       }}
                       className={cn(
                         'p-3 rounded-lg border text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
@@ -495,6 +505,7 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
                       type="button"
                       onClick={() => {
                         setResolutionOption('DIFFERENT');
+                        setSelectedReplacementBatchId('');
                         if (selectedReplacementProductId === lookup.product?.id) {
                           setSelectedReplacementProductId('');
                         }
@@ -537,7 +548,7 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
                             <button
                               key={p.id}
                               type="button"
-                              onClick={() => setSelectedReplacementProductId(p.id)}
+                              onClick={() => { setSelectedReplacementProductId(p.id); setSelectedReplacementBatchId(''); }}
                               className={cn(
                                 'p-2.5 rounded-lg border text-left text-xs transition-all cursor-pointer',
                                 selectedReplacementProductId === p.id
@@ -560,6 +571,25 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
                   )}
                 </div>
 
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-700">Replacement stock batch *</label>
+                  <select
+                    value={selectedReplacementBatchId}
+                    onChange={(event) => setSelectedReplacementBatchId(event.target.value)}
+                    disabled={!selectedReplacementProductId || replacementBatches.isPending}
+                    required
+                    className="w-full h-10 px-3 text-sm rounded-lg border border-slate-300 bg-white disabled:bg-slate-100"
+                  >
+                    <option value="">{replacementBatches.isPending ? 'Loading eligible batches…' : 'Select an eligible batch'}</option>
+                    {replacementBatches.data?.batches.filter((batch) => batch.availableQuantity > 0).map((batch) => (
+                      <option key={batch.id} value={batch.id}>{batch.batchNumber} · {batch.availableQuantity} available</option>
+                    ))}
+                  </select>
+                  {replacementBatches.data && replacementBatches.data.batches.filter((batch) => batch.availableQuantity > 0).length === 0 && (
+                    <p className="text-xs text-amber-700">No eligible batch currently has available stock. A warranty claim cannot be created until a batch is selected.</p>
+                  )}
+                </div>
+
                 <div>
                   <input
                     type="text"
@@ -573,7 +603,7 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
                 <div className="flex justify-end">
                   <Button
                     type="submit"
-                    disabled={createClaimMutation.isPending || !selectedReplacementProductId}
+                    disabled={createClaimMutation.isPending || !selectedReplacementProductId || !selectedReplacementBatchId}
                     className="h-10 px-6 font-semibold"
                   >
                     {createClaimMutation.isPending

@@ -1,6 +1,9 @@
-import { useRef, useState, type FormEvent } from "react";
+import { isCashOrBankAccount } from '../../cashBankAccounts';
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { Select } from '../../../../components/ui/select';
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Decimal from "decimal.js";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { extractErrorMessage } from "../../../../api/client";
 import { useAccounts } from "../../../../api/finance";
@@ -13,18 +16,19 @@ import {
   useSupplierPayments,
 } from "../../../../api/supplier-payments";
 import type { SupplierPaymentMethod } from "../../../../api/supplier-payments/supplier-payments.types";
-import {
-  useSupplier,
-  useSuppliers,
-} from "../../../../api/suppliers/suppliers.hooks";
+import { useDebounce } from "../../../../hooks/useDebounce";
+import { PartyPicker, SupplierPartyPicker } from "../../components/PartyPicker";
 import { PageHeader } from "../../../../components/common/PageHeader";
 import { PaginationControls } from "../../../../components/common/PaginationControls";
 import { Button } from "../../../../components/ui/button";
+import { Badge } from "../../../../components/ui/badge";
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../../../components/ui/dialog";
 import { Input } from "../../../../components/ui/input";
 import { useAuth } from "../../../../hooks/useAuth";
 import { formatCurrency, formatDate } from "../../../../utils/formatters";
 import { FinanceLink } from "../../components/FinanceLink";
 
+const billPageSize = 10;
 const selectClass = "min-w-0 rounded-md border bg-background p-2";
 const today = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Colombo" }).format(
@@ -35,8 +39,18 @@ const money = (amount: string | number) => formatCurrency(Number(amount));
 export function SupplierBillSettlementPage({
   embedded = false,
 }: { embedded?: boolean } = {}) {
-  const [params] = useSearchParams();
-  const [supplierId, setSupplierId] = useState(params.get("supplierId") ?? "");
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const supplierId = params.get("supplierId") ?? "";
+  function setSupplierId(id: string) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (id) next.set("supplierId", id);
+      else next.delete("supplierId");
+      next.delete("advanceId");
+      return next;
+    }, { replace: true, state: location.state });
+  }
   return (
     <div className="space-y-4">
       {!embedded && (
@@ -47,24 +61,27 @@ export function SupplierBillSettlementPage({
             { label: "Expense & Payables", href: "/finance/expense" },
           ]}
           actions={
-            <FinanceLink variant="outline" to="/finance/ap/advances">
+            <FinanceLink variant="outline" to="/finance/expense?tab=advances">
               Supplier advances
             </FinanceLink>
           }
         />
       )}
-      <SupplierPicker supplierId={supplierId} onChange={setSupplierId} />
-      {supplierId && (
-        <BillWorkspace
-          key={supplierId}
-          supplierId={supplierId}
-          initialAdvance={
-            supplierId === params.get("supplierId")
-              ? (params.get("advanceId") ?? "")
-              : ""
-          }
-        />
-      )}
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="w-full max-w-sm min-w-0 sm:w-80">
+          <SupplierPartyPicker label="Filter by supplier" id={supplierId} onChange={setSupplierId} />
+        </div>
+        {supplierId && (
+          <Button type="button" variant="outline" onClick={() => setSupplierId("")}>
+            Clear filter
+          </Button>
+        )}
+      </div>
+      <BillWorkspace
+        key={`${supplierId}:${params.get("advanceId") ?? ""}`}
+        supplierId={supplierId}
+        initialAdvance={params.get("advanceId") ?? ""}
+      />
     </div>
   );
 }
@@ -84,27 +101,34 @@ function BillWorkspace({
   const [paymentId, setPaymentId] = useState(initialAdvance);
   const [page, setPage] = useState(1);
   const [allocations, setAllocations] = useState<
-    Record<string, { amount: string; label: string }>
+    Record<string, { amount: string; label: string; supplierId: string; supplierName: string; balance: string }>
   >({});
   const [message, setMessage] = useState("");
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const reviewForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (reviewOpen) reviewForm.current?.focus();
+  }, [reviewOpen]);
   const request = useRef<{ key: string; id: string } | null>(null);
   const queryClient = useQueryClient();
   const bills = useQuery({
     queryKey: [...supplierPaymentKeys.all, "bills", supplierId, page],
     queryFn: ({ signal }) =>
-      supplierPaymentsApi.listBills(supplierId, page, signal),
+      supplierPaymentsApi.listBills(supplierId || undefined, page, signal),
   });
+  const selected = Object.entries(allocations).filter(([, line]) => Number(line.amount) > 0);
+  const paymentSupplier = selected[0]?.[1];
+  const paymentSupplierId = paymentSupplier?.supplierId;
   const advances = useAvailableAdvances(
-    mode === "ADVANCE" ? supplierId : undefined,
+    reviewOpen && mode === "ADVANCE" ? paymentSupplierId : undefined,
   );
   const existing = useSupplierPayments({
-    supplierId,
+    supplierId: paymentSupplierId,
     unallocatedOnly: true,
     limit: 100,
-  });
-  const selected = Object.entries(allocations).filter(
-    ([, line]) => Number(line.amount) > 0,
-  );
+  }, reviewOpen && Boolean(paymentSupplierId));
+  const invalidAllocation = selected.some(([, line]) => new Decimal(line.amount).gt(line.balance));
   const total = selected.reduce(
     (sum, [, line]) => sum.add(line.amount),
     new Decimal(0),
@@ -116,7 +140,7 @@ function BillWorkspace({
     (payment) => payment.id === paymentId,
   );
   const blocked =
-    mode !== "EXISTING" && (bills.data?.unallocatedCount ?? 0) > 0;
+    mode !== "EXISTING" && (existing.data?.meta.total ?? 0) > 0;
   const amountMismatch =
     (mode === "EXISTING" &&
       (!selectedExisting || !total.eq(selectedExisting.amount))) ||
@@ -131,7 +155,7 @@ function BillWorkspace({
       reference: string;
     }) => {
       const payload = {
-        supplierId,
+        supplierId: paymentSupplierId!,
         allocations: selected.map(([grnId, line]) => ({
           grnId,
           amount: Number(line.amount),
@@ -168,6 +192,9 @@ function BillWorkspace({
     onSuccess: async (result) => {
       setMessage(result);
       setAllocations({});
+      setReviewOpen(false);
+      setPage(1);
+      setMode("PAY");
       setPaymentId("");
       request.current = null;
       await Promise.all([
@@ -178,10 +205,28 @@ function BillWorkspace({
     },
   });
 
+  function closeReview() {
+    if (mutation.isPending) return;
+    setReviewOpen(false);
+    reviewButton.current?.focus();
+  }
+
+  function removeAllocation(id: string) {
+    setAllocations((previous) => {
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
+    if (selected.length === 1) closeReview();
+    else reviewForm.current?.focus();
+  }
+
+  const cannotPost = !selected.length || invalidAllocation || amountMismatch ||
+    blocked || mutation.isPending || existing.isPending || existing.isError;
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selected.length || amountMismatch || blocked || mutation.isPending)
-      return;
+    if (cannotPost) return;
     const fields = new FormData(event.currentTarget);
     mutation.mutate({
       date: String(fields.get("date") ?? ""),
@@ -194,110 +239,40 @@ function BillWorkspace({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <fieldset disabled={mutation.isPending} className="space-y-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-sm">
-            Allocation type
-            <select
-              className={selectClass}
-              value={mode}
-              onChange={(event) => {
-                const next = event.target.value;
-                if (
-                  next === "PAY" ||
-                  next === "ADVANCE" ||
-                  next === "EXISTING"
-                ) {
-                  setMode(next);
-                  setPaymentId("");
-                  setMessage("");
-                  mutation.reset();
-                }
-              }}
-            >
-              <option value="PAY">New supplier payment</option>
-              {canAllocate && <option value="ADVANCE">Apply an advance</option>}
-              {canAllocate && (
-                <option value="EXISTING">Allocate an existing payment</option>
-              )}
-            </select>
-          </label>
-          {mode === "ADVANCE" && (
-            <label className="grid gap-1 text-sm">
-              Supplier advance
-              <select
-                className={selectClass}
-                value={paymentId}
-                onChange={(event) => setPaymentId(event.target.value)}
-                required
-              >
-                <option value="">Select an advance</option>
-                {advances.data?.map((advance) => (
-                  <option key={advance.id} value={advance.id}>
-                    {advance.paymentNumber} · {money(advance.remainingAmount)}{" "}
-                    available
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {mode === "EXISTING" && (
-            <label className="grid gap-1 text-sm">
-              Previously recorded payment
-              <select
-                className={selectClass}
-                value={paymentId}
-                onChange={(event) => setPaymentId(event.target.value)}
-                required
-              >
-                <option value="">Select a payment</option>
-                {existing.data?.data.map((payment) => (
-                  <option key={payment.id} value={payment.id}>
-                    {payment.paymentNumber} · {money(payment.amount)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {mode !== "EXISTING" && (
-            <label className="grid gap-1 text-sm">
-              Posting date
-              <Input name="date" type="date" defaultValue={today()} required />
-            </label>
-          )}
+    <div className="space-y-5">
+      <section aria-labelledby="unpaid-bills-heading" className="space-y-3">
+        <div>
+          <h2 id="unpaid-bills-heading" className="font-semibold">Unpaid supplier bills</h2>
+          <p className="text-sm text-muted-foreground">
+            Enter an amount in the Allocate column, then review the payment. You can pay several bills from the same supplier together.
+          </p>
+          {initialAdvance && <p className="mt-1 text-sm font-medium text-primary">Choose how much of the selected advance to apply to each bill.</p>}
         </div>
-        {mode === "PAY" && <PaymentFields />}
-        {blocked && (
-          <p role="alert" className="text-sm text-amber-800">
-            This supplier has previously recorded payments without bill links.
-            Allocate those payments before making a new settlement.
-          </p>
-        )}
-        {mode === "ADVANCE" && advances.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {extractErrorMessage(advances.error)}{" "}
+        <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 shadow-sm">
+          <div className="min-w-0 text-sm" aria-live="polite">
+            {paymentSupplier ? (
+              <>
+                <strong>{paymentSupplier.supplierName}</strong>
+                <span className="block text-muted-foreground">{selected.length} {selected.length === 1 ? "bill" : "bills"} selected · {money(total.toString())}</span>
+              </>
+            ) : <span className="text-muted-foreground">No bills selected</span>}
+            {paymentSupplier && !supplierId && <span className="block text-xs text-muted-foreground">Clear amounts to pay a different supplier.</span>}
+            {invalidAllocation && <p className="text-destructive">An allocation exceeds the outstanding balance.</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {!!selected.length && (
+              <Button type="button" variant="ghost" onClick={() => setAllocations({})}>Clear amounts</Button>
+            )}
             <Button
+              ref={reviewButton}
               type="button"
-              variant="outline"
-              onClick={() => void advances.refetch()}
+              disabled={!selected.length || invalidAllocation}
+              onClick={() => { mutation.reset(); setReviewOpen(true); }}
             >
-              Retry
+              {initialAdvance ? "Review advance allocation" : "Review payment"}
             </Button>
-          </p>
-        )}
-        {mode === "EXISTING" && existing.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {extractErrorMessage(existing.error)}{" "}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void existing.refetch()}
-            >
-              Retry
-            </Button>
-          </p>
-        )}
+          </div>
+        </div>
         {bills.isPending && (
           <p role="status" className="text-sm text-muted-foreground">
             Loading supplier bills…
@@ -316,74 +291,79 @@ function BillWorkspace({
           </p>
         )}
         {bills.data?.items.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No capitalized bills found for this supplier.
-          </p>
+          <FinanceEmptyState title="No unpaid bills">{supplierId ? "This supplier has no outstanding posted bills. Clear the filter to see other suppliers." : "Posted supplier bills with an outstanding balance will appear here."}</FinanceEmptyState>
         )}
         {!!bills.data?.items.length && (
           <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-left text-sm">
+            <table className="finance-records w-full text-left text-sm">
               <thead className="bg-muted/50">
                 <tr>
                   {[
                     "Bill / GRN",
                     "Date",
-                    "Payable amount",
-                    "Advances",
+                    "Bill total",
+                    "Advance applied",
                     "Paid",
                     "Supplier credits",
                     "Outstanding",
                     "Allocate (LKR)",
                   ].map((label) => (
-                    <th key={label} className="whitespace-nowrap p-3">
+                    <th scope="col" key={label} className="whitespace-nowrap px-3 py-2.5">
                       {label}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {bills.data.items.map((bill) => (
-                  <tr key={bill.id} className="border-t">
-                    <td className="p-3">
-                      <div className="font-medium">{bill.grnNumber}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {bill.supplierInvoiceNumber}
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap p-3">
-                      {formatDate(bill.receivedDate)}
-                    </td>
-                    {[
-                      bill.amount,
-                      bill.advances,
-                      bill.paid,
-                      bill.credits,
-                      bill.balance,
-                    ].map((amount, index) => (
-                      <td key={index} className="whitespace-nowrap p-3">
-                        {money(amount)}
+                {bills.data.items.map((bill) => {
+                  const hasBalance = Number(bill.balance) > 0;
+                  const hasPayment = Number(bill.paid) > 0;
+                  const hasOffset = Number(bill.advances) > 0 || Number(bill.credits) > 0;
+                  const partiallySettled = hasPayment || hasOffset;
+                  const status = hasBalance
+                    ? hasPayment ? "Partially paid" : hasOffset ? "Partially settled" : "Unpaid"
+                    : Number(bill.paid) >= Number(bill.amount) ? "Paid" : "Settled";
+
+                  return (
+                    <tr key={bill.id} className={`border-t ${hasBalance ? "bg-white" : "bg-slate-50"}`}>
+                      <td data-label="Bill / GRN" className="px-3 py-2.5">
+                        <div className="font-semibold">{bill.grnNumber}</div>
+                        <div className="text-xs text-muted-foreground">{bill.supplierName}</div>
+                        {bill.supplierInvoiceNumber && <div className="text-xs text-muted-foreground">{bill.supplierInvoiceNumber}</div>}
+                        <Badge variant={hasBalance ? (partiallySettled ? "warning" : "outline") : "success"} className="mt-1">
+                          {status}
+                        </Badge>
                       </td>
-                    ))}
-                    <td className="p-3">
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.0001"
-                        max={bill.balance}
-                        aria-label={`Allocation for ${bill.grnNumber}`}
-                        disabled={Number(bill.balance) <= 0 || blocked}
-                        value={allocations[bill.id]?.amount ?? ""}
-                        onChange={(event) => {
-                          const amount = event.target.value;
-                          setAllocations((values) => ({
-                            ...values,
-                            [bill.id]: { amount, label: bill.grnNumber },
-                          }));
-                        }}
-                      />
-                    </td>
-                  </tr>
-                ))}
+                      <td data-label="Date" className="whitespace-nowrap px-3 py-2.5">{formatDate(bill.receivedDate)}</td>
+                      <td data-label="Bill total" className="whitespace-nowrap px-3 py-2.5 font-medium tabular-nums">{money(bill.amount)}</td>
+                      <td data-label="Advance applied" className="whitespace-nowrap px-3 py-2.5 tabular-nums text-muted-foreground">{money(bill.advances)}</td>
+                      <td data-label="Paid" className={`whitespace-nowrap px-3 py-2.5 tabular-nums ${hasPayment ? "font-semibold text-emerald-700" : "text-muted-foreground"}`}>{money(bill.paid)}</td>
+                      <td data-label="Supplier credits" className="whitespace-nowrap px-3 py-2.5 tabular-nums text-muted-foreground">{money(bill.credits)}</td>
+                      <td data-label="Outstanding" className={`whitespace-nowrap px-3 py-2.5 tabular-nums ${hasBalance ? "font-semibold text-amber-800" : "text-muted-foreground"}`}>{money(bill.balance)}</td>
+                      <td data-label="Allocate (LKR)" className="px-3 py-2.5">
+                        {hasBalance ? (
+                          <Input
+                            type="number"
+                            min="0"
+                            step="0.0001"
+                            max={bill.balance}
+                            aria-label={`Allocation for ${bill.grnNumber}`}
+                            disabled={Boolean(paymentSupplierId && paymentSupplierId !== bill.supplierId)}
+                            aria-invalid={Number(allocations[bill.id]?.amount) > Number(bill.balance) || undefined}
+                            value={allocations[bill.id]?.amount ?? ""}
+                            onChange={(event) => {
+                              const amount = event.target.value;
+                              setAllocations((values) => ({
+                                ...values,
+                                [bill.id]: { amount, label: bill.grnNumber, supplierId: bill.supplierId, supplierName: bill.supplierName, balance: bill.balance },
+                              }));
+                            }}
+                          />
+                        ) : <span className="text-xs text-muted-foreground">No balance</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -392,110 +372,207 @@ function BillWorkspace({
           <PaginationControls
             currentPage={page}
             totalItems={bills.data.meta.total}
-            pageSize={20}
+            pageSize={billPageSize}
             onPageChange={setPage}
             label="bills"
           />
         )}
-        {!!selected.length && (
-          <ul className="space-y-1 text-sm">
+        {message && <p role="status" className="rounded-lg border px-3 py-2 text-sm font-medium text-emerald-700">{message}</p>}
+      </section>
+      <PaymentHistory supplierId={supplierId || undefined} advancesOnly={false} />
+      <Dialog open={reviewOpen} onOpenChange={(open) => { if (!open) closeReview(); }} size="2xl" hideCloseButton>
+        <form ref={reviewForm} tabIndex={-1} onSubmit={submit} aria-labelledby="payment-review-title" role="dialog" aria-modal="true" className="space-y-3"
+          onKeyDown={(event) => {
+            if (event.key !== "Tab" || event.defaultPrevented) return;
+            const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+              'button:not(:disabled), input:not(:disabled), [role="combobox"][tabindex="0"]',
+            )).filter((control) => control.getClientRects().length);
+            const first = controls[0];
+            const last = controls[controls.length - 1];
+            const target = event.shiftKey
+              ? (document.activeElement === first || document.activeElement === reviewForm.current ? last : undefined)
+              : (document.activeElement === last ? first : undefined);
+            if (target) {
+              event.preventDefault();
+              target.focus();
+            }
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle id="payment-review-title">Review supplier payment</DialogTitle>
+            <DialogDescription>{paymentSupplier?.supplierName} · {money(total.toString())} to allocate</DialogDescription>
+          </DialogHeader>
+          <ul className="max-h-36 divide-y overflow-y-auto rounded-md border text-sm">
             {selected.map(([id, line]) => (
-              <li key={id} className="flex items-center gap-2">
-                {line.label} · {money(line.amount)}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    setAllocations((previous) => {
-                      const next = { ...previous };
-                      delete next[id];
-                      return next;
-                    })
-                  }
-                >
-                  Remove
-                </Button>
+              <li key={id} className="flex flex-wrap items-center gap-2 px-3 py-1">
+                <span className="mr-auto">{line.label}</span>
+                <strong>{money(line.amount)}</strong>
+                <Button type="button" variant="ghost" size="sm" disabled={mutation.isPending} onClick={() => removeAllocation(id)} aria-label={`Remove ${line.label}`}>Remove</Button>
               </li>
             ))}
           </ul>
-        )}
-        {mode === "EXISTING" && selectedExisting && (
-          <p className="text-sm">
-            Allocate the full existing payment of{" "}
-            {money(selectedExisting.amount)}. This updates bill balances without
-            another cash posting.
-          </p>
-        )}
-        <Button
-          type="submit"
-          disabled={
-            !selected.length ||
-            amountMismatch ||
-            blocked ||
-            mutation.isPending ||
-            bills.isError
-          }
-        >
-          {mutation.isPending
-            ? "Saving…"
-            : `${mode === "PAY" ? "Post payment" : mode === "ADVANCE" ? "Apply advance" : "Save allocations"} · ${money(total.toFixed(4))}`}
-        </Button>
-        {mutation.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {extractErrorMessage(mutation.error) ||
-              "Could not allocate the supplier payment."}
-          </p>
-        )}
-        {message && (
-          <p role="status" className="text-sm">
-            {message}
-          </p>
-        )}
-      </fieldset>
-      <PaymentHistory supplierId={supplierId} advancesOnly={false} />
-    </form>
+          <fieldset disabled={mutation.isPending} className="space-y-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="grid gap-1 text-sm">
+                Allocation type
+                <Select
+                  className={selectClass}
+                  value={mode}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    if (
+                      next === "PAY" ||
+                      next === "ADVANCE" ||
+                      next === "EXISTING"
+                    ) {
+                      setMode(next);
+                      setPaymentId("");
+                      setMessage("");
+                      mutation.reset();
+                    }
+                  }}
+                >
+                  <option value="PAY">New supplier payment</option>
+                  {canAllocate && <option value="ADVANCE">Apply an advance</option>}
+                  {canAllocate && (
+                    <option value="EXISTING">Apply a previously recorded payment</option>
+                  )}
+                </Select>
+              </label>
+              {mode === "ADVANCE" && (
+                <label className="grid gap-1 text-sm">
+                  Supplier advance
+                  <Select
+                    className={selectClass}
+                    value={paymentId}
+                    onChange={(event) => setPaymentId(event.target.value)}
+                    required
+                  >
+                    <option value="">Select an advance</option>
+                    {advances.data?.map((advance) => (
+                      <option key={advance.id} value={advance.id}>
+                        {advance.paymentNumber} · {money(advance.remainingAmount)}{" "}
+                        available
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              )}
+              {mode === "EXISTING" && (
+                <label className="grid gap-1 text-sm">
+                  Previously recorded payment
+                  <Select
+                    className={selectClass}
+                    value={paymentId}
+                    onChange={(event) => setPaymentId(event.target.value)}
+                    required
+                  >
+                    <option value="">Select a payment</option>
+                    {existing.data?.data.map((payment) => (
+                      <option key={payment.id} value={payment.id}>
+                        {payment.paymentNumber} · {money(payment.amount)}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              )}
+              {mode !== "EXISTING" && (
+                <label className="grid gap-1 text-sm">
+                  Posting date
+                  <Input name="date" type="date" defaultValue={today()} required />
+                </label>
+              )}
+            </div>
+            {mode === "PAY" && <PaymentFields />}
+            {existing.isPending && <p role="status" className="text-sm text-muted-foreground">Checking for previously recorded payments…</p>}
+            {blocked && (
+              <p role="alert" className="text-sm text-amber-800">
+                {canAllocate
+                  ? "This supplier has a payment waiting to be linked. Choose Apply a previously recorded payment to use it."
+                  : "This supplier has a payment waiting to be linked. Ask a Finance approver to link it before posting a new settlement."}
+              </p>
+            )}
+            {mode === "ADVANCE" && advances.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {extractErrorMessage(advances.error)}{" "}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void advances.refetch()}
+                >
+                  Retry
+                </Button>
+              </p>
+            )}
+            {existing.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {extractErrorMessage(existing.error)}{" "}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void existing.refetch()}
+                >
+                  Retry
+                </Button>
+              </p>
+            )}
+            {mode === "EXISTING" && selectedExisting && (
+              <p className="text-sm">Allocate the full amount of {money(selectedExisting.amount)}. The original payment already posted to the ledger.</p>
+            )}
+            {mode === "ADVANCE" && selectedAdvance && total.gt(selectedAdvance.remainingAmount) && (
+              <p role="alert" className="text-sm text-destructive">The amount exceeds the available advance.</p>
+            )}
+          </fieldset>
+          {mutation.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {extractErrorMessage(mutation.error) || "Could not allocate the supplier payment."}
+            </p>
+          )}
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" disabled={mutation.isPending} onClick={closeReview}>Back to bills</Button>
+            <Button type="submit" variant={mode === "PAY" ? "success" : "default"} disabled={cannotPost}>
+              {mutation.isPending ? "Saving…" : mode === "PAY" ? "Post payment" : mode === "ADVANCE" ? "Apply advance" : "Save allocations"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </Dialog>
+    </div>
   );
 }
 
-export function SupplierAdvancesPage() {
+export function SupplierAdvancesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [supplierId, setSupplierId] = useState("");
   return (
     <div className="space-y-4">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Supplier Advances"
         breadcrumbs={[
           { label: "Finance", href: "/finance" },
           { label: "Expense & Payables", href: "/finance/expense" },
         ]}
         actions={
-          <FinanceLink variant="outline" to="/finance/ap/payments/new">
+          <FinanceLink variant="outline" to="/finance/expense?tab=bills">
             Supplier bill settlement
           </FinanceLink>
         }
-      />
-      <SupplierPicker supplierId={supplierId} onChange={setSupplierId} />
-      {supplierId && <NewAdvance key={supplierId} supplierId={supplierId} />}
-      <PaymentHistory
-        key={supplierId}
-        supplierId={supplierId || undefined}
-        advancesOnly
-      />
+      />}
+      <section className="finance-entry-panel space-y-4" aria-labelledby="new-supplier-advance">
+        <div>
+          <h2 id="new-supplier-advance" className="font-semibold">Record a supplier advance</h2>
+          {!supplierId && <p className="text-sm text-muted-foreground">Select the supplier you are paying to open the advance form.</p>}
+        </div>
+        <SupplierPicker supplierId={supplierId} onChange={setSupplierId} />
+        {supplierId && <NewAdvance key={supplierId} supplierId={supplierId} />}
+      </section>
+      <PaymentHistory key={supplierId || "all-suppliers"} supplierId={supplierId || undefined} advancesOnly />
+
     </div>
   );
 }
 
 function NewAdvance({ supplierId }: { supplierId: string }) {
-  const [poSearch, setPoSearch] = useState("");
+  const [purchaseOrderId, setPurchaseOrderId] = useState("");
   const [posted, setPosted] = useState("");
-  const purchaseOrders = useQuery({
-    queryKey: ["purchase-orders", "finance-advance", supplierId, poSearch],
-    queryFn: ({ signal }) =>
-      purchaseOrdersApi.list(
-        { supplierId, limit: 30, search: poSearch.trim() || undefined },
-        signal,
-      ),
-  });
   const request = useRef<{ key: string; id: string } | null>(null);
   const createAdvance = useCreateSupplierPayment();
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -510,7 +587,7 @@ function NewAdvance({ supplierId }: { supplierId: string }) {
         amount: Number(get("amount")),
         disbursementAccountId: get("account"),
         paymentDate: get("date"),
-        purchaseOrderId: get("purchaseOrder") || undefined,
+        purchaseOrderId: purchaseOrderId || undefined,
         paymentMethod: get("method") as SupplierPaymentMethod,
         reference: get("reference") || undefined,
       };
@@ -536,14 +613,14 @@ function NewAdvance({ supplierId }: { supplierId: string }) {
         <p>
           Advance <strong>{posted}</strong> posted.
         </p>
-        <Button onClick={() => setPosted("")}>New advance</Button>
+        <Button onClick={() => { setPurchaseOrderId(""); setPosted(""); }}>New advance</Button>
       </div>
     );
   }
   return (
     <form
       onSubmit={(event) => void submit(event)}
-      className="space-y-3 rounded-lg border bg-card p-4"
+      className="space-y-3 border-t pt-4"
     >
       <h2 className="font-semibold">Record an advance</h2>
       <fieldset disabled={createAdvance.isPending} className="space-y-3">
@@ -562,37 +639,10 @@ function NewAdvance({ supplierId }: { supplierId: string }) {
             Payment date
             <Input name="date" type="date" defaultValue={today()} required />
           </label>
-          <label className="grid gap-1 text-sm">
-            Search purchase orders
-            <Input
-              value={poSearch}
-              onChange={(event) => setPoSearch(event.target.value)}
-            />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Related purchase order
-            <select name="purchaseOrder" className={selectClass}>
-              <option value="">General supplier advance</option>
-              {purchaseOrders.data?.data.map((order) => (
-                <option key={order.id} value={order.id}>
-                  {order.poNumber}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="col-span-full max-w-lg">
+            <AdvancePurchaseOrderPicker supplierId={supplierId} onChange={setPurchaseOrderId} />
+          </div>
         </div>
-        {purchaseOrders.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {extractErrorMessage(purchaseOrders.error)}{" "}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void purchaseOrders.refetch()}
-            >
-              Retry orders
-            </Button>
-          </p>
-        )}
         <PaymentFields />
         {createAdvance.isError && (
           <p role="alert" className="text-sm text-destructive">
@@ -600,11 +650,44 @@ function NewAdvance({ supplierId }: { supplierId: string }) {
               "Could not record the advance."}
           </p>
         )}
-        <Button type="submit" disabled={createAdvance.isPending}>
+        <Button type="submit" variant="success" disabled={createAdvance.isPending}>
           {createAdvance.isPending ? "Posting…" : "Post supplier advance"}
         </Button>
       </fieldset>
     </form>
+  );
+}
+
+function AdvancePurchaseOrderPicker({ supplierId, onChange }: {
+  supplierId: string;
+  onChange: (id: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<{ id: string; name: string }>();
+  const term = useDebounce(search.trim(), 250);
+  const purchaseOrders = useQuery({
+    queryKey: ["purchase-orders", "finance-advance", supplierId, term],
+    queryFn: ({ signal }) => purchaseOrdersApi.list({ supplierId, limit: 20, search: term || undefined }, signal),
+  });
+  return (
+    <div className="space-y-1">
+      <PartyPicker label="Related purchase order (optional)" placeholder="Search by PO number"
+        search={search} selected={selected}
+        loading={purchaseOrders.isPending || term !== search.trim()}
+        failed={purchaseOrders.isError}
+        errorMessage="Could not load purchase orders."
+        emptyMessage={term ? "No purchase orders match this search." : "This supplier has no purchase orders."}
+        options={(purchaseOrders.data?.data ?? []).map((order) => ({
+          id: order.id, name: order.poNumber,
+        }))}
+        onSearch={(value) => { setSearch(value); setSelected(undefined); onChange(""); }}
+        onSelect={(order) => { setSelected(order); setSearch(""); onChange(order.id); }}
+      />
+      <p className="text-xs text-muted-foreground">
+        {selected ? "This advance will be linked to the selected purchase order." : "Leave blank to record a general advance for this supplier."}
+      </p>
+      {purchaseOrders.isError && <Button type="button" size="sm" variant="outline" onClick={() => void purchaseOrders.refetch()}>Retry purchase orders</Button>}
+    </div>
   );
 }
 
@@ -615,54 +698,10 @@ function SupplierPicker({
   supplierId: string;
   onChange: (id: string) => void;
 }) {
-  const [search, setSearch] = useState("");
-  const suppliers = useSuppliers({
-    search: search.trim() || undefined,
-    status: "ACTIVE",
-    limit: 30,
-  });
-  const selected = useSupplier(supplierId || undefined);
   return (
-    <section
-      aria-label="Choose supplier"
-      className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2"
-    >
-      <label className="grid gap-1 text-sm">
-        Search suppliers
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Supplier name or code"
-        />
-      </label>
-      <label className="grid gap-1 text-sm">
-        Supplier
-        <select
-          value={supplierId}
-          onChange={(event) => onChange(event.target.value)}
-          className={selectClass}
-        >
-          <option value="">Select supplier</option>
-          {selected.data &&
-            !suppliers.data?.data.some(
-              (item) => item.id === selected.data?.id,
-            ) && <option value={selected.data.id}>{selected.data.name}</option>}
-          {suppliers.data?.data.map((supplier) => (
-            <option key={supplier.id} value={supplier.id}>
-              {supplier.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {suppliers.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {extractErrorMessage(suppliers.error)}{" "}
-          <Button variant="outline" onClick={() => void suppliers.refetch()}>
-            Retry
-          </Button>
-        </p>
-      )}
-    </section>
+    <div className="max-w-lg">
+      <SupplierPartyPicker label="Supplier" id={supplierId} onChange={onChange} />
+    </div>
   );
 }
 
@@ -672,29 +711,22 @@ function PaymentFields() {
     rootClass: "ASSET",
     limit: 100,
   });
-  const banks = accounts.data?.filter(
-    (account) =>
-      account.code === "1010" ||
-      account.code === "1040" ||
-      (account.code !== "1018" &&
-        /bank|cash/i.test(account.category?.name ?? "")),
-  );
+  const banks = accounts.data?.filter(isCashOrBankAccount);
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <label className="grid gap-1 text-sm">
         Cash or bank account
-        <select className={selectClass} name="account" required>
-          <option value="">Select account</option>
+        <Select className={selectClass} name="account" placeholder="Select account" required>
           {banks?.map((account) => (
             <option key={account.id} value={account.id}>
               {account.code} · {account.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="grid gap-1 text-sm">
         Payment method
-        <select
+        <Select
           className={selectClass}
           name="method"
           defaultValue="BANK_TRANSFER"
@@ -702,7 +734,7 @@ function PaymentFields() {
           <option value="BANK_TRANSFER">Bank transfer</option>
           <option value="CASH">Cash</option>
           <option value="CHEQUE">Cheque</option>
-        </select>
+        </Select>
       </label>
       <label className="grid gap-1 text-sm">
         Reference
@@ -762,7 +794,9 @@ function PaymentHistory({
         </p>
       )}
       {payments.data?.data.length === 0 && (
-        <p className="text-sm text-muted-foreground">No payments found.</p>
+        <FinanceEmptyState title={advancesOnly ? "No supplier advances recorded" : "No supplier payments found"}>
+          {advancesOnly ? "Posted advances appear here with the balance available to apply to bills." : "Settlements recorded in this view will appear here."}
+        </FinanceEmptyState>
       )}
       {payments.data?.data.map((payment) => (
         <div
@@ -776,9 +810,10 @@ function PaymentHistory({
           <div className="flex flex-wrap items-center gap-2">
             <span>{money(payment.amount)}</span>
             {advancesOnly && (
-              <span className="text-muted-foreground">
-                {money(payment.remainingAmount)} available
-              </span>
+              payment.status === "REVERSED" ? <Badge variant="destructive">Reversed</Badge>
+                : Number(payment.remainingAmount) > 0
+                  ? <Badge variant="success">{money(payment.remainingAmount)} available</Badge>
+                  : <Badge variant="outline">Fully applied</Badge>
             )}
             {advancesOnly &&
               hasPermission("finance:voucher_approve") &&
@@ -786,7 +821,7 @@ function PaymentHistory({
               payment.status !== "REVERSED" && (
                 <FinanceLink
                   variant="outline"
-                  to={`/finance/ap/payments/new?supplierId=${payment.supplierId}&advanceId=${payment.id}`}
+                  to={`/finance/expense?${new URLSearchParams({ tab: "bills", supplierId: payment.supplierId, advanceId: payment.id })}`}
                 >
                   Apply to bill
                 </FinanceLink>
@@ -794,7 +829,7 @@ function PaymentHistory({
           </div>
         </div>
       ))}
-      {payments.data && (
+      {payments.data && payments.data.meta.total > 0 && (
         <PaginationControls
           currentPage={page}
           totalItems={payments.data.meta.total}

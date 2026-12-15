@@ -12,6 +12,10 @@ export const ROLE_ACCESS = {
   auditLogs: ['DIRECTOR'] as readonly UserRole[],
 } as const;
 
+export function canReviewFinanceCommissions(role: UserRole | null | undefined): boolean {
+  return role === 'DIRECTOR' || role === 'MANAGER' || role === 'FINANCE_MANAGER';
+}
+
 export function hasAnyRole(role: UserRole | null | undefined, allowedRoles: readonly UserRole[]): boolean {
   return Boolean(role && allowedRoles.includes(role));
 }
@@ -277,6 +281,10 @@ export function hasPermission(role: UserRole, permission: Permission): boolean {
 }
 
 export function canAccessRoute(role: UserRole, path: string): boolean {
+  if (path.toLowerCase().replace(/\/+$/, '') === '/settings/barcode-printer') return role === 'STOCK_KEEPER' || role === 'STOCK_MANAGER';
+  if (role === 'SALES_MANAGER' && (path.startsWith('/inventory/grn') || path.startsWith('/purchasing/grn'))) {
+    return false;
+  }
   // /my-performance is strictly for Sales Rep, Area Manager, Sales Manager, and Showroom Manager (not Cashier)
   if (path.startsWith('/my-performance')) {
     return (
@@ -358,8 +366,21 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
       hasPermission(role, 'payments:approve')
     );
   }
+  if (path === '/finance/my-approvals') {
+    return role === 'FINANCE_OFFICER' || role === 'FINANCE_MANAGER';
+  }
   if (path === '/finance/collections' || path.startsWith('/finance/collections/')) {
     return role === 'FINANCE_OFFICER' || role === 'FINANCE_MANAGER';
+  }
+  if (path === '/finance/commissions' || path.startsWith('/finance/commissions/')) {
+    return canReviewFinanceCommissions(role);
+  }
+  if (role === 'FINANCE_OFFICER' && (path === '/finance' || path.startsWith('/finance/'))) {
+    return [
+      '/finance', '/finance/dashboard', '/finance/income', '/finance/receipts/new',
+      '/finance/income/receipts/new', '/finance/income/new-receipt', '/finance/ar/approvals',
+      '/finance/payment-approvals', '/finance/ap/bills',
+    ].includes(path);
   }
   if (path.startsWith('/finance')) {
     return (

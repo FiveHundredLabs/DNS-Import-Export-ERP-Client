@@ -1,14 +1,11 @@
 import { useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useReports } from '../../hooks/useReports';
-import { ReportsFilterToolbar } from './ReportsFilterToolbar';
+import { ReportsDateFilterToolbar, ReportsFilterToolbar } from './ReportsFilterToolbar';
 import { ExecutiveOverviewTab } from './ExecutiveOverviewTab';
-import { SalesAnalyticsTab } from './SalesAnalyticsTab';
 import { InventoryAnalyticsTab } from './InventoryAnalyticsTab';
 import { FinanceCollectionsTab } from './FinanceCollectionsTab';
-import { AreaPerformanceTab } from './AreaPerformanceTab';
-import { CommissionAnalyticsTab } from './CommissionAnalyticsTab';
-import { PosAnalyticsTab } from './PosAnalyticsTab';
+import { ReportNavigationTab } from './ReportNavigationTab';
 import { TableLoadingSkeleton, CardGridSkeleton } from '../../components/common/LoadingSkeleton';
 import { ErrorState } from '../../components/common/ErrorState';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -23,6 +20,21 @@ import {
 
 export type ReportTabType = 'overview' | 'sales' | 'inventory' | 'finance' | 'area' | 'commission' | 'pos';
 
+const salesReportLinks = [
+  { to: '/reports/sales', title: 'Sales Reports', description: 'Open the server-backed Sales report hub for summaries, orders, customers, products, targets, collections, and profitability.' },
+  { to: '/reports/sales/summary', title: 'Sales Summary', description: 'Paginated B2B and POS revenue, discounts, returns, and transaction counts with PDF and Excel exports.' },
+];
+const areaReportLinks = [
+  { to: '/reports/sales/area', title: 'Area-wise Sales', description: 'View server-aggregated sales by the order creator’s current assigned area, with the source-data limitation shown on the report.' },
+];
+const commissionReportLinks = [
+  { to: '/reports/sales/targets', title: 'Sales Targets', description: 'Review existing commission-period targets and qualifying sales using the server-backed report.' },
+  { to: '/reports/sales/collection-targets', title: 'Collection Targets', description: 'Compare configured collection-based targets with qualifying collections for the selected commission period.' },
+];
+const posReportLinks = [
+  { to: '/reports/sales/showroom', title: 'Showroom Sales', description: 'Review POS sales and processed refunds by event date, including tender impacts and PDF/Excel export.' },
+];
+
 export function ReportsPage() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<ReportTabType>('overview');
@@ -33,16 +45,12 @@ export function ReportsPage() {
     resetFilter,
     kpis,
     salesReport,
-    inventoryReport,
     financeReport,
-    areaPerformance,
-    selectedAreaId,
-    setSelectedAreaId,
     loading,
     error,
     refresh,
     advancedReports,
-  } = useReports();
+  } = useReports(activeTab);
 
   const isAreaPerformanceAllowed =
     user?.role === 'DIRECTOR' || user?.role === 'MANAGER';
@@ -69,15 +77,19 @@ export function ReportsPage() {
         ]}
       />
 
-      {/* Global Filter Toolbar */}
-      <ReportsFilterToolbar
-        user={user}
-        filter={filter}
-        onFilterChange={updateFilter}
-        onReset={resetFilter}
-        onPrint={triggerPrintReport}
-        activeTabTitle={tabTitles[activeTab]}
-      />
+      {activeTab === 'overview' && (
+        <ReportsDateFilterToolbar filter={filter} onFilterChange={updateFilter} onReset={resetFilter} onPrint={triggerPrintReport} />
+      )}
+      {activeTab === 'finance' && (
+        <ReportsFilterToolbar
+          user={user}
+          filter={filter}
+          onFilterChange={updateFilter}
+          onReset={resetFilter}
+          onPrint={triggerPrintReport}
+          activeTabTitle={tabTitles[activeTab]}
+        />
+      )}
 
       {/* Tab Navigation */}
       <div className="border-b border-slate-200">
@@ -184,44 +196,17 @@ export function ReportsPage() {
             <ExecutiveOverviewTab kpis={kpis} salesReport={salesReport} />
           )}
 
-          {activeTab === 'sales' && salesReport && (
-            <SalesAnalyticsTab salesReport={salesReport} advancedReports={advancedReports} />
-          )}
+          {activeTab === 'sales' && <ReportNavigationTab title="Sales Analytics" description="Open a dedicated server-backed Sales report. Each report has its own applicable filters, pagination, and PDF/Excel export." reports={salesReportLinks} />}
 
-          {activeTab === 'inventory' && inventoryReport && (
-            <InventoryAnalyticsTab 
-              inventoryReport={inventoryReport}
-              advancedReports={advancedReports} 
-            />
-          )}
+          {activeTab === 'inventory' && <InventoryAnalyticsTab />}
 
           {activeTab === 'finance' && financeReport && (
             <FinanceCollectionsTab financeReport={financeReport} advancedReports={advancedReports} />
           )}
 
-          {activeTab === 'commission' && (
-            <CommissionAnalyticsTab 
-              advancedReports={advancedReports} 
-            />
-          )}
-
-          {activeTab === 'pos' && (
-            <PosAnalyticsTab 
-              advancedReports={advancedReports} 
-            />
-          )}
-
-          {activeTab === 'area' && isAreaPerformanceAllowed && (
-            <AreaPerformanceTab
-              areaPerformance={areaPerformance}
-              selectedAreaId={selectedAreaId}
-              onAreaSelect={(id) => {
-                setSelectedAreaId(id);
-                updateFilter({ areaId: id });
-              }}
-              user={user}
-            />
-          )}
+          {activeTab === 'area' && isAreaPerformanceAllowed && <ReportNavigationTab title="Area Performance" description="Area comparisons are available from the server-backed report, with current-area attribution and other data limitations documented in the report itself." reports={areaReportLinks} />}
+          {activeTab === 'commission' && <ReportNavigationTab title="Commission Analytics" description="Commission target reporting uses existing commission configuration and server-calculated period data." reports={commissionReportLinks} />}
+          {activeTab === 'pos' && <ReportNavigationTab title="POS Analytics" description="POS sales and refund reporting uses the same server-backed showroom report as the Sales reports hub." reports={posReportLinks} />}
         </>
       )}
     </div>

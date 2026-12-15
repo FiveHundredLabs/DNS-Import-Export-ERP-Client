@@ -150,6 +150,18 @@ input[inputmode="decimal"] {
   font-feature-settings: 'tnum' 1;
 }
 
+/* Keep numeric entry editable while removing browser-native stepper controls. */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* ------------------------------------------------------------------------------
  * 6. ENTERPRISE TYPOGRAPHY HIERARCHY
  * ------------------------------------------------------------------------------ */

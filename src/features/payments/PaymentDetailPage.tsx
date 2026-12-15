@@ -1,10 +1,16 @@
+import { ConfirmButton } from '../../components/ui/confirm-button';
+import { extractErrorMessage } from '../../api/client';
+import { useAuth } from '../../hooks/useAuth';
+import { FinanceLink } from '../finance/components/FinanceLink';
+import { DocumentExportActions } from '../../components/common/DocumentExportActions';
 import React, { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useSmartBack } from '../../hooks/useSmartBack';
-import { useInvoicePayment } from '../../api/invoice-payments/invoice-payments.hooks';
+import { useApproveInvoicePayment, useInvoicePayment } from '../../api/invoice-payments/invoice-payments.hooks';
 import { CollectionReceiptModal } from './components/CollectionReceiptModal';
 import {
   CollectionReceiptPayload,
+  collectionReceiptDocument,
   downloadCollectionReceiptPdf,
   shareCollectionReceiptOnWhatsApp,
 } from '../../services/CollectionReceiptService';
@@ -29,6 +35,9 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
   const { id = '' } = useParams<{ id: string }>();
   const goBack = useSmartBack(backPath);
   const { data: payment, isLoading } = useInvoicePayment(id);
+  const { currentUser, hasPermission } = useAuth();
+  const approval = useApproveInvoicePayment();
+  const financeDetail = backPath === '/finance/collections';
   const [receiptOpen, setReceiptOpen] = useState(false);
 
   const receiptPayload = useMemo<CollectionReceiptPayload | null>(() => {
@@ -39,7 +48,9 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
       payment.invoice?.customerName ||
       'Customer';
     return {
-      receiptNumber: payment.batchReceiptNumber || payment.paymentNumber || payment.id,
+      receiptNumber: financeDetail
+        ? payment.paymentNumber || payment.batchReceiptNumber || payment.id
+        : payment.batchReceiptNumber || payment.paymentNumber || payment.id,
       collectionDate: payment.collectionDate || payment.createdAt,
       customerName,
       customerCode: payment.invoice?.customer?.customerCode ?? null,
@@ -65,7 +76,7 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
         },
       ],
     };
-  }, [payment]);
+  }, [payment, financeDetail]);
 
   if (isLoading) {
     return (
@@ -89,7 +100,12 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
     );
   }
 
-  const handoverLabel =
+  const financeCollector = ['FINANCE_MANAGER', 'FINANCE_OFFICER'].includes(payment.collector?.role?.code ?? '');
+  const isDirectPending = financeDetail && financeCollector && payment.status === 'PENDING' &&
+    payment.handoverStatus === 'NOT_HANDED_OVER' && !payment.handoverProcessedAt;
+  const canApproveDirect = isDirectPending && hasPermission('payments:approve') &&
+    Boolean(currentUser?.id) && payment.collector?.id !== currentUser?.id;
+  const handoverLabel = isDirectPending ? 'Awaiting Finance approval' :
     payment.handoverStatus === 'HANDED_OVER'
       ? 'Handed Over / Received by Finance'
       : payment.handoverStatus === 'HANDOVER_REQUESTED'
@@ -133,32 +149,41 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               Collected on {formatDateTime(payment.collectionDate)}
+              {financeDetail && payment.batchReceiptNumber && payment.batchReceiptNumber !== payment.paymentNumber && (
+                <span className="block">Allocation from receipt {payment.batchReceiptNumber}</span>
+              )}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setReceiptOpen(true)}
-            className="gap-1.5 text-xs"
-          >
-            <Printer className="h-3.5 w-3.5" /> Thermal Receipt
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const file = downloadCollectionReceiptPdf(receiptPayload);
-              toast.success(`Downloaded ${file}`);
-            }}
-            className="gap-1.5 text-xs"
-          >
-            <FileDown className="h-3.5 w-3.5" /> Save PDF
-          </Button>
+          {backPath === '/finance/collections' ? (
+            <DocumentExportActions load={() => collectionReceiptDocument(receiptPayload)} />
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setReceiptOpen(true)}
+                className="gap-1.5 text-xs"
+              >
+                <Printer className="h-3.5 w-3.5" /> Thermal Receipt
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const file = downloadCollectionReceiptPdf(receiptPayload);
+                  toast.success(`Downloaded ${file}`);
+                }}
+                className="gap-1.5 text-xs"
+              >
+                <FileDown className="h-3.5 w-3.5" /> Save PDF
+              </Button>
+            </>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -171,6 +196,27 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
         </div>
       </div>
 
+      {isDirectPending && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+          <div>
+            <p className="font-medium">Recorded by Finance</p>
+            <p className="text-muted-foreground">A different authorized approver must review this payment before it posts.</p>
+            {approval.isError && <p role="alert" className="text-destructive">{extractErrorMessage(approval.error)}</p>}
+          </div>
+          {canApproveDirect && (
+            <ConfirmButton variant="success" confirmTitle={payment.paymentMethod === 'CHEQUE' ? 'Receive cheque into the vault?' : 'Approve this payment?'}
+              confirmMessage={payment.paymentMethod === 'CHEQUE' ? 'Receiving the cheque posts the linked allocations and adds the cheque to the PDC Vault.' : 'Approval posts this payment and updates the invoice balance.'}
+              confirmLabel={payment.paymentMethod === 'CHEQUE' ? 'Receive cheque' : 'Approve payment'}
+              disabled={approval.isPending}
+              onConfirm={async () => { await approval.mutateAsync({ id }); }}>
+              {payment.paymentMethod === 'CHEQUE' ? 'Receive cheque' : 'Approve payment'}
+            </ConfirmButton>
+          )}
+        </section>
+      )}
+      {financeDetail && payment.handoverStatus === 'HANDOVER_REQUESTED' && payment.handoverNumber && hasPermission('payments:approve') && (
+        <FinanceLink variant="outline" fromLabel="Payment details" to={`/finance/income?${new URLSearchParams({ tab: 'handovers', handover: payment.handoverNumber })}`}>Review this handover</FinanceLink>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card>
           <CardHeader className="pb-2">

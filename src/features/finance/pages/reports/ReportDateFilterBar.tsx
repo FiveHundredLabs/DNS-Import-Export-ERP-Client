@@ -1,73 +1,47 @@
-import { Calendar, Printer, Download } from 'lucide-react';
-import { Button } from '../../../../components/ui/button';
+import type { ReactNode } from 'react';
+import { Calendar } from 'lucide-react';
+import { DocumentExportActions } from '../../../../components/common/DocumentExportActions';
+import type { LoadExportDocument } from '../../../../services/documentExport';
 import { Input } from '../../../../components/ui/input';
 
-export interface DateFilterState {
-  preset: 'TODAY' | 'THIS_MONTH' | 'THIS_QUARTER' | 'THIS_YEAR' | 'CUSTOM';
-  startDate: string;
-  endDate: string;
-}
+import { reportPeriod, validRange, type DateFilterState } from './reportFilters';
+export type { DateFilterState } from './reportFilters';
 
 interface ReportDateFilterBarProps {
   filter: DateFilterState;
   onChange: (filter: DateFilterState) => void;
-  onPrint?: () => void;
-  onExportCsv?: () => void;
-  reportTitle?: string;
+  exportDocument?: LoadExportDocument;
+  exportDisabled?: boolean;
+  children?: ReactNode;
 }
 
 export function ReportDateFilterBar({
   filter,
   onChange,
-  onPrint,
-  onExportCsv,
-  reportTitle,
+  exportDocument,
+  exportDisabled,
+  children,
 }: ReportDateFilterBarProps) {
   const handlePreset = (preset: DateFilterState['preset']) => {
-    const today = new Date();
-    const yyyy = today.getFullYear();
-    const mm = String(today.getMonth() + 1).padStart(2, '0');
-    const dd = String(today.getDate()).padStart(2, '0');
-    const todayStr = `${yyyy}-${mm}-${dd}`;
-
-    if (preset === 'TODAY') {
-      onChange({ preset, startDate: todayStr, endDate: todayStr });
-    } else if (preset === 'THIS_MONTH') {
-      const firstDay = `${yyyy}-${mm}-01`;
-      onChange({ preset, startDate: firstDay, endDate: todayStr });
-    } else if (preset === 'THIS_QUARTER') {
-      const qStartMonth = Math.floor(today.getMonth() / 3) * 3 + 1;
-      const firstDayQ = `${yyyy}-${String(qStartMonth).padStart(2, '0')}-01`;
-      onChange({ preset, startDate: firstDayQ, endDate: todayStr });
-    } else if (preset === 'THIS_YEAR') {
-      onChange({ preset, startDate: `${yyyy}-01-01`, endDate: todayStr });
-    } else {
-      onChange({ ...filter, preset: 'CUSTOM' });
-    }
+    onChange(preset === 'CUSTOM' ? { ...filter, preset } : reportPeriod(preset));
   };
 
-  const handlePrint = () => {
-    if (onPrint) {
-      onPrint();
-    } else {
-      window.print();
-    }
-  };
 
   return (
-    <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white p-3 shadow-sm print:hidden">
+    <div className="finance-report-toolbar rounded-lg border border-slate-200 bg-white p-3 shadow-sm print:hidden">
       {/* Presets */}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
           <Calendar className="h-3.5 w-3.5 text-primary" />
           Period:
         </span>
-        <div className="flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+        <div className="flex max-w-full flex-wrap rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
           {(['THIS_MONTH', 'THIS_QUARTER', 'THIS_YEAR', 'TODAY', 'CUSTOM'] as const).map((p) => (
             <button
               key={p}
               type="button"
               onClick={() => handlePreset(p)}
+              aria-pressed={filter.preset === p}
               className={`rounded px-2.5 py-1 font-medium transition-colors ${
                 filter.preset === p
                   ? 'bg-white text-primary-text shadow-sm'
@@ -89,53 +63,31 @@ export function ReportDateFilterBar({
       </div>
 
       {/* Date Pickers & Actions */}
-      <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-between lg:justify-end">
-        <div className="flex items-center gap-2 text-xs">
+      <div className="finance-report-actions">
+        <div className="finance-date-range text-xs">
           <Input
-            type="date"
+            type="date" aria-label="Start date" title="Start date"
             value={filter.startDate}
             onChange={(e) =>
               onChange({ ...filter, preset: 'CUSTOM', startDate: e.target.value })
             }
-            className="h-8 w-36 text-xs"
+            className="h-9 w-[8.25rem] text-xs"
           />
           <span className="text-slate-400 font-medium">to</span>
           <Input
-            type="date"
+            type="date" aria-label="End date" title="End date"
             value={filter.endDate}
             onChange={(e) =>
               onChange({ ...filter, preset: 'CUSTOM', endDate: e.target.value })
             }
-            className="h-8 w-36 text-xs"
+            className="h-9 w-[8.25rem] text-xs"
           />
         </div>
 
-        <div className="flex items-center gap-2">
-          {onExportCsv && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onExportCsv}
-              className="h-8 gap-1 text-xs text-slate-700"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>CSV</span>
-            </Button>
-          )}
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handlePrint}
-            className="h-8 gap-1 text-xs text-slate-700"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>Print / PDF</span>
-          </Button>
-        </div>
       </div>
+      {children}
+      {exportDocument && <DocumentExportActions load={exportDocument} disabled={exportDisabled || !validRange(filter)} />}
+      {!validRange(filter) && <p role="alert" className="w-full text-xs text-destructive">Choose a start and end date. The end date must be on or after the start date.</p>}
     </div>
   );
 }

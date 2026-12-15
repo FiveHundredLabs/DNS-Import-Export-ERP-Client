@@ -1,3 +1,5 @@
+import { connectPrinter, stickerImage } from './barcodeBridge';
+import { toast } from 'sonner';
 import { encodeCode128, generateCode128SvgPath } from '../utils/code128';
 import { Quotation } from '../types/quotation';
 import { Payment } from '../types/payment';
@@ -39,7 +41,6 @@ export interface BarcodeStickerData {
 export interface IPrinterService {
   printThermalReceipt(data: ThermalReceiptData): Promise<boolean>;
   printPOSTransactionReceipt(tx: POSTransaction): Promise<boolean>;
-  printQuotation(quotation: Quotation): Promise<boolean>;
   printPaymentReceipt(payment: Payment, remainingBalance?: number, paperWidth?: '80mm' | '58mm'): Promise<boolean>;
   printPurchaseOrder(purchaseOrder: PurchaseOrder): Promise<boolean>;
   printSalesOrder(order: SalesOrder): Promise<boolean>;
@@ -56,55 +57,27 @@ export class ThermalPrinterService implements IPrinterService {
    */
   async printBarcodeStickers(stickers: BarcodeStickerData[]): Promise<boolean> {
     if (typeof window === 'undefined' || !stickers || stickers.length === 0) return false;
+    if (this.printing) { toast.info('A label job is already running.'); return false; }
+    this.printing = true;
+    let queued = 0;
     try {
-      // 1. Prepare clean, isolated printing iframe
-      let printFrame = document.getElementById('barcode-printer-iframe') as HTMLIFrameElement;
-      if (!printFrame) {
-        printFrame = document.createElement('iframe');
-        printFrame.id = 'barcode-printer-iframe';
-        printFrame.style.position = 'fixed';
-        printFrame.style.right = '0';
-        printFrame.style.bottom = '0';
-        printFrame.style.width = '0';
-        printFrame.style.height = '0';
-        printFrame.style.border = '0';
-        printFrame.style.visibility = 'hidden';
-        document.body.appendChild(printFrame);
+      const send = await connectPrinter(false);
+      for (const sticker of stickers) {
+        const image = await stickerImage(this.buildBarcodeStickerHtml([sticker]));
+        const reply = await send('print', undefined, image);
+        if (!reply.queued) throw Error('Windows did not acknowledge the label.');
+        queued++;
       }
-
-      const html = this.buildBarcodeStickerHtml(stickers);
-
-      const frameDoc = printFrame.contentWindow?.document || printFrame.contentDocument;
-      if (frameDoc) {
-        frameDoc.open();
-        frameDoc.write(html);
-        frameDoc.close();
-
-        setTimeout(() => {
-          printFrame.contentWindow?.focus();
-          printFrame.contentWindow?.print();
-        }, 250);
-        return true;
-      }
-
-      // Fallback to window.open if iframe is blocked
-      const printWindow = window.open('', '_blank', 'width=350,height=300');
-      if (!printWindow) return false;
-      printWindow.document.write(html);
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => {
-        printWindow.print();
-        printWindow.close();
-      }, 300);
+      toast.success(`${queued} label(s) queued.`);
       return true;
-    } catch (err) {
-      console.error('Failed to print 50mm x 30mm barcode stickers:', err);
+    } catch (error) {
+      toast.error(`${queued} of ${stickers.length} labels acknowledged. ${error instanceof Error ? error.message : 'Printing interrupted.'} Check the queue before reprinting.`);
       return false;
-    }
+    } finally { this.printing = false; }
   }
+  private printing = false;
 
-  private buildBarcodeStickerHtml(stickers: BarcodeStickerData[]): string {
+  buildBarcodeStickerHtml(stickers: BarcodeStickerData[]): string {
     const escapeHtml = (str: string = '') =>
       str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -517,147 +490,6 @@ export class ThermalPrinterService implements IPrinterService {
       return false;
     }
   }
-
-  async printQuotation(quotation: Quotation): Promise<boolean> {
-    if (typeof window === 'undefined' || !window.open) return false;
-    try {
-      const printWindow = window.open('', '_blank', 'width=850,height=1100');
-      if (!printWindow || !printWindow.document) return false;
-
-    const itemRows = quotation.items
-      .map(
-        (it, idx) => `
-        <tr>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: center;">${idx + 1}</td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0;">
-            <strong>${it.productNameSnapshot}</strong><br/>
-            <span style="font-size: 11px; color: #64748b;">SKU: ${it.skuSnapshot}</span>
-          </td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: center;">${it.quantity} ${it.uomSnapshot || 'pcs'}</td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: right;">LKR ${it.unitPriceSnapshot.toLocaleString()}</td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: right;">${it.discountPercentage}%</td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: right; font-weight: bold;">LKR ${it.lineTotal.toLocaleString()}</td>
-        </tr>
-      `
-      )
-      .join('');
-
-    const quotationHtml = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Quotation - ${quotation.quotationNumber}</title>
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 24px; color: #1e293b; font-size: 13px; }
-            .header { display: flex; justify-content: space-between; border-bottom: 2px solid #1e3a8a; padding-bottom: 16px; margin-bottom: 20px; }
-            .company { font-size: 20px; font-weight: bold; color: #1e3a8a; }
-            .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-            .meta-table td { vertical-align: top; padding: 4px 8px; }
-            .items-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-            .items-table th { background: #f8fafc; border: 1px solid #cbd5e1; padding: 8px; text-align: left; font-size: 11px; text-transform: uppercase; }
-            .totals { width: 320px; margin-left: auto; border-collapse: collapse; }
-            .totals td { padding: 6px 12px; }
-            .grand-total { font-weight: bold; font-size: 15px; border-top: 2px solid #1e3a8a; color: #1e3a8a; }
-            .footer-notes { margin-top: 30px; font-size: 11px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 12px; }
-            .signature-row { display: flex; justify-content: space-between; margin-top: 50px; }
-            .signature-line { width: 180px; border-top: 1px dashed #94a3b8; text-align: center; padding-top: 6px; font-size: 11px; }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div>
-              <div class="company">DNS IMPORT & EXPORT (PVT) LTD</div>
-              <div style="font-size: 12px; color: #64748b;">Authorized Electrical & Automation Distributor</div>
-              <div style="font-size: 11px; color: #64748b;">Colombo 11, Sri Lanka | VAT: 109847291-7000</div>
-            </div>
-            <div style="text-align: right;">
-              <h2 style="margin: 0; color: #0f172a; font-size: 22px;">QUOTATION</h2>
-              <div style="font-family: monospace; font-weight: bold; color: #4338ca; font-size: 15px;">${quotation.quotationNumber}</div>
-              <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Valid Until: ${quotation.validUntil}</div>
-            </div>
-          </div>
-
-          <table class="meta-table">
-            <tr>
-              <td style="width: 50%;">
-                <div style="font-size: 11px; color: #64748b; font-weight: bold; text-transform: uppercase;">Customer:</div>
-                <div style="font-size: 14px; font-weight: bold;">${quotation.customerNameSnapshot}</div>
-                <div style="font-size: 11px; color: #64748b;">Code: ${quotation.customerCodeSnapshot}</div>
-                <div>${quotation.customerAddressSnapshot || ''}</div>
-                <div>Tel: ${quotation.customerPhoneSnapshot}</div>
-              </td>
-              <td style="width: 50%; text-align: right;">
-                <div style="font-size: 11px; color: #64748b; font-weight: bold; text-transform: uppercase;">Sales Representative:</div>
-                <div style="font-size: 13px; font-weight: bold;">${quotation.salesRepNameSnapshot}</div>
-                <div style="font-size: 11px; color: #64748b;">DNS Commercial Division</div>
-                <div style="font-size: 11px; color: #64748b; margin-top: 6px;">Date: ${new Date(quotation.createdAt).toLocaleDateString()}</div>
-              </td>
-            </tr>
-          </table>
-
-          <table class="items-table">
-            <thead>
-              <tr>
-                <th style="width: 40px; text-align: center;">#</th>
-                <th>Item & Description</th>
-                <th style="width: 80px; text-align: center;">Qty</th>
-                <th style="width: 110px; text-align: right;">Unit Price</th>
-                <th style="width: 80px; text-align: right;">Disc %</th>
-                <th style="width: 120px; text-align: right;">Line Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${itemRows}
-            </tbody>
-          </table>
-
-          <table class="totals">
-            <tr>
-              <td style="color: #64748b;">Subtotal:</td>
-              <td style="text-align: right;">LKR ${quotation.subtotal.toLocaleString()}</td>
-            </tr>
-            <tr>
-              <td style="color: #64748b;">Discount:</td>
-              <td style="text-align: right; color: #16a34a;">- LKR ${quotation.discountAmount.toLocaleString()}</td>
-            </tr>
-            <tr>
-              <td style="color: #64748b;">${quotation.taxEnabled !== false && quotation.taxAmount > 0 ? `VAT (${quotation.taxRatePercentage ?? 18}%):` : 'Tax:'}</td>
-              <td style="text-align: right; font-weight: 600;">LKR ${quotation.taxAmount.toLocaleString()}</td>
-            </tr>
-            <tr class="grand-total">
-              <td>Grand Total:</td>
-              <td style="text-align: right;">LKR ${quotation.totalAmount.toLocaleString()}</td>
-            </tr>
-          </table>
-
-          <div class="footer-notes">
-            <strong>Terms & Conditions:</strong>
-            <p style="margin: 4px 0;">${quotation.termsAndConditions || 'Payment within agreed credit period. Prices valid until specified validity date.'}</p>
-            ${quotation.notes ? `<p style="margin: 4px 0;"><strong>Remarks:</strong> ${quotation.notes}</p>` : ''}
-          </div>
-
-          <div class="signature-row">
-            <div class="signature-line">Prepared By (Sales Rep)</div>
-            <div class="signature-line">Authorized Signature</div>
-            <div class="signature-line">Customer Acceptance</div>
-          </div>
-
-          <script>
-            window.onload = function() {
-              window.print();
-            };
-          </script>
-        </body>
-      </html>
-    `;
-
-    printWindow.document.write(quotationHtml);
-    printWindow.document.close();
-    return true;
-  } catch {
-    return false;
-  }
-}
 
   async printPurchaseOrder(purchaseOrder: PurchaseOrder): Promise<boolean> {
     if (typeof window === 'undefined' || !window.open) return false;

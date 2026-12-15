@@ -10,12 +10,16 @@ import type {
   PaginatedApiResult,
   ReviewRejectionRequest,
   SubmitDeliveryOutcomeRequest,
+  DeliveryReplacementDecisionRequest,
+  ReserveDeliveryReplacementRequest,
+  DeliveryReplacementDecisionResponse,
 } from './delivery-notes.types';
 
 function queryString(params: DeliveryNoteQuery): string {
   const query = new URLSearchParams();
   if (params.page) query.set('page', String(params.page));
   if (params.limit) query.set('limit', String(Math.min(params.limit, 100)));
+  if (params.replacements) query.set('replacements', params.replacements);
   if (params.orderId) query.set('orderId', params.orderId);
   if (params.status) query.set('status', params.status);
   if (params.search?.trim()) query.set('search', params.search.trim());
@@ -70,7 +74,7 @@ export const deliveryNotesApi = {
     if (params.search?.trim()) query.set('search', params.search.trim());
     if (params.status) query.set('status', params.status);
     if (params.productId) query.set('productId', params.productId);
-    const response = await apiClient.get<ApiSuccessResponse<{ items: DeliveryNoteUnitsResult['data']; summary: DeliveryNoteUnitsResult['summary']; unitSummary: DeliveryNoteUnitsResult['unitSummary'] }>>(
+    const response = await apiClient.get<ApiSuccessResponse<{ items: DeliveryNoteUnitsResult['data']; summary: DeliveryNoteUnitsResult['summary']; unitSummary: DeliveryNoteUnitsResult['unitSummary']; replacementSummary?: DeliveryNoteUnitsResult['replacementSummary'] }>>(
       `/delivery-notes/${encodeURIComponent(id)}/units?${query.toString()}`,
       { signal, suppressErrorToast: true },
     );
@@ -78,15 +82,16 @@ export const deliveryNotesApi = {
     if (Array.isArray(payload)) {
       const legacyRows = payload as DeliveryNoteUnitsResult['data'];
       const legacySummary = legacyRows.reduce<DeliveryNoteUnitsResult['summary']>((summary, row) => ({ ...summary, [row.status]: (summary[row.status] ?? 0) + 1 }), {});
-      const legacyUnitSummary = Object.values(legacyRows.reduce<Record<string, { productId: string; status: DeliveryNoteUnitsResult['data'][number]['status']; quantity: number }>>((groups, row) => {
-        const key = `${row.unit.product.id}:${row.status}`;
-        groups[key] = groups[key] ?? { productId: row.unit.product.id, status: row.status, quantity: 0 };
+      const legacyUnitSummary = Object.values(legacyRows.reduce<Record<string, { productId: string; orderProductId?: string | null; status: DeliveryNoteUnitsResult['data'][number]['status']; quantity: number }>>((groups, row) => {
+        const key = `${row.unit.product.id}:${row.orderProductId ?? 'legacy'}:${row.status}`;
+        groups[key] = groups[key] ?? { productId: row.unit.product.id, orderProductId: row.orderProductId, status: row.status, quantity: 0 };
         groups[key].quantity += 1;
         return groups;
       }, {}));
       const legacyMeta = response.data.meta as { total?: number; page?: number; pageSize?: number; limit?: number; totalPages?: number } | undefined;
       const legacyLimit = legacyMeta?.pageSize ?? legacyMeta?.limit ?? params.limit ?? 50;
-      return { data: legacyRows, summary: legacySummary, unitSummary: legacyUnitSummary, meta: { total: legacyMeta?.total ?? legacyRows.length, page: legacyMeta?.page ?? params.page ?? 1, limit: legacyLimit, totalPages: legacyMeta?.totalPages ?? Math.max(1, Math.ceil((legacyMeta?.total ?? legacyRows.length) / legacyLimit)) } };
+      const replacementSummary = legacyRows.reduce<NonNullable<DeliveryNoteUnitsResult['replacementSummary']>>((summary, row) => { if (row.replacementStatus) summary[row.replacementStatus] = (summary[row.replacementStatus] ?? 0) + 1; return summary; }, {});
+      return { data: legacyRows, summary: legacySummary, unitSummary: legacyUnitSummary, replacementSummary, meta: { total: legacyMeta?.total ?? legacyRows.length, page: legacyMeta?.page ?? params.page ?? 1, limit: legacyLimit, totalPages: legacyMeta?.totalPages ?? Math.max(1, Math.ceil((legacyMeta?.total ?? legacyRows.length) / legacyLimit)) } };
     }
     const meta = response.data.meta as { total?: number; page?: number; pageSize?: number; limit?: number; totalPages?: number } | undefined;
     const limit = meta?.pageSize ?? meta?.limit ?? params.limit ?? 50;
@@ -94,6 +99,7 @@ export const deliveryNotesApi = {
       data: payload.items,
       summary: payload.summary,
       unitSummary: payload.unitSummary,
+      replacementSummary: payload.replacementSummary,
       meta: { total: meta?.total ?? payload.items.length, page: meta?.page ?? params.page ?? 1, limit, totalPages: meta?.totalPages ?? Math.max(1, Math.ceil((meta?.total ?? payload.items.length) / limit)) },
     };
   },
@@ -115,4 +121,13 @@ export const deliveryNotesApi = {
     apiPost<DeliveryNoteApi>(`/delivery-notes/${encodeURIComponent(id)}/rejection/decline`, payload, {
       suppressErrorToast: true,
     }),
+
+  reserveReplacements: (id: string, payload: ReserveDeliveryReplacementRequest) =>
+    apiPost<DeliveryReplacementDecisionResponse>(`/delivery-notes/${encodeURIComponent(id)}/replacements/reserve`, payload, { suppressErrorToast: true }),
+
+  deferReplacements: (id: string, payload: DeliveryReplacementDecisionRequest) =>
+    apiPost<DeliveryReplacementDecisionResponse>(`/delivery-notes/${encodeURIComponent(id)}/replacements/defer`, payload, { suppressErrorToast: true }),
+
+  closeReplacements: (id: string, payload: DeliveryReplacementDecisionRequest) =>
+    apiPost<DeliveryReplacementDecisionResponse>(`/delivery-notes/${encodeURIComponent(id)}/replacements/close-unfulfilled`, payload, { suppressErrorToast: true }),
 };

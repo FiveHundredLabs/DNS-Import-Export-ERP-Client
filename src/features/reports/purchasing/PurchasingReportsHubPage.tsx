@@ -6,6 +6,20 @@ import { ReportHubLayout, ReportCardDef } from '../shared/ReportSharedUI';
 
 const PURCHASING_REPORT_CARDS: ReportCardDef[] = [
   {
+    id: 'purchase-by-item', title: 'Purchase by Item Summary', category: 'Purchasing',
+    path: '/reports/purchasing/by-item', icon: Package, badge: 'Receipts',
+    badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
+    description: 'Approved receipt quantities and accepted value by item.',
+    features: ['SKU and receipt UOM', 'Received, damaged and accepted quantities'],
+  },
+  {
+    id: 'open-orders', title: 'Open Purchase Orders', category: 'Purchasing',
+    description: 'Outstanding items on approved and partially received orders.',
+    path: '/reports/purchasing/open-orders', icon: Package, badge: 'Receiving',
+    badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
+    features: ['Unreceived and partial orders', 'Outstanding quantity by item'],
+  },
+  {
     id: 'po-report',
     title: 'Purchase Order Report',
     category: 'PO Management',
@@ -20,23 +34,23 @@ const PURCHASING_REPORT_CARDS: ReportCardDef[] = [
     id: 'purchase-summary',
     title: 'Purchase Summary Report',
     category: 'Purchase Analytics',
-    description: 'Daily, monthly and yearly purchase totals, total purchase value, received quantities, and purchase trends over time.',
+    description: 'Monthly approved receipts, received and accepted quantities, damaged units, and accepted receipt value.',
     path: '/reports/purchasing/summary',
     icon: BarChart3,
     badge: 'Period Trends',
     badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    features: ['Monthly Totals', 'Received vs Ordered', 'Trend Analysis'],
+    features: ['Asia/Colombo receipt month', 'Accepted value from GRN line costs'],
   },
   {
     id: 'supplier-purchase',
     title: 'Supplier Purchase Report',
     category: 'Supplier Analytics',
-    description: 'Supplier-wise purchase history, total purchasing value, PO counts, lead times, and supplier comparison reports.',
+    description: 'Supplier-wise approved receipt history, quantities, and accepted value based on GRN line costs.',
     path: '/reports/purchasing/suppliers',
     icon: Building2,
     badge: 'Supplier View',
     badgeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-    features: ['Supplier Spend', 'PO Count per Supplier', 'Lead Time Averages'],
+    features: ['Approved GRN count', 'Received, accepted and damaged quantities'],
   },
   {
     id: 'grn-report',
@@ -64,12 +78,12 @@ const PURCHASING_REPORT_CARDS: ReportCardDef[] = [
     id: 'cost-analysis',
     title: 'Purchase Cost Analysis',
     category: 'Cost Intelligence',
-    description: 'Product-wise purchase costs, supplier price comparisons, average purchase costs, landed cost analysis, and margin calculation.',
+    description: 'Approved GRN batches with recorded landed unit costs and current batch selling prices.',
     path: '/reports/purchasing/cost-analysis',
     icon: TrendingDown,
     badge: 'Landed Cost',
     badgeColor: 'bg-violet-50 text-violet-700 border-violet-200',
-    features: ['Landed Cost per SKU', 'Price vs Sell Comparison', 'Margin Preview'],
+    features: ['Batch-level cost and price', 'No derived margin or forecast'],
   },
   {
     id: 'supplier-payments',
@@ -86,12 +100,12 @@ const PURCHASING_REPORT_CARDS: ReportCardDef[] = [
     id: 'purchase-outstanding',
     title: 'Purchase Outstanding Report',
     category: 'AP Payables',
-    description: 'Unpaid supplier invoices, outstanding amounts, due dates, overdue payments, and supplier-wise outstanding summaries.',
+    description: 'Current posted supplier bill balances using recorded advances, payment allocations, and posted return credits.',
     path: '/reports/purchasing/outstanding',
     icon: AlertCircle,
     badge: 'AP Aging',
     badgeColor: 'bg-red-50 text-red-700 border-red-200',
-    features: ['Overdue Payables', 'Due Date Tracking', 'Supplier-wise Aging'],
+    features: ['Posted bills only', 'Existing payable allocation rules'],
   },
 ];
 
@@ -100,11 +114,13 @@ export function PurchasingReportsHubPage() {
     <ReportHubLayout
       title="Purchasing Reports"
       subtitle="End-to-end purchasing analytics — purchase orders, GRN, supplier performance, costs, payments, and payables."
-      badgeLabel="8 Reports"
+      badgeLabel={PURCHASING_REPORT_CARDS.length + " Reports"}
       cards={PURCHASING_REPORT_CARDS}
       searchPlaceholder="Search purchasing reports by title or category..."
       countLabel="Purchasing Reports"
     />
   );
 }
+
+export default PurchasingReportsHubPage;
 

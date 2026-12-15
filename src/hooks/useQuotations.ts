@@ -16,7 +16,7 @@ import {
   useRejectQuotation,
   useConvertQuotationToOrder,
 } from '../api/quotations/quotations.hooks';
-import type { QuotationListParams } from '../api/quotations/quotations.types';
+import type { ConvertQuotationPayload, QuotationListParams } from '../api/quotations/quotations.types';
 import { SalesOrder } from '../types/order';
 import { extractErrorMessage } from '../api/client';
 
@@ -64,6 +64,7 @@ export function useQuotations(initialFilters?: QuotationFilters) {
       customerId: input.customerId,
       items: input.items.map((i) => ({
         productId: i.productId,
+        stockBatchId: i.stockBatchId,
         quantity: i.quantity,
         requestedDiscountPercentage: i.requestedDiscountPercentage ?? 0,
       })),
@@ -87,6 +88,7 @@ export function useQuotations(initialFilters?: QuotationFilters) {
       payload: {
         items: updates.items?.map((i) => ({
           productId: i.productId,
+          stockBatchId: i.stockBatchId,
           quantity: i.quantity,
           requestedDiscountPercentage: i.requestedDiscountPercentage ?? 0,
         })),
@@ -116,13 +118,15 @@ export function useQuotations(initialFilters?: QuotationFilters) {
 
   const convertToSalesOrder = async (
     id: string,
-    details?: { deliveryAddress?: string; deliveryDate?: string; customerPoNumber?: string },
+    details?: { deliveryAddress?: string; deliveryDate?: string; customerPoNumber?: string } & ConvertQuotationPayload,
   ): Promise<SalesOrder> => {
     const converted = await convertMutation.mutateAsync({
       id,
       payload: {
         deliveryDate: details?.deliveryDate,
         poId: details?.customerPoNumber,
+        expectedVersion: details?.expectedVersion,
+        batchSelections: details?.batchSelections,
       },
     });
     return converted as unknown as SalesOrder;

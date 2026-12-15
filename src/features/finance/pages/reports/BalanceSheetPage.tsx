@@ -1,185 +1,73 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { useCallback } from 'react';
 import { useFinanceLedger } from '../../hooks/useFinanceLedger';
-import { useBalanceSheetReport } from '../../../../api/finance';
-import { BalanceSheetReport } from '../../api/types';
-import { ReportHeaderNav } from './ReportHeaderNav';
+import { ReportHeaderNav, ReportLedgerLink } from './ReportHeaderNav';
+import { comparisonAccounts, isDate, reportToday, useReportData, useReportParams } from './reportFilters';
 import { CorporateReportHeader } from '../../components/CorporateReportHeader';
-import { CorporateSignatureBlock } from '../../components/CorporateSignatureBlock';
-import { reportPdfService } from '../../services/reportPdfService';
+import { balanceSheetDocument } from '../../services/financeExportDocuments';
+import { DocumentExportActions } from '../../../../components/common/DocumentExportActions';
 import { formatCurrency, formatDate } from '../../../../utils/formatters';
 import {
   Scale,
   CheckCircle2,
   AlertTriangle,
-  Printer,
   Calendar,
   ShieldCheck,
   ChevronDown,
   ChevronRight,
   GitCompare,
-  FileDown,
 } from 'lucide-react';
 import { Card } from '../../../../components/ui/card';
 import { Badge } from '../../../../components/ui/badge';
-import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
 import { TableLoadingSkeleton, CardGridSkeleton } from '../../../../components/common/LoadingSkeleton';
 
 function computePriorDate(asOfDate: string): string {
   const d = new Date(asOfDate);
   // Default to end of prior month
-  d.setDate(0);
+  d.setUTCDate(0);
   return d.toISOString().slice(0, 10);
 }
 
 function calculateVariance(current: number, prior: number) {
   const diff = Number((current - prior).toFixed(2));
   if (prior === 0) {
-    if (current === 0) return { diff: 0, percent: 0, label: '0.0%' };
-    return { diff, percent: current > 0 ? 100 : -100, label: current > 0 ? '+100.0%' : '-100.0%' };
+    if (current === 0) return { diff: 0, label: '0.0%' };
+    return { diff, label: '—' };
   }
   const pct = Number(((diff / Math.abs(prior)) * 100).toFixed(1));
   const sign = pct > 0 ? '+' : '';
-  return { diff, percent: pct, label: `${sign}${pct.toFixed(1)}%` };
+  return { diff, label: `${sign}${pct.toFixed(1)}%` };
 }
 
 export function BalanceSheetPage() {
-  const { getBalanceSheet } = useFinanceLedger();
-  const [localReport, setLocalReport] = useState<BalanceSheetReport | null>(null);
-  const [localPriorReport, setLocalPriorReport] = useState<BalanceSheetReport | null>(null);
-  const [isLocalLoading, setIsLocalLoading] = useState<boolean>(false);
-  const [asOfDate, setAsOfDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [comparePrior, setComparePrior] = useState<boolean>(false);
-  const [priorAsOfDate, setPriorAsOfDate] = useState<string>(() =>
-    computePriorDate(new Date().toISOString().slice(0, 10))
-  );
+  const { getBalanceSheet } = useFinanceLedger('none');
+  const [params, update] = useReportParams();
+  const asOfDate = params.get('asOf') ?? reportToday();
+  const validCurrent = isDate(asOfDate);
+  const comparePrior = params.get('compare') === '1';
+  const priorAsOfDate = params.get('priorAsOf') ?? (validCurrent ? computePriorDate(asOfDate) : '');
+  const validPrior = isDate(priorAsOfDate) && priorAsOfDate < asOfDate;
+  const request = useCallback(() => getBalanceSheet(asOfDate), [getBalanceSheet, asOfDate]);
+  const priorRequest = useCallback(() => getBalanceSheet(priorAsOfDate), [getBalanceSheet, priorAsOfDate]);
+  const current = useReportData(validCurrent ? request : null);
+  const prior = useReportData(validCurrent && comparePrior && validPrior ? priorRequest : null);
+  const report = current.data;
+  const priorReport = prior.data;
+  const loading = current.loading || prior.loading;
 
-  // TanStack Query Hooks for Balance Sheet API
-  const { data: apiBalanceSheet, isLoading: isApiLoading } = useBalanceSheetReport({ asAtDate: asOfDate });
-  const { data: apiPriorBalanceSheet } = useBalanceSheetReport(
-    comparePrior ? { asAtDate: priorAsOfDate } : undefined
-  );
-  const loading = (isApiLoading && !localReport) || isLocalLoading;
-
-  const mapApiBalanceSheet = (api: NonNullable<typeof apiBalanceSheet>): BalanceSheetReport => {
-    const allAssets = (api.assets?.accounts ?? []).map((r) => ({
-      accountId: r.accountId,
-      code: r.accountCode,
-      accountName: r.accountName,
-      amount: parseFloat(r.netAmount) || 0,
-    }));
-    const curAssets = allAssets.filter((a) => a.code < '1500');
-    const nonCurAssets = allAssets.filter((a) => a.code >= '1500');
-
-    const allLiab = (api.liabilities?.accounts ?? []).map((r) => ({
-      accountId: r.accountId,
-      code: r.accountCode,
-      accountName: r.accountName,
-      amount: parseFloat(r.netAmount) || 0,
-    }));
-    const curLiab = allLiab.filter((l) => l.code < '2500');
-    const nonCurLiab = allLiab.filter((l) => l.code >= '2500');
-
-    const equityItems = (api.equity?.accounts ?? []).map((r) => ({
-      accountId: r.accountId,
-      code: r.accountCode,
-      accountName: r.accountName,
-      amount: parseFloat(r.netAmount) || 0,
-    }));
-
-    const totalAssets = parseFloat(api.summary?.totalAssets ?? api.assets?.total ?? '0') || 0;
-    const totalLiabilities = parseFloat(api.summary?.totalLiabilities ?? api.liabilities?.total ?? '0') || 0;
-    const retainedEarnings = parseFloat(api.equity?.unclosedNetIncome ?? '0') || 0;
-    const totalEquity = parseFloat(api.summary?.totalEquity ?? api.equity?.total ?? '0') || 0;
-
-    return {
-      asOfDate: api.asAtDate,
-      currentAssets: curAssets,
-      totalCurrentAssets: curAssets.reduce((s, a) => s + a.amount, 0),
-      nonCurrentAssets: nonCurAssets,
-      totalNonCurrentAssets: nonCurAssets.reduce((s, a) => s + a.amount, 0),
-      totalAssets,
-      currentLiabilities: curLiab,
-      totalCurrentLiabilities: curLiab.reduce((s, l) => s + l.amount, 0),
-      longTermLiabilities: nonCurLiab,
-      totalLongTermLiabilities: nonCurLiab.reduce((s, l) => s + l.amount, 0),
-      totalLiabilities,
-      equityItems,
-      retainedEarnings,
-      totalEquity,
-      totalLiabilitiesAndEquity: parseFloat(api.summary?.totalLiabilitiesAndEquity ?? '0') || totalLiabilities + totalEquity,
-      isBalanced: api.summary?.isBalanced ?? true,
-      discrepancy: parseFloat(api.summary?.difference ?? '0') || 0,
-    };
+  const collapsedSections = new Set((params.get('collapsed') ?? '').split(',').filter(Boolean));
+  const toggleSection = (section: string) => {
+    if (collapsedSections.has(section)) collapsedSections.delete(section);
+    else collapsedSections.add(section);
+    update({ collapsed: [...collapsedSections].join(',') || null });
   };
 
-  const activeReport: BalanceSheetReport | null = useMemo(() => {
-    if (apiBalanceSheet) {
-      return mapApiBalanceSheet(apiBalanceSheet);
-    }
-    return localReport;
-  }, [apiBalanceSheet, localReport]);
-
-  const activePriorReport: BalanceSheetReport | null = useMemo(() => {
-    if (apiPriorBalanceSheet && comparePrior) {
-      return mapApiBalanceSheet(apiPriorBalanceSheet);
-    }
-    return localPriorReport;
-  }, [apiPriorBalanceSheet, comparePrior, localPriorReport]);
-
-  const report = activeReport;
-  const priorReport = activePriorReport;
-
-  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
-    currentAssets: true,
-    nonCurrentAssets: true,
-    currentLiabilities: true,
-    longTermLiabilities: true,
-    equity: true,
-  });
-
-  const toggleSection = (sec: string) => {
-    setExpandedSections((prev) => ({ ...prev, [sec]: !prev[sec] }));
-  };
-
-  const loadReport = useCallback(async () => {
-    setIsLocalLoading(true);
-    try {
-      const data = await getBalanceSheet(asOfDate);
-      setLocalReport(data);
-
-      if (comparePrior) {
-        const priorData = await getBalanceSheet(priorAsOfDate);
-        setLocalPriorReport(priorData);
-      } else {
-        setLocalPriorReport(null);
-      }
-    } catch {
-      // Handled
-    } finally {
-      setIsLocalLoading(false);
-    }
-  }, [getBalanceSheet, asOfDate, comparePrior, priorAsOfDate]);
-
-  useEffect(() => {
-    setPriorAsOfDate(computePriorDate(asOfDate));
-  }, [asOfDate]);
-
-  useEffect(() => {
-    loadReport();
-  }, [loadReport]);
-
-  const handlePrint = () => {
-    if (!report) {
-      reportPdfService.triggerPrint(`DNS_Balance_Sheet_${asOfDate}`);
-      return;
-    }
-    const html = reportPdfService.generateBalanceSheetHtml(report, comparePrior ? priorReport : null);
-    reportPdfService.printReportHtml(html, `DNS_Balance_Sheet_${asOfDate}`);
-  };
-
-  // Helper lookups for prior balances
+  const currentAssets = comparisonAccounts(report?.currentAssets, priorReport?.currentAssets);
+  const nonCurrentAssets = comparisonAccounts(report?.nonCurrentAssets, priorReport?.nonCurrentAssets);
+  const currentLiabilities = comparisonAccounts(report?.currentLiabilities, priorReport?.currentLiabilities);
+  const longTermLiabilities = comparisonAccounts(report?.longTermLiabilities, priorReport?.longTermLiabilities);
+  const equityItems = comparisonAccounts(report?.equityItems, priorReport?.equityItems);
   const priorItemMap = new Map<string, number>();
   if (priorReport) {
     [
@@ -221,47 +109,46 @@ export function BalanceSheetPage() {
       </div>
 
       {/* Header */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Balance Sheet Statement</h1>
             <Badge variant="outline" className="bg-primary-light text-primary-text border-primary-border text-xs">
               Statement of Financial Position
             </Badge>
           </div>
           <p className="text-sm text-slate-500 mt-0.5">
-            Real-time balance sheet proving standard accounting fundamental equation (Assets = Liabilities + Equity).
+            Review assets, liabilities, and equity at the selected cutoff.
           </p>
         </div>
       </div>
 
-      {/* Corporate Report Header (Statutory Legal Header - Active in Print / PDF view) */}
       <CorporateReportHeader
         showInWebPreview={false}
         title="Statement of Financial Position (Balance Sheet)"
-        subtitle="Real-time balance sheet proving standard accounting fundamental equation (Assets = Liabilities + Equity)."
+        subtitle="Review assets, liabilities, and equity at the selected cutoff."
         periodLabel={`As of: ${asOfDate}${comparePrior ? ` | Prior As of: ${priorAsOfDate}` : ''}`}
       />
 
       {/* Controls & Compare Toggle Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 bg-white border border-slate-200 rounded-lg shadow-2xs print:hidden">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2 text-xs">
+      <div className="finance-report-toolbar justify-between p-3 bg-white border border-slate-200 rounded-lg shadow-2xs print:hidden">
+        <div className="finance-report-actions">
+          <label className="flex flex-wrap items-center gap-2 text-xs">
             <Calendar className="h-4 w-4 text-slate-400" />
             <span className="text-slate-600 font-medium">As of Date:</span>
             <Input
-              type="date"
+              type="date" aria-label="As of date"
               value={asOfDate}
-              onChange={(e) => setAsOfDate(e.target.value)}
+              onChange={(e) => update({ asOf: e.target.value, priorAsOf: null })}
               className="h-8 w-36 text-xs"
             />
-          </div>
+          </label>
 
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+          <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={comparePrior}
-              onChange={(e) => setComparePrior(e.target.checked)}
+              onChange={(e) => update({ compare: e.target.checked ? '1' : null })}
               className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
             />
             <GitCompare className="h-4 w-4 text-primary" />
@@ -269,47 +156,36 @@ export function BalanceSheetPage() {
           </label>
 
           {comparePrior && (
-            <div className="flex items-center gap-1.5 text-xs text-slate-600 animate-in fade-in-50">
+            <label className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
               <span className="text-[11px] font-medium text-slate-400">Prior Date:</span>
               <Input
-                type="date"
+                type="date" aria-label="Prior as of date"
                 value={priorAsOfDate}
-                onChange={(e) => setPriorAsOfDate(e.target.value)}
+                onChange={(e) => update({ priorAsOf: e.target.value })}
                 className="h-8 w-36 text-xs"
               />
-            </div>
+            </label>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handlePrint}
-            className="h-8 gap-1.5 text-xs text-slate-700 font-semibold"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>Print Statement</span>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={handlePrint}
-            className="h-8 gap-1.5 text-xs bg-primary hover:bg-primary-hover text-white font-semibold"
-          >
-            <FileDown className="h-3.5 w-3.5" />
-            <span>Export Native PDF</span>
-          </Button>
-        </div>
+        <DocumentExportActions
+          disabled={loading || !report || (comparePrior && !priorReport)}
+          load={() => balanceSheetDocument(report!, comparePrior ? priorReport ?? null : null)}
+        />
       </div>
 
-      {loading ? (
+      {!validCurrent && <p role="alert" className="text-sm text-destructive">Choose a valid as-of date.</p>}
+      {validCurrent && comparePrior && !validPrior && <p role="alert" className="text-sm text-destructive">Choose a valid prior period ending before the current as-of date.</p>}
+      {current.error || prior.error ? (
+        <FinanceEmptyState title="Could not load the balance sheet">
+          <button type="button" className="font-medium text-primary hover:underline" onClick={() => { if (current.error) current.retry(); if (prior.error) prior.retry(); }}>Retry report</button>
+        </FinanceEmptyState>
+      ) : loading ? (
         <div className="space-y-6">
           <CardGridSkeleton count={4} />
           <TableLoadingSkeleton rows={10} cols={4} />
         </div>
-      ) : (
+      ) : report && (!comparePrior || priorReport) ? (
         <>
           {/* Real-Time Mathematical Integrity Status Bar */}
       <Card
@@ -333,7 +209,7 @@ export function BalanceSheetPage() {
               )}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-sm">
                   {report?.isBalanced
                     ? 'Balance Sheet Reconciled (Assets = Liab + Equity)'
@@ -347,7 +223,7 @@ export function BalanceSheetPage() {
                       : 'border-rose-300 bg-white text-rose-800 text-[10px]'
                   }
                 >
-                  {report?.isBalanced ? 'Audit Verified' : 'Out of Balance'}
+                  {report?.isBalanced ? 'Balanced' : 'Out of Balance'}
                 </Badge>
               </div>
               <p className="text-xs text-slate-600 mt-0.5">
@@ -361,7 +237,7 @@ export function BalanceSheetPage() {
           <div className="flex items-center gap-3">
             <div className="text-right">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
-                Total Balance Sheet Size
+                Total Assets
               </span>
               <span className="text-lg font-bold font-mono tabular-nums text-slate-900">
                 {formatCurrency(report?.totalAssets || 0)}
@@ -389,12 +265,12 @@ export function BalanceSheetPage() {
         <div className="space-y-4">
           <Card className="overflow-hidden border-slate-200 bg-white shadow-2xs">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-3.5 flex justify-between items-center">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-sm text-slate-900 uppercase tracking-wider">
                   Assets (Economic Resources)
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
                   {formatCurrency(report?.totalAssets || 0)}
                 </span>
@@ -409,44 +285,44 @@ export function BalanceSheetPage() {
             <div className="p-5 space-y-4 text-xs">
               {/* Current Assets */}
               <div className="space-y-2">
-                <div
+                <button type="button" aria-expanded={!collapsedSections.has('currentAssets')}
                   onClick={() => toggleSection('currentAssets')}
-                  className="flex justify-between items-center font-semibold text-slate-800 border-b border-slate-100 pb-1 cursor-pointer select-none hover:text-primary transition-colors"
+                  className="w-full text-left flex justify-between items-center font-semibold text-slate-800 border-b border-slate-100 pb-1 cursor-pointer select-none hover:text-primary transition-colors"
                 >
-                  <div className="flex items-center gap-1.5">
-                    {expandedSections.currentAssets ? (
+                  <span className="flex items-center gap-1.5">
+                    {!collapsedSections.has('currentAssets') ? (
                       <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
                     ) : (
                       <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
                     )}
                     <span>Current Assets (Liquidity &amp; Working Capital)</span>
-                  </div>
-                  <div className="flex items-center gap-2">
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalCurrentAssets || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {curAssetsVariance.label}</span>
                     )}
-                  </div>
-                </div>
+                  </span>
+                </button>
 
-                {expandedSections.currentAssets && (
+                {!collapsedSections.has('currentAssets') && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
-                    {report?.currentAssets.length === 0 ? (
-                      <div className="text-slate-400 italic">No current assets recorded.</div>
+                    {currentAssets.length === 0 ? (
+                      <FinanceEmptyState title="No current assets recorded" compact />
                     ) : (
-                      report?.currentAssets.map((item) => {
+                      currentAssets.map((item) => {
                         const priorVal = priorItemMap.get(item.accountId) || 0;
                         const v = calculateVariance(item.amount, priorVal);
                         return (
                           <div key={item.accountId} className="flex justify-between items-center text-slate-600">
-                            <Link
-                              to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                              className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                            <ReportLedgerLink
+                              accountId={item.accountId} startDate={asOfDate.slice(0, 4) + '-01-01'} endDate={asOfDate}
+                              className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                             >
                               <span className="tabular-nums text-primary font-medium">{item.code}</span>
                               <span className="font-medium text-slate-900">{item.accountName}</span>
-                            </Link>
-                            <div className="flex items-center gap-2">
+                            </ReportLedgerLink>
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="tabular-nums text-slate-800 font-medium">
                                 {formatCurrency(item.amount)}
                               </span>
@@ -466,44 +342,44 @@ export function BalanceSheetPage() {
 
               {/* Non-Current Assets */}
               <div className="space-y-2 pt-2 border-t border-slate-100">
-                <div
+                <button type="button" aria-expanded={!collapsedSections.has('nonCurrentAssets')}
                   onClick={() => toggleSection('nonCurrentAssets')}
-                  className="flex justify-between items-center font-semibold text-slate-800 border-b border-slate-100 pb-1 cursor-pointer select-none hover:text-primary transition-colors"
+                  className="w-full text-left flex justify-between items-center font-semibold text-slate-800 border-b border-slate-100 pb-1 cursor-pointer select-none hover:text-primary transition-colors"
                 >
-                  <div className="flex items-center gap-1.5">
-                    {expandedSections.nonCurrentAssets ? (
+                  <span className="flex items-center gap-1.5">
+                    {!collapsedSections.has('nonCurrentAssets') ? (
                       <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
                     ) : (
                       <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
                     )}
                     <span>Non-Current Assets (Fixed Capital &amp; Equipment)</span>
-                  </div>
-                  <div className="flex items-center gap-2">
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalNonCurrentAssets || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {nonCurAssetsVariance.label}</span>
                     )}
-                  </div>
-                </div>
+                  </span>
+                </button>
 
-                {expandedSections.nonCurrentAssets && (
+                {!collapsedSections.has('nonCurrentAssets') && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
-                    {report?.nonCurrentAssets.length === 0 ? (
-                      <div className="text-slate-400 italic">No non-current capital assets.</div>
+                    {nonCurrentAssets.length === 0 ? (
+                      <FinanceEmptyState title="No non-current capital assets" compact />
                     ) : (
-                      report?.nonCurrentAssets.map((item) => {
+                      nonCurrentAssets.map((item) => {
                         const priorVal = priorItemMap.get(item.accountId) || 0;
                         const v = calculateVariance(item.amount, priorVal);
                         return (
                           <div key={item.accountId} className="flex justify-between items-center text-slate-600">
-                            <Link
-                              to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                              className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                            <ReportLedgerLink
+                              accountId={item.accountId} startDate={asOfDate.slice(0, 4) + '-01-01'} endDate={asOfDate}
+                              className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                             >
                               <span className="tabular-nums text-primary font-medium">{item.code}</span>
                               <span className="font-medium text-slate-900">{item.accountName}</span>
-                            </Link>
-                            <div className="flex items-center gap-2">
+                            </ReportLedgerLink>
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="tabular-nums text-slate-800 font-medium">
                                 {formatCurrency(item.amount)}
                               </span>
@@ -536,12 +412,12 @@ export function BalanceSheetPage() {
         <div className="space-y-4">
           <Card className="overflow-hidden border-slate-200 bg-white shadow-2xs">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-3.5 flex justify-between items-center">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-sm text-slate-900 uppercase tracking-wider">
                   Liabilities &amp; Shareholder Equity
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
                   {formatCurrency(report?.totalLiabilitiesAndEquity || 0)}
                 </span>
@@ -556,44 +432,44 @@ export function BalanceSheetPage() {
             <div className="p-5 space-y-4 text-xs">
               {/* Current Liabilities */}
               <div className="space-y-2">
-                <div
+                <button type="button" aria-expanded={!collapsedSections.has('currentLiabilities')}
                   onClick={() => toggleSection('currentLiabilities')}
-                  className="flex justify-between items-center font-semibold text-slate-800 border-b border-slate-100 pb-1 cursor-pointer select-none hover:text-primary transition-colors"
+                  className="w-full text-left flex justify-between items-center font-semibold text-slate-800 border-b border-slate-100 pb-1 cursor-pointer select-none hover:text-primary transition-colors"
                 >
-                  <div className="flex items-center gap-1.5">
-                    {expandedSections.currentLiabilities ? (
+                  <span className="flex items-center gap-1.5">
+                    {!collapsedSections.has('currentLiabilities') ? (
                       <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
                     ) : (
                       <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
                     )}
                     <span>Current Liabilities (Trade &amp; Statutory Payables)</span>
-                  </div>
-                  <div className="flex items-center gap-2">
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalCurrentLiabilities || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {curLiabVariance.label}</span>
                     )}
-                  </div>
-                </div>
+                  </span>
+                </button>
 
-                {expandedSections.currentLiabilities && (
+                {!collapsedSections.has('currentLiabilities') && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
-                    {report?.currentLiabilities.length === 0 ? (
-                      <div className="text-slate-400 italic">No short-term liabilities.</div>
+                    {currentLiabilities.length === 0 ? (
+                      <FinanceEmptyState title="No short-term liabilities" compact />
                     ) : (
-                      report?.currentLiabilities.map((item) => {
+                      currentLiabilities.map((item) => {
                         const priorVal = priorItemMap.get(item.accountId) || 0;
                         const v = calculateVariance(item.amount, priorVal);
                         return (
                           <div key={item.accountId} className="flex justify-between items-center text-slate-600">
-                            <Link
-                              to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                              className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                            <ReportLedgerLink
+                              accountId={item.accountId} startDate={asOfDate.slice(0, 4) + '-01-01'} endDate={asOfDate}
+                              className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                             >
                               <span className="tabular-nums text-primary font-medium">{item.code}</span>
                               <span className="font-medium text-slate-900">{item.accountName}</span>
-                            </Link>
-                            <div className="flex items-center gap-2">
+                            </ReportLedgerLink>
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="tabular-nums text-slate-800 font-medium">
                                 {formatCurrency(item.amount)}
                               </span>
@@ -613,38 +489,44 @@ export function BalanceSheetPage() {
 
               {/* Long-Term Liabilities */}
               <div className="space-y-2 pt-2 border-t border-slate-100">
-                <div
+                <button type="button" aria-expanded={!collapsedSections.has('longTermLiabilities')}
                   onClick={() => toggleSection('longTermLiabilities')}
-                  className="flex justify-between items-center font-semibold text-slate-800 border-b border-slate-100 pb-1 cursor-pointer select-none hover:text-primary transition-colors"
+                  className="w-full text-left flex justify-between items-center font-semibold text-slate-800 border-b border-slate-100 pb-1 cursor-pointer select-none hover:text-primary transition-colors"
                 >
-                  <div className="flex items-center gap-1.5">
-                    {expandedSections.longTermLiabilities ? (
+                  <span className="flex items-center gap-1.5">
+                    {!collapsedSections.has('longTermLiabilities') ? (
                       <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
                     ) : (
                       <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
                     )}
                     <span>Long-Term Debt &amp; Liabilities</span>
-                  </div>
+                  </span>
                   <span className="tabular-nums font-semibold">{formatCurrency(report?.totalLongTermLiabilities || 0)}</span>
-                </div>
+                </button>
 
-                {expandedSections.longTermLiabilities && (
+                {!collapsedSections.has('longTermLiabilities') && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
-                    {report?.longTermLiabilities.length === 0 ? (
-                      <div className="text-slate-400 italic">No long-term debt liabilities.</div>
+                    {longTermLiabilities.length === 0 ? (
+                      <FinanceEmptyState title="No long-term debt liabilities" compact />
                     ) : (
-                      report?.longTermLiabilities.map((item) => (
+                      longTermLiabilities.map((item) => {
+                        const priorVal = priorItemMap.get(item.accountId) ?? 0;
+                        return (
                         <div key={item.accountId} className="flex justify-between items-center text-slate-600">
-                          <Link
-                            to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                            className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                          <ReportLedgerLink
+                            accountId={item.accountId} startDate={asOfDate.slice(0, 4) + '-01-01'} endDate={asOfDate}
+                            className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                           >
                             <span className="tabular-nums text-primary font-medium">{item.code}</span>
                             <span className="font-medium text-slate-900">{item.accountName}</span>
-                          </Link>
-                          <span className="tabular-nums text-slate-800 font-medium">{formatCurrency(item.amount)}</span>
+                          </ReportLedgerLink>
+                          <div className="text-right tabular-nums">
+                            <div>{formatCurrency(item.amount)}</div>
+                            {comparePrior && <div className="text-xs text-muted-foreground">Prior {formatCurrency(priorVal)}</div>}
+                          </div>
                         </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 )}
@@ -652,41 +534,41 @@ export function BalanceSheetPage() {
 
               {/* Owner's Equity & Reserves */}
               <div className="space-y-2 pt-2 border-t border-slate-100">
-                <div
+                <button type="button" aria-expanded={!collapsedSections.has('equity')}
                   onClick={() => toggleSection('equity')}
-                  className="flex justify-between items-center font-semibold text-slate-800 border-b border-slate-100 pb-1 cursor-pointer select-none hover:text-primary transition-colors"
+                  className="w-full text-left flex justify-between items-center font-semibold text-slate-800 border-b border-slate-100 pb-1 cursor-pointer select-none hover:text-primary transition-colors"
                 >
-                  <div className="flex items-center gap-1.5">
-                    {expandedSections.equity ? (
+                  <span className="flex items-center gap-1.5">
+                    {!collapsedSections.has('equity') ? (
                       <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
                     ) : (
                       <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
                     )}
                     <span>Owner's Equity &amp; Reserves</span>
-                  </div>
-                  <div className="flex items-center gap-2">
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2">
                     <span className="tabular-nums font-semibold">{formatCurrency(report?.totalEquity || 0)}</span>
                     {comparePrior && (
                       <span className="text-[10px] text-slate-500">Δ {equityVariance.label}</span>
                     )}
-                  </div>
-                </div>
+                  </span>
+                </button>
 
-                {expandedSections.equity && (
+                {!collapsedSections.has('equity') && (
                   <div className="space-y-1.5 pl-5 animate-in fade-in-50">
-                    {report?.equityItems.map((item) => {
+                    {equityItems.map((item) => {
                       const priorVal = priorItemMap.get(item.accountId) || 0;
                       const v = calculateVariance(item.amount, priorVal);
                       return (
                         <div key={item.accountId} className="flex justify-between items-center text-slate-600">
-                          <Link
-                            to={`/finance/reports/general-ledger?accountId=${item.accountId}`}
-                            className="flex items-center gap-2 hover:text-primary hover:underline transition-colors"
+                          <ReportLedgerLink
+                            accountId={item.accountId} startDate={asOfDate.slice(0, 4) + '-01-01'} endDate={asOfDate}
+                            className="flex flex-wrap items-center gap-2 hover:text-primary hover:underline transition-colors"
                           >
                             <span className="tabular-nums text-primary font-medium">{item.code}</span>
                             <span className="font-medium text-slate-900">{item.accountName}</span>
-                          </Link>
-                          <div className="flex items-center gap-2">
+                          </ReportLedgerLink>
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="tabular-nums text-slate-800 font-medium">{formatCurrency(item.amount)}</span>
                             {comparePrior && (
                               <span className={`text-[10px] tabular-nums ${v.diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
@@ -713,10 +595,9 @@ export function BalanceSheetPage() {
         </div>
       </div>
         </>
-      )}
+      ) : null}
 
       {/* Corporate Sign-Off Block */}
-      <CorporateSignatureBlock date={asOfDate} />
     </div>
   );
 }

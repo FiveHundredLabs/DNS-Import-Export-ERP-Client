@@ -7,6 +7,7 @@ export interface InvoiceQuery {
   page?: number;
   limit?: number;
   status?: InvoiceStatus;
+  collectibleOnly?: boolean;
   collectionStatus?: InvoiceCollectionStatus;
   orderId?: string;
   customerId?: string;
@@ -143,6 +144,7 @@ export interface InvoiceDocumentData {
     customerCode?: string | null;
     billingAddress?: string | null;
     orderNumber: string;
+    dueDate?: string;
     poNumber?: string | null;
     terms: string;
     representative: string;

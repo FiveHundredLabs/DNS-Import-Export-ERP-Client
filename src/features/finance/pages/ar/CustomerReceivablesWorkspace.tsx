@@ -1,3 +1,5 @@
+import { FinanceEmptyState } from '../../components/FinanceEmptyState';
+import { useDebounce } from '../../../../hooks/useDebounce';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -58,10 +60,11 @@ export function CustomerReceivablesWorkspace({
   embedded?: boolean;
 }) {
   const credit = mode === 'credit';
-  const title = credit ? 'Customer Credit Notes' : 'Allocate Existing Receipts';
+  const title = credit ? 'Customer Credit Notes' : 'Apply Recorded Receipts to Invoices';
   const endpoint = credit ? 'credit-notes' : 'allocations';
   const [params] = useSearchParams();
   const [invoiceSearch, setInvoiceSearch] = useState('');
+  const invoiceTerm = useDebounce(invoiceSearch.trim(), 300);
   const [historySearch, setHistorySearch] = useState('');
   const [invoiceId, setInvoiceId] = useState(params.get('invoiceId') || '');
   const [voucherId, setVoucherId] = useState('');
@@ -78,10 +81,10 @@ export function CustomerReceivablesWorkspace({
   const queryClient = useQueryClient();
 
   const invoices = useQuery({
-    queryKey: [...queryKey, 'invoices', invoiceSearch],
+    queryKey: [...queryKey, 'invoices', invoiceTerm],
     queryFn: ({ signal }) =>
       apiGet<Invoice[]>(`${root}/invoices`, {
-        params: { search: invoiceSearch },
+        params: { search: invoiceTerm },
         signal,
       }),
   });
@@ -165,14 +168,14 @@ export function CustomerReceivablesWorkspace({
   return (
     <div className="space-y-5">
       {!embedded && <PageHeader title={title} />}
-      <div className="flex flex-wrap gap-4 text-sm text-primary">
+      {!embedded && <div className="flex flex-wrap gap-4 text-sm text-primary">
         <Link to="/finance/receipts/new?type=sales">
           Record a new collection
         </Link>
         {!credit && (
           <Link to="/finance/ar/credit-notes">Customer credit notes</Link>
         )}
-      </div>
+      </div>}
       <Card className="p-4">
         <form
           className="space-y-4"
@@ -191,6 +194,8 @@ export function CustomerReceivablesWorkspace({
                   setInvoiceSearch(event.target.value);
                   setInvoiceId('');
                   setVoucherId('');
+                  setAmount('');
+                  if (credit) setReason('');
                 }}
                 placeholder="Invoice number or customer"
               />
@@ -201,17 +206,21 @@ export function CustomerReceivablesWorkspace({
               </label>
               <Select
                 id="receivables-invoice"
+                searchable={false}
+                disabled={invoices.isFetching || invoiceTerm !== invoiceSearch.trim() || !invoices.data?.length}
                 value={invoiceId || 'choose-invoice'}
                 onChange={(event) => {
                   setInvoiceId(event.target.value);
                   setVoucherId('');
+                  setAmount('');
+                  if (credit) setReason('');
                 }}
                 required
               >
                 <option value="choose-invoice" disabled>
-                  {invoices.isLoading
+                  {invoices.isFetching || invoiceTerm !== invoiceSearch.trim()
                     ? 'Loading invoices…'
-                    : 'Select an open invoice'}
+                    : invoices.data?.length === 0 ? 'No matching posted invoices' : 'Select an open invoice'}
                 </option>
                 {invoices.data?.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -245,14 +254,14 @@ export function CustomerReceivablesWorkspace({
             ) : (
               <div>
                 <label htmlFor="receivables-voucher" className="text-sm">
-                  Existing receipt
+                  Receipt with an available balance
                 </label>
                 <Select
                   id="receivables-voucher"
                   value={voucherId || 'choose-voucher'}
-                  onChange={(event) => setVoucherId(event.target.value)}
+                  onChange={(event) => { setVoucherId(event.target.value); setAmount(''); }}
                   required
-                  disabled={!invoice}
+                  disabled={!invoice || receipts.isFetching}
                 >
                   <option value="choose-voucher" disabled>
                     {receipts.isFetching
@@ -273,12 +282,27 @@ export function CustomerReceivablesWorkspace({
               {credit ? 'Credit amount including VAT' : 'Amount to allocate'}
               <Input
                 inputMode="decimal"
+                disabled={!credit && !receipt}
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 required
               />
             </label>
           </div>
+          {!credit && receipt && invoice && (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <span>Invoice due {currency(invoice.balanceAmount)} · Receipt available {currency(receipt.unallocatedAmount)}</span>
+              <Button type="button" variant="outline" onClick={() => setAmount(String(Math.min(Number(invoice.balanceAmount), Number(receipt.unallocatedAmount))))}>
+                Use maximum available
+              </Button>
+              {amount && !validAmount && <p role="alert" className="text-destructive">Enter a positive amount within both balances.</p>}
+            </div>
+          )}
+          {!credit && invoiceTerm && invoices.isSuccess && invoices.data.length === 0 && (
+            <FinanceEmptyState title="No posted invoice matches" compact>
+              Search by invoice number or customer. Only posted invoices with a balance can receive an allocation.
+            </FinanceEmptyState>
+          )}
           {invoices.error && (
             <p role="alert" className="text-sm text-red-700">
               {invoices.error.message}
@@ -290,10 +314,9 @@ export function CustomerReceivablesWorkspace({
             </p>
           )}
           {!credit && invoice && receipts.data?.length === 0 && (
-            <p className="text-sm text-slate-600">
-              No eligible unallocated cash or bank-transfer receipts were found
-              for this customer.
-            </p>
+            <FinanceEmptyState title="No receipts available to apply" compact>
+              Use a posted cash or bank-transfer receipt in this customer’s name, with Accounts Receivable (1020) as the offset account and a balance left to apply.
+            </FinanceEmptyState>
           )}
           <Button
             type="submit"
@@ -321,7 +344,7 @@ export function CustomerReceivablesWorkspace({
         {history.isLoading && <p>Loading history…</p>}
         {history.error && <p role="alert">{history.error.message}</p>}
         {history.data?.length === 0 && (
-          <p className="text-sm text-slate-600">No records found.</p>
+          <FinanceEmptyState title="No matching records">Recorded credit notes or receipt allocations appear here.</FinanceEmptyState>
         )}
         {history.data && history.data.length > 0 && (
           <div className="overflow-x-auto">
