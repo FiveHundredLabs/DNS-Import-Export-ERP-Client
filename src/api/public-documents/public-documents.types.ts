@@ -1,0 +1,156 @@
+export type PublicDocumentType =
+  | 'SALES_INVOICE'
+  | 'PROFORMA_INVOICE'
+  | 'PURCHASE_ORDER'
+  | 'PAYMENT_RECEIPT';
+
+export interface CreatePublicShareRequest {
+  documentType: PublicDocumentType;
+  documentId: string;
+  expiresInDays?: number;
+}
+
+export interface CreatePublicShareResponse {
+  shareId: string;
+  token: string;
+  publicPath: string;
+  documentType: PublicDocumentType;
+  documentNumber: string;
+  recipientName: string;
+  recipientCompanyName: string | null;
+  recipientPhone: string | null;
+  totalAmount: string;
+  currency: string;
+  documentDate: string;
+  dueDate: string | null;
+  expectedDeliveryDate: string | null;
+  paymentMethod: string | null;
+  expiresAt: string | null;
+}
+
+export interface PublicCompanyDetails {
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  logoUrl: string;
+}
+
+export interface PublicInvoiceLineItem {
+  lineNo: number;
+  productName: string;
+  productCode: string;
+  uom: string;
+  qty: number;
+  unitPrice: string;
+  discountPercentage: string;
+  discountAmount: string;
+  lineTotal: string;
+}
+
+export interface PublicInvoicePayload {
+  invoiceNumber: string;
+  status: string;
+  invoiceDate: string;
+  dueDate: string | null;
+  creditDays: number;
+  customerName: string;
+  customerPhone: string | null;
+  customerCode: string | null;
+  billingAddress: string | null;
+  orderNumber: string;
+  poNumber: string | null;
+  terms: string;
+  representative: string | null;
+  shipDate: string | null;
+  shippingAddress: string | null;
+  deliveryNoteNumber: string | null;
+  notes: string | null;
+  financials: {
+    subTotal: string;
+    discountTotal: string;
+    totalAmount: string;
+    paidAmount?: string;
+    balanceAmount?: string;
+  };
+  items: PublicInvoiceLineItem[];
+}
+
+export interface PublicPurchaseOrderPayload {
+  poNumber: string;
+  status: string;
+  orderDate: string;
+  expectedDeliveryDate: string | null;
+  paymentTerms: string;
+  currency: string;
+  note: string | null;
+  deliveryInstructions: string | null;
+  supplier: {
+    supplierCode: string | null;
+    name: string;
+    contactPerson: string | null;
+    phone: string | null;
+    email: string | null;
+    address: string | null;
+  };
+  financials: {
+    subtotal: string;
+    totalDiscount: string;
+    grandTotal: string;
+  };
+  items: Array<{
+    lineNo: number;
+    productName: string;
+    productCode: string;
+    uom: string;
+    quantity: number;
+    unitPrice: string;
+    discountAmount: string;
+    lineTotal: string;
+    notes: string | null;
+  }>;
+}
+
+export interface PublicPaymentReceiptPayload {
+  receiptNumber: string;
+  collectionDate: string;
+  customerName: string;
+  customerCode: string | null;
+  collectorName: string;
+  totalAmount: string;
+  status: string;
+  lines: Array<{
+    lineNo: number;
+    invoiceNumber: string;
+    paymentNumber: string;
+    paymentMethod: 'CASH' | 'BANK_TRANSFER' | 'CHEQUE';
+    amount: string;
+    referenceNumber: string | null;
+    transferDate: string | null;
+    chequeNumber: string | null;
+    chequeDate: string | null;
+  }>;
+}
+
+export type PublicDocumentResponse =
+  | {
+      documentType: 'SALES_INVOICE' | 'PROFORMA_INVOICE';
+      documentNumber: string;
+      expiresAt: string | null;
+      company: PublicCompanyDetails;
+      document: PublicInvoicePayload;
+    }
+  | {
+      documentType: 'PURCHASE_ORDER';
+      documentNumber: string;
+      expiresAt: string | null;
+      company: PublicCompanyDetails;
+      document: PublicPurchaseOrderPayload;
+    }
+  | {
+      documentType: 'PAYMENT_RECEIPT';
+      documentNumber: string;
+      expiresAt: string | null;
+      company: PublicCompanyDetails;
+      document: PublicPaymentReceiptPayload;
+    };
