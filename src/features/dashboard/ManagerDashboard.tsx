@@ -39,7 +39,7 @@ import {
   DashboardLoadingSkeleton,
 } from './components/executive/DashboardStateViews';
 import { ExecutiveHeader } from './components/executive/ExecutiveHeader';
-import { ExecutiveKpiCard } from './components/executive/ExecutiveKpiCard';
+import { ModernKpiCard } from './components/executive/ModernKpiCard';
 import { ExecutiveChartCard } from './components/executive/ExecutiveChartCard';
 import { ExecutiveTooltip } from './components/executive/ExecutiveTooltip';
 import {
@@ -121,20 +121,6 @@ export function ManagerDashboard() {
     );
   }
 
-  if (isPending && !dashboard) {
-    return <DashboardLoadingSkeleton />;
-  }
-
-  if (isError || !dashboard) {
-    return (
-      <DashboardErrorState
-        error={error}
-        onRetry={() => void refetch()}
-        title="Unable to load Manager Dashboard"
-      />
-    );
-  }
-
   const {
     kpis,
     salesVsCollectionsTrend,
@@ -146,7 +132,22 @@ export function ManagerDashboard() {
     overdueHandovers,
   } = dashboard;
 
+  const rangeLabelMap: Record<DashboardRange, string> = {
+    '7d': 'Last 7 days',
+    '30d': 'Last 30 days',
+    '90d': 'Last 90 days',
+    '12m': 'Last 12 months',
+  };
+  const rangeLabel = rangeLabelMap[range];
   const totalPendingDept = approvalsByDepartment.reduce((sum, item) => sum + item.count, 0);
+  const activeApprovalDepts = approvalsByDepartment.filter((item) => item.count > 0).length;
+  const salesSparkline = salesVsCollectionsTrend.map((point) => point.sales);
+  const ordersSparkline = salesVsCollectionsTrend.map((point) => point.orders);
+  const approvalsSparkline = approvalsByDepartment.map((dept) => dept.count);
+  const cashSparkline =
+    overdueHandovers.length >= 2
+      ? overdueHandovers.map((rep) => rep.amount)
+      : salesVsCollectionsTrend.map((point) => point.collections);
 
   return (
     <div className="space-y-6">
@@ -171,52 +172,78 @@ export function ManagerDashboard() {
         }
       />
 
-      {/* Row 1: 4 Operational KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <ExecutiveKpiCard
-          label="Net Sales (B2B + Showroom)"
+      {/* Row 1: 4 Modern Operational KPI Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-5">
+        <ModernKpiCard
+          title="Operational Revenue"
+          subtitle={`${rangeLabel} · B2B & Showroom`}
           value={formatCompactLkr(kpis.netSales.value)}
           icon={DollarSign}
-          accent="primary"
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={salesSparkline}
           delta={kpis.netSales.delta}
-          sublabel={`B2B ${formatCompactLkr(kpis.netSales.b2bValue)} · POS ${formatCompactLkr(kpis.netSales.posValue)}`}
+          secondaryCaption={`B2B ${formatCompactLkr(kpis.netSales.b2bValue)} · POS ${formatCompactLkr(kpis.netSales.posValue)}`}
+          infoTooltip={`Combined invoiced B2B sales (${formatCurrency(kpis.netSales.b2bValue)}) and net Showroom POS revenue (${formatCurrency(kpis.netSales.posValue)}) for ${rangeLabel.toLowerCase()}.`}
           onClick={() => navigate('/orders')}
         />
 
-        <ExecutiveKpiCard
-          label="Pending Approvals"
-          value={`${kpis.pendingApprovals.count} Items`}
+        <ModernKpiCard
+          title="Order Fulfillment Rate"
+          subtitle="Approved orders dispatched"
+          value={kpis.fulfillmentRate.ratePct.toFixed(1)}
+          valueSuffix="%"
+          icon={Truck}
+          theme="amber"
+          sparklineVariant="bars"
+          sparklineData={ordersSparkline}
+          delta={kpis.fulfillmentRate.delta}
+          secondaryCaption={`${kpis.fulfillmentRate.awaitingDispatchCount} awaiting dispatch`}
+          infoTooltip={`Percentage of approved Sales Orders dispatched from the Main Warehouse. ${warehousePulse.inTransitDeliveries} delivery note(s) currently in transit.`}
+          onClick={() => navigate('/inventory/delivery-notes')}
+        />
+
+        <ModernKpiCard
+          title="Pending Approvals"
+          subtitle="Cross-department queue"
+          value={String(kpis.pendingApprovals.count)}
+          valueSuffix="items"
           icon={ShieldCheck}
-          accent="amber"
-          pillText={`${kpis.pendingApprovals.urgentCount} Urgent`}
-          sublabel="Orders, POs, GRNs, Customer Credit & POS"
+          theme="coral"
+          sparklineVariant="softArea"
+          sparklineData={approvalsSparkline}
+          trend={{
+            text:
+              kpis.pendingApprovals.urgentCount > 0
+                ? `${kpis.pendingApprovals.urgentCount} urgent`
+                : 'No urgent items',
+            direction: kpis.pendingApprovals.urgentCount > 0 ? 'up' : 'neutral',
+            tone: kpis.pendingApprovals.urgentCount > 0 ? 'negative' : 'positive',
+          }}
+          secondaryCaption={`${activeApprovalDepts} active dept${activeApprovalDepts === 1 ? '' : 's'}`}
+          infoTooltip="Total Manager decisions awaiting action across Sales Orders, Purchase Orders, GRNs, Customer Credit, and POS variances."
           onClick={() => navigate('/approvals/my-approvals')}
         />
 
-        <ExecutiveKpiCard
-          label="Field Cash in Hand"
+        <ModernKpiCard
+          title="Field Cash in Hand"
+          subtitle="Unhanded field collections"
           value={formatCompactLkr(kpis.cashInHand.value)}
           icon={Wallet}
-          accent={kpis.cashInHand.overdue24hCount > 0 ? 'rose' : 'emerald'}
-          pillText={
-            kpis.cashInHand.overdue24hCount > 0
-              ? `${kpis.cashInHand.overdue24hCount} Overdue >24h`
-              : 'Compliant'
-          }
-          sublabel={`${kpis.cashInHand.unhandedCount} unhanded field cash receipts`}
+          theme="rose"
+          sparklineVariant="dottedArea"
+          sparklineData={cashSparkline}
+          trend={{
+            text:
+              kpis.cashInHand.overdue24hCount > 0
+                ? `${kpis.cashInHand.overdue24hCount} overdue >24h`
+                : 'All compliant',
+            direction: kpis.cashInHand.overdue24hCount > 0 ? 'up' : 'neutral',
+            tone: kpis.cashInHand.overdue24hCount > 0 ? 'negative' : 'positive',
+          }}
+          secondaryCaption={`${kpis.cashInHand.unhandedCount} receipts`}
+          infoTooltip={`Field cash collections (${formatCurrency(kpis.cashInHand.value)}) currently held by reps awaiting Finance handover confirmation.`}
           onClick={() => navigate('/payments')}
-        />
-
-        <ExecutiveKpiCard
-          label="Order Fulfillment Rate"
-          value={`${kpis.fulfillmentRate.ratePct}%`}
-          icon={Truck}
-          accent="teal"
-          delta={kpis.fulfillmentRate.delta}
-          progressPct={kpis.fulfillmentRate.ratePct}
-          progressCaption="Approved Orders Dispatched"
-          sublabel={`${kpis.fulfillmentRate.awaitingDispatchCount} orders awaiting warehouse dispatch`}
-          onClick={() => navigate('/inventory/delivery-notes')}
         />
       </div>
 
