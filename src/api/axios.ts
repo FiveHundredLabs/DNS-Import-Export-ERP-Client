@@ -34,6 +34,7 @@ export interface ApiRequestConfig extends AxiosRequestConfig {
   skipAuthRefresh?: boolean;
   suppressErrorToast?: boolean;
   successMessage?: string;
+  /** Retained for compatibility; API errors never trigger route navigation. */
   suppressErrorRedirect?: boolean;
 }
 
@@ -43,6 +44,7 @@ declare module 'axios' {
     skipAuthRefresh?: boolean;
     suppressErrorToast?: boolean;
     successMessage?: string;
+    /** Retained for compatibility; API errors never trigger route navigation. */
     suppressErrorRedirect?: boolean;
   }
 }
@@ -86,7 +88,7 @@ function isAuthEndpoint(url?: string): boolean {
   return Boolean(url && /^\/auth\/(login|refresh|logout|logout-all)$/.test(url));
 }
 
-function redirectTo(path: '/login' | '/404' | '/500'): void {
+function redirectTo(path: '/login'): void {
   if (typeof window !== 'undefined' && window.location.pathname !== path) {
     try {
       window.location.replace(path);
@@ -191,25 +193,6 @@ function notifyError(error: AxiosError<ApiErrorResponse>): void {
   }
 }
 
-function redirectForError(
-  error: AxiosError<ApiErrorResponse>,
-): void {
-  const config = error.config as ApiRequestConfig | undefined;
-
-  if (config?.suppressErrorRedirect) {
-    return;
-  }
-
-  const status = error.response?.status;
-
-  if (status === 404) {
-    redirectTo('/404');
-  }
-  // Note: 500 server errors do NOT perform hard page redirects (redirectTo('/500')),
-  // which would destroy in-memory authentication and reload the application.
-  // Instead, 500 errors are surfaced via notifyError() toast or component error boundaries.
-}
-
 export async function refreshAccessToken(): Promise<string> {
   if (!refreshPromise) {
     refreshPromise = refreshClient
@@ -300,7 +283,6 @@ apiClient.interceptors.response.use(
     }
 
     notifyError(error);
-    redirectForError(error);
 
     // Only clear session and redirect to /login when an authenticated business request gets 401
     // (do not redirect on login/refresh failures where the user is already on /login or refreshing)
