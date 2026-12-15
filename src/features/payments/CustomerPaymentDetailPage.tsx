@@ -20,8 +20,8 @@ import { CollectionReceiptModal } from './components/CollectionReceiptModal';
 import {
   CollectionReceiptPayload,
   downloadCollectionReceiptPdf,
-  shareCollectionReceiptOnWhatsApp,
 } from '../../services/CollectionReceiptService';
+import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 import {
   allocateFifoAcrossInvoices,
   type AllocationSettlementType,
@@ -1249,15 +1249,14 @@ export function CustomerPaymentDetailPage() {
                       >
                         <FileDown className="h-3.5 w-3.5" /> PDF
                       </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
+                      <SendWhatsAppButton
+                        documentType="PAYMENT_RECEIPT"
+                        documentId={receipt.receiptNumber}
+                        fallbackPhone={receipt.customerWhatsapp || receipt.customerPhone}
+                        fallbackRecipientName={receipt.customerName}
                         size="sm"
-                        onClick={() => shareCollectionReceiptOnWhatsApp(receipt)}
-                        className="h-8 text-xs gap-1 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
-                      >
-                        <MessageSquare className="h-3.5 w-3.5" /> WhatsApp
-                      </Button>
+                        className="h-8 text-xs"
+                      />
                     </div>
                   </div>
                 </Card>

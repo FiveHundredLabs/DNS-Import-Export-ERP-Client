@@ -12,8 +12,8 @@ import {
   CollectionReceiptPayload,
   collectionReceiptDocument,
   downloadCollectionReceiptPdf,
-  shareCollectionReceiptOnWhatsApp,
 } from '../../services/CollectionReceiptService';
+import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
@@ -26,7 +26,6 @@ import {
   CreditCard,
   FileDown,
   FileText,
-  MessageSquare,
   Printer,
   UserCheck,
 } from 'lucide-react';
@@ -184,15 +183,13 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
               </Button>
             </>
           )}
-          <Button
-            type="button"
-            variant="outline"
+          <SendWhatsAppButton
+            documentType="PAYMENT_RECEIPT"
+            documentId={payment.batchReceiptNumber || payment.id}
+            fallbackPhone={receiptPayload.customerWhatsapp || receiptPayload.customerPhone}
+            fallbackRecipientName={receiptPayload.customerName}
             size="sm"
-            onClick={() => void shareCollectionReceiptOnWhatsApp(receiptPayload)}
-            className="gap-1.5 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
-          >
-            <MessageSquare className="h-3.5 w-3.5" /> WhatsApp
-          </Button>
+          />
         </div>
       </div>
 
