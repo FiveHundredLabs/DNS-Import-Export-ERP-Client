@@ -1,7 +1,7 @@
 import { buildEntryNavigationState } from '../../../utils/navigationContext';
 import type { ReactNode } from 'react';
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight, BookOpen, CheckCircle2, ClipboardCheck, Receipt,
   HandCoins, Landmark, PackageCheck, TrendingUp, type LucideIcon,
@@ -13,9 +13,12 @@ import { useGrns } from '../../../api/grns/grns.hooks';
 import { useFinanceHandovers } from '../../../api/invoice-payments';
 import type { DashboardRange } from '../../../api/dashboards/dashboards.types';
 import { ExecutiveHeader } from '../../dashboard/components/executive/ExecutiveHeader';
-import { ExecutiveKpiCard } from '../../dashboard/components/executive/ExecutiveKpiCard';
+import {
+  formatFullLkrAmount,
+  ModernKpiCard,
+} from '../../dashboard/components/executive/ModernKpiCard';
 import { ExecutiveChartCard } from '../../dashboard/components/executive/ExecutiveChartCard';
-import { formatCompactLkr, useExecutiveChartPalette } from '../../dashboard/components/executive/dashboardChartPalette';
+import { useExecutiveChartPalette } from '../../dashboard/components/executive/dashboardChartPalette';
 import { FinanceOperatingTrend, financeReportPeriods } from '../components/FinanceOperatingTrend';
 import { FinanceDistribution, type FinanceDistributionRow } from '../components/FinanceDistribution';
 import { financeChartColors } from '../components/financeChartColors';
@@ -25,7 +28,6 @@ import { formatCurrency, formatDate } from '../../../utils/formatters';
 const handoverPath = '/finance/income?tab=handovers';
 const journalPath = '/finance/journal/new';
 const previewSize = 4;
-const kpiCardClass = 'p-3 sm:p-5 [&_.font-mono]:text-lg sm:[&_.font-mono]:text-2xl';
 
 const linkClass = 'rounded-sm text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
@@ -64,14 +66,14 @@ function AmountChart({ rows }: { rows: FinanceDistributionRow[] }) {
   const zero = (-min / range) * 100;
 
   return (
-    <dl className="space-y-3.5 px-5 py-4">
+    <dl className="space-y-2.5 px-4 py-3">
       {rows.map(({ label, value, color }) => (
-        <div key={label} className="relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 pb-4 text-sm">
+        <div key={label} className="relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 pb-3 text-xs">
           <dt className="font-medium text-slate-700">{label}</dt>
           <dd className="break-all text-right font-semibold tabular-nums text-slate-900">
             {formatCurrency(value)}
-            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-2.5 rounded-sm bg-slate-100">
-              <span className="absolute inset-y-0 rounded-sm" style={{
+            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-2 rounded-full bg-slate-100">
+              <span className="absolute inset-y-0 rounded-full" style={{
                 backgroundColor: color,
                 left: `${((Math.min(0, value) - min) / range) * 100}%`,
                 width: `${(Math.abs(value) / range) * 100}%`,
@@ -122,54 +124,111 @@ function LedgerOverview() {
     { label: 'Cost of goods sold', value: Number(pnl.costOfGoodsSold.total), color: financeChartColors.costs },
     { label: 'Operating expenses', value: Number(pnl.operatingExpenses.total), color: financeChartColors.operatingExpenses },
   ] : [];
-  const balanceValue = (amount?: string) => sheet ? formatCompactLkr(Number(amount ?? 0)) : '—';
+  const balanceAmount = (amount?: string) => (sheet ? formatFullLkrAmount(Number(amount ?? 0)) : '—');
+  const assetSparkline = sheet?.assets.accounts.map((account) => Math.max(0, Number(account.netAmount ?? 0))) ?? [];
+  const liabilitySparkline =
+    sheet?.liabilities.accounts.map((account) => Math.max(0, Number(account.netAmount ?? 0))) ?? [];
+  const pnlSparkline = pnl
+    ? [
+        Math.max(0, Number(pnl.revenue.total ?? 0)),
+        Math.max(0, Number(pnl.costOfGoodsSold.total ?? 0)),
+        Math.max(0, Number(pnl.grossProfit ?? 0)),
+        Math.max(0, Number(pnl.operatingExpenses.total ?? 0)),
+        Math.max(0, Number(pnl.netProfit ?? 0)),
+      ]
+    : [];
 
   return (
     <>
       <ExecutiveHeader title="Finance Overview" roleBadge="Finance · Financial Operations"
-        subtitle="Operating performance, ledger balances and pending finance work."
         range={range} onRangeChange={setRange}
         isRefreshing={isRefreshing}
         onRefresh={() => void client.refetchQueries({ type: 'active', queryKey: reportsKeys.all })} />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label="Key financial balances">
-        <ExecutiveKpiCard className={kpiCardClass} label="Cash & bank" value={balanceValue(cash?.netAmount)}
-          icon={Landmark} accent="primary" sublabel="Ledger account 1010" />
-        <ExecutiveKpiCard className={kpiCardClass} label="Trade receivables" value={balanceValue(receivables?.netAmount)}
-          icon={HandCoins} accent="teal" sublabel="Ledger account 1020" />
-        <ExecutiveKpiCard className={kpiCardClass} label="Goods received, not invoiced" value={balanceValue(grni?.netAmount)}
-          icon={PackageCheck} accent="amber" sublabel="GRNI · Account 2110" />
-        <ExecutiveKpiCard className={kpiCardClass} label="Net profit / loss" value={netProfit === undefined ? '—' : formatCompactLkr(netProfit)}
-          icon={TrendingUp} accent={netProfit !== undefined && netProfit < 0 ? 'rose' : 'emerald'}
-          pillText={grossMargin !== undefined ? `Gross margin ${grossMargin.toFixed(1)}%` : undefined}
-          sublabel={profit.isError ? 'Period total unavailable' : `${range.toUpperCase()} · Selected period`} />
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5" aria-label="Key financial balances">
+        <ModernKpiCard
+          title="Cash & Bank"
+          subtitle="Ledger account 1010"
+          valuePrefix={sheet ? 'LKR' : undefined}
+          value={balanceAmount(cash?.netAmount)}
+          icon={Landmark}
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={assetSparkline}
+          secondaryCaption={balanceDate}
+          infoTooltip="Live general ledger balance for Cash & Bank (Account 1010) from the current Balance Sheet."
+        />
+        <ModernKpiCard
+          title="Trade Receivables"
+          subtitle="Ledger account 1020"
+          valuePrefix={sheet ? 'LKR' : undefined}
+          value={balanceAmount(receivables?.netAmount)}
+          icon={HandCoins}
+          theme="teal"
+          sparklineVariant="bars"
+          sparklineData={assetSparkline}
+          secondaryCaption={balanceDate}
+          infoTooltip="Live general ledger balance for Trade Receivables (Account 1020) representing open customer balances."
+        />
+        <ModernKpiCard
+          title="Goods Received, Not Invoiced"
+          subtitle="GRNI · Account 2110"
+          valuePrefix={sheet ? 'LKR' : undefined}
+          value={balanceAmount(grni?.netAmount)}
+          icon={PackageCheck}
+          theme="amber"
+          sparklineVariant="softArea"
+          sparklineData={liabilitySparkline}
+          secondaryCaption={balanceDate}
+          infoTooltip="General ledger accrued liability for Goods Received Not Invoiced (GRNI, Account 2110)."
+        />
+        <ModernKpiCard
+          title="Net Profit / Loss"
+          subtitle={profit.isError ? 'Period total unavailable' : `${range.toUpperCase()} · Selected period`}
+          valuePrefix={netProfit !== undefined ? 'LKR' : undefined}
+          value={netProfit === undefined ? '—' : formatFullLkrAmount(netProfit)}
+          icon={TrendingUp}
+          theme={netProfit !== undefined && netProfit < 0 ? 'coral' : 'emerald'}
+          sparklineVariant="dottedArea"
+          sparklineData={pnlSparkline}
+          trend={
+            grossMargin !== undefined
+              ? {
+                  text: `Gross margin ${grossMargin.toFixed(1)}%`,
+                  direction: netProfit !== undefined && netProfit < 0 ? 'down' : 'up',
+                  tone: netProfit !== undefined && netProfit < 0 ? 'negative' : 'positive',
+                }
+              : undefined
+          }
+          infoTooltip="Net operating profit or loss from posted Profit & Loss accounts for the selected reporting range."
+        />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <FinanceOperatingTrend periods={periods} report={pnl} className="lg:col-span-8" />
         <div className="grid min-w-0 content-start gap-4 lg:col-span-4">
           <section aria-label="Cost breakdown" className="min-w-0">
-            <ExecutiveChartCard title="Cost breakdown" subtitle="Cost of goods sold and operating expenses"
+            <ExecutiveChartCard icon={Receipt} iconTone="amber" title="Cost breakdown" subtitle="COGS & operating expenses"
               contentClassName="px-4 py-2.5">
               <PanelState loading={profit.isPending} error={profit.isError} retry={profit.refetch}>
                 {costRows.some(({ value }) => value !== 0) ? (
                   <FinanceDistribution rows={costRows} totalLabel="Total costs" />
                 ) : (
-                  <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3.5 py-3">
+                  <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3.5 py-2.5">
                     <Receipt className="size-4 shrink-0 text-slate-500" aria-hidden />
-                    <p className="text-sm font-medium text-slate-700">No costs in this period</p>
+                    <p className="text-xs font-medium text-slate-700">No costs in this period</p>
                   </div>
                 )}
               </PanelState>
             </ExecutiveChartCard>
           </section>
           <section aria-label="Financial position" className="min-w-0">
-            <ExecutiveChartCard className="h-full" title="Financial position" subtitle={balanceDate}
+            <ExecutiveChartCard className="h-full" icon={Landmark} iconTone="teal" title="Financial position" subtitle={balanceDate}
               contentClassName="px-0 py-1"
               footer={sheet && (
-                <span className={`flex flex-wrap items-center gap-2 font-semibold ${sheet.summary.isBalanced ? 'text-emerald-700' : 'text-rose-700'}`}>
+                <span className={`flex flex-wrap items-center gap-1.5 font-semibold ${sheet.summary.isBalanced ? 'text-emerald-700' : 'text-rose-700'}`}>
                   {sheet.summary.isBalanced ? (
-                    <><CheckCircle2 className="size-4" aria-hidden /> Balance sheet reconciles</>
+                    <><CheckCircle2 className="size-3.5" aria-hidden /> Balance sheet reconciles</>
                   ) : (
                     <>Balance sheet difference · {formatCurrency(Number(sheet.summary.difference))}</>
                   )}
@@ -183,9 +242,9 @@ function LedgerOverview() {
                       { label: 'Liabilities', value: Number(sheet.summary.totalLiabilities), color: palette.amber },
                       { label: 'Equity', value: Number(sheet.summary.totalEquity), color: palette.teal },
                     ]} />
-                    <div className="mx-5 mt-3 border-t border-dashed border-slate-200 pt-4">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Liabilities + equity</p>
-                      <p className="mt-1 break-words font-mono text-xl font-bold tracking-tight text-slate-900 tabular-nums">
+                    <div className="mx-4 mt-1 border-t border-dashed border-slate-200 pt-2.5 pb-1.5 flex items-baseline justify-between gap-2">
+                      <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Liabilities + equity</p>
+                      <p className="break-words font-mono text-base font-bold tracking-tight text-slate-900 tabular-nums">
                         {formatCurrency(Number(sheet.summary.totalLiabilitiesAndEquity))}
                       </p>
                     </div>
@@ -217,24 +276,23 @@ function PendingQueue({ title, icon: Icon, rows, loading, error, retry, total, m
   const overviewOrigin = buildEntryNavigationState(location, 'Finance Overview');
   return (
     <section className="min-w-0" aria-label={title}>
-      <ExecutiveChartCard title={title} className="h-full [&_h2]:whitespace-normal" contentClassName="p-0"
-        headerRight={<Icon className="size-4 text-amber-700" aria-hidden />}
+      <ExecutiveChartCard title={title} icon={Icon} iconTone="amber" className="h-full [&_h2]:whitespace-normal" contentClassName="p-0"
         subtitle={!loading && !error && total !== undefined ? `${total} pending` : undefined}>
         <PanelState loading={loading} error={error} retry={retry}>
           {rows.length === 0 ? (
-            <p className="px-5 py-3 text-sm text-slate-600">No records on this page.</p>
+            <p className="px-4 py-2.5 text-xs text-slate-600">No records on this page.</p>
           ) : (
             <>
               <ul className="divide-y divide-slate-100">
                 {rows.slice(0, previewSize).map((row) => (
                   <li key={row.id}>
-                    <Link to={row.href} state={overviewOrigin} className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700">
+                    <Link to={row.href} state={overviewOrigin} className="flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700">
                       <span className="min-w-0 flex-1 break-words">
-                        <span className="block text-sm font-semibold text-slate-900">{row.title}</span>
-                        {row.detail && <span className="block text-xs text-slate-600">{row.detail}</span>}
+                        <span className="block text-xs font-semibold text-slate-900">{row.title}</span>
+                        {row.detail && <span className="block text-[11px] text-slate-500">{row.detail}</span>}
                       </span>
-                      {row.value && <span className="text-sm font-medium tabular-nums text-slate-700">{row.value}</span>}
-                      <ArrowUpRight className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                      {row.value && <span className="text-xs font-semibold tabular-nums text-slate-700">{row.value}</span>}
+                      <ArrowUpRight className="size-3.5 shrink-0 text-slate-400" aria-hidden="true" />
                     </Link>
                   </li>
                 ))}
@@ -242,7 +300,7 @@ function PendingQueue({ title, icon: Icon, rows, loading, error, retry, total, m
             </>
           )}
           {(moreHref || footer) && (
-            <div className="border-t border-slate-100 px-5 py-3">
+            <div className="border-t border-slate-100 px-4 py-2.5">
               {moreHref && <Link to={moreHref} state={overviewOrigin} className={linkClass}>View full queue<span className="sr-only"> for {title}</span></Link>}
               {footer}
             </div>
@@ -331,17 +389,17 @@ function FinanceWorkQueues({ queues, paymentMix, firstPageOnly, canPost }: {
 
   return (
     <section aria-labelledby="finance-pending-heading" className="space-y-3">
-      <h2 id="finance-pending-heading" className="text-lg font-bold tracking-tight text-slate-900">
+      <h2 id="finance-pending-heading" className="text-sm font-bold uppercase tracking-wider text-slate-500 px-1">
         {visible.length ? 'Needs attention' : 'Finance queues'}
       </h2>
       {clear ? (
-        <div role="status" className="flex items-center gap-3.5 rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-white px-4 py-4 sm:px-5">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-white text-emerald-700">
-            <CheckCircle2 className="size-5" aria-hidden />
+        <div role="status" className="flex items-center gap-3 rounded-[20px] border border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-white px-4 py-3 shadow-[0_4px_20px_-8px_rgba(15,23,42,0.06)]">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-white text-emerald-700">
+            <CheckCircle2 className="size-4" aria-hidden />
           </span>
           <div>
-            <p className="text-sm font-semibold text-emerald-950">All caught up</p>
-            <p className="mt-0.5 text-sm text-slate-600">
+            <p className="text-xs font-bold text-emerald-950">All caught up</p>
+            <p className="mt-0.5 text-xs text-slate-600">
               {canPost ? 'No payment handovers, goods receipts, or journals are waiting for finance action.' : 'No payment handovers or goods receipts are waiting for finance action.'}
             </p>
           </div>
@@ -352,9 +410,9 @@ function FinanceWorkQueues({ queues, paymentMix, firstPageOnly, canPost }: {
             <div className={hasPaymentMix ? 'grid items-start gap-4 lg:grid-cols-12' : 'grid items-start gap-4'}>
               {hasPaymentMix && (
                 <section aria-label="Pending handover amounts" className="min-w-0 lg:col-span-4">
-                  <ExecutiveChartCard title="Pending handover amounts"
+                  <ExecutiveChartCard icon={HandCoins} iconTone="indigo" title="Pending handover amounts"
                     subtitle={firstPageOnly ? 'Latest pending handovers on the first page' : 'By payment method'}
-                    contentClassName="px-5 py-3">
+                    contentClassName="px-4 py-2.5">
                     <FinanceDistribution rows={paymentMix} totalLabel="Pending" />
                   </ExecutiveChartCard>
                 </section>
@@ -378,6 +436,7 @@ function FinanceWorkQueues({ queues, paymentMix, firstPageOnly, canPost }: {
 
 export function FinanceOverview() {
   const { role } = useAuth();
+  const navigate = useNavigate();
   const canPost = role === 'FINANCE_MANAGER';
   const hasLedgerAccess = canPost || role === 'DIRECTOR';
   const costing = useGrnQueue('COSTING');
@@ -422,12 +481,88 @@ export function FinanceOverview() {
   };
   const queues = [handoverQueue, costing, ...(canPost ? [posting, journals] : [])];
 
+  const totalPendingHandoverAmount = allocations.reduce((sum, item) => sum + Number(item.amount ?? 0), 0);
+  const cashPendingAmount = paymentMix.find((m) => m.method === 'CASH')?.value ?? 0;
+  const nonCashPendingAmount = paymentMix
+    .filter((m) => m.method !== 'CASH')
+    .reduce((sum, m) => sum + m.value, 0);
+  const officerMixSparkline = paymentMix.map((m) => m.value);
+  const pendingCostingCount = costing.total ?? costing.rows.length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {hasLedgerAccess ? <LedgerOverview /> : (
-        <ExecutiveHeader title="Finance Overview" roleBadge="Finance · Daily Operations"
-          subtitle="Payment handovers and goods receipts awaiting Finance review."
-          onRefresh={() => void handovers.refetch()} isRefreshing={handovers.isFetching} />
+        <>
+          <ExecutiveHeader title="Finance Overview" roleBadge="Finance · Daily Operations"
+            onRefresh={() => void handovers.refetch()} isRefreshing={handovers.isFetching} />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5" aria-label="Daily finance operations">
+            <ModernKpiCard
+              title="Pending Handover Value"
+              subtitle="Field receipts awaiting approval"
+              valuePrefix="LKR"
+              value={formatFullLkrAmount(totalPendingHandoverAmount)}
+              icon={HandCoins}
+              theme="indigo"
+              sparklineVariant="area"
+              sparklineData={officerMixSparkline}
+              trend={{
+                text: `${groups.length} handover batch${groups.length === 1 ? '' : 'es'}`,
+                direction: groups.length > 0 ? 'up' : 'neutral',
+                tone: groups.length > 0 ? 'warning' : 'positive',
+              }}
+              secondaryCaption={`${allocations.length} receipt${allocations.length === 1 ? '' : 's'}`}
+              infoTooltip="Total value of pending field payment handovers currently awaiting Finance Officer review."
+              onClick={() => navigate(handoverPath)}
+            />
+
+            <ModernKpiCard
+              title="Cash Pending Review"
+              subtitle="Physical cash handovers"
+              valuePrefix="LKR"
+              value={formatFullLkrAmount(cashPendingAmount)}
+              icon={Landmark}
+              theme="amber"
+              sparklineVariant="bars"
+              sparklineData={officerMixSparkline}
+              secondaryCaption="Cash payment method"
+              infoTooltip="Cash portion of pending customer payment handovers awaiting confirmation."
+              onClick={() => navigate(handoverPath)}
+            />
+
+            <ModernKpiCard
+              title="Cheques & Bank Transfers"
+              subtitle="Non-cash receipts awaiting review"
+              valuePrefix="LKR"
+              value={formatFullLkrAmount(nonCashPendingAmount)}
+              icon={Receipt}
+              theme="teal"
+              sparklineVariant="softArea"
+              sparklineData={officerMixSparkline}
+              secondaryCaption="Cheques & bank transfers"
+              infoTooltip="Combined value of pending cheque and bank transfer collections awaiting verification."
+              onClick={() => navigate(handoverPath)}
+            />
+
+            <ModernKpiCard
+              title="GRNs Awaiting Costing"
+              subtitle="Submitted & approved goods receipts"
+              value={String(pendingCostingCount)}
+              valueSuffix="GRNs"
+              icon={PackageCheck}
+              theme="coral"
+              sparklineVariant="dottedArea"
+              sparklineData={costing.rows.map((_, idx) => idx + 1)}
+              trend={{
+                text: pendingCostingCount > 0 ? 'Ready for vendor bill costing' : 'Queue clear',
+                direction: pendingCostingCount > 0 ? 'up' : 'neutral',
+                tone: pendingCostingCount > 0 ? 'warning' : 'positive',
+              }}
+              infoTooltip="Goods Received Notes submitted or approved by warehouse and waiting for Finance vendor bill costing."
+              onClick={() => navigate('/finance/ap/bills')}
+            />
+          </div>
+        </>
       )}
 
       <FinanceWorkQueues queues={queues} canPost={canPost}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Payment } from '../../types/payment';
 import { printerService } from '../../services/PrinterService';
 import { Button } from '../../components/ui/button';
@@ -78,7 +79,7 @@ export function ThermalReceiptModal({
   const formattedDate = new Date(payment.collectedAt).toLocaleDateString('en-GB');
   const formattedTime = new Date(payment.collectedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  return (
+  const content = (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in-0 duration-150">
       {/* Backdrop tap to close */}
       <div className="fixed inset-0" onClick={handleClose} aria-hidden="true" />
@@ -328,4 +329,6 @@ export function ThermalReceiptModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }

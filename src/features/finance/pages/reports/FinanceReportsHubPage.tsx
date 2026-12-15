@@ -1,7 +1,7 @@
 import { reportTabState } from './ReportHeaderNav';
 import { useReportParams } from './reportFilters';
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   TrendingUp,
   Scale,
@@ -100,7 +100,9 @@ const REPORT_CARDS: ReportCardItem[] = [
 ];
 
 export function FinanceReportsHubPage() {
+  const location = useLocation();
   const [params, update] = useReportParams();
+  const hubBase = location.pathname === '/reports/finance' ? '/reports/finance' : '/finance/reports';
   const search = params.get('q') ?? '';
   const query = search.trim().toLowerCase();
   const filteredReports = REPORT_CARDS.filter((report) =>
@@ -148,7 +150,7 @@ export function FinanceReportsHubPage() {
         {filteredReports.map((report) => {
           const Icon = report.icon;
           return (
-            <Link key={report.id} to={report.path} state={reportTabState(search)} className="group block">
+            <Link key={report.id} to={report.path} state={reportTabState(search, hubBase)} className="group block">
               <Card className="h-full p-5 border-slate-200 transition-all hover:border-primary hover:shadow-md flex flex-col justify-between">
                 <div>
                   <div className="flex flex-wrap items-start justify-between gap-2 mb-3">

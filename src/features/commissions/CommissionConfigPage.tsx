@@ -86,7 +86,8 @@ export function CommissionConfigPage() {
     role === 'FINANCE_MANAGER';
   const canEditConfig = role === 'DIRECTOR' || role === 'MANAGER';
   const canManageTargets = role === 'DIRECTOR' || role === 'MANAGER';
-  const canReviewInFinance = canReviewFinanceCommissions(role);
+  const canReviewInFinance =
+    canReviewFinanceCommissions(role) && role !== 'DIRECTOR' && role !== 'MANAGER';
 
   const [activeTab, setActiveTab] = useState<'config' | 'reports'>(
     canEditConfig ? 'config' : 'reports',

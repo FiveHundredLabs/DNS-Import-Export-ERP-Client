@@ -68,7 +68,8 @@ interface FlatGRNStockItem {
 
 export function InventoryDashboardPage() {
   const navigate = useNavigate();
-  const { user, role } = useAuth();
+  const { user, role, hasPermission } = useAuth();
+  const canCreateGrn = hasPermission('inventory:grn_create');
   const { grns, loading: grnsLoading } = useGRN();
   const { products } = useProducts({ page: 1, pageSize: 100 });
   const [activeTab, setActiveTab] = useState<'LEDGER' | 'GRN_LIST' | 'QUARANTINE' | 'SERIALS'>('LEDGER');
@@ -360,13 +361,15 @@ export function InventoryDashboardPage() {
           </div>
         }
         actions={
-          <Button
-            onClick={() => navigate('/inventory/grn/new')}
-            className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold gap-1.5 shadow-xs h-9"
-          >
-            <PlusCircle className="h-4 w-4" />
-            <span>New GRN</span>
-          </Button>
+          canCreateGrn ? (
+            <Button
+              onClick={() => navigate('/inventory/grn/new')}
+              className="bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold gap-1.5 shadow-xs h-9"
+            >
+              <PlusCircle className="h-4 w-4" />
+              <span>New GRN</span>
+            </Button>
+          ) : undefined
         }
       />
       {stockSummaryQuery.isError && <div role="alert" className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">Inventory totals could not be loaded. No stock totals are being assumed.</div>}

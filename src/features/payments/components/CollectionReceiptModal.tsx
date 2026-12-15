@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CollectionReceiptPayload,
   downloadCollectionReceiptPdf,
   printCollectionThermalReceipt,
-  shareCollectionReceiptOnWhatsApp,
 } from '../../../services/CollectionReceiptService';
+import { SendWhatsAppButton } from '../../../components/common/SendWhatsAppButton';
 import { Button } from '../../../components/ui/button';
 import { formatCurrency } from '../../../utils/formatters';
-import { Printer, FileDown, MessageSquare, X } from 'lucide-react';
+import { Printer, FileDown, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface CollectionReceiptModalProps {
@@ -17,8 +17,6 @@ interface CollectionReceiptModalProps {
 }
 
 export function CollectionReceiptModal({ open, onClose, receipt }: CollectionReceiptModalProps) {
-  const [sharing, setSharing] = useState(false);
-
   if (!open || !receipt) return null;
 
   const formattedDate = new Date(receipt.collectionDate).toLocaleDateString('en-GB');
@@ -41,23 +39,7 @@ export function CollectionReceiptModal({ open, onClose, receipt }: CollectionRec
     toast.success(`Downloaded ${fileName}`);
   };
 
-  const handleWhatsAppShare = async () => {
-    try {
-      setSharing(true);
-      const mode = await shareCollectionReceiptOnWhatsApp(receipt);
-      if (mode === 'shared_file') {
-        toast.success('PDF receipt shared via WhatsApp.');
-      } else if (receipt.customerWhatsapp || receipt.customerPhone) {
-        toast.success('PDF downloaded & WhatsApp chat opened with customer number.');
-      } else {
-        toast.info('PDF downloaded. No customer WhatsApp/contact number on file.');
-      }
-    } finally {
-      setSharing(false);
-    }
-  };
-
-  return (
+  const content = (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
@@ -205,17 +187,15 @@ export function CollectionReceiptModal({ open, onClose, receipt }: CollectionRec
               <FileDown className="h-4 w-4" />
               Save PDF
             </Button>
-            <Button
-              type="button"
-              variant="outline"
+            <SendWhatsAppButton
+              documentType="PAYMENT_RECEIPT"
+              documentId={receipt.receiptNumber}
+              fallbackPhone={receipt.customerWhatsapp || receipt.customerPhone}
+              fallbackRecipientName={receipt.customerName}
               size="sm"
-              disabled={sharing}
-              onClick={handleWhatsAppShare}
-              className="border-emerald-700/70 bg-emerald-950/60 text-emerald-300 hover:bg-emerald-900/80 text-xs gap-1.5 h-10"
-            >
-              <MessageSquare className="h-4 w-4" />
-              {sharing ? 'Preparing...' : 'WhatsApp'}
-            </Button>
+              fullWidth
+              className="h-10 text-xs"
+            />
           </div>
 
           <Button
@@ -231,4 +211,6 @@ export function CollectionReceiptModal({ open, onClose, receipt }: CollectionRec
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }

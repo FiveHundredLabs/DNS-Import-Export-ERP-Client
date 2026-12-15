@@ -168,10 +168,13 @@ export function Header({ onToggleSidebar }: HeaderProps) {
                 const path = location.pathname;
                 const returnState = location.state as { returnTo?: string; financeParentState?: unknown } | null;
                 const from = returnState?.returnTo;
-                if (from?.startsWith('/finance/') && from !== `${path}${location.search}`) {
+                if (
+                  (from?.startsWith('/finance/') || from?.startsWith('/reports/finance')) &&
+                  from !== `${path}${location.search}`
+                ) {
                   navigate(from, { state: returnState?.financeParentState });
                 } else if (path.startsWith('/finance/reports/')) {
-                  navigate('/finance/reports');
+                  navigate(role === 'DIRECTOR' || role === 'MANAGER' ? '/reports/finance' : '/finance/reports');
                 } else if (window.history.state?.idx > 0) {
                   navigate(-1);
                 } else if (path === '/finance/cash-book' && params.get('view') === 'new') {

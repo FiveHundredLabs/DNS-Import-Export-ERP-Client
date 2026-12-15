@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ordersApi } from '../../api/orders/orders.api';
 import { orderQueryKeys } from '../../api/orders/orders.hooks';
 import { Button } from '../../components/ui/button';
+import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 import { toast } from 'sonner';
 import axios from 'axios';
 import { InvoicePrintDocument, printInvoiceDocument } from '../invoices/InvoicePrintDocument';
@@ -44,13 +45,23 @@ export function ProFormaInvoicePreviewPage() {
 
   return (
     <main className="w-full overflow-auto bg-slate-100 px-3 py-5 sm:px-6">
-      <div className="mx-auto mb-4 flex max-w-[210mm] flex-wrap justify-between gap-3">
+      <div className="mx-auto mb-4 flex max-w-[210mm] flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" onClick={back}>
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to Sales Order
         </Button>
-        <Button onClick={() => void printInvoiceDocument().catch(() => toast.error('The company logo could not be loaded. Please reload the preview before printing.'))}>
-          <Printer className="mr-2 h-4 w-4" /> Print / Save PDF
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {id && (
+            <SendWhatsAppButton
+              documentType="PROFORMA_INVOICE"
+              documentId={id}
+              fallbackPhone={query.data.invoice.customerPhone}
+              fallbackRecipientName={query.data.invoice.customerName}
+            />
+          )}
+          <Button onClick={() => void printInvoiceDocument().catch(() => toast.error('The company logo could not be loaded. Please reload the preview before printing.'))}>
+            <Printer className="mr-2 h-4 w-4" /> Print / Save PDF
+          </Button>
+        </div>
       </div>
       <InvoicePrintDocument data={query.data} variant="proforma" preview />
     </main>

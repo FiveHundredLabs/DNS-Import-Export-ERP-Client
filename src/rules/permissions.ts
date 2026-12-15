@@ -295,6 +295,11 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
     );
   }
 
+  // GRN creation and draft editing require explicit inventory:grn_create permission (Director is read-only for GRNs)
+  if (path === '/inventory/grn/new' || path === '/purchasing/grn/new' || /^\/inventory\/grn\/[^/]+\/edit(\/|$)/.test(path)) {
+    return hasPermission(role, 'inventory:grn_create');
+  }
+
   if (role === 'DIRECTOR') return true;
 
   if (
@@ -348,6 +353,9 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
     return hasPermission(role, 'orders:view');
   }
   if (path.startsWith('/inventory')) {
+    if (path === '/inventory/grn/new' || /^\/inventory\/grn\/[^/]+\/edit(\/|$)/.test(path)) {
+      return hasPermission(role, 'inventory:grn_create');
+    }
     if (path.startsWith('/inventory/damaged')) {
       return role === 'STOCK_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
     }

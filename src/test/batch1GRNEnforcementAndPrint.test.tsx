@@ -9,6 +9,7 @@ import { PurchasingGRNDetailPage } from '../features/purchasing/PurchasingGRNDet
 import { GRN } from '../types/inventory';
 import { grnsApi } from '../api/grns/grns.api';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { pdfService } from '../services/PdfService';
 
 const renderWithQueryClient = (node: React.ReactNode) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -37,6 +38,17 @@ const mockGRNRecord: GRN = {
   status: 'APPROVED',
   totalValue: 75000,
   receivedById: 'Nimal Perera',
+  notes: JSON.stringify({
+    remarks: 'Intake checked',
+    expensesBreakdown: {
+      freightAmount: 1200,
+      portDutyAmount: 500,
+      localTransportAmount: 250,
+      otherChargesAmount: 300,
+      customExpenses: [{ category: 'Cargo Insurance', description: 'Transit cover', amount: 300 }],
+    },
+  }),
+  costing: { freightCharges: 1200, otherLandingCosts: 1050 },
     approvedById: 'usr-stock-manager',
     approvedByName: 'Sunil Weerasinghe',
     approvedAt: '2026-12-10T10:00:00.000Z',
@@ -152,7 +164,27 @@ describe('Batch 1 — BR-01 & BR-02 GRN PO Enforcement and Official Printing', (
     expect(preview.getByText('Schneider Acti9 32A MCB')).toBeTruthy();
     expect(preview.getByText('Received and recorded by')).toBeTruthy();
     expect(preview.getByText('Stock Manager approval')).toBeTruthy();
+    expect(preview.getByText('Landed Cost Expenses')).toBeTruthy();
+    expect(preview.getByText('Cargo Insurance — Transit cover')).toBeTruthy();
+    expect(preview.getByText('Freight / Shipping')).toBeTruthy();
+    expect(preview.getByText('Port & Duty')).toBeTruthy();
+    expect(preview.getByText('Local Transport')).toBeTruthy();
     expect(preview.getByText(/Stock Manager approved ·/i)).toBeTruthy();
+  });
+
+  it('includes each persisted costing expense in the GRN PDF HTML', () => {
+    const html = pdfService.generateGrnHtml(mockGRNRecord);
+
+    expect(html).toContain('Landed Cost Expenses');
+    expect(html).toContain('Freight / Shipping');
+    expect(html).toContain('Port &amp; Duty');
+    expect(html).toContain('Local Transport');
+    expect(html).toContain('Cargo Insurance');
+    expect(html).toContain('Transit cover');
+    expect(html).toContain('LKR 1,200.00');
+    expect(html).toContain('LKR 500.00');
+    expect(html).toContain('LKR 250.00');
+    expect(html).toContain('LKR 300.00');
   });
 
   it('renders Print GRN (A4) action button in GRNDetailPage', async () => {
@@ -166,6 +198,69 @@ describe('Batch 1 — BR-01 & BR-02 GRN PO Enforcement and Official Printing', (
 
     const printButton = await screen.findByRole('button', { name: /Print (?:Approved )?GRN \(A4\)/i });
     expect(printButton).toBeTruthy();
+    expect(await screen.findByText('Landed Cost Expenses')).toBeTruthy();
+    expect(screen.getByText('Cargo Insurance — Transit cover')).toBeTruthy();
+  });
+
+  it('shows backend landed cost and saved minimum floor price on the responsive product card', async () => {
+    const grnProductId = 'grn-product-priced-01';
+    const pricedGrn: GRN = {
+      ...mockGRNRecord,
+      id: 'GRN-2026-PRICED01',
+      grnNumber: 'GRN-2026-PRICED01',
+      status: 'PRICED',
+      backendManaged: true,
+      items: Array.from({ length: 25 }, (_, index) => ({
+        ...mockGRNRecord.items[0],
+        id: index === 0 ? grnProductId : `grn-product-priced-${String(index + 1).padStart(2, '0')}`,
+        productId: `prod-${String(index + 1).padStart(2, '0')}`,
+        productNameSnapshot: index === 0 ? 'Priced GRN Product' : `GRN Product ${index + 1}`,
+        skuSnapshot: `SKU-${String(index + 1).padStart(3, '0')}`,
+        ...(index === 0 ? {
+          landedUnitCost: 2345.67,
+          minFloorPricePercentage: 12.5,
+          minimumSellingPrice: 2640.01,
+        } : {}),
+      })),
+    };
+    vi.spyOn(grnsApi, 'getById').mockResolvedValue(pricedGrn);
+    vi.spyOn(grnsApi, 'getCosting').mockResolvedValue({
+      grnId: pricedGrn.id,
+      grnNumber: pricedGrn.grnNumber,
+      status: pricedGrn.status,
+      costing: null,
+      calculation: { totalGoodStockValue: 46913.4, totalDamagedStockValue: 0 },
+      breakdown: [{
+        grnProductId,
+        productId: 'prod-01',
+        acceptedQuantity: 20,
+        damagedQuantity: 0,
+        totalReceivedQuantity: 20,
+        baseUnitCost: 2000,
+        baseSubtotal: 40000,
+        apportionedAdditionalCost: 691.34,
+        landedUnitCost: 2345.67,
+        goodLandedTotalCost: 46913.4,
+        damagedLandedTotalCost: 0,
+        landedTotalCost: 46913.4,
+      }],
+    });
+
+    renderWithQueryClient(
+      <MemoryRouter initialEntries={[`/inventory/grn/${pricedGrn.id}`]}>
+        <Routes>
+          <Route path="/inventory/grn/:id" element={<GRNDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findAllByText(/Final landed cost \/ unit/i)).toHaveLength(25);
+    expect(screen.getByText(/2,345\.67/)).toBeTruthy();
+    expect(screen.getByText('12.5%')).toBeTruthy();
+    // The persisted backend amount is displayed as received; the page does not recalculate it.
+    expect(screen.getByText(/2,640\.01/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /View receipt details/i })).toHaveLength(25);
+    expect(screen.queryByRole('table', { name: /Physical Intake Verification/i })).toBeNull();
   });
 
   it('renders Print GRN (A4) action button in PurchasingGRNDetailPage', async () => {

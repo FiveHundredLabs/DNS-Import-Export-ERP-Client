@@ -151,6 +151,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         setActiveCategory('users');
       } else if (p.startsWith('/inventory') || p.startsWith('/products')) {
         setActiveCategory('inventory');
+      } else if (p === '/finance/reports' || p.startsWith('/finance/reports/')) {
+        setActiveCategory('reports');
       } else if (p.startsWith('/finance')) {
         setActiveCategory('finance');
       } else if (
@@ -574,6 +576,17 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     if (item.path === '/payments' && (effectivePath.startsWith('/payments/collect') || effectivePath.startsWith('/payments/customer'))) {
       return false;
     }
+    // Keep Sales Collection Tracking (/reports/sales/collections) independent from Sales Reports (/reports/sales)
+    if (item.path === '/reports/sales' && effectivePath.startsWith('/reports/sales/collections')) {
+      return false;
+    }
+    // Keep Finance Reports (/reports/finance) highlighted for Director & Manager on /finance/reports/* statements
+    if (
+      item.path === '/reports/finance' &&
+      (effectivePath === '/finance/reports' || effectivePath.startsWith('/finance/reports/'))
+    ) {
+      return true;
+    }
     return effectivePath === item.path || effectivePath.startsWith(item.path + '/');
   };
 
@@ -584,6 +597,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     const active = isItemActive(item);
     const isCustomerMasterExempt = item.path === '/customers' && location.pathname.startsWith('/customers/onboarding');
     const isCashInHandExempt = item.path === '/payments' && (location.pathname.startsWith('/payments/collect') || location.pathname.startsWith('/payments/customer'));
+    const isSalesReportsExempt = item.path === '/reports/sales' && location.pathname.startsWith('/reports/sales/collections');
 
     return (
       <div
@@ -598,7 +612,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         {/* Left: Slate Gray Menu Item Icon (Small: h-3.5 w-3.5) + Item Name */}
         <NavLink
           to={item.path}
-          end={item.exact || isCustomerMasterExempt || isCashInHandExempt}
+          end={item.exact || isCustomerMasterExempt || isCashInHandExempt || isSalesReportsExempt}
           onClick={onClose}
           className="flex min-h-9 items-center gap-2 min-w-0 flex-1 px-2 py-1.5 focus-visible:outline-primary"
         >

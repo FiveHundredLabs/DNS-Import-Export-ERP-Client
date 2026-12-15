@@ -16,7 +16,7 @@ import {
   Area,
 } from 'recharts';
 import {
-  DollarSign,
+  Target,
   CheckCircle2,
   AlertCircle,
   Users,
@@ -40,7 +40,10 @@ import {
   DashboardLoadingSkeleton,
 } from './components/executive/DashboardStateViews';
 import { ExecutiveHeader } from './components/executive/ExecutiveHeader';
-import { ExecutiveKpiCard } from './components/executive/ExecutiveKpiCard';
+import {
+  formatFullLkrAmount,
+  ModernKpiCard,
+} from './components/executive/ModernKpiCard';
 import { ExecutiveChartCard } from './components/executive/ExecutiveChartCard';
 import { ExecutiveTooltip } from './components/executive/ExecutiveTooltip';
 import {
@@ -106,25 +109,29 @@ export function SalesManagerDashboard() {
 
   const totalAging = agingBuckets.reduce((sum, b) => sum + b.amount, 0);
   const activeDecisionRows = pendingDecisions[decisionTab];
+  const territoriesOnTarget = territoryAttainment.filter((t) => t.achievementPct >= 100).length;
+  const salesTrendSparkline = monthlyTargetTrend.map((m) => m.b2bSales + m.posSales);
+  const collectionsSparkline = collectionsRecoveryTrend.map((c) => c.collected);
+  const agingSparkline = agingBuckets.map((b) => b.amount);
+  const territorySparkline = territoryAttainment.map((t) => t.achievementPct);
 
   return (
-    <div className="space-y-6">
-      {/* Executive Commercial Header */}
+    <div className="space-y-4">
+      {/* Compact Executive Commercial Header */}
       <ExecutiveHeader
-        roleBadge="Sales Manager · Commercial Hub"
-        title="Commercial Sales & Territory Command"
-        subtitle={`${dashboard.periodLabel} · Company-wide B2B + Showroom attainment, team targets, and AR risk.`}
+        roleBadge={`Sales Manager · ${dashboard.periodLabel}`}
+        title="Commercial Sales Command"
         range={range}
         onRangeChange={setRange}
         onRefresh={handleRefresh}
         isRefreshing={isFetching}
         rightSlot={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <Button
               size="sm"
               variant="outline"
               onClick={() => navigate('/my-performance')}
-              className="h-9 rounded-xl text-xs font-semibold gap-1.5"
+              className="h-8 rounded-xl text-xs font-semibold gap-1.5"
             >
               <TrendingUp className="h-3.5 w-3.5 text-primary" />
               <span className="hidden sm:inline">My Performance</span>
@@ -133,7 +140,7 @@ export function SalesManagerDashboard() {
               size="sm"
               variant="outline"
               onClick={() => navigate('/commissions')}
-              className="h-9 rounded-xl text-xs font-semibold gap-1.5"
+              className="h-8 rounded-xl text-xs font-semibold gap-1.5"
             >
               <Award className="h-3.5 w-3.5 text-emerald-600" />
               <span className="hidden sm:inline">Commissions</span>
@@ -141,7 +148,7 @@ export function SalesManagerDashboard() {
             <Button
               size="sm"
               onClick={() => navigate('/orders/new')}
-              className="h-9 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold gap-1.5 shadow-xs"
+              className="h-8 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold gap-1.5 shadow-xs"
             >
               <PlusCircle className="h-3.5 w-3.5" />
               <span>New Order</span>
@@ -150,77 +157,108 @@ export function SalesManagerDashboard() {
         }
       />
 
-      {/* Row 1: 4 Commercial KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <ExecutiveKpiCard
-          label="Company Net Sales (B2B + POS)"
-          value={formatCompactLkr(kpis.companyNetSales.value)}
-          icon={DollarSign}
-          accent="primary"
+      {/* Row 1: 4 Modern Commercial KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+        <ModernKpiCard
+          title="Company Net Sales"
+          subtitle={`${dashboard.periodLabel} · ${kpis.companyNetSales.attainmentPct.toFixed(1)}% of target`}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.companyNetSales.value)}
+          icon={Target}
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={salesTrendSparkline}
           delta={kpis.companyNetSales.delta}
-          progressPct={kpis.companyNetSales.attainmentPct}
-          progressCaption={`Target: ${formatCompactLkr(kpis.companyNetSales.target)}`}
-          sublabel="Includes B2B invoiced + net Showroom POS"
+          secondaryCaption={`Target LKR ${formatFullLkrAmount(kpis.companyNetSales.target)}`}
+          infoTooltip={`Company-wide B2B invoiced sales plus net Showroom POS revenue (${formatCurrency(kpis.companyNetSales.value)}) against the configured sales target (${formatCurrency(kpis.companyNetSales.target)}).`}
           onClick={() => navigate('/reports/sales')}
         />
 
-        <ExecutiveKpiCard
-          label="Approved Collections"
-          value={formatCompactLkr(kpis.approvedCollections.value)}
+        <ModernKpiCard
+          title="Collection Efficiency"
+          subtitle="Approved cash & cleared cheques"
+          value={kpis.approvedCollections.efficiencyPct.toFixed(1)}
+          valueSuffix="%"
           icon={CheckCircle2}
-          accent="emerald"
+          theme="amber"
+          sparklineVariant="bars"
+          sparklineData={collectionsSparkline}
           delta={kpis.approvedCollections.delta}
-          progressPct={kpis.approvedCollections.efficiencyPct}
-          progressCaption="Collection Efficiency"
-          sublabel="Bank-cleared cheques & approved receipts"
+          secondaryCaption={`LKR ${formatFullLkrAmount(kpis.approvedCollections.value)} collected`}
+          infoTooltip={`Approved customer receipts and bank-cleared cheques (${formatCurrency(kpis.approvedCollections.value)}) realized as a percentage of invoiced sales.`}
           onClick={() => navigate('/reports/sales/collections')}
         />
 
-        <ExecutiveKpiCard
-          label="Receivables & Overdue Exposure"
-          value={formatCompactLkr(kpis.unpaidReceivables.value)}
+        <ModernKpiCard
+          title="Overdue & Open AR"
+          subtitle="Unpaid B2B credit exposure"
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.unpaidReceivables.value)}
           icon={AlertCircle}
-          accent="rose"
-          pillText={`${kpis.unpaidReceivables.overdueInvoices} Overdue`}
-          sublabel={`Overdue amount: ${formatCurrency(kpis.unpaidReceivables.overdueAmount)}`}
+          theme="coral"
+          sparklineVariant="softArea"
+          sparklineData={agingSparkline}
+          trend={{
+            text:
+              kpis.unpaidReceivables.overdueInvoices > 0
+                ? `${kpis.unpaidReceivables.overdueInvoices} overdue`
+                : 'No overdue invoices',
+            direction: kpis.unpaidReceivables.overdueInvoices > 0 ? 'down' : 'neutral',
+            tone: kpis.unpaidReceivables.overdueInvoices > 0 ? 'negative' : 'positive',
+          }}
+          secondaryCaption={`LKR ${formatFullLkrAmount(kpis.unpaidReceivables.overdueAmount)} past due`}
+          infoTooltip={`Total open B2B receivables (${formatCurrency(kpis.unpaidReceivables.value)}), including ${formatCurrency(kpis.unpaidReceivables.overdueAmount)} past credit terms across ${kpis.unpaidReceivables.overdueInvoices} invoice(s).`}
           onClick={() => navigate('/invoices')}
         />
 
-        <ExecutiveKpiCard
-          label="Sales Force & Approvals"
-          value={`${kpis.salesForceHealth.activeAreaManagers} AM · ${kpis.salesForceHealth.activeSalesReps} Reps`}
+        <ModernKpiCard
+          title="Territory & Team Health"
+          subtitle={`${kpis.salesForceHealth.activeAreaManagers} Area Managers · ${territoriesOnTarget}/${territoryAttainment.length} on target`}
+          value={String(kpis.salesForceHealth.activeSalesReps)}
+          valueSuffix="reps"
           icon={Users}
-          accent="teal"
-          pillText={`${kpis.salesForceHealth.pendingApprovals} Pending`}
-          sublabel="Active territories & pending commercial decisions"
+          theme="rose"
+          sparklineVariant="dottedArea"
+          sparklineData={territorySparkline}
+          trend={{
+            text:
+              kpis.salesForceHealth.pendingApprovals > 0
+                ? `${kpis.salesForceHealth.pendingApprovals} pending decisions`
+                : 'Queue clear',
+            direction: kpis.salesForceHealth.pendingApprovals > 0 ? 'up' : 'neutral',
+            tone: kpis.salesForceHealth.pendingApprovals > 0 ? 'warning' : 'positive',
+          }}
+          infoTooltip={`Active field team (${kpis.salesForceHealth.activeAreaManagers} Area Managers, ${kpis.salesForceHealth.activeSalesReps} Sales Reps) and commercial approvals awaiting Sales Manager review.`}
           onClick={() => navigate('/approvals/my-approvals')}
         />
       </div>
 
       {/* Row 2: Monthly Target Attainment Chart (8 cols) + Territory Targets (4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <ExecutiveChartCard
           className="lg:col-span-8"
-          title="Monthly Sales Achieved vs. Target"
-          subtitle="6-month stacked B2B + Showroom POS revenue compared against configured targets"
+          icon={Target}
+          iconTone="indigo"
+          title="Monthly Sales vs. Target"
+          subtitle="6-month B2B + Showroom POS against targets"
           headerRight={
-            <div className="flex flex-wrap items-center gap-3 text-[11.5px] font-semibold text-slate-600">
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
               <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: palette.primary }} />
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: palette.primary }} />
                 B2B Sales
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: palette.teal }} />
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: palette.teal }} />
                 POS Sales
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="h-0.5 w-4 border-t-2 border-dashed border-amber-500" />
+                <span className="h-0.5 w-3.5 border-t-2 border-dashed border-amber-500" />
                 Target
               </span>
             </div>
           }
         >
-          <div className="h-[280px] w-full">
+          <div className="h-[210px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={monthlyTargetTrend} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                 <defs>
@@ -263,8 +301,10 @@ export function SalesManagerDashboard() {
         {/* Territory Target Attainment */}
         <ExecutiveChartCard
           className="lg:col-span-4"
+          icon={Briefcase}
+          iconTone="teal"
           title="Territory Target Attainment"
-          subtitle="Ranked by Order.createdBy → Area roll-up"
+          subtitle="Area roll-up by order ownership"
           footer={
             <div className="flex items-center justify-between">
               <span>{territoryAttainment.length} Managed Territories</span>
@@ -274,7 +314,7 @@ export function SalesManagerDashboard() {
             </div>
           }
         >
-          <div className="space-y-4">
+          <div className="space-y-2.5">
             {territoryAttainment.map((area) => {
               const barColor =
                 area.achievementPct >= 100
@@ -317,11 +357,14 @@ export function SalesManagerDashboard() {
       </div>
 
       {/* Row 3: Receivables & Cash Recovery Trio */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Top 5 Unpaid Invoices */}
         <ExecutiveChartCard
+          icon={AlertCircle}
+          iconTone="rose"
           title="Top Overdue & Unpaid Invoices"
-          subtitle="Highest balance accounts requiring follow-up"
+          subtitle="Highest open balances"
+          contentClassName="p-0"
           headerRight={
             <button
               type="button"
@@ -332,12 +375,12 @@ export function SalesManagerDashboard() {
             </button>
           }
         >
-          <div className="divide-y divide-slate-100 -mx-5">
+          <div className="divide-y divide-slate-100">
             {topUnpaidInvoices.map((inv) => (
               <div
                 key={inv.id}
                 onClick={() => navigate('/invoices')}
-                className="px-5 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors cursor-pointer text-xs"
+                className="px-4 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50/70 transition-colors cursor-pointer text-xs"
               >
                 <div className="min-w-0">
                   <div className="font-semibold text-slate-800 truncate">{inv.customerName}</div>
@@ -369,18 +412,20 @@ export function SalesManagerDashboard() {
 
         {/* Receivables Aging Buckets Donut */}
         <ExecutiveChartCard
+          icon={Clock}
+          iconTone="amber"
           title="Receivables Aging Buckets"
-          subtitle="Open invoice balances grouped by due date"
+          subtitle="Open balances by due date"
           footer={
             <div className="flex items-center justify-between">
-              <span>Live Invoice Balance Aging</span>
+              <span>Live Invoice Aging</span>
               <span className="font-mono font-bold text-slate-800 tabular-nums">
                 {formatCompactLkr(totalAging)}
               </span>
             </div>
           }
         >
-          <div className="relative h-[180px] w-full">
+          <div className="relative h-[145px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -389,8 +434,8 @@ export function SalesManagerDashboard() {
                   nameKey="bucket"
                   cx="50%"
                   cy="50%"
-                  innerRadius={54}
-                  outerRadius={76}
+                  innerRadius={44}
+                  outerRadius={63}
                   paddingAngle={3}
                 >
                   {agingBuckets.map((entry) => (
@@ -404,13 +449,13 @@ export function SalesManagerDashboard() {
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Open AR
               </span>
-              <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+              <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
                 {formatCompactLkr(totalAging)}
               </span>
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px]">
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[10.5px]">
             {agingBuckets.map((b) => (
               <span key={b.bucket} className="flex items-center gap-1 font-medium text-slate-600">
                 <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.color }} />
@@ -422,18 +467,20 @@ export function SalesManagerDashboard() {
 
         {/* Collections Recovery Trend */}
         <ExecutiveChartCard
+          icon={CheckCircle2}
+          iconTone="emerald"
           title="Collections Recovery Trend"
-          subtitle="6-month approved customer cash & cleared cheque inflow"
+          subtitle="6-month approved cash & cleared cheques"
           footer={
             <div className="flex items-center justify-between">
-              <span>Peak Month: Dec</span>
+              <span>Latest Month</span>
               <span className="font-mono font-bold text-emerald-700 tabular-nums">
                 {formatCompactLkr(collectionsRecoveryTrend[collectionsRecoveryTrend.length - 1]?.collected || 0)}
               </span>
             </div>
           }
         >
-          <div className="h-[205px] w-full">
+          <div className="h-[165px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={collectionsRecoveryTrend} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
                 <defs>
@@ -468,18 +515,20 @@ export function SalesManagerDashboard() {
       {/* Row 4A: Expandable Hierarchical Team Performance Breakdown */}
       <ExecutiveChartCard
         contentClassName="p-0"
-        title="Hierarchical Team Performance Breakdown"
-        subtitle="Click any Area Manager row to inspect subordinate Sales Representatives"
+        icon={Users}
+        iconTone="indigo"
+        title="Team Performance Breakdown"
+        subtitle="Click an Area Manager row to expand Sales Reps"
       >
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs whitespace-nowrap min-w-[720px]">
-            <thead className="bg-slate-50 text-slate-500 font-semibold text-[11px] uppercase tracking-wider border-b border-slate-200/80">
+          <table className="w-full text-left text-xs whitespace-nowrap min-w-[700px]">
+            <thead className="bg-slate-50 text-slate-500 font-semibold text-[10.5px] uppercase tracking-wider border-b border-slate-200/80">
               <tr>
-                <th className="px-5 py-3">Territory / Manager / Sales Rep</th>
-                <th className="px-4 py-3 text-right">Target</th>
-                <th className="px-4 py-3 text-right">Invoiced Sales</th>
-                <th className="px-4 py-3 text-right">Approved Collections</th>
-                <th className="px-5 py-3 text-right">Achievement %</th>
+                <th className="px-4 py-2">Territory / Manager / Sales Rep</th>
+                <th className="px-3 py-2 text-right">Target</th>
+                <th className="px-3 py-2 text-right">Invoiced Sales</th>
+                <th className="px-3 py-2 text-right">Approved Collections</th>
+                <th className="px-4 py-2 text-right">Achievement %</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -491,33 +540,33 @@ export function SalesManagerDashboard() {
                       onClick={() => toggleArea(area.areaId)}
                       className="hover:bg-slate-50/80 cursor-pointer transition-colors"
                     >
-                      <td className="px-5 py-3.5 font-bold text-slate-900">
+                      <td className="px-4 py-2.5 font-bold text-slate-900">
                         <div className="flex items-center gap-2">
                           {isExpanded ? (
-                            <ChevronDown className="h-4 w-4 text-slate-400" />
+                            <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
                           ) : (
-                            <ChevronRight className="h-4 w-4 text-slate-400" />
+                            <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
                           )}
-                          <Briefcase className="h-4 w-4 text-primary" />
+                          <Briefcase className="h-3.5 w-3.5 text-primary" />
                           <span>{area.managerName}</span>
                           <Badge variant="outline" className="text-[10px] bg-slate-50 text-slate-600 border-slate-200">
                             {area.areaName}
                           </Badge>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-slate-600 tabular-nums">
+                      <td className="px-3 py-2.5 text-right font-mono text-slate-600 tabular-nums">
                         {formatCurrency(area.target)}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono font-bold text-slate-900 tabular-nums">
+                      <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-900 tabular-nums">
                         {formatCurrency(area.invoicedSales)}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono font-semibold text-emerald-700 tabular-nums">
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-emerald-700 tabular-nums">
                         {formatCurrency(area.approvedCollections)}
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-4 py-2.5 text-right">
                         <span
                           className={cn(
-                            'inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold border tabular-nums',
+                            'inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10.5px] font-bold border tabular-nums',
                             area.achievementPct >= 100
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-amber-50 text-amber-800 border-amber-200',
@@ -531,22 +580,22 @@ export function SalesManagerDashboard() {
                     {isExpanded &&
                       area.reps.map((rep) => (
                         <tr key={rep.repId} className="bg-slate-50/50 hover:bg-slate-100/50">
-                          <td className="px-5 py-2.5 pl-14 font-medium text-slate-700">
+                          <td className="px-4 py-2 pl-12 font-medium text-slate-700">
                             <div className="flex items-center gap-2">
                               <Users className="h-3.5 w-3.5 text-slate-400" />
                               <span>{rep.repName}</span>
                             </div>
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono text-slate-500 tabular-nums">
+                          <td className="px-3 py-2 text-right font-mono text-slate-500 tabular-nums">
                             {formatCurrency(rep.target)}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono font-semibold text-slate-800 tabular-nums">
+                          <td className="px-3 py-2 text-right font-mono font-semibold text-slate-800 tabular-nums">
                             {formatCurrency(rep.invoicedSales)}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono text-emerald-700 tabular-nums">
+                          <td className="px-3 py-2 text-right font-mono text-emerald-700 tabular-nums">
                             {formatCurrency(rep.approvedCollections)}
                           </td>
-                          <td className="px-5 py-2.5 text-right">
+                          <td className="px-4 py-2 text-right">
                             <span
                               className={cn(
                                 'inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold border tabular-nums',
@@ -571,10 +620,12 @@ export function SalesManagerDashboard() {
       {/* Row 4B: Pending Commercial Decisions & POS Variance Escalations */}
       <ExecutiveChartCard
         contentClassName="p-0"
-        title="Pending Commercial Decisions & POS Variance Escalations"
-        subtitle="Authorized Sales Manager queues across Orders, Quotations, Customer Onboarding, and POS Cash Variances"
+        icon={ShieldAlert}
+        iconTone="rose"
+        title="Pending Commercial Decisions"
+        subtitle="Orders, quotations, customers & POS variances"
         headerRight={
-          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50 p-1 text-xs font-semibold flex-wrap">
+          <div className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200/80 bg-slate-50 p-0.5 text-[11.5px] font-semibold flex-wrap">
             {(
               [
                 { id: 'orders', label: 'Orders', count: pendingDecisions.orders.length },
@@ -588,7 +639,7 @@ export function SalesManagerDashboard() {
                 type="button"
                 onClick={() => setDecisionTab(tab.id)}
                 className={cn(
-                  'px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer',
+                  'px-2 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer',
                   decisionTab === tab.id
                     ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200/70'
                     : 'text-slate-500 hover:text-slate-800',
@@ -612,31 +663,31 @@ export function SalesManagerDashboard() {
       >
         <div className="overflow-x-auto">
           {activeDecisionRows.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400">
+            <div className="p-6 text-center text-xs text-slate-400">
               No pending items in this queue.
             </div>
           ) : (
-            <table className="w-full text-left text-xs whitespace-nowrap min-w-[680px]">
-              <thead className="bg-slate-50 text-slate-500 font-semibold text-[11px] uppercase tracking-wider border-b border-slate-200/80">
+            <table className="w-full text-left text-xs whitespace-nowrap min-w-[660px]">
+              <thead className="bg-slate-50 text-slate-500 font-semibold text-[10.5px] uppercase tracking-wider border-b border-slate-200/80">
                 <tr>
-                  <th className="px-5 py-3">Reference</th>
-                  <th className="px-4 py-3">Customer / Session</th>
-                  <th className="px-4 py-3">Status & Reason</th>
-                  <th className="px-4 py-3 text-right">Amount / Variance</th>
-                  <th className="px-5 py-3 text-right">Action</th>
+                  <th className="px-4 py-2">Reference</th>
+                  <th className="px-3 py-2">Customer / Session</th>
+                  <th className="px-3 py-2">Status & Reason</th>
+                  <th className="px-3 py-2 text-right">Amount / Variance</th>
+                  <th className="px-4 py-2 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {activeDecisionRows.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-2.5">
                       <div className="font-mono font-bold text-slate-900">{item.documentNumber}</div>
                       <div className="text-[10.5px] text-slate-400 inline-flex items-center gap-0.5 mt-0.5">
                         <Clock className="h-2.5 w-2.5" /> {item.waitingSince}
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 font-semibold text-slate-800">{item.counterparty}</td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-3 py-2.5 font-semibold text-slate-800">{item.counterparty}</td>
+                    <td className="px-3 py-2.5">
                       <Badge
                         variant="outline"
                         className={cn(
@@ -652,18 +703,18 @@ export function SalesManagerDashboard() {
                     </td>
                     <td
                       className={cn(
-                        'px-4 py-3.5 text-right font-mono font-bold tabular-nums',
+                        'px-3 py-2.5 text-right font-mono font-bold tabular-nums',
                         item.amount != null && item.amount < 0 ? 'text-rose-600' : 'text-slate-900',
                       )}
                     >
                       {item.amount != null ? formatCurrency(item.amount) : '—'}
                     </td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td className="px-4 py-2.5 text-right">
                       <Button
                         size="sm"
                         variant="outline"
                         onClick={() => navigate(item.route)}
-                        className="h-7 px-3 text-xs font-semibold rounded-lg"
+                        className="h-7 px-2.5 text-xs font-semibold rounded-lg"
                       >
                         Review →
                       </Button>

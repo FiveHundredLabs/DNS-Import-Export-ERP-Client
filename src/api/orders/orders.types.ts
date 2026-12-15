@@ -139,6 +139,34 @@ export interface OrderApiRecord {
   currentApproverRole?: { id: string; code: string; name: string } | null;
   items?: OrderItemApiRecord[];
   replacementPendingCount?: number;
+  replacementSummary?: {
+    required: number;
+    reserved: number;
+    dispatched: number;
+    awaitingReservation: number;
+    closedUnfulfilled: number;
+  };
+  pendingReplacementUnits?: Array<{
+    deliveryNoteId: string;
+    deliveryNoteNumber: string;
+    unitId: string;
+    barcode: string;
+    productId: string;
+    productName: string;
+    sku: string;
+    orderProductId: string | null;
+    originalBatchId: string | null;
+    originalBatchNumber: string | null;
+    rejectionReason: string | null;
+  }>;
+  replacementStockIssues?: Array<{
+    productId: string;
+    productName: string;
+    sku: string;
+    awaitingQuantity: number;
+    availableReplacementQuantity: number;
+    eligibleBatchCount: number;
+  }>;
   approvalSteps?: OrderApprovalStepApiRecord[];
   records?: OrderRecordApi[];
 }
@@ -398,6 +426,9 @@ export function mapOrder(record: OrderApiRecord): SalesOrder & {
     approvalHistory,
     activityLog: (record.records ?? []).map(mapOrderRecordToActivityEvent),
     replacementPendingCount: record.replacementPendingCount ?? 0,
+    replacementSummary: record.replacementSummary,
+    pendingReplacementUnits: record.pendingReplacementUnits ?? [],
+    replacementStockIssues: record.replacementStockIssues ?? [],
     approvedById: record.approvedBy ?? undefined,
     approvedByName: record.approver?.fullName || record.approver?.email || undefined,
     approvedAt: record.approvedAt ?? undefined,

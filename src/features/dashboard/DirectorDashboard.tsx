@@ -45,7 +45,10 @@ import {
 import {
   ExecutiveHeader,
 } from './components/executive/ExecutiveHeader';
-import { ExecutiveKpiCard } from './components/executive/ExecutiveKpiCard';
+import {
+  formatFullLkrAmount,
+  ModernKpiCard,
+} from './components/executive/ModernKpiCard';
 import { ExecutiveChartCard } from './components/executive/ExecutiveChartCard';
 import { ExecutiveTooltip } from './components/executive/ExecutiveTooltip';
 import {
@@ -169,24 +172,23 @@ export function DirectorDashboard() {
       : '0.0';
 
   return (
-    <div className="space-y-6">
-      {/* Executive Command Header */}
+    <div className="space-y-4">
+      {/* Compact Executive Header */}
       <ExecutiveHeader
         roleBadge="Director · Strategic Command"
         title={`Welcome back, ${currentUser?.name?.split(' ')[0] || 'Director'}`}
-        subtitle="Company-wide commercial revenue, territory performance, inventory allocation, and governance oversight."
         range={range}
         onRangeChange={setRange}
         onRefresh={handleRefresh}
         isRefreshing={isFetching}
         rightSlot={
           <div className="relative">
-            <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+            <MapPin className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
             <select
               aria-label="Filter by sales territory"
               value={selectedAreaId}
               onChange={(e) => setSelectedAreaId(e.target.value)}
-              className="h-9 appearance-none rounded-xl border border-slate-200/90 bg-white pl-8 pr-8 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-primary/25 cursor-pointer"
+              className="h-8 appearance-none rounded-xl border border-slate-200/85 bg-white pl-7 pr-7 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-primary/25 cursor-pointer"
             >
               <option value="ALL">All Territories</option>
               {dashboard.areas.map((a) => (
@@ -195,65 +197,99 @@ export function DirectorDashboard() {
                 </option>
               ))}
             </select>
-            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
           </div>
         }
       />
 
-      {/* Row 1: 4 Executive KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <ExecutiveKpiCard
-          label="Total Net Revenue (B2B + POS)"
-          value={formatCompactLkr(kpis.totalNetRevenue.value)}
+      {/* Row 1: 4 Modern Executive KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+        <ModernKpiCard
+          title="Total Net Revenue"
+          subtitle={`B2B ${b2bPct}% · Showroom POS ${posPct}%`}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.totalNetRevenue.value)}
           icon={DollarSign}
-          accent="primary"
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={revenueTrend.map((point) => point.total)}
           delta={kpis.totalNetRevenue.delta}
-          sublabel={`B2B ${formatCompactLkr(kpis.totalNetRevenue.b2bValue)} (${b2bPct}%) · POS ${formatCompactLkr(kpis.totalNetRevenue.posValue)} (${posPct}%)`}
+          secondaryCaption={`B2B LKR ${formatFullLkrAmount(kpis.totalNetRevenue.b2bValue)} · POS LKR ${formatFullLkrAmount(kpis.totalNetRevenue.posValue)}`}
+          infoTooltip={`Combined company-wide B2B invoiced revenue (${formatCurrency(kpis.totalNetRevenue.b2bValue)}) and net Showroom POS sales (${formatCurrency(kpis.totalNetRevenue.posValue)}).`}
           onClick={() => navigate('/reports/sales')}
         />
 
-        <ExecutiveKpiCard
-          label="Verified Collections"
-          value={formatCompactLkr(kpis.verifiedCollections.value)}
+        <ModernKpiCard
+          title="Verified Collections"
+          subtitle={`Cash realization ${kpis.verifiedCollections.collectionRatePct.toFixed(1)}% of invoiced`}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.verifiedCollections.value)}
           icon={CheckCircle2}
-          accent="emerald"
+          theme="amber"
+          sparklineVariant="bars"
+          sparklineData={revenueTrend.map((point) => point.collections ?? 0)}
           delta={kpis.verifiedCollections.delta}
-          progressPct={kpis.verifiedCollections.collectionRatePct}
-          progressCaption="Cash Realization vs Invoiced"
-          sublabel="Bank-cleared cheques & approved cash/transfers"
+          secondaryCaption="Bank-cleared cheques & approved receipts"
+          infoTooltip={`Total approved customer receipts and bank-cleared cheques realized against invoiced revenue (${kpis.verifiedCollections.collectionRatePct.toFixed(1)}% realization rate).`}
           onClick={() => navigate('/reports/sales/collections')}
         />
 
-        <ExecutiveKpiCard
-          label="Open Accounts Receivable"
-          value={formatCompactLkr(kpis.openReceivables.value)}
+        <ModernKpiCard
+          title="Open Accounts Receivable"
+          subtitle="Unpaid B2B invoices across territories"
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.openReceivables.value)}
           icon={AlertCircle}
-          accent="rose"
-          pillText={`${kpis.openReceivables.overdueCount} Overdue`}
-          sublabel={`Overdue exposure: ${formatCurrency(kpis.openReceivables.overdueAmount)}`}
+          theme="coral"
+          sparklineVariant="softArea"
+          sparklineData={territoryBreakdown.map((area) => area.revenue)}
+          trend={{
+            text:
+              kpis.openReceivables.overdueCount > 0
+                ? `${kpis.openReceivables.overdueCount} overdue invoices`
+                : 'No overdue invoices',
+            direction: kpis.openReceivables.overdueCount > 0 ? 'down' : 'neutral',
+            tone: kpis.openReceivables.overdueCount > 0 ? 'negative' : 'positive',
+          }}
+          secondaryCaption={`Overdue LKR ${formatFullLkrAmount(kpis.openReceivables.overdueAmount)}`}
+          infoTooltip={`Total unpaid B2B receivables (${formatCurrency(kpis.openReceivables.value)}), including ${formatCurrency(kpis.openReceivables.overdueAmount)} past credit terms.`}
           onClick={() => navigate('/invoices')}
         />
 
-        <ExecutiveKpiCard
-          label="Pending Executive Approvals"
-          value={`${kpis.pendingExecutiveApprovals.count} Items`}
+        <ModernKpiCard
+          title="Executive Approvals"
+          subtitle="Decisions awaiting Director sign-off"
+          value={String(kpis.pendingExecutiveApprovals.count)}
+          valueSuffix="items"
           icon={ShieldCheck}
-          accent="amber"
-          pillText="Action Required"
-          sublabel={kpis.pendingExecutiveApprovals.breakdown}
+          theme="rose"
+          sparklineVariant="dottedArea"
+          sparklineData={paymentMix.items.map((item) => item.amount)}
+          trend={{
+            text:
+              kpis.pendingExecutiveApprovals.count > 0
+                ? 'Action required'
+                : 'All queues clear',
+            direction: kpis.pendingExecutiveApprovals.count > 0 ? 'up' : 'neutral',
+            tone: kpis.pendingExecutiveApprovals.count > 0 ? 'warning' : 'positive',
+          }}
+          secondaryCaption={kpis.pendingExecutiveApprovals.breakdown}
+          infoTooltip={`Pending high-level Director approvals across the ERP: ${kpis.pendingExecutiveApprovals.breakdown || 'none pending'}.`}
           onClick={() => navigate('/approvals/my-approvals')}
         />
       </div>
 
       {/* Row 2: Commercial Revenue Trend (8 cols) + Territory Revenue Share (4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <CommercialRevenueChart className="lg:col-span-8" points={revenueTrend} revenue={kpis.totalNetRevenue} />
 
         {/* Territory Performance Breakdown */}
         <ExecutiveChartCard
           className="lg:col-span-4"
+          icon={MapPin}
+          iconTone="teal"
           title="Territory Revenue Share"
-          subtitle="Attributed via originating Sales Order ownership"
+          subtitle="By Sales Order ownership"
           footer={
             <div className="flex items-center justify-between">
               <span>{territoryBreakdown.length} Active Territories</span>
@@ -267,7 +303,7 @@ export function DirectorDashboard() {
             </div>
           }
         >
-          <div className="space-y-4">
+          <div className="space-y-2.5">
             {territoryBreakdown.map((area, idx) => {
               const barColors = ['bg-primary', 'bg-teal-600', 'bg-amber-500', 'bg-violet-600'];
               const attainment = area.target > 0 ? (area.revenue / area.target) * 100 : 0;
@@ -280,26 +316,26 @@ export function DirectorDashboard() {
                     setSelectedAreaId((prev) => (prev === area.areaId ? 'ALL' : area.areaId))
                   }
                   className={cn(
-                    'w-full text-left rounded-xl p-2.5 -mx-2.5 transition-colors cursor-pointer',
+                    'w-full text-left rounded-xl px-2.5 py-2 -mx-2 transition-colors cursor-pointer',
                     isSelected ? 'bg-primary-light/60 ring-1 ring-primary-border' : 'hover:bg-slate-50',
                   )}
                 >
                   <div className="flex items-center justify-between text-xs">
-                    <div className="min-w-0">
+                    <div className="min-w-0 truncate">
                       <span className="font-bold text-slate-800">{area.areaName}</span>
                       <span className="ml-1.5 text-[11px] text-slate-400">· {area.managerName}</span>
                     </div>
-                    <span className="font-mono font-bold text-slate-900 tabular-nums shrink-0">
+                    <span className="font-mono font-bold text-slate-900 tabular-nums shrink-0 ml-2">
                       {area.sharePct}%
                     </span>
                   </div>
-                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
                       className={cn('h-full rounded-full transition-all duration-500', barColors[idx % barColors.length])}
                       style={{ width: `${area.sharePct}%` }}
                     />
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
                     <span className="font-mono font-semibold text-slate-700 tabular-nums">
                       {formatCompactLkr(area.revenue)}
                     </span>
@@ -318,19 +354,21 @@ export function DirectorDashboard() {
       </div>
 
       {/* Row 3: Strategic Insights Trio */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Card A: Payment & Settlement Mix */}
         <ExecutiveChartCard
+          icon={CheckCircle2}
+          iconTone="emerald"
           title="Payment & Settlement Mix"
-          subtitle="Verified collections by payment channel"
+          subtitle="Verified collections by channel"
           footer={
             <div className="flex items-center justify-between">
-              <span>Cheques counted upon bank clearance</span>
+              <span>Bank-cleared cheques only</span>
               <span className="font-semibold text-emerald-700">100% Verified</span>
             </div>
           }
         >
-          <div className="relative h-[185px] w-full">
+          <div className="relative h-[150px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -339,8 +377,8 @@ export function DirectorDashboard() {
                   nameKey="method"
                   cx="50%"
                   cy="50%"
-                  innerRadius={56}
-                  outerRadius={78}
+                  innerRadius={46}
+                  outerRadius={66}
                   paddingAngle={3}
                 >
                   {paymentMix.items.map((item) => (
@@ -354,13 +392,13 @@ export function DirectorDashboard() {
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Collected
               </span>
-              <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+              <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
                 {formatCompactLkr(paymentMix.total)}
               </span>
             </div>
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
             {paymentMix.items.map((item) => (
               <div
                 key={item.method}
@@ -378,6 +416,8 @@ export function DirectorDashboard() {
 
         {/* Card B: Inventory Health & Capital Allocation */}
         <ExecutiveChartCard
+          icon={Boxes}
+          iconTone="teal"
           title="Inventory Health & Capital"
           subtitle={`Main Warehouse · ${inventoryHealth.totalSkuCount} active SKUs`}
           headerRight={
@@ -400,24 +440,21 @@ export function DirectorDashboard() {
             </div>
           }
         >
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="flex items-baseline justify-between">
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
                   Good in-house stock value
                 </div>
-                <div className="mt-0.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                <div className="mt-0.5 font-mono text-xl font-bold text-slate-900 tabular-nums">
                   {valuationSummary?.goodInHouseStockValue != null ? formatCompactLkr(Number(valuationSummary.goodInHouseStockValue)) : '—'}
                 </div>
-                {Boolean(valuationSummary?.incompleteBatchCount) && <div className="mt-1 text-[10px] text-amber-700">Excludes {valuationSummary?.incompleteBatchCount} unpriced batch(es)</div>}
-              </div>
-              <div className="h-9 w-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center border border-teal-200/70">
-                <Boxes className="h-4 w-4" />
+                {Boolean(valuationSummary?.incompleteBatchCount) && <div className="mt-0.5 text-[10px] text-amber-700">Excludes {valuationSummary?.incompleteBatchCount} unpriced batch(es)</div>}
               </div>
             </div>
 
             {/* 7-Stage Proportional Bar */}
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 flex">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 flex">
               <div
                 className="bg-emerald-500 h-full"
                 style={{ width: `${(inventoryHealth.available / totalInventoryActive) * 100}%` }}
@@ -474,8 +511,10 @@ export function DirectorDashboard() {
 
         {/* Card C: Order-to-Cash Funnel & AOV */}
         <ExecutiveChartCard
-          title="Order-to-Cash & AOV Trend"
-          subtitle="Conversion efficiency & average order value"
+          icon={TrendingUp}
+          iconTone="indigo"
+          title="Order-to-Cash & AOV"
+          subtitle="Conversion & average order value"
           footer={
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 text-slate-600">
@@ -488,28 +527,28 @@ export function DirectorDashboard() {
             </div>
           }
         >
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="flex items-baseline justify-between">
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
                   Average Order Value
                 </div>
                 <div className="mt-0.5 flex items-baseline gap-2">
-                  <span className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                  <span className="font-mono text-xl font-bold text-slate-900 tabular-nums">
                     {formatCompactLkr(orderToCashFunnel.averageOrderValue)}
                   </span>
-                  <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200/80">
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 border border-emerald-200/80">
                     <TrendingUp className="h-3 w-3" />
                     {orderToCashFunnel.aovDelta.value}
                   </span>
                 </div>
               </div>
-              <Badge variant="outline" className="bg-primary-light text-primary border-primary-border font-mono text-[11px]">
+              <Badge variant="outline" className="bg-primary-light text-primary border-primary-border font-mono text-[10.5px]">
                 {orderToCashFunnel.conversionRatePct}% Conv.
               </Badge>
             </div>
 
-            <div className="h-[115px] w-full">
+            <div className="h-[92px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={orderToCashFunnel.aovTrend} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
                   <defs>
@@ -555,37 +594,39 @@ export function DirectorDashboard() {
       </div>
 
       {/* Row 4: Executive Approval Queue (7 cols) + Director Audit Trail (5 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <ExecutiveChartCard
           className="lg:col-span-7"
           contentClassName="p-0"
+          icon={ShieldCheck}
+          iconTone="rose"
           title="Executive Approval Queue"
-          subtitle="High-authority decisions awaiting Director sign-off"
+          subtitle="Awaiting Director sign-off"
           headerRight={
             <Button
               size="sm"
               variant="outline"
               onClick={() => navigate('/approvals/my-approvals')}
-              className="h-8 text-xs font-semibold rounded-xl"
+              className="h-7 px-2.5 text-xs font-semibold rounded-xl"
             >
-              Open Approval Desk
+              Open Desk
             </Button>
           }
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/90 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
+              <thead className="bg-slate-50/90 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
                 <tr>
-                  <th className="px-5 py-3">Document</th>
-                  <th className="px-4 py-3">Counterparty & Context</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
-                  <th className="px-4 py-3 text-right">Action</th>
+                  <th className="px-4 py-2">Document</th>
+                  <th className="px-3 py-2">Counterparty & Context</th>
+                  <th className="px-3 py-2 text-right">Amount</th>
+                  <th className="px-4 py-2 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {executiveApprovalQueue.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-2.5">
                       <div className="font-mono font-bold text-slate-900">{item.documentNumber}</div>
                       <div className="mt-0.5 flex items-center gap-1.5">
                         <Badge variant="outline" className="text-[10px] py-0 bg-slate-50 text-slate-600 border-slate-200">
@@ -596,19 +637,19 @@ export function DirectorDashboard() {
                         </span>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-3 py-2.5">
                       <div className="font-semibold text-slate-800">{item.counterparty}</div>
                       <div className="text-[11px] text-slate-500">{item.statusLabel}</div>
                     </td>
-                    <td className="px-4 py-3.5 text-right font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
                       {item.amount != null ? formatCurrency(item.amount) : '—'}
                     </td>
-                    <td className="px-4 py-3.5 text-right">
+                    <td className="px-4 py-2.5 text-right">
                       <Button
                         size="sm"
                         variant="ghost"
                         onClick={() => navigate(item.route)}
-                        className="h-7 px-2.5 text-xs font-semibold text-primary hover:bg-primary-light rounded-lg"
+                        className="h-7 px-2 text-xs font-semibold text-primary hover:bg-primary-light rounded-lg"
                       >
                         Review →
                       </Button>
@@ -624,8 +665,10 @@ export function DirectorDashboard() {
         <ExecutiveChartCard
           className="lg:col-span-5"
           contentClassName="p-0"
+          icon={FileText}
+          iconTone="slate"
           title="Governance & Audit Trail"
-          subtitle="Live system mutations (Director-only access)"
+          subtitle="Recent system activity"
           headerRight={
             <button
               type="button"
@@ -638,7 +681,7 @@ export function DirectorDashboard() {
         >
           <div className="divide-y divide-slate-100">
             {recentAuditTrail.map((log) => (
-              <div key={log.id} className="px-5 py-3.5 flex items-start justify-between gap-3 hover:bg-slate-50/70 transition-colors">
+              <div key={log.id} className="px-4 py-2.5 flex items-start justify-between gap-2.5 hover:bg-slate-50/70 transition-colors">
                 <div className="flex items-start gap-2.5 min-w-0">
                   <div
                     className={cn(
