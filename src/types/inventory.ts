@@ -109,6 +109,9 @@ export interface GRNItem {
   damagedQuantity: number;
   rejectedQuantity?: number;
   unitCostSnapshot: number;
+  landedUnitCost?: number;
+  minimumSellingPrice?: number;
+  minFloorPricePercentage?: number;
   lineValue: number;
   batchNumber?: string;
   serialNumbers?: string[];
