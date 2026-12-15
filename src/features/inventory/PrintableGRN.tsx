@@ -7,7 +7,7 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 import type { CostedPriceItemInfo } from '../../services/PdfService';
 import { DOCUMENT_COMPANY } from '../../constants/documentCompany';
 import { printInvoiceDocument } from '../invoices/InvoicePrintDocument';
-import { getGrnReceivingRemarks } from './utils/grnDocumentNotes';
+import { getGrnCostingExpenses, getGrnReceivingRemarks } from './utils/grnDocumentNotes';
 import '../purchasing/purchasing-document.css';
 import '../invoices/invoice-document.css';
 import { Printer, X, ShieldCheck } from 'lucide-react';
@@ -29,6 +29,7 @@ export function PrintableGRN({ grn, open, onOpenChange, pricingData }: Printable
   const totalDamaged = allItems.reduce((sum, item) => sum + (item.damagedQuantity || 0), 0);
   const totalAccepted = Math.max(0, totalReceived - totalDamaged);
   const receivingRemarks = getGrnReceivingRemarks(grn.notes);
+  const costingExpenses = getGrnCostingExpenses(grn.notes, grn.costing);
   const totalValue = grn.totalValue || allItems.reduce((sum, item) => {
     const unitCost = pricingData?.find((price) => price.productId === item.productId)?.unitCost ?? item.unitCostSnapshot ?? 0;
     return sum + Math.max(0, item.receivedQuantity - (item.damagedQuantity || 0)) * unitCost;
@@ -151,6 +152,22 @@ export function PrintableGRN({ grn, open, onOpenChange, pricingData }: Printable
                 </div>
               </section>
               {receivingRemarks && <div className="procurement-note"><strong>Receiving remarks</strong><p>{receivingRemarks}</p></div>}
+              {costingExpenses.length > 0 && (
+                <section className="invoice-info-card grn-costing-expenses" aria-label="Landed cost expenses">
+                  <h2>Landed Cost Expenses</h2>
+                  <table className="procurement-items-table">
+                    <thead><tr><th>Expense</th><th className="numeric">Amount</th></tr></thead>
+                    <tbody>
+                      {costingExpenses.map((expense, index) => (
+                        <tr key={`${expense.name}-${index}`}>
+                          <td>{expense.name}</td>
+                          <td className="numeric">{money(expense.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              )}
               {grn.deliveryNotes && <div className="procurement-note"><strong>Delivery notes</strong><br />{grn.deliveryNotes}</div>}
               {grn.inspection?.notes && <div className="procurement-note"><strong>Inspection notes</strong><br />{grn.inspection.notes}</div>}
 

@@ -22,6 +22,7 @@ import { toast } from 'sonner';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { GRNStockManagerVerificationPanel } from './components/GRNStockManagerVerificationPanel';
 import { PrintableGRN } from './PrintableGRN';
+import { getGrnCostingExpenses } from './utils/grnDocumentNotes';
 import { cn } from '../../utils/cn';
 import {
   Barcode,
@@ -394,6 +395,11 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
       totalValue,
     };
   }, [preparedItems]);
+
+  const costingExpenses = useMemo(
+    () => getGrnCostingExpenses(grn?.notes, grn?.costing),
+    [grn?.notes, grn?.costing],
+  );
 
   // Category Filtered Items
   const filteredItems = useMemo(() => {
@@ -987,6 +993,32 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
       </div>
 
       {/* ───────────────────────────────────────────────────────────────────────── */}
+      {costingExpenses.length > 0 && (
+        <Card className="shadow-2xs border-slate-200">
+          <CardHeader className="py-3 px-4 border-b border-slate-100 bg-slate-50/50">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet className="h-4 w-4 text-primary" />
+                <CardTitle className="text-sm font-bold text-slate-800">Landed Cost Expenses</CardTitle>
+              </div>
+              <Badge variant="outline" className="bg-white text-[10px]">
+                {costingExpenses.length} line{costingExpenses.length === 1 ? '' : 's'}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y divide-slate-100">
+              {costingExpenses.map((expense, index) => (
+                <div key={`${expense.name}-${index}`} className="flex items-start justify-between gap-4 px-4 py-3 text-xs">
+                  <span className="font-medium text-slate-700">{expense.name}</span>
+                  <span className="shrink-0 font-mono font-semibold text-slate-900">{formatCurrency(expense.amount)}</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* 4. TABBED WORKSPACE: ITEMS, QUALITY INSPECTION, SIGN-OFFS & ATTACHMENTS */}
       {/* ───────────────────────────────────────────────────────────────────────── */}
       <div className="space-y-4">

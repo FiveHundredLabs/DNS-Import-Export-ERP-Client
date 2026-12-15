@@ -1,4 +1,4 @@
-import { PreviousBatchPrices } from './PreviousBatchPrices';
+﻿import { PreviousBatchPrices } from './PreviousBatchPrices';
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
 import { Fragment, useState, useMemo, useEffect } from 'react';
@@ -236,7 +236,7 @@ export function VendorBillCostingPage() {
   const isAuthorizedForVoid = !currentUser || ['FINANCE_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role);
 
   // ---------------------------------------------------------------------------
-  // Step 1: Section A — Additional Landed Expenses (4-Column Grid)
+  // Step 1: Section A â€” Additional Landed Expenses (4-Column Grid)
   // ---------------------------------------------------------------------------
   const [apportionMethod, setApportionMethod] = useState<'BY_VALUE' | 'BY_QUANTITY'>('BY_VALUE');
   const [freightAmount, setFreightAmount] = useState<number | string>(0);
@@ -1152,7 +1152,7 @@ export function VendorBillCostingPage() {
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {availableGRNs.length === 0 && (
                     <tr><td colSpan={8} className="p-3">
-                      {queuePending ? <p role="status">Loading GRNs…</p> : queueError ? (
+                      {queuePending ? <p role="status">Loading GRNsâ€¦</p> : queueError ? (
                         <p role="alert">Could not load GRNs. <Button variant="outline" onClick={() => void refetchGrns()}>Retry</Button></p>
                       ) : <FinanceEmptyState title="No matching GRNs" action={queueSearch && <Button variant="outline" onClick={() => setQueueSearch('')}>Clear search</Button>}>
                         Try another status. Eligible goods received notes appear here as they move through costing and pricing.
@@ -1170,7 +1170,7 @@ export function VendorBillCostingPage() {
                         <td className="px-3.5 py-2.5 font-mono font-bold text-primary">{g.grnNumber}</td>
                         <td className="px-3.5 py-2.5 font-semibold text-slate-800">{g.supplierName}</td>
                         <td className="px-3.5 py-2.5 font-mono text-slate-600">{g.warehouseId}</td>
-                        <td className="px-3.5 py-2.5 text-slate-600">{formatDate(g.submittedAt ?? g.receivedDate ?? '—')}</td>
+                        <td className="px-3.5 py-2.5 text-slate-600">{formatDate(g.submittedAt ?? g.receivedDate ?? 'â€”')}</td>
                         <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-slate-700">
                           {formatCurrency(estValue)}
                         </td>
@@ -1230,7 +1230,7 @@ export function VendorBillCostingPage() {
   if (!selectedGRN) {
     return (
       <div className="space-y-4 py-12 text-center text-sm text-muted-foreground">
-        <p role="status">{isSelectedGrnLoading || (grnNumber && lookupPending) ? 'Loading GRN…' : 'The requested GRN could not be loaded.'}</p>
+        <p role="status">{isSelectedGrnLoading || (grnNumber && lookupPending) ? 'Loading GRNâ€¦' : 'The requested GRN could not be loaded.'}</p>
         {!(isSelectedGrnLoading || (grnNumber && lookupPending)) && <Link className="font-medium text-primary hover:underline" to={approvalsReturn ?? queueUrl}>{backLabel}</Link>}
       </div>
     );
@@ -1351,7 +1351,7 @@ export function VendorBillCostingPage() {
 
           <div>
             <span className="text-[10px] uppercase font-bold text-muted-foreground block tracking-wider">Received Date</span>
-            <span className="text-foreground text-xs font-medium">{formatDate(selectedGRN.receivedDate ?? selectedGRN.submittedAt ?? '—')}</span>
+            <span className="text-foreground text-xs font-medium">{formatDate(selectedGRN.receivedDate ?? selectedGRN.submittedAt ?? 'â€”')}</span>
           </div>
         </div>
       </div>
@@ -1418,7 +1418,7 @@ export function VendorBillCostingPage() {
       </div>
 
       {/* ========================================================================= */}
-      {/* VIEW 1 — Step 1: Invoice & Landed Costing                                 */}
+      {/* VIEW 1 â€” Step 1: Invoice & Landed Costing                                 */}
       {/* ========================================================================= */}
       {currentStep === 1 && (
         <div className="space-y-4">
@@ -1667,113 +1667,82 @@ export function VendorBillCostingPage() {
             )}
           </div>
 
-          {/* Section B: Landed Costing Table (6 Spacious Columns — Zero Horizontal Scroll) */}
-          <div className="rounded-xl border border-border bg-card shadow-2xs overflow-hidden">
-            <div className="flex items-center justify-between p-3.5 bg-muted/30 border-b border-border">
-              <div className="flex items-center gap-2">
-                <h2 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                  Inbound Inventory Line Items
-                </h2>
-                <Badge variant="outline" className="text-xs font-mono font-bold bg-background text-foreground uppercase">
-                  {computedRows.length} Products
-                </Badge>
+          {/* Section B: Responsive product costing cards */}
+          <section className="space-y-3" aria-label="Inbound inventory costing line items">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3.5">
+              <div>
+                <h2 className="text-xs font-bold text-foreground uppercase tracking-wider">Inbound Inventory Line Items</h2>
+                <p className="mt-1 text-[11px] text-muted-foreground">Review each product's supplier cost, discount, and landed-cost allocation.</p>
               </div>
+              <Badge variant="outline" className="text-xs font-mono font-bold bg-background text-foreground uppercase">
+                {computedRows.length} Products
+              </Badge>
             </div>
 
-            <div className="w-full overflow-x-auto">
-              <table className="finance-records w-full text-left text-xs tabular-nums min-w-[900px]">
-                <thead className="bg-muted/60 border-b border-border text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3">Product Name</th>
-                    <th className="px-3 py-3 text-center w-28">Received Qty</th>
-                    <th className="px-3 py-3 text-right w-40">Supplier Unit Cost</th>
-                    <th className="px-3 py-3 text-right w-32">Line Discount</th>
-                    <th className="px-3 py-3 text-right w-36">Allocated Landed / Unit</th>
-                    <th className="px-4 py-3 text-right w-48">True Landed Cost & Line Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60 bg-card">
-                  {computedRows.map((row, idx) => (
-                    <tr key={row.id} className="hover:bg-muted/40 transition-colors">
-                      {/* 1. Product Name */}
-                      <td data-label="Product" className="px-4 py-3.5">
-                        <div className="font-semibold text-foreground text-sm leading-snug">
-                          {row.productName}
-                        </div>
-                      </td>
+            {computedRows.map((row, idx) => (
+              <article key={row.id} className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                <header className="border-b border-border bg-muted/30 px-4 py-3">
+                  <h3 className="text-sm font-bold leading-snug text-foreground">{row.productName}</h3>
+                  <p className="mt-1 font-mono text-[11px] text-muted-foreground">{row.sku}</p>
+                </header>
 
-                      {/* 2. Received Qty */}
-                      <td data-label="Received" className="px-3 py-3.5 text-center">
-                        <span className="font-mono font-semibold text-foreground text-xs">
-                          {row.receivedQuantity} units
-                        </span>
-                        {row.damagedQuantity > 0 && (
-                          <div className="mt-0.5">
-                            <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded px-1.5 py-0.2 inline-block">
-                              {row.damagedQuantity} damaged
-                            </span>
-                          </div>
-                        )}
-                      </td>
+                <div className="space-y-4 p-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className="rounded-lg border border-border bg-muted/20 p-3">
+                      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Received Quantity</span>
+                      <span className="font-mono text-sm font-semibold text-foreground">{row.receivedQuantity} units</span>
+                      {row.damagedQuantity > 0 && <span className="mt-1 block text-[10px] font-semibold text-rose-700">{row.damagedQuantity} damaged</span>}
+                    </div>
+                    <div className="rounded-lg border border-border bg-muted/20 p-3">
+                      <label htmlFor={`supplier-cost-${row.id}`} className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Supplier Unit Cost</label>
+                      <Input
+                        id={`supplier-cost-${row.id}`}
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={row.supplierUnitCost || ''}
+                        onChange={(e) => updateProductRow(idx, 'supplierUnitCost', e.target.value)}
+                        disabled={costingReadOnly || costingOnly}
+                        className="h-9 w-full text-xs font-mono font-semibold text-right bg-background border-border"
+                      />
+                      {row.historicalPurchasePrice && row.historicalPurchasePrice > 0 && (
+                        <span className="mt-1 block text-[10px] text-muted-foreground">Last purchase: {formatCurrency(row.historicalPurchasePrice)}</span>
+                      )}
+                    </div>
+                    <div className="rounded-lg border border-border bg-muted/20 p-3">
+                      <label htmlFor={`line-discount-${row.id}`} className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Line Discount (LKR)</label>
+                      <Input
+                        id={`line-discount-${row.id}`}
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={row.lineDiscount || ''}
+                        onChange={(e) => updateProductRow(idx, 'lineDiscount', e.target.value)}
+                        placeholder="0.00"
+                        disabled={costingReadOnly || costingOnly}
+                        className="h-9 w-full text-xs font-mono text-right bg-background border-border"
+                      />
+                    </div>
+                  </div>
 
-                      {/* 3. Supplier Unit Cost (LKR) with Last Historical Price hint */}
-                      <td data-label="Supplier cost" className="px-3 py-3.5 text-right">
-                        <div className="flex justify-end">
-                          <Input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={row.supplierUnitCost || ''}
-                            onChange={(e) => updateProductRow(idx, 'supplierUnitCost', e.target.value)}
-                            disabled={costingReadOnly || costingOnly}
-                            className="h-8 w-36 text-xs font-mono font-semibold text-right bg-background border-border"
-                          />
-                        </div>
-                        {row.historicalPurchasePrice && row.historicalPurchasePrice > 0 ? (
-                          <span className="text-[10px] text-muted-foreground block font-mono mt-1 text-right">
-                            Last Historical Price: {formatCurrency(row.historicalPurchasePrice)}
-                          </span>
-                        ) : null}
-                      </td>
-
-                      {/* 4. Line Discount (LKR) */}
-                      <td data-label="Discount" className="px-3 py-3.5 text-right">
-                        <div className="flex justify-end">
-                          <Input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={row.lineDiscount || ''}
-                            onChange={(e) => updateProductRow(idx, 'lineDiscount', e.target.value)}
-                            placeholder="0.00"
-                            disabled={costingReadOnly || costingOnly}
-                            className="h-8 w-28 text-xs font-mono text-right bg-background border-border text-muted-foreground"
-                          />
-                        </div>
-                      </td>
-
-                      {/* 5. Allocated Landed / Unit */}
-                      <td data-label="Landed / unit" className="px-3 py-3.5 text-right font-mono font-medium text-muted-foreground text-xs">
-                        + {formatCurrency(row.allocatedPerUnit)}
-                      </td>
-
-                      {/* 6. True Landed Unit Cost & Line Total */}
-                      <td data-label="Line total" className="px-4 py-3.5 text-right">
-                        <div className="font-mono font-extrabold text-foreground text-sm text-right">
-                          {formatCurrency(row.trueLandedCost)} <span className="text-xs font-normal text-muted-foreground">/ unit</span>
-                        </div>
-                        <span className="sr-only">Landed Cost per Unit</span>
-                        <div className="text-[11px] font-mono text-muted-foreground mt-0.5 text-right">
-                          Line Total: {formatCurrency(row.lineTotal)}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
+                  <div className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className="rounded-lg border border-sky-100 bg-sky-50/50 p-3">
+                      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-sky-800">Allocated Landed Cost / Unit</span>
+                      <span className="font-mono text-sm font-semibold text-sky-900">{formatCurrency(row.allocatedPerUnit)}</span>
+                    </div>
+                    <div className="rounded-lg border border-emerald-100 bg-emerald-50/50 p-3">
+                      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-emerald-800">True Landed Cost per Unit</span>
+                      <span className="font-mono text-sm font-bold text-emerald-900">{formatCurrency(row.trueLandedCost)}</span>
+                    </div>
+                    <div className="rounded-lg border border-primary/15 bg-primary/5 p-3 sm:col-span-2 xl:col-span-1">
+                      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-primary">Product Line Total</span>
+                      <span className="font-mono text-sm font-extrabold text-foreground">{formatCurrency(row.lineTotal)}</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </section>
           {/* Step 1 Bottom Summary Bar */}
           <div className="sticky bottom-3 z-30 w-full rounded-xl border border-border bg-card/95 backdrop-blur-md p-3.5 shadow-xl">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -1839,7 +1808,7 @@ export function VendorBillCostingPage() {
       )}
 
       {/* ========================================================================= */}
-      {/* VIEW 2 — Step 2: Selling Prices & Margins                                 */}
+      {/* VIEW 2 â€” Step 2: Selling Prices & Margins                                 */}
       {/* ========================================================================= */}
       {currentStep === 2 && (
         <div className="space-y-4">
@@ -1986,7 +1955,7 @@ export function VendorBillCostingPage() {
                             'px-3 py-2.5 text-right font-mono font-semibold',
                             row.profitPerUnit !== null && row.profitPerUnit < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground',
                           )}>
-                            {row.profitPerUnit === null ? '—' : formatCurrency(row.profitPerUnit)}
+                            {row.profitPerUnit === null ? 'â€”' : formatCurrency(row.profitPerUnit)}
                           </td>
                           <td className="px-3 py-2.5">
                             <Input
