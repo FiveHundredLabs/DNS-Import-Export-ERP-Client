@@ -16,7 +16,7 @@ import {
   Area,
 } from 'recharts';
 import {
-  DollarSign,
+  Target,
   CheckCircle2,
   AlertCircle,
   Users,
@@ -40,7 +40,7 @@ import {
   DashboardLoadingSkeleton,
 } from './components/executive/DashboardStateViews';
 import { ExecutiveHeader } from './components/executive/ExecutiveHeader';
-import { ExecutiveKpiCard } from './components/executive/ExecutiveKpiCard';
+import { ModernKpiCard } from './components/executive/ModernKpiCard';
 import { ExecutiveChartCard } from './components/executive/ExecutiveChartCard';
 import { ExecutiveTooltip } from './components/executive/ExecutiveTooltip';
 import {
@@ -106,6 +106,11 @@ export function SalesManagerDashboard() {
 
   const totalAging = agingBuckets.reduce((sum, b) => sum + b.amount, 0);
   const activeDecisionRows = pendingDecisions[decisionTab];
+  const territoriesOnTarget = territoryAttainment.filter((t) => t.achievementPct >= 100).length;
+  const salesTrendSparkline = monthlyTargetTrend.map((m) => m.b2bSales + m.posSales);
+  const collectionsSparkline = collectionsRecoveryTrend.map((c) => c.collected);
+  const agingSparkline = agingBuckets.map((b) => b.amount);
+  const territorySparkline = territoryAttainment.map((t) => t.achievementPct);
 
   return (
     <div className="space-y-6">
@@ -150,49 +155,76 @@ export function SalesManagerDashboard() {
         }
       />
 
-      {/* Row 1: 4 Commercial KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <ExecutiveKpiCard
-          label="Company Net Sales (B2B + POS)"
+      {/* Row 1: 4 Modern Commercial KPI Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-5">
+        <ModernKpiCard
+          title="Company Net Sales"
+          subtitle={`${dashboard.periodLabel} · ${kpis.companyNetSales.attainmentPct.toFixed(1)}% of target`}
           value={formatCompactLkr(kpis.companyNetSales.value)}
-          icon={DollarSign}
-          accent="primary"
+          icon={Target}
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={salesTrendSparkline}
           delta={kpis.companyNetSales.delta}
-          progressPct={kpis.companyNetSales.attainmentPct}
-          progressCaption={`Target: ${formatCompactLkr(kpis.companyNetSales.target)}`}
-          sublabel="Includes B2B invoiced + net Showroom POS"
+          secondaryCaption={`Target ${formatCompactLkr(kpis.companyNetSales.target)}`}
+          infoTooltip={`Company-wide B2B invoiced sales plus net Showroom POS revenue (${formatCurrency(kpis.companyNetSales.value)}) against the configured sales target (${formatCurrency(kpis.companyNetSales.target)}).`}
           onClick={() => navigate('/reports/sales')}
         />
 
-        <ExecutiveKpiCard
-          label="Approved Collections"
-          value={formatCompactLkr(kpis.approvedCollections.value)}
+        <ModernKpiCard
+          title="Collection Efficiency"
+          subtitle="Approved cash & cleared cheques"
+          value={kpis.approvedCollections.efficiencyPct.toFixed(1)}
+          valueSuffix="%"
           icon={CheckCircle2}
-          accent="emerald"
+          theme="amber"
+          sparklineVariant="bars"
+          sparklineData={collectionsSparkline}
           delta={kpis.approvedCollections.delta}
-          progressPct={kpis.approvedCollections.efficiencyPct}
-          progressCaption="Collection Efficiency"
-          sublabel="Bank-cleared cheques & approved receipts"
+          secondaryCaption={`${formatCompactLkr(kpis.approvedCollections.value)} collected`}
+          infoTooltip={`Approved customer receipts and bank-cleared cheques (${formatCurrency(kpis.approvedCollections.value)}) realized as a percentage of invoiced sales.`}
           onClick={() => navigate('/reports/sales/collections')}
         />
 
-        <ExecutiveKpiCard
-          label="Receivables & Overdue Exposure"
+        <ModernKpiCard
+          title="Overdue & Open AR"
+          subtitle="Unpaid B2B credit exposure"
           value={formatCompactLkr(kpis.unpaidReceivables.value)}
           icon={AlertCircle}
-          accent="rose"
-          pillText={`${kpis.unpaidReceivables.overdueInvoices} Overdue`}
-          sublabel={`Overdue amount: ${formatCurrency(kpis.unpaidReceivables.overdueAmount)}`}
+          theme="coral"
+          sparklineVariant="softArea"
+          sparklineData={agingSparkline}
+          trend={{
+            text:
+              kpis.unpaidReceivables.overdueInvoices > 0
+                ? `${kpis.unpaidReceivables.overdueInvoices} overdue`
+                : 'No overdue invoices',
+            direction: kpis.unpaidReceivables.overdueInvoices > 0 ? 'down' : 'neutral',
+            tone: kpis.unpaidReceivables.overdueInvoices > 0 ? 'negative' : 'positive',
+          }}
+          secondaryCaption={`${formatCompactLkr(kpis.unpaidReceivables.overdueAmount)} past due`}
+          infoTooltip={`Total open B2B receivables (${formatCurrency(kpis.unpaidReceivables.value)}), including ${formatCurrency(kpis.unpaidReceivables.overdueAmount)} past credit terms across ${kpis.unpaidReceivables.overdueInvoices} invoice(s).`}
           onClick={() => navigate('/invoices')}
         />
 
-        <ExecutiveKpiCard
-          label="Sales Force & Approvals"
-          value={`${kpis.salesForceHealth.activeAreaManagers} AM · ${kpis.salesForceHealth.activeSalesReps} Reps`}
+        <ModernKpiCard
+          title="Territory & Team Health"
+          subtitle={`${kpis.salesForceHealth.activeAreaManagers} Area Mgrs · ${territoriesOnTarget}/${territoryAttainment.length} on target`}
+          value={String(kpis.salesForceHealth.activeSalesReps)}
+          valueSuffix="reps"
           icon={Users}
-          accent="teal"
-          pillText={`${kpis.salesForceHealth.pendingApprovals} Pending`}
-          sublabel="Active territories & pending commercial decisions"
+          theme="rose"
+          sparklineVariant="dottedArea"
+          sparklineData={territorySparkline}
+          trend={{
+            text:
+              kpis.salesForceHealth.pendingApprovals > 0
+                ? `${kpis.salesForceHealth.pendingApprovals} pending decisions`
+                : 'Queue clear',
+            direction: kpis.salesForceHealth.pendingApprovals > 0 ? 'up' : 'neutral',
+            tone: kpis.salesForceHealth.pendingApprovals > 0 ? 'warning' : 'positive',
+          }}
+          infoTooltip={`Active field team (${kpis.salesForceHealth.activeAreaManagers} Area Managers, ${kpis.salesForceHealth.activeSalesReps} Sales Reps) and commercial approvals awaiting Sales Manager review.`}
           onClick={() => navigate('/approvals/my-approvals')}
         />
       </div>
