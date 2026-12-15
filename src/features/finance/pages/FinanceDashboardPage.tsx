@@ -1,7 +1,7 @@
 import { buildEntryNavigationState } from '../../../utils/navigationContext';
 import type { ReactNode } from 'react';
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight, BookOpen, CheckCircle2, ClipboardCheck, Receipt,
   HandCoins, Landmark, PackageCheck, TrendingUp, type LucideIcon,
@@ -13,9 +13,12 @@ import { useGrns } from '../../../api/grns/grns.hooks';
 import { useFinanceHandovers } from '../../../api/invoice-payments';
 import type { DashboardRange } from '../../../api/dashboards/dashboards.types';
 import { ExecutiveHeader } from '../../dashboard/components/executive/ExecutiveHeader';
-import { ExecutiveKpiCard } from '../../dashboard/components/executive/ExecutiveKpiCard';
+import {
+  formatFullLkrAmount,
+  ModernKpiCard,
+} from '../../dashboard/components/executive/ModernKpiCard';
 import { ExecutiveChartCard } from '../../dashboard/components/executive/ExecutiveChartCard';
-import { formatCompactLkr, useExecutiveChartPalette } from '../../dashboard/components/executive/dashboardChartPalette';
+import { useExecutiveChartPalette } from '../../dashboard/components/executive/dashboardChartPalette';
 import { FinanceOperatingTrend, financeReportPeriods } from '../components/FinanceOperatingTrend';
 import { FinanceDistribution, type FinanceDistributionRow } from '../components/FinanceDistribution';
 import { financeChartColors } from '../components/financeChartColors';
@@ -25,7 +28,6 @@ import { formatCurrency, formatDate } from '../../../utils/formatters';
 const handoverPath = '/finance/income?tab=handovers';
 const journalPath = '/finance/journal/new';
 const previewSize = 4;
-const kpiCardClass = 'p-3 sm:p-5 [&_.font-mono]:text-lg sm:[&_.font-mono]:text-2xl';
 
 const linkClass = 'rounded-sm text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
@@ -122,7 +124,19 @@ function LedgerOverview() {
     { label: 'Cost of goods sold', value: Number(pnl.costOfGoodsSold.total), color: financeChartColors.costs },
     { label: 'Operating expenses', value: Number(pnl.operatingExpenses.total), color: financeChartColors.operatingExpenses },
   ] : [];
-  const balanceValue = (amount?: string) => sheet ? formatCompactLkr(Number(amount ?? 0)) : '—';
+  const balanceAmount = (amount?: string) => (sheet ? formatFullLkrAmount(Number(amount ?? 0)) : '—');
+  const assetSparkline = sheet?.assets.accounts.map((account) => Math.max(0, Number(account.netAmount ?? 0))) ?? [];
+  const liabilitySparkline =
+    sheet?.liabilities.accounts.map((account) => Math.max(0, Number(account.netAmount ?? 0))) ?? [];
+  const pnlSparkline = pnl
+    ? [
+        Math.max(0, Number(pnl.revenue.total ?? 0)),
+        Math.max(0, Number(pnl.costOfGoodsSold.total ?? 0)),
+        Math.max(0, Number(pnl.grossProfit ?? 0)),
+        Math.max(0, Number(pnl.operatingExpenses.total ?? 0)),
+        Math.max(0, Number(pnl.netProfit ?? 0)),
+      ]
+    : [];
 
   return (
     <>
@@ -132,17 +146,63 @@ function LedgerOverview() {
         isRefreshing={isRefreshing}
         onRefresh={() => void client.refetchQueries({ type: 'active', queryKey: reportsKeys.all })} />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label="Key financial balances">
-        <ExecutiveKpiCard className={kpiCardClass} label="Cash & bank" value={balanceValue(cash?.netAmount)}
-          icon={Landmark} accent="primary" sublabel="Ledger account 1010" />
-        <ExecutiveKpiCard className={kpiCardClass} label="Trade receivables" value={balanceValue(receivables?.netAmount)}
-          icon={HandCoins} accent="teal" sublabel="Ledger account 1020" />
-        <ExecutiveKpiCard className={kpiCardClass} label="Goods received, not invoiced" value={balanceValue(grni?.netAmount)}
-          icon={PackageCheck} accent="amber" sublabel="GRNI · Account 2110" />
-        <ExecutiveKpiCard className={kpiCardClass} label="Net profit / loss" value={netProfit === undefined ? '—' : formatCompactLkr(netProfit)}
-          icon={TrendingUp} accent={netProfit !== undefined && netProfit < 0 ? 'rose' : 'emerald'}
-          pillText={grossMargin !== undefined ? `Gross margin ${grossMargin.toFixed(1)}%` : undefined}
-          sublabel={profit.isError ? 'Period total unavailable' : `${range.toUpperCase()} · Selected period`} />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5" aria-label="Key financial balances">
+        <ModernKpiCard
+          title="Cash & Bank"
+          subtitle="Ledger account 1010"
+          valuePrefix={sheet ? 'LKR' : undefined}
+          value={balanceAmount(cash?.netAmount)}
+          icon={Landmark}
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={assetSparkline}
+          secondaryCaption={balanceDate}
+          infoTooltip="Live general ledger balance for Cash & Bank (Account 1010) from the current Balance Sheet."
+        />
+        <ModernKpiCard
+          title="Trade Receivables"
+          subtitle="Ledger account 1020"
+          valuePrefix={sheet ? 'LKR' : undefined}
+          value={balanceAmount(receivables?.netAmount)}
+          icon={HandCoins}
+          theme="teal"
+          sparklineVariant="bars"
+          sparklineData={assetSparkline}
+          secondaryCaption={balanceDate}
+          infoTooltip="Live general ledger balance for Trade Receivables (Account 1020) representing open customer balances."
+        />
+        <ModernKpiCard
+          title="Goods Received, Not Invoiced"
+          subtitle="GRNI · Account 2110"
+          valuePrefix={sheet ? 'LKR' : undefined}
+          value={balanceAmount(grni?.netAmount)}
+          icon={PackageCheck}
+          theme="amber"
+          sparklineVariant="softArea"
+          sparklineData={liabilitySparkline}
+          secondaryCaption={balanceDate}
+          infoTooltip="General ledger accrued liability for Goods Received Not Invoiced (GRNI, Account 2110)."
+        />
+        <ModernKpiCard
+          title="Net Profit / Loss"
+          subtitle={profit.isError ? 'Period total unavailable' : `${range.toUpperCase()} · Selected period`}
+          valuePrefix={netProfit !== undefined ? 'LKR' : undefined}
+          value={netProfit === undefined ? '—' : formatFullLkrAmount(netProfit)}
+          icon={TrendingUp}
+          theme={netProfit !== undefined && netProfit < 0 ? 'coral' : 'emerald'}
+          sparklineVariant="dottedArea"
+          sparklineData={pnlSparkline}
+          trend={
+            grossMargin !== undefined
+              ? {
+                  text: `Gross margin ${grossMargin.toFixed(1)}%`,
+                  direction: netProfit !== undefined && netProfit < 0 ? 'down' : 'up',
+                  tone: netProfit !== undefined && netProfit < 0 ? 'negative' : 'positive',
+                }
+              : undefined
+          }
+          infoTooltip="Net operating profit or loss from posted Profit & Loss accounts for the selected reporting range."
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -378,6 +438,7 @@ function FinanceWorkQueues({ queues, paymentMix, firstPageOnly, canPost }: {
 
 export function FinanceOverview() {
   const { role } = useAuth();
+  const navigate = useNavigate();
   const canPost = role === 'FINANCE_MANAGER';
   const hasLedgerAccess = canPost || role === 'DIRECTOR';
   const costing = useGrnQueue('COSTING');
@@ -422,12 +483,89 @@ export function FinanceOverview() {
   };
   const queues = [handoverQueue, costing, ...(canPost ? [posting, journals] : [])];
 
+  const totalPendingHandoverAmount = allocations.reduce((sum, item) => sum + Number(item.amount ?? 0), 0);
+  const cashPendingAmount = paymentMix.find((m) => m.method === 'CASH')?.value ?? 0;
+  const nonCashPendingAmount = paymentMix
+    .filter((m) => m.method !== 'CASH')
+    .reduce((sum, m) => sum + m.value, 0);
+  const officerMixSparkline = paymentMix.map((m) => m.value);
+  const pendingCostingCount = costing.total ?? costing.rows.length;
+
   return (
     <div className="space-y-6">
       {hasLedgerAccess ? <LedgerOverview /> : (
-        <ExecutiveHeader title="Finance Overview" roleBadge="Finance · Daily Operations"
-          subtitle="Payment handovers and goods receipts awaiting Finance review."
-          onRefresh={() => void handovers.refetch()} isRefreshing={handovers.isFetching} />
+        <>
+          <ExecutiveHeader title="Finance Overview" roleBadge="Finance · Daily Operations"
+            subtitle="Payment handovers and goods receipts awaiting Finance review."
+            onRefresh={() => void handovers.refetch()} isRefreshing={handovers.isFetching} />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5" aria-label="Daily finance operations">
+            <ModernKpiCard
+              title="Pending Handover Value"
+              subtitle="Field receipts awaiting approval"
+              valuePrefix="LKR"
+              value={formatFullLkrAmount(totalPendingHandoverAmount)}
+              icon={HandCoins}
+              theme="indigo"
+              sparklineVariant="area"
+              sparklineData={officerMixSparkline}
+              trend={{
+                text: `${groups.length} handover batch${groups.length === 1 ? '' : 'es'}`,
+                direction: groups.length > 0 ? 'up' : 'neutral',
+                tone: groups.length > 0 ? 'warning' : 'positive',
+              }}
+              secondaryCaption={`${allocations.length} receipt${allocations.length === 1 ? '' : 's'}`}
+              infoTooltip="Total value of pending field payment handovers currently awaiting Finance Officer review."
+              onClick={() => navigate(handoverPath)}
+            />
+
+            <ModernKpiCard
+              title="Cash Pending Review"
+              subtitle="Physical cash handovers"
+              valuePrefix="LKR"
+              value={formatFullLkrAmount(cashPendingAmount)}
+              icon={Landmark}
+              theme="amber"
+              sparklineVariant="bars"
+              sparklineData={officerMixSparkline}
+              secondaryCaption="Cash payment method"
+              infoTooltip="Cash portion of pending customer payment handovers awaiting confirmation."
+              onClick={() => navigate(handoverPath)}
+            />
+
+            <ModernKpiCard
+              title="Cheques & Bank Transfers"
+              subtitle="Non-cash receipts awaiting review"
+              valuePrefix="LKR"
+              value={formatFullLkrAmount(nonCashPendingAmount)}
+              icon={Receipt}
+              theme="teal"
+              sparklineVariant="softArea"
+              sparklineData={officerMixSparkline}
+              secondaryCaption="Cheques & bank transfers"
+              infoTooltip="Combined value of pending cheque and bank transfer collections awaiting verification."
+              onClick={() => navigate(handoverPath)}
+            />
+
+            <ModernKpiCard
+              title="GRNs Awaiting Costing"
+              subtitle="Submitted & approved goods receipts"
+              value={String(pendingCostingCount)}
+              valueSuffix="GRNs"
+              icon={PackageCheck}
+              theme="coral"
+              sparklineVariant="dottedArea"
+              sparklineData={costing.rows.map((_, idx) => idx + 1)}
+              trend={{
+                text: pendingCostingCount > 0 ? 'Ready for vendor bill costing' : 'Queue clear',
+                direction: pendingCostingCount > 0 ? 'up' : 'neutral',
+                tone: pendingCostingCount > 0 ? 'warning' : 'positive',
+              }}
+              infoTooltip="Goods Received Notes submitted or approved by warehouse and waiting for Finance vendor bill costing."
+              onClick={() => navigate('/finance/ap/bills')}
+            />
+          </div>
+        </>
       )}
 
       <FinanceWorkQueues queues={queues} canPost={canPost}

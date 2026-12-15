@@ -39,7 +39,10 @@ import {
   DashboardLoadingSkeleton,
 } from './components/executive/DashboardStateViews';
 import { ExecutiveHeader } from './components/executive/ExecutiveHeader';
-import { ModernKpiCard } from './components/executive/ModernKpiCard';
+import {
+  formatFullLkrAmount,
+  ModernKpiCard,
+} from './components/executive/ModernKpiCard';
 import { ExecutiveChartCard } from './components/executive/ExecutiveChartCard';
 import { ExecutiveTooltip } from './components/executive/ExecutiveTooltip';
 import {
@@ -173,17 +176,18 @@ export function ManagerDashboard() {
       />
 
       {/* Row 1: 4 Modern Operational KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <ModernKpiCard
           title="Operational Revenue"
           subtitle={`${rangeLabel} · B2B & Showroom`}
-          value={formatCompactLkr(kpis.netSales.value)}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.netSales.value)}
           icon={DollarSign}
           theme="indigo"
           sparklineVariant="area"
           sparklineData={salesSparkline}
           delta={kpis.netSales.delta}
-          secondaryCaption={`B2B ${formatCompactLkr(kpis.netSales.b2bValue)} · POS ${formatCompactLkr(kpis.netSales.posValue)}`}
+          secondaryCaption={`B2B LKR ${formatFullLkrAmount(kpis.netSales.b2bValue)} · POS LKR ${formatFullLkrAmount(kpis.netSales.posValue)}`}
           infoTooltip={`Combined invoiced B2B sales (${formatCurrency(kpis.netSales.b2bValue)}) and net Showroom POS revenue (${formatCurrency(kpis.netSales.posValue)}) for ${rangeLabel.toLowerCase()}.`}
           onClick={() => navigate('/orders')}
         />
@@ -228,7 +232,8 @@ export function ManagerDashboard() {
         <ModernKpiCard
           title="Field Cash in Hand"
           subtitle="Unhanded field collections"
-          value={formatCompactLkr(kpis.cashInHand.value)}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.cashInHand.value)}
           icon={Wallet}
           theme="rose"
           sparklineVariant="dottedArea"

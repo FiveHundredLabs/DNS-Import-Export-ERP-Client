@@ -1,6 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { StatCard } from '../../components/common/StatCard';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -24,6 +23,10 @@ import {
   DashboardErrorState,
   DashboardLoadingSkeleton,
 } from './components/executive/DashboardStateViews';
+import {
+  formatFullLkrAmount,
+  ModernKpiCard,
+} from './components/executive/ModernKpiCard';
 
 export function ShowroomManagerDashboard() {
   const { currentUser } = useAuth();
@@ -102,39 +105,79 @@ export function ShowroomManagerDashboard() {
         </div>
       </div>
 
-      {/* 4 KPI Cards (Retained Existing Structure, Real DTO Shape) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Active Terminals"
-          value={`${kpis.openSessionsCount} / ${kpis.totalTerminalsCount} Open`}
-          subtitle="Live showroom shifts"
-          variant="success"
-          icon={Monitor}
-          onClick={() => navigate('/pos')}
-        />
-        <StatCard
-          title="Expected Drawer Cash"
-          value={formatCurrency(kpis.expectedDrawerCash)}
-          subtitle="Across open POS sessions"
-          variant="blue"
-          icon={DollarSign}
-          onClick={() => navigate('/pos')}
-        />
-        <StatCard
-          title="Pending POS Reviews"
-          value={`${kpis.pendingApprovalsCount} Actions`}
-          subtitle="Cash movements & shift closings"
-          variant="warning"
-          icon={Clock}
-          onClick={() => navigate('/pos')}
-        />
-        <StatCard
+      {/* 4 Modern Showroom KPI Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <ModernKpiCard
           title="Today's Net Sales"
-          value={formatCurrency(kpis.todayNetSales)}
-          subtitle={`${kpis.todayTransactionsCount} sales · Refunds ${formatCurrency(kpis.todayRefundsTotal)}`}
-          variant="indigo"
+          subtitle={`${kpis.todayTransactionsCount} sales · Refunds LKR ${formatFullLkrAmount(kpis.todayRefundsTotal)}`}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.todayNetSales)}
           icon={Store}
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={activeAndPendingSessions.map((session) => session.netSales)}
+          secondaryCaption={`${kpis.todayTransactionsCount} POS transactions`}
+          infoTooltip={`Net showroom POS revenue today (${formatCurrency(kpis.todayNetSales)}) after deducting refunds (${formatCurrency(kpis.todayRefundsTotal)}).`}
           onClick={() => navigate('/reports/sales/pos-day-end')}
+        />
+
+        <ModernKpiCard
+          title="Expected Drawer Cash"
+          subtitle="Across open POS sessions"
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.expectedDrawerCash)}
+          icon={DollarSign}
+          theme="amber"
+          sparklineVariant="bars"
+          sparklineData={activeAndPendingSessions.map((session) => session.drawerCash)}
+          secondaryCaption={`${kpis.openSessionsCount} active shift${kpis.openSessionsCount === 1 ? '' : 's'}`}
+          infoTooltip={`Expected physical cash balance (${formatCurrency(kpis.expectedDrawerCash)}) across all currently open showroom POS registers.`}
+          onClick={() => navigate('/pos')}
+        />
+
+        <ModernKpiCard
+          title="Pending POS Reviews"
+          subtitle="Cash movements & shift closings"
+          value={String(kpis.pendingApprovalsCount)}
+          valueSuffix="actions"
+          icon={Clock}
+          theme="coral"
+          sparklineVariant="softArea"
+          sparklineData={pendingCashMovements.map((m) => m.amount)}
+          trend={{
+            text:
+              kpis.pendingApprovalsCount > 0
+                ? 'Awaiting Showroom Manager'
+                : 'All reviews clear',
+            direction: kpis.pendingApprovalsCount > 0 ? 'up' : 'neutral',
+            tone: kpis.pendingApprovalsCount > 0 ? 'warning' : 'positive',
+          }}
+          secondaryCaption={`${pendingWarrantyReplacements.length} warranty issuances`}
+          infoTooltip="Pending POS cash-in/cash-out requests, shift closing reviews, and showroom actions awaiting approval."
+          onClick={() => navigate('/pos')}
+        />
+
+        <ModernKpiCard
+          title="Active Terminals"
+          subtitle="Live showroom shifts"
+          value={`${kpis.openSessionsCount} / ${kpis.totalTerminalsCount}`}
+          valueSuffix="open"
+          icon={Monitor}
+          theme="teal"
+          sparklineVariant="dottedArea"
+          sparklineData={[
+            kpis.totalTerminalsCount,
+            kpis.openSessionsCount,
+            kpis.todayTransactionsCount,
+            kpis.pendingApprovalsCount,
+          ]}
+          trend={{
+            text: dailyTokenStatus.hasActiveToken ? 'Daily token active' : 'Token not issued',
+            direction: 'neutral',
+            tone: dailyTokenStatus.hasActiveToken ? 'positive' : 'warning',
+          }}
+          infoTooltip="Currently open POS terminals out of total configured showroom registers."
+          onClick={() => navigate('/pos')}
         />
       </div>
 
