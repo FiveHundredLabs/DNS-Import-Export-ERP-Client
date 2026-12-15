@@ -299,6 +299,26 @@ export interface SalesOrder extends BaseEntity {
 
   deliveryNoteNumber?: string;
   replacementPendingCount?: number;
+  replacementSummary?: {
+    required: number;
+    reserved: number;
+    dispatched: number;
+    awaitingReservation: number;
+    closedUnfulfilled: number;
+  };
+  pendingReplacementUnits?: Array<{
+    deliveryNoteId: string;
+    deliveryNoteNumber: string;
+    unitId: string;
+    barcode: string;
+    productId: string;
+    productName: string;
+    sku: string;
+    orderProductId: string | null;
+    originalBatchId: string | null;
+    originalBatchNumber: string | null;
+    rejectionReason: string | null;
+  }>;
   replacementStockIssues?: Array<{
     productId: string;
     productName: string;
