@@ -21,6 +21,10 @@
 .procurement-summary .invoice-total { margin-top: 1mm; padding: 2mm 0; border-top: 2px solid #243b7a; font-size: 12pt; }
 .procurement-note { margin-top: 4mm; padding: 3mm; border: 1px solid #d7deeb; border-radius: 2mm; background: #f8fafc; color: #475569; font-size: 8pt; white-space: pre-wrap; break-inside: avoid; }
 .procurement-note p { margin: 1.5mm 0 0; }
+.grn-costing-expenses { margin-top: 4mm; break-inside: avoid; }
+.grn-costing-expenses .procurement-items-table { margin-top: 2mm; }
+.grn-costing-expenses .procurement-items-table th:first-child,
+.grn-costing-expenses .procurement-items-table td:first-child { text-align: left; }
 .procurement-approval-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4mm; margin-top: 6mm; break-inside: avoid; }
 .procurement-approval-card { padding: 3mm; border: 1px solid #d7deeb; border-radius: 2mm; }
 .procurement-approval-card h3 { margin: 0 0 1mm; color: #52627e; font-size: 7pt; letter-spacing: .05em; text-transform: uppercase; }

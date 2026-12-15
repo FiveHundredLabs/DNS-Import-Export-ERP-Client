@@ -97,7 +97,7 @@ describe('Vendor Bill True Landed Cost Recalculation Engine', () => {
       expect(screen.getAllByText(/Supplier Unit Cost/i).length).toBeGreaterThan(0);
       expect(screen.getAllByText(/Additional Landed Costs/i).length).toBeGreaterThan(0);
       expect(screen.getAllByText(/Landed Cost per Unit/i).length).toBeGreaterThan(0);
-      expect(screen.getAllByText(/Total Landed Cost/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Capitalized Inventory/i).length).toBeGreaterThan(0);
     });
 
     it('5. Incrementally adds an expense and automatically updates Landed Cost per Unit across products', async () => {
@@ -108,7 +108,7 @@ describe('Vendor Bill True Landed Cost Recalculation Engine', () => {
       );
 
       // Verify 2-step guided workflow is visible
-      expect(screen.getByText(/Step 1: Landed Costing/i)).toBeDefined();
+      expect(screen.getByText(/1\. Landed Costing/i)).toBeDefined();
 
       // Click "+ Detail" to open custom expense breakdown
       const detailBtn = screen.getByText('+ Detail');
@@ -208,7 +208,7 @@ describe('Vendor Bill True Landed Cost Recalculation Engine', () => {
 
       await waitFor(() => {
         expect(screen.getByText(/Commercial Price & Margin Assignment/i)).toBeDefined();
-        expect(screen.getByRole('button', { name: /back to costing \(step 1\)/i })).toBeDefined();
+        expect(screen.getByRole('button', { name: /back to costing/i })).toBeDefined();
       });
     });
   });

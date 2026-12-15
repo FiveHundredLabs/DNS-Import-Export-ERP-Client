@@ -5,7 +5,7 @@ import { SalesOrder } from '../types/order';
 import { GRN } from '../types/inventory';
 import { DeliveryNote } from '../types/deliveryNote';
 import { paginatePurchaseOrder } from '../features/purchasing/utils/purchaseOrderPaginator';
-import { getGrnReceivingRemarks } from '../features/inventory/utils/grnDocumentNotes';
+import { getGrnCostingExpenses, getGrnReceivingRemarks } from '../features/inventory/utils/grnDocumentNotes';
 import { numberToWordsLKR, formatDate, formatCurrency } from '../utils/formatters';
 
 export interface CostedPriceItemInfo {
@@ -839,6 +839,17 @@ export class PdfService implements IPdfService {
   // ==========================================
   generateGrnHtml(grn: GRN, pricingData?: CostedPriceItemInfo[]): string {
     const receivingRemarks = getGrnReceivingRemarks(grn.notes);
+    const costingExpenses = getGrnCostingExpenses(grn.notes, grn.costing);
+    const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => {
+      switch (character) {
+        case '&': return '&amp;';
+        case '<': return '&lt;';
+        case '>': return '&gt;';
+        case '"': return '&quot;';
+        case "'": return '&#39;';
+        default: return character;
+      }
+    });
     const escapedReceivingRemarks = receivingRemarks?.replace(/[&<>"']/g, (character) => {
       switch (character) {
         case '&': return '&amp;';
@@ -1061,6 +1072,16 @@ export class PdfService implements IPdfService {
           <div style="margin-bottom: 20px; padding: 9px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 10.5px; page-break-inside: avoid; break-inside: avoid;">
             <strong style="color: #475569; text-transform: uppercase; font-size: 9.5px; display: block; margin-bottom: 2px;">Receiving Remarks:</strong>
             <p style="margin: 0; color: #334155;">${escapedReceivingRemarks}</p>
+          </div>` : ''}
+
+          ${costingExpenses.length > 0 ? `
+          <div style="margin: 14px 0 18px; padding: 10px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; page-break-inside: avoid; break-inside: avoid;">
+            <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: #243b7a; margin-bottom: 6px;">Landed Cost Expenses</div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 10.5px;">
+              <tbody>
+                ${costingExpenses.map((expense) => `<tr><td style="padding: 4px 6px; border-bottom: 1px solid #e2e8f0; color: #334155;">${escapeHtml(expense.name)}</td><td style="padding: 4px 6px; border-bottom: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 700;">LKR ${expense.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>`).join('')}
+              </tbody>
+            </table>
           </div>` : ''}
 
           <table class="signatures-grid">
