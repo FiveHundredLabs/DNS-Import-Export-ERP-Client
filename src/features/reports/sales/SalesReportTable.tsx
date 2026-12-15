@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react';
 import { apiGet } from '../../../api/client';
 import { DocumentExportActions } from '../../../components/common/DocumentExportActions';
 import { Button } from '../../../components/ui/button';
@@ -126,7 +127,13 @@ export function SalesReportTable({
   };
 
   return <main className="mx-auto w-full max-w-screen-2xl space-y-4 p-4 md:p-6">
-    <Link to={backPath} className="text-sm font-medium text-primary hover:underline">Back to Reports</Link>
+    <Link
+      to={backPath}
+      className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-primary transition-colors"
+    >
+      <ArrowLeft className="h-4 w-4" />
+      <span>Back to Reports</span>
+    </Link>
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className="text-2xl font-bold text-slate-900">{title}</h1><p className="mt-1 max-w-4xl text-sm text-slate-600">{subtitle}</p></div>
       <DocumentExportActions load={loadExport} disabled={!query.data || Boolean(query.data.configurationMissing)} />

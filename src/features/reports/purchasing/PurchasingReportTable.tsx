@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react';
 import { apiGet } from '../../../api/client';
 import { DocumentExportActions } from '../../../components/common/DocumentExportActions';
 import { Button } from '../../../components/ui/button';
@@ -42,7 +43,13 @@ export function PurchasingReportTable<Row>({ title, subtitle, endpoint, columns,
       tables: [documentTable(title, result.rows, columns)] };
   };
   return <main className="space-y-4">
-    <Link to="/reports/purchasing" className="text-sm text-primary">Back to Purchasing Reports</Link>
+    <Link
+      to="/reports/purchasing"
+      className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-primary transition-colors"
+    >
+      <ArrowLeft className="h-4 w-4" />
+      <span>Back to Purchasing Reports</span>
+    </Link>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-2xl font-bold">{title}</h1>
         <p className="text-sm text-slate-600">{subtitle}</p></div>

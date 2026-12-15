@@ -658,3 +658,8 @@ input[type="radio"]:checked,
     linear-gradient(180deg, var(--primary-hover) 0%, var(--primary-active) 100%) !important;
   border-top: none !important;
 }
+
+/* Prevent parent space-y-* / space-x-* utilities from shifting full-viewport fixed overlays */
+.fixed.inset-0 {
+  margin: 0 !important;
+}
