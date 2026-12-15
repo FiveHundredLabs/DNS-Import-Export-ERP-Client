@@ -5,16 +5,16 @@ import { extractErrorMessage } from '../../../../api/client';
 
 export function DashboardLoadingSkeleton({ cards = 4 }: { cards?: number }) {
   return (
-    <div className="space-y-6 animate-pulse">
-      <Skeleton className="h-24 w-full rounded-2xl" />
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div className="space-y-4 animate-pulse">
+      <Skeleton className="h-14 w-full rounded-[20px]" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {Array.from({ length: cards }).map((_, idx) => (
-          <Skeleton key={idx} className="h-32 w-full rounded-2xl" />
+          <Skeleton key={idx} className="h-28 w-full rounded-[20px]" />
         ))}
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <Skeleton className="lg:col-span-8 h-80 w-full rounded-2xl" />
-        <Skeleton className="lg:col-span-4 h-80 w-full rounded-2xl" />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <Skeleton className="lg:col-span-8 h-64 w-full rounded-[20px]" />
+        <Skeleton className="lg:col-span-4 h-64 w-full rounded-[20px]" />
       </div>
     </div>
   );

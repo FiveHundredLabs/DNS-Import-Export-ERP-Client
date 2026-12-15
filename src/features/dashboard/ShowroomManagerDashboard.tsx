@@ -1,6 +1,4 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../hooks/useAuth';
-import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { formatCurrency } from '../../utils/formatters';
@@ -23,16 +21,17 @@ import {
   DashboardErrorState,
   DashboardLoadingSkeleton,
 } from './components/executive/DashboardStateViews';
+import { ExecutiveHeader } from './components/executive/ExecutiveHeader';
+import { ExecutiveChartCard } from './components/executive/ExecutiveChartCard';
 import {
   formatFullLkrAmount,
   ModernKpiCard,
 } from './components/executive/ModernKpiCard';
 
 export function ShowroomManagerDashboard() {
-  const { currentUser } = useAuth();
   const navigate = useNavigate();
 
-  const { data: dashboard, isPending, isError, error, refetch } = useShowroomManagerDashboard();
+  const { data: dashboard, isPending, isError, error, isFetching, refetch } = useShowroomManagerDashboard();
 
   if (isPending && !dashboard) {
     return <DashboardLoadingSkeleton />;
@@ -56,57 +55,47 @@ export function ShowroomManagerDashboard() {
   } = dashboard;
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="h-11 w-11 rounded-xl bg-white border border-slate-200 p-1 shadow-2xs flex items-center justify-center overflow-hidden shrink-0 hidden sm:flex">
-            <img src="/logo.png" alt="DNS Logo" className="h-full w-full object-contain" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                Showroom Operations Hub
-              </h1>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Signed in as <span className="font-semibold text-slate-700">{currentUser?.name}</span> · POS terminals, daily authorization token &amp; showroom warranty issuance
-            </p>
-          </div>
-        </div>
+    <div className="space-y-4">
+      {/* Compact Header */}
+      <ExecutiveHeader
+        roleBadge="Showroom Manager · POS"
+        title="Showroom Operations Hub"
+        onRefresh={() => void refetch()}
+        isRefreshing={isFetching}
+        rightSlot={
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => navigate('/pos')}
+              className={cn(
+                'inline-flex h-8 items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer',
+                dailyTokenStatus.hasActiveToken
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100/70'
+                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100/70',
+              )}
+            >
+              <Key className="h-3.5 w-3.5" />
+              <span>
+                {dailyTokenStatus.hasActiveToken
+                  ? `Token Active (${dailyTokenStatus.tokenHint})`
+                  : 'Issue Daily Auth Token'}
+              </span>
+            </button>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => navigate('/pos')}
-            className={cn(
-              'inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer',
-              dailyTokenStatus.hasActiveToken
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100/70'
-                : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100/70',
-            )}
-          >
-            <Key className="h-3.5 w-3.5" />
-            <span>
-              {dailyTokenStatus.hasActiveToken
-                ? `Daily Token Active (${dailyTokenStatus.tokenHint})`
-                : 'Issue Daily Auth Token'}
-            </span>
-          </button>
-
-          <Button
-            size="sm"
-            onClick={() => navigate('/pos')}
-            className="h-9 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold gap-1.5"
-          >
-            <Store className="h-4 w-4" />
-            <span>Open POS Hub</span>
-          </Button>
-        </div>
-      </div>
+            <Button
+              size="sm"
+              onClick={() => navigate('/pos')}
+              className="h-8 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold gap-1.5"
+            >
+              <Store className="h-3.5 w-3.5" />
+              <span>Open POS Hub</span>
+            </Button>
+          </div>
+        }
+      />
 
       {/* 4 Modern Showroom KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         <ModernKpiCard
           title="Today's Net Sales"
           subtitle={`${kpis.todayTransactionsCount} sales · Refunds LKR ${formatFullLkrAmount(kpis.todayRefundsTotal)}`}
@@ -181,187 +170,157 @@ export function ShowroomManagerDashboard() {
         />
       </div>
 
-      {/* POS Operational Workspaces */}
-      <div className="space-y-3">
-        <h2 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-          Showroom Quick Workspaces
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Link
-            to="/pos"
-            className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white hover:border-primary hover:shadow-xs transition-all group"
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-lg bg-primary-light text-primary group-hover:bg-primary group-hover:text-white transition-colors">
-                <Store className="h-5 w-5" />
+      {/* Compact Showroom Quick Workspaces */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {[
+          { to: '/pos', title: 'Showroom POS Hub', desc: 'Shifts, tokens & reconciliation', icon: Store, cls: 'bg-gradient-to-br from-[#7B8CFF] via-[#6366F1] to-[#4F46E5] text-white' },
+          { to: '/reports/sales/pos-day-end', title: 'Day-End POS Report', desc: 'Daily shift totals & cash audit', icon: FileText, cls: 'bg-gradient-to-br from-[#2DD4BF] via-[#14B8A6] to-[#0F766E] text-white' },
+          { to: '/my-performance', title: 'My Performance', desc: 'Showroom sales & commissions', icon: TrendingUp, cls: 'bg-gradient-to-br from-[#34D399] via-[#10B981] to-[#059669] text-white' },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-[16px] border border-slate-200/75 bg-white shadow-[0_4px_16px_-8px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 hover:border-slate-300/90 transition-all group"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`h-8 w-8 rounded-[10px] shrink-0 flex items-center justify-center shadow-xs ${item.cls}`}>
+                  <Icon className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-semibold text-xs text-slate-900 truncate">{item.title}</h3>
+                  <p className="text-[10.5px] text-slate-400 truncate">{item.desc}</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-semibold text-xs text-slate-900">Showroom POS Hub</h3>
-                <p className="text-[11px] text-slate-500">Shifts, tokens &amp; reconciliation</p>
-              </div>
-            </div>
-            <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-primary" />
-          </Link>
-
-          <Link
-            to="/reports/sales/pos-day-end"
-            className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white hover:border-primary hover:shadow-xs transition-all group"
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-lg bg-teal-50 text-teal-600 group-hover:bg-teal-600 group-hover:text-white transition-colors">
-                <FileText className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-xs text-slate-900">Day-End POS Report</h3>
-                <p className="text-[11px] text-slate-500">Daily shift totals &amp; cash audit</p>
-              </div>
-            </div>
-            <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-teal-600" />
-          </Link>
-
-          <Link
-            to="/my-performance"
-            className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white hover:border-primary hover:shadow-xs transition-all group"
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                <TrendingUp className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-xs text-slate-900">My Performance</h3>
-                <p className="text-[11px] text-slate-500">Showroom sales &amp; commission status</p>
-              </div>
-            </div>
-            <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-emerald-600" />
-          </Link>
-        </div>
+              <ArrowRight className="h-3.5 w-3.5 text-slate-300 group-hover:text-primary shrink-0" />
+            </Link>
+          );
+        })}
       </div>
 
       {/* Operational Tables */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Active & Pending POS Sessions */}
-        <Card className="lg:col-span-7 border-slate-200 shadow-xs overflow-hidden">
-          <CardHeader className="p-4 border-b border-slate-100 flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-sm font-bold text-slate-900">
-                Active &amp; Pending POS Sessions
-              </CardTitle>
-              <p className="text-xs text-slate-500 mt-0.5">Live register shifts and variance escalations</p>
-            </div>
-            <Button variant="ghost" size="sm" onClick={() => navigate('/pos')} className="text-xs text-primary gap-1">
+        <ExecutiveChartCard
+          className="lg:col-span-7"
+          contentClassName="p-0"
+          icon={Monitor}
+          iconTone="indigo"
+          title="Active & Pending POS Sessions"
+          subtitle="Live shifts & variance escalations"
+          headerRight={
+            <Button variant="ghost" size="sm" onClick={() => navigate('/pos')} className="h-7 px-2 text-xs text-primary gap-1">
               Manage <ArrowUpRight className="h-3.5 w-3.5" />
             </Button>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                  <tr>
-                    <th className="px-4 py-3">Session / Terminal</th>
-                    <th className="px-4 py-3">Cashier</th>
-                    <th className="px-4 py-3 text-right">Net Sales</th>
-                    <th className="px-4 py-3 text-right">Drawer Cash</th>
-                    <th className="px-4 py-3 text-center">Status</th>
+          }
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
+                <tr>
+                  <th className="px-4 py-2">Session / Terminal</th>
+                  <th className="px-3 py-2">Cashier</th>
+                  <th className="px-3 py-2 text-right">Net Sales</th>
+                  <th className="px-3 py-2 text-right">Drawer Cash</th>
+                  <th className="px-4 py-2 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {activeAndPendingSessions.map((s) => (
+                  <tr
+                    key={s.id}
+                    onClick={() => navigate('/pos')}
+                    className="hover:bg-slate-50/70 transition-colors cursor-pointer"
+                  >
+                    <td className="px-4 py-2.5">
+                      <div className="font-mono font-bold text-slate-900">{s.sessionNumber}</div>
+                      <div className="text-[10.5px] text-slate-500">{s.terminalName} · {s.openedAt}</div>
+                    </td>
+                    <td className="px-3 py-2.5 font-medium text-slate-700">{s.cashierName}</td>
+                    <td className="px-3 py-2.5 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                      {formatCurrency(s.netSales)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono text-slate-700 tabular-nums whitespace-nowrap">
+                      {formatCurrency(s.drawerCash)}
+                    </td>
+                    <td className="px-4 py-2.5 text-center">
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          'text-[10px] font-semibold',
+                          s.status === 'OPEN'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200',
+                        )}
+                      >
+                        {s.status.replace(/_/g, ' ')}
+                      </Badge>
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {activeAndPendingSessions.map((s) => (
-                    <tr
-                      key={s.id}
-                      onClick={() => navigate('/pos')}
-                      className="hover:bg-slate-50/70 transition-colors cursor-pointer"
-                    >
-                      <td className="px-4 py-3">
-                        <div className="font-mono font-bold text-slate-900">{s.sessionNumber}</div>
-                        <div className="text-[11px] text-slate-500">{s.terminalName} · {s.openedAt}</div>
-                      </td>
-                      <td className="px-4 py-3 font-medium text-slate-700">{s.cashierName}</td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                        {formatCurrency(s.netSales)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-slate-700 tabular-nums">
-                        {formatCurrency(s.drawerCash)}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            'text-[10px] font-semibold',
-                            s.status === 'OPEN'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-rose-50 text-rose-700 border-rose-200',
-                          )}
-                        >
-                          {s.status.replace(/_/g, ' ')}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </ExecutiveChartCard>
 
         {/* Right Column: Cash Movements + Warranty Replacements Ready */}
-        <div className="lg:col-span-5 space-y-5">
-          <Card className="border-slate-200 shadow-xs">
-            <CardHeader className="p-4 border-b border-slate-100 flex flex-row items-center justify-between">
-              <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Banknote className="h-4 w-4 text-amber-600" />
-                Pending Cash Movements
-              </CardTitle>
+        <div className="lg:col-span-5 space-y-4">
+          <ExecutiveChartCard
+            icon={Banknote}
+            iconTone="amber"
+            title="Pending Cash Movements"
+            headerRight={
               <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200 font-mono text-[10px]">
                 {pendingCashMovements.length}
               </Badge>
-            </CardHeader>
-            <CardContent className="p-4 space-y-2.5">
-              {pendingCashMovements.map((m) => (
-                <div
-                  key={m.id}
-                  onClick={() => navigate('/pos')}
-                  className="p-3 rounded-xl border border-amber-200/80 bg-amber-50/40 hover:bg-amber-50/80 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono font-bold text-slate-900">{m.movementNumber}</span>
-                    <span className="font-mono font-bold text-amber-900 tabular-nums">
-                      {m.type === 'CASH_OUT' ? '-' : '+'}
-                      {formatCurrency(m.amount)}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-600 mt-1">{m.reason}</p>
-                  <div className="text-[10.5px] text-slate-500 mt-1">Requested by {m.requestedByName}</div>
+            }
+            contentClassName="p-3 space-y-2"
+          >
+            {pendingCashMovements.map((m) => (
+              <div
+                key={m.id}
+                onClick={() => navigate('/pos')}
+                className="px-3 py-2 rounded-xl border border-amber-200/80 bg-amber-50/40 hover:bg-amber-50/80 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-mono font-bold text-slate-900">{m.movementNumber}</span>
+                  <span className="font-mono font-bold text-amber-900 tabular-nums">
+                    {m.type === 'CASH_OUT' ? '-' : '+'}
+                    {formatCurrency(m.amount)}
+                  </span>
                 </div>
-              ))}
-            </CardContent>
-          </Card>
+                <p className="text-[11px] text-slate-600 mt-0.5">{m.reason}</p>
+                <div className="text-[10px] text-slate-500 mt-0.5">Requested by {m.requestedByName}</div>
+              </div>
+            ))}
+          </ExecutiveChartCard>
 
-          <Card className="border-slate-200 shadow-xs">
-            <CardHeader className="p-4 border-b border-slate-100 flex flex-row items-center justify-between">
-              <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                Warranty Replacements Ready
-              </CardTitle>
+          <ExecutiveChartCard
+            icon={ShieldCheck}
+            iconTone="emerald"
+            title="Warranty Replacements Ready"
+            headerRight={
               <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-mono text-[10px]">
                 {pendingWarrantyReplacements.length}
               </Badge>
-            </CardHeader>
-            <CardContent className="p-4 space-y-2.5">
-              {pendingWarrantyReplacements.map((wc) => (
-                <div
-                  key={wc.id}
-                  className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-1 text-xs"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-primary">{wc.claimNumber}</span>
-                    <span className="text-[10.5px] text-slate-400">{wc.approvedAt}</span>
-                  </div>
-                  <div className="font-semibold text-slate-800">{wc.customerName}</div>
-                  <div className="text-[11px] text-slate-500">{wc.replacementProductName}</div>
+            }
+            contentClassName="p-3 space-y-2"
+          >
+            {pendingWarrantyReplacements.map((wc) => (
+              <div
+                key={wc.id}
+                className="px-3 py-2 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-0.5 text-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-primary">{wc.claimNumber}</span>
+                  <span className="text-[10px] text-slate-400">{wc.approvedAt}</span>
                 </div>
-              ))}
-            </CardContent>
-          </Card>
+                <div className="font-semibold text-slate-800">{wc.customerName}</div>
+                <div className="text-[11px] text-slate-500">{wc.replacementProductName}</div>
+              </div>
+            ))}
+          </ExecutiveChartCard>
         </div>
       </div>
     </div>

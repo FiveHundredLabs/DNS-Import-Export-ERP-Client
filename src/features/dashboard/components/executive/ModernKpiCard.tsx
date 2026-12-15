@@ -169,11 +169,11 @@ function MiniSparkline({
   tokens: ThemeTokens;
 }) {
   const gradId = useId().replace(/:/g, '');
-  const width = 114;
-  const height = 48;
-  const padX = 5;
-  const padTop = 7;
-  const padBottom = 5;
+  const width = 96;
+  const height = 38;
+  const padX = 4;
+  const padTop = 5;
+  const padBottom = 4;
   const innerH = height - padTop - padBottom;
 
   if (variant === 'bars') {
@@ -200,7 +200,7 @@ function MiniSparkline({
     return (
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="h-[44px] w-[96px] sm:h-[48px] sm:w-[112px] shrink-0 overflow-visible"
+        className="h-[32px] w-[72px] 2xl:h-[36px] 2xl:w-[86px] shrink-0 overflow-visible"
         aria-hidden="true"
       >
         {barValues.map((val, idx) => {
@@ -257,7 +257,7 @@ function MiniSparkline({
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      className="h-[44px] w-[96px] sm:h-[48px] sm:w-[112px] shrink-0 overflow-visible"
+      className="h-[32px] w-[72px] 2xl:h-[36px] 2xl:w-[86px] shrink-0 overflow-visible"
       aria-hidden="true"
     >
       <defs>
@@ -369,29 +369,29 @@ export function ModernKpiCard({
           : undefined
       }
       className={cn(
-        'group relative flex min-w-0 flex-col justify-between rounded-[22px] border border-slate-200/75 bg-white p-5 shadow-[0_6px_24px_-8px_rgba(15,23,42,0.08)] transition-all duration-200',
+        'group relative flex min-w-0 flex-col justify-between rounded-[20px] border border-slate-200/75 bg-white p-3.5 sm:p-4 shadow-[0_4px_20px_-8px_rgba(15,23,42,0.08)] transition-all duration-200',
         onClick &&
-          'cursor-pointer hover:-translate-y-0.5 hover:border-slate-300/90 hover:shadow-[0_14px_30px_-10px_rgba(15,23,42,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
+          'cursor-pointer hover:-translate-y-0.5 hover:border-slate-300/90 hover:shadow-[0_12px_26px_-10px_rgba(15,23,42,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
         className,
       )}
     >
       {/* Top Row: Glossy Squircle Icon + Full Non-Truncated Title/Subtitle + Subtle Info Trigger */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-start gap-2.5">
           <div
             className={cn(
-              'relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br text-white ring-1 ring-inset ring-white/35 transition-transform duration-200 group-hover:scale-[1.04]',
+              'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-gradient-to-br text-white ring-1 ring-inset ring-white/35 transition-transform duration-200 group-hover:scale-[1.04]',
               tokens.iconGradient,
               tokens.iconShadow,
             )}
           >
-            <Icon className="h-5 w-5 stroke-[2]" />
+            <Icon className="h-4 w-4 stroke-[2]" />
           </div>
-          <div className="min-w-0 pt-0.5">
-            <h3 className="text-[14px] font-semibold tracking-tight text-slate-800 leading-snug break-words">
+          <div className="min-w-0">
+            <h3 className="text-[13px] font-semibold tracking-tight text-slate-800 leading-snug break-words">
               {title}
             </h3>
-            <p className="mt-0.5 text-[12px] font-medium text-slate-400 leading-snug break-words">
+            <p className="mt-0.5 text-[11px] font-medium text-slate-400 leading-snug break-words">
               {subtitle}
             </p>
           </div>
@@ -412,16 +412,16 @@ export function ModernKpiCard({
             }}
             onFocus={() => setTooltipVisible(true)}
             onBlur={() => setTooltipVisible(false)}
-            className="flex h-6 w-6 items-center justify-center rounded-full text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            className="flex h-5 w-5 items-center justify-center rounded-full text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
           >
-            <Info className="h-4 w-4" />
+            <Info className="h-3.5 w-3.5" />
           </button>
 
           {tooltipVisible && (
             <div
               role="tooltip"
               onClick={(e) => e.stopPropagation()}
-              className="absolute right-0 top-7 z-30 w-64 rounded-xl border border-slate-200/90 bg-slate-900 px-3 py-2 text-[11.5px] leading-relaxed text-slate-100 shadow-lg"
+              className="absolute right-0 top-6 z-30 w-60 rounded-xl border border-slate-200/90 bg-slate-900 px-3 py-2 text-[11px] leading-relaxed text-slate-100 shadow-lg"
             >
               {infoTooltip}
             </div>
@@ -429,35 +429,35 @@ export function ModernKpiCard({
         </div>
       </div>
 
-      {/* Bottom Row: Complete Full Value & Trend (Left) + Inline Mini Chart (Right) */}
-      <div className="mt-5 flex flex-wrap items-end justify-between gap-x-3 gap-y-3">
+      {/* Bottom Row: Complete Full Value & Trend (Left) + Compact Inline Mini Chart (Right) */}
+      <div className="mt-3 flex flex-wrap items-end justify-between gap-x-2 gap-y-2">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+          <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
             {valuePrefix && (
-              <span className="shrink-0 text-xs sm:text-[13px] font-semibold uppercase tracking-wide text-slate-400">
+              <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                 {valuePrefix}
               </span>
             )}
-            <span className="text-[22px] sm:text-[24px] xl:text-[26px] font-bold tracking-tight text-slate-900 tabular-nums leading-tight break-words">
+            <span className="text-[19px] sm:text-[21px] font-bold tracking-tight text-slate-900 tabular-nums leading-tight break-words">
               {value}
             </span>
             {valueSuffix && (
-              <span className="shrink-0 text-sm font-semibold text-slate-500">
+              <span className="shrink-0 text-xs font-semibold text-slate-500">
                 {valueSuffix}
               </span>
             )}
           </div>
 
           {(resolvedTrend || secondaryCaption) && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] font-medium text-slate-500 leading-snug">
+            <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-medium text-slate-500 leading-snug">
               {resolvedTrend && (
                 <span className="inline-flex items-center gap-0.5 tabular-nums">
                   <span>{resolvedTrend.text}</span>
                   {resolvedTrend.direction === 'up' && (
-                    <ArrowUpRight className={cn('h-3.5 w-3.5 shrink-0', arrowColor)} />
+                    <ArrowUpRight className={cn('h-3 w-3 shrink-0', arrowColor)} />
                   )}
                   {resolvedTrend.direction === 'down' && (
-                    <ArrowDownRight className={cn('h-3.5 w-3.5 shrink-0', arrowColor)} />
+                    <ArrowDownRight className={cn('h-3 w-3 shrink-0', arrowColor)} />
                   )}
                 </span>
               )}
