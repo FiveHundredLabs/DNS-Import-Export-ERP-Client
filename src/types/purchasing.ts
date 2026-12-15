@@ -113,11 +113,9 @@ export interface PurchaseOrderFilter {
 }
 
 export type SupplierReturnStatus =
-  | 'DRAFT'
   | 'PENDING_APPROVAL'
   | 'APPROVED'
-  | 'REJECTED'
-  | 'COMPLETED';
+  | 'REJECTED';
 
 export type SupplierReturnReason =
   | 'DEFECTIVE_DAMAGED'
@@ -155,40 +153,25 @@ export interface SupplierReturn extends BaseEntity {
   items: SupplierReturnItem[];
   totalAmount: number;
   status: SupplierReturnStatus;
-  warehouseId: string;
   createdBy: string;
   createdByName: string;
   approvedBy?: string;
   approvedByName?: string;
   approvedAt?: string;
   rejectionReason?: string;
-  // Link to Finance AP Debit Note (BR-08)
-  linkedDebitNoteId?: string;
-  linkedDebitNoteNumber?: string;
+  rejectedBy?: string;
+  rejectedByName?: string;
 }
 
 export interface CreateSupplierReturnDTO {
-  supplierId: string;
-  supplierName: string;
-  supplierCode?: string;
-  originalPoId?: string;
-  originalPoNumber?: string;
-  grnId?: string;
-  grnNumber?: string;
+  grnId: string;
   returnDate?: string;
   reasonCategory: SupplierReturnReason;
   reasonDescription: string;
-  warehouseId?: string;
   items: Array<{
     productId: string;
-    productCode: string;
-    productName: string;
-    returnedQuantity: number;
-    unitCost: number;
+    selectedBarcodes: string[];
     reason?: string;
-    barcode?: string;
-    selectedBarcodes?: string[];
-    serialNumbers?: string[];
   }>;
   autoApprove?: boolean;
 }

@@ -1,207 +1,77 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiGet, apiGetPaginated, apiPost } from '../api/client';
 import { supplierReturnService } from '../services/SupplierReturnService';
-import { apService } from '../features/finance/services/apService';
-import { SupplierReturnsPage } from '../features/purchasing/SupplierReturnsPage';
-import { User } from '../types/auth';
 
-const mockOfficerUser: User = {
-  id: 'usr-officer-01',
-  name: 'Kasun Bandara',
-  email: 'kasun@dnserp.lk',
-  role: 'PURCHASING_OFFICER',
-  assignedTerritories: [],
-  status: 'ACTIVE',
-  createdAt: '2026-01-01',
-  updatedAt: '2026-01-01',
-};
-
-const mockManagerUser: User = {
-  id: 'usr-mgr-01',
-  name: 'Anura Perera',
-  email: 'anura@dnserp.lk',
-  role: 'MANAGER',
-  assignedTerritories: [],
-  status: 'ACTIVE',
-  createdAt: '2026-01-01',
-  updatedAt: '2026-01-01',
-};
-
-let currentUserState: User = mockManagerUser;
-
-vi.mock('../hooks/useAuth', () => ({
-  useAuth: () => ({
-    currentUser: currentUserState,
-    role: currentUserState.role,
-    isAuthenticated: true,
-  }),
+vi.mock('../api/client', () => ({
+  apiGet: vi.fn(),
+  apiGetPaginated: vi.fn(),
+  apiPost: vi.fn(),
 }));
 
-describe('Batch 6: Supplier Returns & AP Debit Notes (BR-08, PM-02)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    currentUserState = mockManagerUser;
+const apiGetMock = vi.mocked(apiGet);
+const apiGetPaginatedMock = vi.mocked(apiGetPaginated);
+const apiPostMock = vi.mocked(apiPost);
+
+describe('Purchasing Supplier Returns API integration', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('loads persisted supplier returns with server-side search, status, and pagination', async () => {
+    const page = { data: [], meta: { total: 0, page: 2, pageSize: 20 } };
+    apiGetPaginatedMock.mockResolvedValue(page);
+
+    await expect(supplierReturnService.getReturns({
+      page: 2,
+      limit: 20,
+      search: 'PSR-2026-000012',
+      status: 'PENDING_APPROVAL',
+    })).resolves.toEqual(page);
+
+    expect(apiGetPaginatedMock).toHaveBeenCalledWith(
+      '/purchasing/supplier-returns?page=2&limit=20&search=PSR-2026-000012&status=PENDING_APPROVAL',
+    );
   });
 
-  it('allows a Purchasing Officer to create a return in PENDING_APPROVAL state', async () => {
-    const newReturn = await supplierReturnService.createReturn(
-      {
-        supplierId: 'sup-001',
-        supplierName: 'Schneider Electric Lanka (Pvt) Ltd',
-        supplierCode: 'SUP-SCH-001',
-        originalPoNumber: 'PO-2026-101',
-        grnNumber: 'GRN-2026-001',
-        reasonCategory: 'DEFECTIVE_DAMAGED',
-        reasonDescription: 'Coil resistance defect detected during QA testing',
-        warehouseId: 'WH-MAIN',
-        items: [
-          {
-            productId: 'prod-001',
-            productCode: 'DNS-MCB-32A-2P',
-            productName: 'Schneider Acti9 32A Double Pole MCB',
-            returnedQuantity: 10,
-            unitCost: 2800,
-          },
-        ],
-      },
-      mockOfficerUser
-    );
+  it('loads a persisted return detail by its ID', async () => {
+    const detail = { id: 'return-id' };
+    apiGetMock.mockResolvedValue(detail);
 
-    expect(newReturn).toBeDefined();
-    expect(newReturn.status).toBe('PENDING_APPROVAL');
-    expect(newReturn.totalAmount).toBe(28000);
-    expect(newReturn.createdBy).toBe('usr-officer-01');
-    expect(newReturn.linkedDebitNoteNumber).toBeUndefined();
+    await expect(supplierReturnService.getReturnById('return-id')).resolves.toEqual(detail);
+    expect(apiGetMock).toHaveBeenCalledWith('/purchasing/supplier-returns/return-id');
   });
 
-  it('rejects approval attempts by unauthorized roles (PM-02 boundary)', async () => {
-    const unapproved = await supplierReturnService.createReturn(
-      {
-        supplierId: 'sup-001',
-        supplierName: 'Schneider Electric Lanka (Pvt) Ltd',
-        supplierCode: 'SUP-SCH-001',
-        reasonCategory: 'NOT_AS_ORDERED',
-        reasonDescription: 'Incorrect voltage rating supplied',
-        items: [
-          {
-            productId: 'prod-002',
-            productCode: 'DNS-MCB-63A-3P',
-            productName: 'Schneider Acti9 63A Triple Pole MCB',
-            returnedQuantity: 2,
-            unitCost: 7500,
-          },
-        ],
-      },
-      mockOfficerUser
-    );
+  it('creates a return using only the selected GRN, actual unit barcodes, and reason', async () => {
+    const payload = {
+      grnId: 'grn-id',
+      reasonCategory: 'DEFECTIVE_DAMAGED' as const,
+      reasonDescription: 'Damage confirmed during intake inspection',
+      items: [{ productId: 'product-id', selectedBarcodes: ['DNS-UNIT-0001'] }],
+    };
+    const created = { id: 'return-id', status: 'PENDING_APPROVAL' };
+    apiPostMock.mockResolvedValue(created);
 
-    await expect(
-      supplierReturnService.approveReturn(unapproved.id, mockOfficerUser)
-    ).rejects.toThrow(/Only Purchasing Manager or Executive Management can approve supplier returns/i);
+    await expect(supplierReturnService.createReturn(payload)).resolves.toEqual(created);
+    expect(apiPostMock).toHaveBeenCalledWith('/purchasing/supplier-returns', payload, {
+      suppressErrorToast: true,
+    });
   });
 
-  it('records Manager approval without creating a browser debit note', async () => {
-    const postDebitNoteSpy = vi.spyOn(apService, 'postSupplierDebitNote');
-
-    const created = await supplierReturnService.createReturn(
-      {
-        supplierId: 'sup-001',
-        supplierName: 'Schneider Electric Lanka (Pvt) Ltd',
-        supplierCode: 'SUP-SCH-001',
-        reasonCategory: 'DEFECTIVE_DAMAGED',
-        reasonDescription: 'Burn marks on terminals upon unboxing',
-        items: [
-          {
-            productId: 'prod-001',
-            productCode: 'DNS-MCB-32A-2P',
-            productName: 'Schneider Acti9 32A Double Pole MCB',
-            returnedQuantity: 4,
-            unitCost: 2800,
-          },
-        ],
-      },
-      mockOfficerUser
+  it('uses the dedicated approval and rejection actions without calling Finance APIs', async () => {
+    apiPostMock.mockResolvedValue({ id: 'return-id', status: 'APPROVED' });
+    await supplierReturnService.approveReturn('return-id');
+    expect(apiPostMock).toHaveBeenNthCalledWith(
+      1,
+      '/purchasing/supplier-returns/return-id/approve',
+      {},
+      { suppressErrorToast: true },
     );
 
-    const approved = await supplierReturnService.approveReturn(created.id, mockManagerUser);
-
-    expect(approved.status).toBe('APPROVED');
-    expect(approved.approvedBy).toBe('usr-mgr-01');
-    expect(approved.linkedDebitNoteNumber).toBeUndefined();
-    expect(postDebitNoteSpy).not.toHaveBeenCalled();
-  });
-
-  it('renders Supplier Returns page with metrics, canonical PageHeader and action to create return', async () => {
-    render(
-      <BrowserRouter>
-        <SupplierReturnsPage />
-      </BrowserRouter>
+    apiPostMock.mockResolvedValue({ id: 'return-id', status: 'REJECTED' });
+    await supplierReturnService.rejectReturn('return-id', 'Supplier confirmed the return is not accepted.');
+    expect(apiPostMock).toHaveBeenNthCalledWith(
+      2,
+      '/purchasing/supplier-returns/return-id/reject',
+      { rejectionReason: 'Supplier confirmed the return is not accepted.' },
+      { suppressErrorToast: true },
     );
-
-    expect(screen.getByText(/Supplier Returns & Vendor RMA/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /new supplier return/i })).toBeInTheDocument();
-    expect(screen.getByText(/Supplier Return Finance Handoff/i)).toBeInTheDocument();
-  });
-
-  it('navigates to create view on New Supplier Return, auto-links PO from GRN, lists products/barcodes, and navigates back to list', async () => {
-    render(
-      <BrowserRouter>
-        <SupplierReturnsPage />
-      </BrowserRouter>
-    );
-
-    // Initial state: only "New Supplier Return" button in actions
-    const newReturnBtn = screen.getByRole('button', { name: /new supplier return/i });
-    fireEvent.click(newReturnBtn);
-
-    // Now in CREATE view
-    expect(screen.getByText(/New Supplier Return/i)).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /back to returns/i })[0]).toBeInTheDocument();
-
-    // Verify GRN and auto-linked PO
-    expect(screen.getByText(/Inward GRN Manifest & Automatic PO Linkage/i)).toBeInTheDocument();
-    expect(screen.getByText(/Purchase Order #/i)).toBeInTheDocument();
-
-    // Verify products and barcodes are listed
-    expect(screen.getByText(/Select Products & Unit Barcodes to Return/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Unit Barcodes/i)[0]).toBeInTheDocument();
-
-    // Click "Back to Returns" button
-    const backBtn = screen.getAllByRole('button', { name: /back to returns/i })[0];
-    fireEvent.click(backBtn);
-
-    // Returns back to registry list view
-    expect(screen.getByText(/Supplier Returns & Vendor RMA/i)).toBeInTheDocument();
-  });
-
-  it('allows selecting between multiple GRNs from the same supplier and searching products by barcode', async () => {
-    render(
-      <BrowserRouter>
-        <SupplierReturnsPage />
-      </BrowserRouter>
-    );
-
-    const newReturnBtn = screen.getByRole('button', { name: /new supplier return/i });
-    fireEvent.click(newReturnBtn);
-
-    // Schneider Electric Lanka has multiple GRNs (GRN-2025-001, GRN-2025-005, GRN-2025-050)
-    expect(screen.getByText(/Schneider Electric Lanka \(Pvt\) Ltd has/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /GRN-2025-005/i })).toBeInTheDocument();
-
-    // Click GRN-2025-005 to switch to it
-    fireEvent.click(screen.getByRole('button', { name: /GRN-2025-005/i }));
-    expect(screen.getAllByText('GRN-2025-005').length).toBeGreaterThan(0);
-
-    // Test searching product by barcode
-    const barcodeInput = screen.getByPlaceholderText(/search product by unit barcode/i);
-    expect(barcodeInput).toBeInTheDocument();
-
-    // Type a specific barcode from GRN-2025-005 (e.g., DNS-DNSMCB32A2)
-    fireEvent.change(barcodeInput, { target: { value: 'DNS-DNSMCB32A2' } });
-
-    // Verify search indicator and filtered product
-    expect(screen.getByText(/Showing products matching barcode/i)).toBeInTheDocument();
-    expect(screen.getByText(/Schneider Acti9 32A Double Pole MCB/i)).toBeInTheDocument();
   });
 });
