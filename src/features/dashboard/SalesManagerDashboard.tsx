@@ -40,7 +40,10 @@ import {
   DashboardLoadingSkeleton,
 } from './components/executive/DashboardStateViews';
 import { ExecutiveHeader } from './components/executive/ExecutiveHeader';
-import { ModernKpiCard } from './components/executive/ModernKpiCard';
+import {
+  formatFullLkrAmount,
+  ModernKpiCard,
+} from './components/executive/ModernKpiCard';
 import { ExecutiveChartCard } from './components/executive/ExecutiveChartCard';
 import { ExecutiveTooltip } from './components/executive/ExecutiveTooltip';
 import {
@@ -156,17 +159,18 @@ export function SalesManagerDashboard() {
       />
 
       {/* Row 1: 4 Modern Commercial KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <ModernKpiCard
           title="Company Net Sales"
           subtitle={`${dashboard.periodLabel} · ${kpis.companyNetSales.attainmentPct.toFixed(1)}% of target`}
-          value={formatCompactLkr(kpis.companyNetSales.value)}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.companyNetSales.value)}
           icon={Target}
           theme="indigo"
           sparklineVariant="area"
           sparklineData={salesTrendSparkline}
           delta={kpis.companyNetSales.delta}
-          secondaryCaption={`Target ${formatCompactLkr(kpis.companyNetSales.target)}`}
+          secondaryCaption={`Target LKR ${formatFullLkrAmount(kpis.companyNetSales.target)}`}
           infoTooltip={`Company-wide B2B invoiced sales plus net Showroom POS revenue (${formatCurrency(kpis.companyNetSales.value)}) against the configured sales target (${formatCurrency(kpis.companyNetSales.target)}).`}
           onClick={() => navigate('/reports/sales')}
         />
@@ -181,7 +185,7 @@ export function SalesManagerDashboard() {
           sparklineVariant="bars"
           sparklineData={collectionsSparkline}
           delta={kpis.approvedCollections.delta}
-          secondaryCaption={`${formatCompactLkr(kpis.approvedCollections.value)} collected`}
+          secondaryCaption={`LKR ${formatFullLkrAmount(kpis.approvedCollections.value)} collected`}
           infoTooltip={`Approved customer receipts and bank-cleared cheques (${formatCurrency(kpis.approvedCollections.value)}) realized as a percentage of invoiced sales.`}
           onClick={() => navigate('/reports/sales/collections')}
         />
@@ -189,7 +193,8 @@ export function SalesManagerDashboard() {
         <ModernKpiCard
           title="Overdue & Open AR"
           subtitle="Unpaid B2B credit exposure"
-          value={formatCompactLkr(kpis.unpaidReceivables.value)}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.unpaidReceivables.value)}
           icon={AlertCircle}
           theme="coral"
           sparklineVariant="softArea"
@@ -202,14 +207,14 @@ export function SalesManagerDashboard() {
             direction: kpis.unpaidReceivables.overdueInvoices > 0 ? 'down' : 'neutral',
             tone: kpis.unpaidReceivables.overdueInvoices > 0 ? 'negative' : 'positive',
           }}
-          secondaryCaption={`${formatCompactLkr(kpis.unpaidReceivables.overdueAmount)} past due`}
+          secondaryCaption={`LKR ${formatFullLkrAmount(kpis.unpaidReceivables.overdueAmount)} past due`}
           infoTooltip={`Total open B2B receivables (${formatCurrency(kpis.unpaidReceivables.value)}), including ${formatCurrency(kpis.unpaidReceivables.overdueAmount)} past credit terms across ${kpis.unpaidReceivables.overdueInvoices} invoice(s).`}
           onClick={() => navigate('/invoices')}
         />
 
         <ModernKpiCard
           title="Territory & Team Health"
-          subtitle={`${kpis.salesForceHealth.activeAreaManagers} Area Mgrs · ${territoriesOnTarget}/${territoryAttainment.length} on target`}
+          subtitle={`${kpis.salesForceHealth.activeAreaManagers} Area Managers · ${territoriesOnTarget}/${territoryAttainment.length} on target`}
           value={String(kpis.salesForceHealth.activeSalesReps)}
           valueSuffix="reps"
           icon={Users}

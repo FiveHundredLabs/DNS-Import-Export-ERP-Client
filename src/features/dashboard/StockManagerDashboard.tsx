@@ -1,6 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { StatCard } from '../../components/common/StatCard';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -23,6 +22,10 @@ import {
   DashboardErrorState,
   DashboardLoadingSkeleton,
 } from './components/executive/DashboardStateViews';
+import {
+  formatFullLkrAmount,
+  ModernKpiCard,
+} from './components/executive/ModernKpiCard';
 
 export function StockManagerDashboard() {
   const { currentUser } = useAuth();
@@ -87,38 +90,81 @@ export function StockManagerDashboard() {
         </Button>
       </div>
 
-      {/* 4 KPI Cards (Fixed Authorized Routes — /approvals/my-approvals & /inventory/damaged-stock) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
+      {/* 4 Modern KPI Cards (Fixed Authorized Routes — /approvals/my-approvals & /inventory/damaged-stock) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <ModernKpiCard
           title="Available Stock"
-          value={`${kpis.availableUnits.toLocaleString()} Units`}
-          subtitle={`${kpis.activeSkusCount} SKUs · ${kpis.reservedUnits} reserved`}
-          variant="indigo"
+          subtitle={`${kpis.activeSkusCount} active SKUs · ${kpis.reservedUnits.toLocaleString()} reserved`}
+          value={kpis.availableUnits.toLocaleString()}
+          valueSuffix="units"
           icon={Package}
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={[
+            stages.available,
+            stages.reserved,
+            stages.dispatch,
+            stages.delivered,
+            stages.sold,
+          ]}
+          secondaryCaption="Main Warehouse good stock"
+          infoTooltip="Total physical units currently available for sale or allocation in the Main Warehouse."
           onClick={() => navigate('/inventory')}
         />
-        <StatCard
+
+        <ModernKpiCard
           title="GRNs for Verification"
-          value={`${kpis.grnsPendingVerificationCount ?? 0} Pending`}
-          subtitle="Click to verify in My Approvals"
-          variant="warning"
+          subtitle="Awaiting Stock Manager sign-off"
+          value={String(kpis.grnsPendingVerificationCount ?? 0)}
+          valueSuffix="pending"
           icon={FileCheck2}
+          theme="amber"
+          sparklineVariant="bars"
+          sparklineData={pendingGrnVerifications.map((grn) => grn.totalUnits)}
+          trend={{
+            text:
+              (kpis.grnsPendingVerificationCount ?? 0) > 0
+                ? 'Review in My Approvals'
+                : 'Queue clear',
+            direction: (kpis.grnsPendingVerificationCount ?? 0) > 0 ? 'up' : 'neutral',
+            tone: (kpis.grnsPendingVerificationCount ?? 0) > 0 ? 'warning' : 'positive',
+          }}
+          infoTooltip="Submitted Goods Received Notes waiting for Stock Manager verification."
           onClick={() => navigate('/approvals/my-approvals')}
         />
-        <StatCard
-          title="DN Rejections & Cancels"
-          value={`${kpis.dnRejectionsOrCancellationsCount ?? 0} Requests`}
+
+        <ModernKpiCard
+          title="Delivery Rejections & Cancels"
           subtitle="Awaiting Stock Manager decision"
-          variant="danger"
+          value={String(kpis.dnRejectionsOrCancellationsCount ?? 0)}
+          valueSuffix="requests"
           icon={AlertCircle}
+          theme="coral"
+          sparklineVariant="softArea"
+          sparklineData={pendingDeliveryDecisions.map((dn) => dn.affectedUnits)}
+          trend={{
+            text:
+              (kpis.dnRejectionsOrCancellationsCount ?? 0) > 0
+                ? 'Requires stock review'
+                : 'No open requests',
+            direction: (kpis.dnRejectionsOrCancellationsCount ?? 0) > 0 ? 'up' : 'neutral',
+            tone: (kpis.dnRejectionsOrCancellationsCount ?? 0) > 0 ? 'negative' : 'positive',
+          }}
+          infoTooltip="Customer delivery rejections and delivery note cancellations awaiting Stock Manager confirmation."
           onClick={() => navigate('/approvals/my-approvals')}
         />
-        <StatCard
-          title="Damaged Valuation"
-          value={formatCurrency(kpis.damagedStockValuation ?? 0)}
-          subtitle={`${kpis.damagedUnitsCount ?? 0} units in Quarantine`}
-          variant="blue"
+
+        <ModernKpiCard
+          title="Damaged Stock Valuation"
+          subtitle={`${(kpis.damagedUnitsCount ?? 0).toLocaleString()} units in Quarantine`}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.damagedStockValuation ?? 0)}
           icon={DollarSign}
+          theme="rose"
+          sparklineVariant="dottedArea"
+          sparklineData={damagedStockWatch.map((item) => item.estimatedValue)}
+          secondaryCaption={`${damagedStockWatch.length} product line${damagedStockWatch.length === 1 ? '' : 's'} tracked`}
+          infoTooltip={`Estimated value (${formatCurrency(kpis.damagedStockValuation ?? 0)}) of damaged units awaiting recovery, scrap-off, or supplier return.`}
           onClick={() => navigate('/inventory/damaged-stock')}
         />
       </div>

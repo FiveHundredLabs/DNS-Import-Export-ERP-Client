@@ -23,6 +23,10 @@ import {
   DashboardErrorState,
   DashboardLoadingSkeleton,
 } from '../dashboard/components/executive/DashboardStateViews';
+import {
+  formatFullLkrAmount,
+  ModernKpiCard,
+} from '../dashboard/components/executive/ModernKpiCard';
 
 export function PurchasingDashboard() {
   const navigate = useNavigate();
@@ -95,31 +99,46 @@ export function PurchasingDashboard() {
         </div>
       </div>
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-slate-200 shadow-2xs">
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Total Procurement Value
-                </p>
-                <p className="text-2xl font-bold text-slate-900 mt-1 font-mono tabular-nums">
-                  {formatCurrency(kpis.totalProcurementValue)}
-                </p>
-              </div>
-              <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center shrink-0">
-                <TrendingUp className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-3">
-              Across <span className="font-semibold text-slate-700">{kpis.totalPoCount}</span> active purchase orders
-            </p>
-          </CardContent>
-        </Card>
+      {/* Modern KPI Cards Grid (Role-Aware: Purchasing Manager vs Purchasing Officer) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <ModernKpiCard
+          title="Total Procurement Value"
+          subtitle={`Across ${kpis.totalPoCount} active purchase orders`}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.totalProcurementValue)}
+          icon={TrendingUp}
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={recentPurchaseOrders.map((po) => po.grandTotal)}
+          secondaryCaption={`${kpis.totalPoCount} active POs`}
+          infoTooltip={`Total procurement commitment value (${formatCurrency(kpis.totalProcurementValue)}) across ${kpis.totalPoCount} active purchase orders.`}
+          onClick={() => navigate('/purchasing/orders')}
+        />
 
-        <Card
-          className="border-slate-200 shadow-2xs hover:border-amber-300 transition-all cursor-pointer"
+        <ModernKpiCard
+          title={kpis.pendingActionLabel}
+          subtitle={kpis.pendingActionSubtext}
+          value={String(kpis.pendingActionCount)}
+          valueSuffix="orders"
+          icon={Clock}
+          theme="coral"
+          sparklineVariant="softArea"
+          sparklineData={actionQueue.map((po) => po.grandTotal)}
+          trend={{
+            text:
+              kpis.pendingActionCount > 0
+                ? isPurchasingManager
+                  ? 'Awaiting verification'
+                  : 'Needs follow-up'
+                : 'Queue clear',
+            direction: kpis.pendingActionCount > 0 ? 'up' : 'neutral',
+            tone: kpis.pendingActionCount > 0 ? 'warning' : 'positive',
+          }}
+          infoTooltip={
+            isPurchasingManager
+              ? 'Purchase Orders currently awaiting Purchasing Manager verification before executive approval.'
+              : 'Draft or pending Purchase Orders requiring preparation or submission tracking.'
+          }
           onClick={() =>
             navigate(
               isPurchasingManager
@@ -127,74 +146,40 @@ export function PurchasingDashboard() {
                 : '/purchasing/orders',
             )
           }
-        >
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">
-                  {kpis.pendingActionLabel}
-                </p>
-                <p className="text-2xl font-bold text-amber-900 mt-1 font-mono tabular-nums">
-                  {kpis.pendingActionCount}
-                </p>
-              </div>
-              <div className="h-10 w-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                <Clock className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-3">
-              {kpis.pendingActionSubtext}
-            </p>
-          </CardContent>
-        </Card>
+        />
 
-        <Card
-          className="border-slate-200 shadow-2xs hover:border-emerald-300 transition-all cursor-pointer"
+        <ModernKpiCard
+          title="Approved & Ready for GRN"
+          subtitle="Orders cleared for warehouse intake"
+          value={String(kpis.approvedReadyForGrnCount)}
+          valueSuffix="orders"
+          icon={CheckCircle2}
+          theme="amber"
+          sparklineVariant="bars"
+          sparklineData={[
+            kpis.totalPoCount,
+            kpis.approvedReadyForGrnCount,
+            kpis.partiallyReceivedCount,
+            kpis.totalGrnsCount,
+          ]}
+          secondaryCaption={`${kpis.partiallyReceivedCount} partially received`}
+          infoTooltip="Approved and issued Purchase Orders ready for Goods Received Note intake at the Main Warehouse."
           onClick={() => navigate('/purchasing/orders')}
-        >
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-                  Approved &amp; Ready for GRN
-                </p>
-                <p className="text-2xl font-bold text-emerald-900 mt-1 font-mono tabular-nums">
-                  {kpis.approvedReadyForGrnCount}
-                </p>
-              </div>
-              <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-3">
-              <span className="font-semibold text-slate-700">{kpis.partiallyReceivedCount}</span> partially received
-            </p>
-          </CardContent>
-        </Card>
+        />
 
-        <Card
-          className="border-slate-200 shadow-2xs hover:border-primary/40 transition-all cursor-pointer"
+        <ModernKpiCard
+          title="Active Suppliers"
+          subtitle={`${kpis.totalGrnsCount} Goods Received Notes on file`}
+          value={String(kpis.activeSuppliersCount)}
+          valueSuffix="suppliers"
+          icon={Store}
+          theme="rose"
+          sparklineVariant="dottedArea"
+          sparklineData={keySuppliers.map((supplier) => supplier.poCount)}
+          secondaryCaption={`${keySuppliers.length} key suppliers`}
+          infoTooltip="Approved active suppliers registered in Supplier Management along with total GRNs recorded."
           onClick={() => navigate('/purchasing/suppliers')}
-        >
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                  Active Suppliers
-                </p>
-                <p className="text-2xl font-bold text-slate-900 mt-1 font-mono tabular-nums">
-                  {kpis.activeSuppliersCount}
-                </p>
-              </div>
-              <div className="h-10 w-10 rounded-xl bg-primary-light text-primary flex items-center justify-center shrink-0">
-                <Store className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-3">
-              <span className="font-semibold text-slate-700">{kpis.totalGrnsCount}</span> Goods Received Notes on file
-            </p>
-          </CardContent>
-        </Card>
+        />
       </div>
 
       {/* Quick Navigation Cards — Strictly Authorized Routes */}
