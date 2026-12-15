@@ -90,9 +90,9 @@ export function DeliveryNoteListPage() {
                 {result.data.map((note) => (
                   <tr key={note.id} className="cursor-pointer hover:bg-slate-50" onClick={() => navigate(`/inventory/delivery-notes/${note.id}`)}>
                     <td className="px-4 py-3 font-mono font-semibold text-slate-900">{note.deliveryNoteNumber}</td>
-                    <td className="px-4 py-3"><div className="font-medium text-slate-800">{note.order?.orderNumber ?? 'â€”'}</div><div className="text-xs text-slate-500">{note.order?.customer?.companyName ?? 'â€”'}</div></td>
+                    <td className="px-4 py-3"><div className="font-medium text-slate-800">{note.order?.orderNumber ?? '—'}</div><div className="text-xs text-slate-500">{note.order?.customer?.companyName ?? '—'}</div></td>
                     <td className="px-4 py-3 text-slate-700">{note.deliveryPerson}<div className="text-xs text-slate-500">{note.vehicleNumber || 'No vehicle recorded'}</div></td>
-                    <td className="px-4 py-3 tabular-nums">{note._count?.deliveryNoteUnits ?? 'â€”'}</td>
+                    <td className="px-4 py-3 tabular-nums">{note._count?.deliveryNoteUnits ?? '—'}</td>
                     <td className="px-4 py-3 text-slate-600">{formatDate(note.createdAt)}</td>
                     <td className="px-4 py-3"><Badge variant={statusVariant(note.status)}>{note.status.replace(/_/g, ' ')}</Badge></td>
                     <td className="px-4 py-3 text-right"><Link className="text-primary hover:underline" to={`/inventory/delivery-notes/${note.id}`} onClick={(event) => event.stopPropagation()}>View</Link></td>
