@@ -1,10 +1,9 @@
-import { apiPost, extractErrorMessage } from '../../api/client';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { extractErrorMessage } from '../../api/client';
 import { useAuth } from '../../hooks/useAuth';
 import { supplierReturnService } from '../../services/SupplierReturnService';
 import { SupplierReturn, SupplierReturnStatus, SupplierReturnReason } from '../../types/purchasing';
-import { Supplier } from '../finance/api/types';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -12,16 +11,16 @@ import { ConfirmButton } from '../../components/ui/confirm-button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import { apService } from '../finance/services/apService';
+import { grnsApi } from '../../api/grns/grns.api';
+import type { GrnUnitApiRecord } from '../../api/grns/grns.types';
+import type { GRN } from '../../types/inventory';
 import { cn } from '../../utils/cn';
 import {
   RotateCcw,
   CheckCircle2,
   AlertTriangle,
   Plus,
-  ExternalLink,
   ShieldCheck,
-  Building2,
   FileText,
   Boxes,
   ArrowLeft,
@@ -29,7 +28,6 @@ import {
   Barcode,
   Check,
   Layers,
-  Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -52,62 +50,99 @@ export interface GRNReturnProductLine {
   allBarcodes: BarcodeUnit[];
 }
 
+interface ReturnSupplierSummary {
+  id: string;
+  name: string;
+  code: string;
+  email: string;
+  phone: string;
+  address: string;
+  status: 'ACTIVE';
+}
+
 export function SupplierReturnsPage() {
   const navigate = useNavigate();
-  const { currentUser, role } = useAuth();
-  const isPurchasingRole = role === 'PURCHASING_OFFICER' || role === 'PURCHASING_MANAGER';
-
+  const { currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<'REGISTRY' | 'CREATE'>('REGISTRY');
   const [returns, setReturns] = useState<SupplierReturn[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<SupplierReturnStatus | 'ALL'>('ALL');
+  const [returnPage, setReturnPage] = useState(1);
+  const [returnPageCount, setReturnPageCount] = useState(1);
+  const [returnTotal, setReturnTotal] = useState(0);
+  const [availableGRNs, setAvailableGRNs] = useState<GRN[]>([]);
+  const [grnLoading, setGrnLoading] = useState(false);
+  const [grnLoadError, setGrnLoadError] = useState<string | null>(null);
+  const [unitsLoading, setUnitsLoading] = useState(false);
+  const [selectedReturn, setSelectedReturn] = useState<SupplierReturn | null>(null);
+  const [returnDetailsLoading, setReturnDetailsLoading] = useState(false);
+  const grnSelectionRequest = useRef(0);
 
   // Form State for New Supplier Return
   const [selectedSupplierFilter, setSelectedSupplierFilter] = useState<string>('ALL');
   const [selectedGRNId, setSelectedGRNId] = useState<string>('');
   const [selectedPoNumber, setSelectedPoNumber] = useState<string>('');
-  const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
+  const [selectedSupplier, setSelectedSupplier] = useState<ReturnSupplierSummary | null>(null);
   const [reasonCategory, setReasonCategory] = useState<SupplierReturnReason>('DEFECTIVE_DAMAGED');
   const [reasonDescription, setReasonDescription] = useState<string>(
-    'Defective or damaged items returned to supplier for credit debit note'
+    'Defective or damaged items returned to the supplier'
   );
-  const [warehouseId, setWarehouseId] = useState<string>('WH-MAIN');
   const [productLines, setProductLines] = useState<GRNReturnProductLine[]>([]);
   const [barcodeSearchQuery, setBarcodeSearchQuery] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
 
-  const canApprove =
-    currentUser.role === 'DIRECTOR' ||
-    currentUser.role === 'MANAGER';
+  const canApprove = ['DIRECTOR', 'MANAGER', 'PURCHASING_MANAGER'].includes(currentUser.role);
+
+  const loadAvailableGRNs = useCallback(async () => {
+    setGrnLoading(true);
+    setGrnLoadError(null);
+    try {
+      const result = await grnsApi.list({ page: 1, limit: 100, statuses: 'SUBMITTED,APPROVED,COSTED,PRICED' });
+      setAvailableGRNs(result.data);
+    } catch (error) {
+      setGrnLoadError(error instanceof Error ? error.message : 'Could not load eligible GRNs.');
+    } finally {
+      setGrnLoading(false);
+    }
+  }, []);
 
   const loadReturns = async () => {
     try {
       setLoading(true);
-      const data = await supplierReturnService.getReturns();
-      setReturns(data);
+      setLoadError(null);
+      const result = await supplierReturnService.getReturns({
+        page: returnPage,
+        limit: 20,
+        search: searchQuery,
+        status: statusFilter === 'ALL' ? undefined : statusFilter,
+      });
+      setReturns(result.data);
+      setReturnTotal(result.meta.total);
+      setReturnPageCount(Math.max(1, Math.ceil(result.meta.total / Math.max(1, result.meta.pageSize))));
     } catch (err) {
-      console.error('Failed to load supplier returns:', err);
+      setLoadError(err instanceof Error ? err.message : 'Could not load supplier returns.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadReturns();
-  }, []);
+    const timer = window.setTimeout(() => void loadReturns(), searchQuery ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [returnPage, searchQuery, statusFilter]);
 
-  // Available GRNs from AP/Inventory registry
-  const availableGRNs = useMemo(() => {
-    return apService.getAvailableGRNs();
-  }, []);
+  useEffect(() => {
+    void loadAvailableGRNs();
+  }, [loadAvailableGRNs]);
 
   // Distinct suppliers extracted from available GRNs with their GRN count
   const suppliers = useMemo(() => {
     const map = new Map<string, { id: string; name: string; grnCount: number }>();
     availableGRNs.forEach((g) => {
-      const id = g.supplierId || 'sup-001';
-      const name = g.supplierName || 'Primary Supplier';
+      const id = g.supplierId;
+      const name = g.supplierName;
       const existing = map.get(id);
       if (existing) {
         existing.grnCount++;
@@ -133,55 +168,9 @@ export function SupplierReturnsPage() {
     );
   }, [availableGRNs, selectedSupplier, selectedSupplierFilter]);
 
-  // Helper to construct barcode units for a GRN line item
-  const buildBarcodesForItem = (item: any, grnNumber: string): BarcodeUnit[] => {
-    const cleanSku = (item.skuSnapshot || 'ITEM')
-      .replace(/[^A-Za-z0-9]/g, '')
-      .toUpperCase()
-      .slice(0, 10);
-    const grnSuffix = (grnNumber || 'GRN')
-      .replace(/[^A-Za-z0-9]/g, '')
-      .slice(-4)
-      .toUpperCase() || 'WH1';
-    const damagedQty = item.damagedQuantity || 0;
-    const goodQty = Math.max(0, item.receivedQuantity - damagedQty);
-
-    const units: BarcodeUnit[] = [];
-
-    // Use existing unitRecords if available on the item
-    if (item.unitRecords && item.unitRecords.length > 0) {
-      item.unitRecords.forEach((r: any, idx: number) => {
-        units.push({
-          barcode: r.unitBarcode,
-          serialNumber: r.serialNumber,
-          isDamaged: idx >= goodQty || (damagedQty > 0 && idx < damagedQty),
-          unitIndex: r.unitIndex || idx + 1,
-        });
-      });
-      return units;
-    }
-
-    // Otherwise generate standard unit barcodes
-    for (let i = 1; i <= item.receivedQuantity; i++) {
-      const seq = String(i).padStart(3, '0');
-      const barcode = `DNS-${cleanSku}-${grnSuffix}-${seq}`;
-      const serialNumber = item.serialNumbers && item.serialNumbers[i - 1]
-        ? item.serialNumbers[i - 1]
-        : undefined;
-      const isDamaged = i <= damagedQty;
-      units.push({
-        barcode,
-        serialNumber,
-        isDamaged,
-        unitIndex: i,
-      });
-    }
-
-    return units;
-  };
-
-  // Handle selecting a GRN: Automatically populates PO, Supplier, Warehouse, and Products
-  const handleGRNSelect = (grnId: string) => {
+  // Handle selecting a GRN: load actual persisted unit identifiers for its products.
+  const handleGRNSelect = async (grnId: string) => {
+    const requestId = ++grnSelectionRequest.current;
     setSelectedGRNId(grnId);
     const grn = availableGRNs.find((g) => g.id === grnId);
     if (!grn) {
@@ -191,54 +180,63 @@ export function SupplierReturnsPage() {
       return;
     }
 
-    // Auto-select PO from the GRN
-    const autoPoNumber = grn.purchaseOrderNumber || (grn as any).poNumber || 'PO-2025-001';
-    setSelectedPoNumber(autoPoNumber);
-
-    // Auto-select Supplier from the GRN
+    setUnitsLoading(true);
+    setProductLines([]);
+    setSelectedPoNumber(grn.purchaseOrderNumber || grn.poNumber || '');
     setSelectedSupplier({
-      id: grn.supplierId || 'sup-001',
-      name: grn.supplierName || 'Primary Supplier',
-      code: (grn as any).supplierCode || 'SUP-001',
+      id: grn.supplierId,
+      name: grn.supplierName,
+      code: '',
       email: '',
       phone: '',
-      address: (grn as any).supplierAddress || '',
+      address: grn.supplierAddress || '',
       status: 'ACTIVE',
-    } as any);
-
-    if (grn.supplierId) {
-      setSelectedSupplierFilter(grn.supplierId);
-    }
-
-    // Auto-select Warehouse
-    if (grn.warehouseId) {
-      setWarehouseId(grn.warehouseId);
-    }
-
-    // Populate all products from this GRN with unit barcodes
-    const lines: GRNReturnProductLine[] = (grn.items || []).map((item) => {
-      const barcodes = buildBarcodesForItem(item, grn.grnNumber || grn.id);
-      const damagedQty = item.damagedQuantity || 0;
-
-      // Auto-preselect damaged barcodes if present
-      const preselectedBarcodes = barcodes
-        .filter((b) => b.isDamaged)
-        .map((b) => b.barcode);
-
-      return {
-        productId: item.productId,
-        productCode: item.skuSnapshot || 'DNS-SKU',
-        productName: item.productNameSnapshot || 'Product',
-        receivedQuantity: item.receivedQuantity || 1,
-        damagedQuantity: damagedQty,
-        unitCost: item.unitCostSnapshot || 2800,
-        reason: damagedQty > 0 ? 'Transit/intake damage recorded on GRN inspection' : '',
-        selectedBarcodes: preselectedBarcodes,
-        allBarcodes: barcodes,
-      };
     });
 
-    setProductLines(lines);
+    setSelectedSupplierFilter(grn.supplierId);
+    try {
+      const firstPage = await grnsApi.getUnits(grnId, { page: 1, pageSize: 200 });
+      const unitRows = [...firstPage.data];
+      const totalPages = Math.ceil(firstPage.meta.total / Math.max(1, firstPage.meta.pageSize));
+      for (let page = 2; page <= totalPages; page += 1) {
+        const nextPage = await grnsApi.getUnits(grnId, { page, pageSize: 200 });
+        unitRows.push(...nextPage.data);
+      }
+      if (requestId !== grnSelectionRequest.current) return;
+      const unitsByProduct = new Map<string, GrnUnitApiRecord[]>();
+      unitRows.forEach((unit) => {
+        const rows = unitsByProduct.get(unit.productId) ?? [];
+        rows.push(unit);
+        unitsByProduct.set(unit.productId, rows);
+      });
+      const lines: GRNReturnProductLine[] = grn.items.map((item) => {
+        const barcodes = (unitsByProduct.get(item.productId) ?? []).map((unit, index) => ({
+          barcode: unit.barcode,
+          serialNumber: unit.serialNumber || undefined,
+          isDamaged: unit.isDamaged,
+          unitIndex: index + 1,
+        }));
+        const damagedQuantity = item.damagedQuantity || 0;
+        return {
+          productId: item.productId,
+          productCode: item.skuSnapshot,
+          productName: item.productNameSnapshot,
+          receivedQuantity: item.receivedQuantity,
+          damagedQuantity,
+          unitCost: item.unitCostSnapshot,
+          reason: '',
+          selectedBarcodes: [],
+          allBarcodes: barcodes,
+        };
+      });
+      setProductLines(lines);
+    } catch (error) {
+      if (requestId === grnSelectionRequest.current) {
+        toast.error(error instanceof Error ? error.message : 'Could not load the GRN unit barcodes.');
+      }
+    } finally {
+      if (requestId === grnSelectionRequest.current) setUnitsLoading(false);
+    }
   };
 
   // Handle Supplier filter change
@@ -342,44 +340,6 @@ export function SupplierReturnsPage() {
     });
   }, [productLines, barcodeSearchQuery]);
 
-  // Check if searched barcode belongs to another GRN
-  const otherGRNMatch = useMemo(() => {
-    const q = barcodeSearchQuery.trim().toLowerCase();
-    if (!q || q.length < 3) return null;
-
-    // Check if matched in active GRN
-    const inCurrent = productLines.some((p) =>
-      p.allBarcodes.some(
-        (b) =>
-          b.barcode.toLowerCase().includes(q) ||
-          (b.serialNumber && b.serialNumber.toLowerCase().includes(q))
-      )
-    );
-    if (inCurrent) return null;
-
-    // Search across other available GRNs
-    for (const otherGRN of availableGRNs) {
-      if (otherGRN.id === selectedGRNId) continue;
-      for (const item of otherGRN.items || []) {
-        const barcodes = buildBarcodesForItem(item, otherGRN.grnNumber || otherGRN.id);
-        const match = barcodes.find(
-          (b) =>
-            b.barcode.toLowerCase().includes(q) ||
-            (b.serialNumber && b.serialNumber.toLowerCase().includes(q))
-        );
-        if (match) {
-          return {
-            grn: otherGRN,
-            productName: item.productNameSnapshot,
-            barcode: match.barcode,
-            serialNumber: match.serialNumber,
-          };
-        }
-      }
-    }
-    return null;
-  }, [barcodeSearchQuery, productLines, availableGRNs, selectedGRNId]);
-
   // Handle Enter on Barcode Search: auto-selects barcode
   const handleBarcodeSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
@@ -405,13 +365,7 @@ export function SupplierReturnsPage() {
         }
       }
 
-      if (otherGRNMatch) {
-        toast.info(
-          `Barcode found in ${otherGRNMatch.grn.grnNumber}. Click "Switch to ${otherGRNMatch.grn.grnNumber}" to select it.`
-        );
-      } else {
-        toast.error(`Barcode "${barcodeSearchQuery}" not found in current GRN.`);
-      }
+      toast.error(`Barcode "${barcodeSearchQuery}" is not an actual unit in the selected GRN.`);
     }
   };
 
@@ -447,44 +401,20 @@ export function SupplierReturnsPage() {
       setSubmitting(true);
       const grn = availableGRNs.find((g) => g.id === selectedGRNId);
 
-      const items = activeReturnLines.map((l) => {
-        const selectedUnits = l.allBarcodes.filter((b) => l.selectedBarcodes.includes(b.barcode));
-        const serials = selectedUnits.map((u) => u.serialNumber).filter(Boolean) as string[];
-
-        return {
-          productId: l.productId,
-          productCode: l.productCode,
-          productName: l.productName,
-          returnedQuantity: l.selectedBarcodes.length,
-          unitCost: l.unitCost,
-          reason: l.reason || reasonDescription.trim(),
-          barcode: l.selectedBarcodes[0],
-          selectedBarcodes: l.selectedBarcodes,
-          serialNumbers: serials,
-        };
+      const ret = await supplierReturnService.createReturn({
+        grnId: selectedGRNId,
+        reasonCategory,
+        reasonDescription: reasonDescription.trim(),
+        items: activeReturnLines.map((line) => ({
+          productId: line.productId,
+          selectedBarcodes: [...line.selectedBarcodes],
+          reason: line.reason || undefined,
+        })),
+        autoApprove,
       });
 
-      const ret = await supplierReturnService.createReturn(
-        {
-          supplierId: selectedSupplier?.id || grn?.supplierId || 'sup-001',
-          supplierName: selectedSupplier?.name || grn?.supplierName || 'Supplier',
-          supplierCode: selectedSupplier?.code || (grn as any)?.supplierCode,
-          originalPoNumber: selectedPoNumber || grn?.purchaseOrderNumber || (grn as any)?.poNumber,
-          grnId: selectedGRNId,
-          grnNumber: grn?.grnNumber || selectedGRNId,
-          reasonCategory,
-          reasonDescription: reasonDescription.trim(),
-          warehouseId,
-          items,
-          autoApprove,
-        },
-        currentUser
-      );
-
       if (ret.status === 'APPROVED') {
-        toast.success(
-          `Supplier Return ${ret.returnNumber} approved. Verify the Finance handoff after dispatch.`
-        );
+        toast.success(`Supplier Return ${ret.returnNumber} approved.`);
       } else {
         toast.success(
           `Supplier Return ${ret.returnNumber} submitted for Purchasing Manager approval.`
@@ -498,7 +428,7 @@ export function SupplierReturnsPage() {
       setSelectedPoNumber('');
       setSelectedSupplier(null);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to create supplier return');
+      toast.error(extractErrorMessage(err, 'Failed to create supplier return'));
     } finally {
       setSubmitting(false);
     }
@@ -506,51 +436,37 @@ export function SupplierReturnsPage() {
 
   const handleApproveReturn = async (returnId: string) => {
     try {
-      const updated = await supplierReturnService.approveReturn(returnId, currentUser);
-      toast.success(
-        `Supplier Return ${updated.returnNumber} approved. Verify the Finance handoff after dispatch.`
-      );
+      const updated = await supplierReturnService.approveReturn(returnId);
+      toast.success(`Supplier Return ${updated.returnNumber} approved.`);
       await loadReturns();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to approve return');
+      toast.error(extractErrorMessage(err, 'Failed to approve return'));
     }
   };
 
-  const [financeMatches, setFinanceMatches] = useState<Record<string, Array<{
-    id: string; returnNumber: string; noteNumber: string; financeStatus: string;
-  }>>>({});
-  const [checkingFinance, setCheckingFinance] = useState<string | null>(null);
-
-  const checkFinanceHandoff = async (record: SupplierReturn) => {
-    setCheckingFinance(record.id);
+  const handleRejectReturn = async (returnId: string) => {
+    const rejectionReason = window.prompt('Enter a reason for rejecting this supplier return:')?.trim();
+    if (!rejectionReason) return;
     try {
-      const barcodes = [...new Set(record.items.flatMap((item) => item.selectedBarcodes ?? (item.barcode ? [item.barcode] : [])))];
-      const matches = await apiPost<Array<{
-        id: string; returnNumber: string; noteNumber: string; financeStatus: string;
-      }>>('/purchasing/supplier-return-finance/lookup', {
-        supplierId: record.supplierId, grnId: record.grnId, barcodes,
-      }, { suppressErrorToast: true });
-      setFinanceMatches((previous) => ({ ...previous, [record.id]: matches }));
+      const updated = await supplierReturnService.rejectReturn(returnId, rejectionReason);
+      toast.success(`Supplier Return ${updated.returnNumber} rejected.`);
+      await loadReturns();
     } catch (error) {
-      toast.error(extractErrorMessage(error) || 'Could not verify the dispatched return.');
-    } finally {
-      setCheckingFinance(null);
+      toast.error(extractErrorMessage(error, 'Failed to reject supplier return'));
     }
   };
 
-  const filteredReturns = useMemo(() => {
-    return returns.filter((r) => {
-      const matchSearch =
-        searchQuery === '' ||
-        r.returnNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.supplierName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (r.linkedDebitNoteNumber &&
-          r.linkedDebitNoteNumber.toLowerCase().includes(searchQuery.toLowerCase()));
-
-      const matchStatus = statusFilter === 'ALL' || r.status === statusFilter;
-      return matchSearch && matchStatus;
-    });
-  }, [returns, searchQuery, statusFilter]);
+  const handleViewReturn = async (id: string) => {
+    setReturnDetailsLoading(true);
+    setSelectedReturn(null);
+    try {
+      setSelectedReturn(await supplierReturnService.getReturnById(id));
+    } catch (error) {
+      toast.error(extractErrorMessage(error, 'Could not load supplier return details'));
+    } finally {
+      setReturnDetailsLoading(false);
+    }
+  };
 
   const selectedGRN = availableGRNs.find((g) => g.id === selectedGRNId);
 
@@ -603,33 +519,6 @@ export function SupplierReturnsPage() {
           )
         }
       />
-
-      {/* Integration Banner (BR-08) */}
-      <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-blue-900 shadow-2xs">
-        <div className="flex items-start gap-2.5">
-          <ShieldCheck className="h-5 w-5 text-blue-700 shrink-0 mt-0.5" />
-          <div>
-            <h3 className="font-bold text-blue-950 uppercase tracking-wide">
-              Supplier Return Finance Handoff
-            </h3>
-            <p className="text-blue-800 leading-relaxed mt-0.5">
-              Finance reviews the debit note generated when the physical return is recorded in Damaged Stock. Verify the handoff using the same GRN and scanned barcodes.
-            </p>
-          </div>
-        </div>
-        {!isPurchasingRole && (
-          <Link to="/finance/ap/debit-notes" className="shrink-0">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs font-semibold bg-white text-blue-800 border-blue-300 hover:bg-blue-100 gap-1"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>Open Finance Debit Notes</span>
-            </Button>
-          </Link>
-        )}
-      </div>
 
       {activeTab === 'CREATE' ? (
         /* ───────────────────────────────────────────────────────────────────────── */
@@ -688,7 +577,7 @@ export function SupplierReturnsPage() {
                   >
                     <option value="">-- Choose a GRN to return products from --</option>
                     {displayedGRNs.map((g) => {
-                      const po = g.purchaseOrderNumber || (g as any).poNumber || 'N/A';
+                      const po = g.purchaseOrderNumber || g.poNumber || 'N/A';
                       const damagedTotal = (g.items || []).reduce(
                         (acc, it) => acc + (it.damagedQuantity || 0),
                         0
@@ -700,6 +589,15 @@ export function SupplierReturnsPage() {
                       );
                     })}
                   </select>
+                  {grnLoading && <p className="mt-1 text-[11px] text-slate-500">Loading eligible GRNs…</p>}
+                  {grnLoadError && (
+                    <div className="mt-1 flex items-center gap-2 text-[11px] text-rose-700">
+                      <span>{grnLoadError}</span>
+                      <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void loadAvailableGRNs()}>
+                        Retry
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -718,7 +616,7 @@ export function SupplierReturnsPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     {currentSupplierGRNs.map((g) => {
                       const isActive = g.id === selectedGRNId;
-                      const po = g.purchaseOrderNumber || (g as any).poNumber || 'N/A';
+                      const po = g.purchaseOrderNumber || g.poNumber || 'N/A';
                       const damagedCount = (g.items || []).reduce(
                         (acc, it) => acc + (it.damagedQuantity || 0),
                         0
@@ -770,7 +668,7 @@ export function SupplierReturnsPage() {
                       Linked GRN
                     </p>
                     <div className="text-xs font-mono font-bold text-primary mt-1 flex items-center gap-1.5">
-                      {selectedGRN.grnNumber || selectedGRN.id}
+                          {selectedGRN.grnNumber}
                       <Badge variant="outline" className="text-[9px] bg-white text-emerald-700 border-emerald-300">
                         Intake Verified
                       </Badge>
@@ -798,10 +696,10 @@ export function SupplierReturnsPage() {
 
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                     <p className="text-[10.5px] uppercase font-bold text-slate-500 tracking-wider">
-                      Quarantine Bay / Warehouse
+                      GRN Status
                     </p>
                     <p className="text-xs font-mono font-semibold text-slate-800 mt-1">
-                      {warehouseId} (Quarantine)
+                      {selectedGRN.status}
                     </p>
                   </div>
                 </div>
@@ -896,27 +794,7 @@ export function SupplierReturnsPage() {
                     </div>
                   )}
 
-                  {otherGRNMatch && (
-                    <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-indigo-900">
-                      <div className="flex items-center gap-2">
-                        <Sparkles className="h-4 w-4 text-indigo-600 shrink-0" />
-                        <span>
-                          Barcode <strong className="font-mono font-bold">{otherGRNMatch.barcode}</strong> ({otherGRNMatch.productName}) was found in <strong className="font-mono">{otherGRNMatch.grn.grnNumber}</strong> (PO: {otherGRNMatch.grn.purchaseOrderNumber || (otherGRNMatch.grn as any).poNumber}).
-                        </span>
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => {
-                          handleGRNSelect(otherGRNMatch.grn.id);
-                          toast.success(`Switched to ${otherGRNMatch.grn.grnNumber} for barcode ${otherGRNMatch.barcode}`);
-                        }}
-                        className="h-7 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shrink-0"
-                      >
-                        Switch to {otherGRNMatch.grn.grnNumber}
-                      </Button>
-                    </div>
-                  )}
+
                 </div>
               )}
 
@@ -928,6 +806,8 @@ export function SupplierReturnsPage() {
                     Select a Goods Received Note above to inspect its incoming products and unit barcodes.
                   </p>
                 </div>
+              ) : unitsLoading ? (
+                <div className="p-8 text-center text-xs text-slate-500">Loading actual unit barcodes from the GRN…</div>
               ) : searchedProductLines.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-400 space-y-2">
                   <Barcode className="h-8 w-8 text-slate-300 mx-auto mb-2" />
@@ -1139,17 +1019,15 @@ export function SupplierReturnsPage() {
             </CardContent>
           </Card>
 
-          {/* 3. RETURN SUMMARY & DOUBLE-ENTRY IMPACT */}
+          {/* 3. RETURN SUMMARY */}
           <Card className="shadow-2xs border-slate-200 bg-slate-50/70">
             <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                  <span className="text-xs font-bold text-slate-800">
-                    Finance review
-                  </span>
+                  <span className="text-xs font-bold text-slate-800">Return summary</span>
                 </div>
-                <p className="text-xs text-slate-600">A debit note becomes available after the physical return is recorded.</p>
+                <p className="text-xs text-slate-600">The recorded value is based on the selected GRN unit costs.</p>
               </div>
 
               <div className="flex items-center gap-4 self-end sm:self-auto border-t sm:border-t-0 pt-3 sm:pt-0">
@@ -1215,16 +1093,19 @@ export function SupplierReturnsPage() {
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
               <Input
-                placeholder="Search by Return #, Supplier, Debit Note #, or Barcode..."
+                placeholder="Search by Return #, Supplier, Product, or Barcode..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => { setSearchQuery(e.target.value); setReturnPage(1); }}
                 className="pl-9 h-9 text-xs"
               />
             </div>
             <div className="flex items-center gap-2">
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as any)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value as SupplierReturnStatus | 'ALL');
+                  setReturnPage(1);
+                }}
                 className="text-xs h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-700"
               >
                 <option value="ALL">All Statuses</option>
@@ -1239,7 +1120,12 @@ export function SupplierReturnsPage() {
           <Card className="shadow-2xs overflow-hidden">
             {loading ? (
               <div className="p-8 text-center text-xs text-slate-400">Loading supplier returns...</div>
-            ) : filteredReturns.length === 0 ? (
+            ) : loadError ? (
+              <div className="p-8 text-center text-xs text-rose-700 space-y-3">
+                <p>{loadError}</p>
+                <Button variant="outline" size="sm" onClick={() => void loadReturns()}>Retry</Button>
+              </div>
+            ) : returns.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-400 space-y-2">
                 <RotateCcw className="h-8 w-8 text-slate-300 mx-auto" />
                 <p className="font-semibold text-slate-600">No supplier returns on record.</p>
@@ -1257,15 +1143,15 @@ export function SupplierReturnsPage() {
                       <th className="py-3 px-3 text-left font-semibold">Linked PO / GRN</th>
                       <th className="py-3 px-3 text-left font-semibold">Returned Units</th>
                       <th className="py-3 px-3 text-left font-semibold">Reason Category</th>
-                      <th className="py-3 px-3 text-right font-semibold">Total Credit</th>
+                      <th className="py-3 px-3 text-right font-semibold">Return Value</th>
                       <th className="py-3 px-3 text-center font-semibold">Status</th>
-                      <th className="py-3 px-3 text-left font-semibold">Finance Debit Note</th>
+                      <th className="py-3 px-3 text-left font-semibold">Review Details</th>
                       <th className="py-3 px-3 text-center font-semibold">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredReturns.map((ret, retIdx) => (
-                      <tr key={`${ret.id}-${retIdx}`} className="hover:bg-slate-50/70 transition-colors">
+                    {returns.map((ret) => (
+                      <tr key={ret.id} className="hover:bg-slate-50/70 transition-colors">
                         <td className="py-3 px-4 font-mono font-bold text-primary">
                           {ret.returnNumber}
                           <span className="block text-[10.5px] font-normal text-slate-400 font-sans">
@@ -1334,39 +1220,37 @@ export function SupplierReturnsPage() {
                               : 'REJECTED'}
                           </Badge>
                         </td>
-                        <td className="py-3 px-3">
+                                                <td className="py-3 px-3">
                           {ret.status === 'APPROVED' ? (
-                            <div className="space-y-1">
-                              {financeMatches[ret.id]?.map((match) => (
-                                <div key={match.id} className="text-xs">
-                                  {match.noteNumber} · {match.financeStatus === 'POSTED' ? 'Posted' : 'Awaiting Finance review'}
-                                </div>
-                              ))}
-                              <Button size="sm" variant="outline" disabled={checkingFinance !== null}
-                                onClick={() => void checkFinanceHandoff(ret)}>
-                                {checkingFinance === ret.id ? 'Checking…' : 'Verify Finance handoff'}
-                              </Button>
-                            </div>
-                          ) : <span className="text-xs text-slate-500">—</span>}
+                            <span className="text-xs text-slate-600">Approved{ret.approvedByName ? ` by ${ret.approvedByName}` : ''}</span>
+                          ) : ret.status === 'REJECTED' ? (
+                            <span className="text-xs text-rose-700" title={ret.rejectionReason}>{ret.rejectionReason || 'Rejected'}</span>
+                          ) : <span className="text-xs text-slate-500">Awaiting review</span>}
                         </td>
-                        <td className="py-3 px-3 text-center">
-                          {ret.status === 'PENDING_APPROVAL' && canApprove ? (
-                            <ConfirmButton
-                              size="sm"
-                              confirmVariant="success"
-                              confirmTitle="Approve Supplier Return"
-                              confirmMessage={`Approve supplier return ${ret.returnNumber}? Finance can review the debit note once the warehouse records the dispatch.`}
-                              confirmText="Approve Return"
-                              onConfirm={() => handleApproveReturn(ret.id)}
-                              className="h-7 px-2.5 text-xs font-bold bg-primary hover:bg-primary-hover text-primary-foreground rounded-lg"
-                            >
-                              Approve
-                            </ConfirmButton>
-                          ) : (
-                            <span className="text-[11px] text-slate-400 font-mono">
-                              {ret.approvedByName ? `By ${ret.approvedByName.split(' ')[0]}` : '—'}
-                            </span>
-                          )}
+                                                <td className="py-3 px-3 text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <Button size="sm" variant="outline" onClick={() => void handleViewReturn(ret.id)} className="h-7 px-2 text-xs">
+                              View
+                            </Button>
+                            {ret.status === 'PENDING_APPROVAL' && canApprove && (
+                              <>
+                                <ConfirmButton
+                                  size="sm"
+                                  confirmVariant="success"
+                                  confirmTitle="Approve Supplier Return"
+                                  confirmMessage={`Approve supplier return ${ret.returnNumber}?`}
+                                  confirmText="Approve Return"
+                                  onConfirm={() => handleApproveReturn(ret.id)}
+                                  className="h-7 px-2.5 text-xs font-bold bg-primary hover:bg-primary-hover text-primary-foreground rounded-lg"
+                                >
+                                  Approve
+                                </ConfirmButton>
+                                <Button size="sm" variant="outline" onClick={() => void handleRejectReturn(ret.id)} className="h-7 px-2 text-xs text-rose-700 border-rose-200">
+                                  Reject
+                                </Button>
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1375,6 +1259,60 @@ export function SupplierReturnsPage() {
               </div>
             )}
           </Card>
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>{returnTotal} supplier return{ returnTotal === 1 ? '' : 's'}</span>
+            {returnPageCount > 1 && (
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" disabled={returnPage <= 1 || loading} onClick={() => setReturnPage((page) => page - 1)}>Previous</Button>
+                <span>Page {returnPage} of {returnPageCount}</span>
+                <Button size="sm" variant="outline" disabled={returnPage >= returnPageCount || loading} onClick={() => setReturnPage((page) => page + 1)}>Next</Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {returnDetailsLoading && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-label="Loading supplier return details">
+          <div className="rounded-xl bg-white px-6 py-5 text-sm text-slate-600 shadow-xl">Loading supplier return details…</div>
+        </div>
+      )}
+      {selectedReturn && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-labelledby="supplier-return-detail-title">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+            <div className="sticky top-0 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
+              <div>
+                <h2 id="supplier-return-detail-title" className="text-base font-bold text-slate-900">{selectedReturn.returnNumber}</h2>
+                <p className="text-xs text-slate-500">{selectedReturn.supplierName} · {selectedReturn.grnNumber}</p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => setSelectedReturn(null)}>Close</Button>
+            </div>
+            <div className="space-y-4 p-5">
+              <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                <div><span className="block text-slate-500">Status</span><strong>{selectedReturn.status.replace('_', ' ')}</strong></div>
+                <div><span className="block text-slate-500">Return date</span><strong>{formatDate(selectedReturn.returnDate)}</strong></div>
+                <div><span className="block text-slate-500">PO</span><strong>{selectedReturn.originalPoNumber || '—'}</strong></div>
+                <div><span className="block text-slate-500">Return value</span><strong>{formatCurrency(selectedReturn.totalAmount)}</strong></div>
+              </div>
+              <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{selectedReturn.reasonDescription}</p>
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full min-w-[600px] text-xs">
+                  <thead className="bg-slate-50 text-left text-slate-600"><tr><th className="p-3">Product</th><th className="p-3">Qty</th><th className="p-3">Unit cost</th><th className="p-3">Amount</th><th className="p-3">Unit barcodes</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {selectedReturn.items.map((item) => (
+                      <tr key={item.id}>
+                        <td className="p-3"><strong>{item.productName}</strong><span className="block text-slate-500">{item.productCode}</span></td>
+                        <td className="p-3">{item.returnedQuantity}</td>
+                        <td className="p-3">{formatCurrency(item.unitCost)}</td>
+                        <td className="p-3">{formatCurrency(item.lineTotal)}</td>
+                        <td className="p-3 font-mono">{(item.selectedBarcodes ?? (item.barcode ? [item.barcode] : [])).join(', ') || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {selectedReturn.rejectionReason && <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"><strong>Rejection reason:</strong> {selectedReturn.rejectionReason}</p>}
+            </div>
+          </div>
         </div>
       )}
     </div>
