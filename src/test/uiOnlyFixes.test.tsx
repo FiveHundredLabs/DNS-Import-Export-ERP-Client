@@ -72,6 +72,10 @@ vi.mock('../features/commissions/CommissionReportTab', () => ({
   CommissionReportTab: () => <div data-testid="commission-report-tab" />,
 }));
 
+vi.mock('../features/customers/CustomerCreateModal', () => ({
+  CustomerCreateModal: () => null,
+}));
+
 describe('UI-Only Fixes Verification', () => {
   beforeEach(() => {
     mockRole = 'DIRECTOR';
