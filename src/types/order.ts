@@ -299,6 +299,14 @@ export interface SalesOrder extends BaseEntity {
 
   deliveryNoteNumber?: string;
   replacementPendingCount?: number;
+  replacementStockIssues?: Array<{
+    productId: string;
+    productName: string;
+    sku: string;
+    awaitingQuantity: number;
+    availableReplacementQuantity: number;
+    eligibleBatchCount: number;
+  }>;
   invoiceNumber?: string;
   invoiceId?: string;
 
