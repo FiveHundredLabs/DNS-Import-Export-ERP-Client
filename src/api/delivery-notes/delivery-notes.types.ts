@@ -145,10 +145,12 @@ export interface EligibleDispatchOrder {
       unitPrice: string | number;
       dispatchedQuantity: number;
       remainingQuantity: number;
+      awaitingReplacementQuantity?: number;
     }>;
   };
   remainingQuantities: Record<string, number>;
   totalRemainingQty: number;
+  totalAwaitingReplacementQty?: number;
   hasPartiallyRejectedDeliveryNote?: boolean;
 }
 
