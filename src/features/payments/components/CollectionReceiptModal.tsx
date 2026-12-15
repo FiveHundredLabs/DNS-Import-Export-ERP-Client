@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CollectionReceiptPayload,
   downloadCollectionReceiptPdf,
@@ -57,7 +58,7 @@ export function CollectionReceiptModal({ open, onClose, receipt }: CollectionRec
     }
   };
 
-  return (
+  const content = (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
@@ -231,4 +232,6 @@ export function CollectionReceiptModal({ open, onClose, receipt }: CollectionRec
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
