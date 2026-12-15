@@ -23,6 +23,7 @@ import { Customer } from '../../types/customer';
 import { normalizeCustomerLoyaltyLevel } from '../../rules/discountRules';
 import { OrderStatusBadge } from './OrderStatusBadge';
 import { ApprovalTimeline } from '../../components/approval/ApprovalTimeline';
+import { ReplacementReservationPanel } from '../inventory/delivery-notes/ReplacementReservationPanel';
 import { OrderActivityTimeline } from './OrderActivityTimeline';
 import { PrintableSalesOrder } from './PrintableSalesOrder';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
@@ -794,7 +795,92 @@ export function OrderDetailPage() {
       )}
 
       {/* Enterprise Order Document Card */}
-      {(order.replacementPendingCount ?? 0) > 0 && <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" /><div><p className="font-semibold">Replacement pending — {order.replacementPendingCount} unit(s) awaiting reservation</p><p className="mt-1 text-sm text-amber-800">These returned units have been approved as damaged, but replacement stock has not been reserved. Ask the Stock Manager to select an eligible batch.</p></div></div>}
+      {(order.replacementPendingCount ?? 0) > 0 && (() => {
+        const issues = order.replacementStockIssues ?? [];
+        const outOfStock = issues.filter((item) => item.availableReplacementQuantity <= 0);
+        const partialStock = issues.filter(
+          (item) => item.availableReplacementQuantity > 0 && item.availableReplacementQuantity < item.awaitingQuantity,
+        );
+        const hasNoStock = outOfStock.length > 0;
+        return (
+          <div className="space-y-4">
+            <div
+              role="alert"
+              className={
+                hasNoStock
+                  ? 'flex items-start gap-3 rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-950'
+                  : 'flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950'
+              }
+            >
+              <AlertTriangle
+                className={
+                  hasNoStock
+                    ? 'mt-0.5 h-5 w-5 shrink-0 text-rose-600'
+                    : 'mt-0.5 h-5 w-5 shrink-0 text-amber-700'
+                }
+              />
+              <div className="space-y-1.5">
+                <p className="font-semibold">
+                  {hasNoStock
+                    ? `Replacement cannot be reserved — No available replacement units in any batch (${order.replacementPendingCount} awaiting)`
+                    : `Replacement pending — ${order.replacementPendingCount} unit(s) awaiting reservation`}
+                </p>
+                <p className={hasNoStock ? 'text-sm text-rose-800' : 'text-sm text-amber-800'}>
+                  {hasNoStock
+                    ? 'Returned damaged units cannot be reserved because there are currently no available replacement units in any eligible stock batch.'
+                    : partialStock.length > 0
+                      ? 'Returned damaged units are awaiting replacement reservation, and available stock is lower than the pending quantity.'
+                      : 'These returned units were marked damaged and are awaiting replacement reservation.'}
+                </p>
+                {issues.length > 0 && (
+                  <ul className="mt-1 space-y-1 text-xs">
+                    {issues.map((item) => (
+                      <li
+                        key={item.productId}
+                        className={
+                          item.availableReplacementQuantity <= 0
+                            ? 'font-medium text-rose-900'
+                            : 'text-amber-900'
+                        }
+                      >
+                        {item.productName} {item.sku ? `(${item.sku})` : ''} — {item.awaitingQuantity} awaiting replacement,{' '}
+                        {item.availableReplacementQuantity <= 0
+                          ? '0 available in any batch'
+                          : `${item.availableReplacementQuantity} available across ${item.eligibleBatchCount} batch${item.eligibleBatchCount === 1 ? '' : 'es'}`}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+
+            {['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role) &&
+              (order.pendingReplacementUnits?.length ?? 0) > 0 && (
+                <ReplacementReservationPanel
+                  scopeKey={`order:${order.id}`}
+                  units={order.pendingReplacementUnits ?? []}
+                  summary={{
+                    required:
+                      order.replacementSummary?.required ?? (order.replacementPendingCount ?? 0),
+                    reserved:
+                      (order.replacementSummary?.reserved ?? 0) +
+                      (order.replacementSummary?.dispatched ?? 0),
+                    awaiting:
+                      order.replacementSummary?.awaitingReservation ??
+                      (order.replacementPendingCount ?? 0),
+                  }}
+                  canReserve
+                  canDefer
+                  canClose
+                  showDeliveryNoteBadge
+                  onActionSuccess={() => {
+                    void refetchOrder();
+                  }}
+                />
+              )}
+          </div>
+        );
+      })()}
       <Card className="border border-slate-200 shadow-sm overflow-hidden bg-white">
         {/* Document Header */}
         <div className="p-4 sm:p-6 border-b border-slate-200 bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-4">
