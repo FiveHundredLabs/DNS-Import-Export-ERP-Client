@@ -287,19 +287,19 @@ export function ReportFilterBar({ dateRange, onChange, extraFilters, onExportCsv
       </div>
 
       <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-between lg:justify-end">
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 text-xs">
           <Input
             type="date"
             value={dateRange.startDate}
             onChange={(e) => onChange({ ...dateRange, preset: 'CUSTOM', startDate: e.target.value })}
-            className="h-8 w-36 text-xs"
+            className="h-8 min-w-[9.25rem] flex-1 sm:flex-none sm:w-40 text-xs"
           />
           <span className="text-slate-400">→</span>
           <Input
             type="date"
             value={dateRange.endDate}
             onChange={(e) => onChange({ ...dateRange, preset: 'CUSTOM', endDate: e.target.value })}
-            className="h-8 w-36 text-xs"
+            className="h-8 min-w-[9.25rem] flex-1 sm:flex-none sm:w-40 text-xs"
           />
         </div>
         {extraFilters}

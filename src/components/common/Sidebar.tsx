@@ -151,6 +151,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         setActiveCategory('users');
       } else if (p.startsWith('/inventory') || p.startsWith('/products')) {
         setActiveCategory('inventory');
+      } else if (p === '/finance/reports' || p.startsWith('/finance/reports/')) {
+        setActiveCategory('reports');
       } else if (p.startsWith('/finance')) {
         setActiveCategory('finance');
       } else if (
@@ -577,6 +579,13 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     // Keep Sales Collection Tracking (/reports/sales/collections) independent from Sales Reports (/reports/sales)
     if (item.path === '/reports/sales' && effectivePath.startsWith('/reports/sales/collections')) {
       return false;
+    }
+    // Keep Finance Reports (/reports/finance) highlighted for Director & Manager on /finance/reports/* statements
+    if (
+      item.path === '/reports/finance' &&
+      (effectivePath === '/finance/reports' || effectivePath.startsWith('/finance/reports/'))
+    ) {
+      return true;
     }
     return effectivePath === item.path || effectivePath.startsWith(item.path + '/');
   };

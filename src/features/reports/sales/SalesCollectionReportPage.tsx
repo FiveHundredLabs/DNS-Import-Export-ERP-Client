@@ -463,7 +463,7 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
           {/* Date Range */}
-          <label className="space-y-1">
+          <label className="min-w-0 space-y-1">
             <span className="text-slate-500 font-medium">From Date</span>
             <input
               type="date"
@@ -472,11 +472,11 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
                 setStartDate(e.target.value);
                 setPage(1);
               }}
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-sm"
+              className="w-full min-w-0 h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-sm"
             />
           </label>
 
-          <label className="space-y-1">
+          <label className="min-w-0 space-y-1">
             <span className="text-slate-500 font-medium">To Date</span>
             <input
               type="date"
@@ -485,7 +485,7 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
                 setEndDate(e.target.value);
                 setPage(1);
               }}
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-sm"
+              className="w-full min-w-0 h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-sm"
             />
           </label>
 
