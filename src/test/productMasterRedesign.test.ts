@@ -102,6 +102,24 @@ describe('Product Master Redesign – Unit Tests', () => {
     expect(res.errors.name).toContain('at least 2 characters');
   });
 
+  it('rejects a product name already present with different case or surrounding whitespace', () => {
+    const res = validateProductData({
+      name: '  SCHNEIDER 16A MCB  ',
+      categoryId: 'cat-1',
+      existingProducts: [{ id: 'existing-1', name: 'Schneider 16A MCB' }],
+      pricing: {
+        costPrice: 500,
+        currentSellingPrice: 0,
+        minimumSellingPrice: 0,
+        maxDiscountPercentage: 0,
+        taxRatePercentage: 18,
+      },
+    });
+
+    expect(res.isValid).toBe(false);
+    expect(res.errors.name).toBe('A product with this name already exists.');
+  });
+
   describe('Phase D & E: Batch-Level Pricing & Bulk Repricing Rules', () => {
     it('accurately filters eligible batches (ACTIVE & HOLD with availableQuantity > 0)', () => {
       const batches = [

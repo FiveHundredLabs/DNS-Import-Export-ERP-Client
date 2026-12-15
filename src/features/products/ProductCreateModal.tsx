@@ -9,7 +9,7 @@ import {
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
-import { UnitOfMeasure } from '../../types/product';
+import { Product, UnitOfMeasure } from '../../types/product';
 import { validateProductData } from '../../rules/productRules';
 import { Percent, Info, Plus, Sparkles, AlertCircle } from 'lucide-react';
 import { useBrands, useCreateBrand } from '../../api/brands/brands.hooks';
@@ -21,6 +21,7 @@ interface ProductCreateModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   uoms: UnitOfMeasure[];
+  existingProducts: Product[];
   onCreate: (product: any) => Promise<void>;
 }
 
@@ -28,6 +29,7 @@ export function ProductCreateModal({
   open,
   onOpenChange,
   uoms,
+  existingProducts,
   onCreate,
 }: ProductCreateModalProps) {
   // Master data queries (Active only)
@@ -229,7 +231,7 @@ export function ProductCreateModal({
       requiresSerialNumber,
     };
 
-    const validation = validateProductData(productPayload);
+    const validation = validateProductData({ ...productPayload, existingProducts });
     if (!validation.isValid) {
       setErrors(validation.errors);
       return;
