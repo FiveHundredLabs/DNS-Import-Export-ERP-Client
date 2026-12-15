@@ -6,7 +6,6 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { formatCurrency, formatPercentage } from '../../utils/formatters';
 import { AmountDisplay } from '../../components/common/AmountDisplay';
-import { StatCard } from '../../components/common/StatCard';
 import {
   Users,
   DollarSign,
@@ -28,6 +27,10 @@ import {
   DashboardErrorState,
   DashboardLoadingSkeleton,
 } from './components/executive/DashboardStateViews';
+import {
+  formatFullLkrAmount,
+  ModernKpiCard,
+} from './components/executive/ModernKpiCard';
 
 export function AreaManagerDashboard() {
   const { currentUser } = useAuth();
@@ -185,42 +188,76 @@ export function AreaManagerDashboard() {
         </div>
       </div>
 
-      {/* 3. Secondary KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
-        <StatCard
-          title="Area Outstanding"
-          value={formatCurrency(kpis.areaOutstandingAr)}
-          variant="warning"
+      {/* 3. Modern Territory KPI Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <ModernKpiCard
+          title="Area Outstanding AR"
+          subtitle={`Open dealer receivables in ${areaProfile.areaName}`}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.areaOutstandingAr)}
           icon={DollarSign}
+          theme="coral"
+          sparklineVariant="softArea"
+          sparklineData={teamLeaderboard.map((rep) => rep.periodSales)}
+          secondaryCaption={`${areaProfile.activeDealersCount} active dealers`}
+          infoTooltip={`Total unpaid invoice balances across dealers assigned to ${areaProfile.areaName} (${formatCurrency(kpis.areaOutstandingAr)}).`}
           onClick={() => navigate('/customers')}
-          className="cursor-pointer"
         />
 
-        <StatCard
-          title="Order Approvals"
-          value={`${kpis.pendingOrderApprovals} Pending`}
-          variant="blue"
+        <ModernKpiCard
+          title="Pending Order Approvals"
+          subtitle="Awaiting Area Manager sign-off"
+          value={String(kpis.pendingOrderApprovals)}
+          valueSuffix="orders"
           icon={FileCheck2}
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={recentAreaOrders.map((order) => order.amount)}
+          trend={{
+            text:
+              kpis.pendingOrderApprovals > 0
+                ? 'Requires review'
+                : 'No pending orders',
+            direction: kpis.pendingOrderApprovals > 0 ? 'up' : 'neutral',
+            tone: kpis.pendingOrderApprovals > 0 ? 'warning' : 'positive',
+          }}
+          infoTooltip="Sales Orders submitted by territory Sales Representatives awaiting Area Manager review."
           onClick={() => navigate('/approvals/orders')}
-          className="cursor-pointer"
         />
 
-        <StatCard
-          title="Field Officers"
-          value={`${kpis.activeFieldOfficers} Active`}
-          variant="indigo"
+        <ModernKpiCard
+          title="Active Field Officers"
+          subtitle={`Sales Reps deployed in ${areaProfile.areaName}`}
+          value={String(kpis.activeFieldOfficers)}
+          valueSuffix="reps"
           icon={Users}
+          theme="amber"
+          sparklineVariant="bars"
+          sparklineData={teamLeaderboard.map((rep) => rep.achievementPct)}
+          secondaryCaption={`${teamLeaderboard.length} tracked on leaderboard`}
+          infoTooltip="Active Sales Representatives assigned to your managed territory."
           onClick={() => navigate('/my-performance')}
-          className="cursor-pointer"
         />
 
-        <StatCard
+        <ModernKpiCard
           title="Overdue Dealers"
-          value={`${kpis.overdueDealersCount} Dealers`}
-          variant="danger"
+          subtitle="Past credit terms in territory"
+          value={String(kpis.overdueDealersCount)}
+          valueSuffix="dealers"
           icon={AlertCircle}
+          theme="rose"
+          sparklineVariant="dottedArea"
+          sparklineData={teamLeaderboard.map((rep) => rep.approvedCollections)}
+          trend={{
+            text:
+              kpis.overdueDealersCount > 0
+                ? 'Follow-up required'
+                : 'All dealers within terms',
+            direction: kpis.overdueDealersCount > 0 ? 'down' : 'neutral',
+            tone: kpis.overdueDealersCount > 0 ? 'negative' : 'positive',
+          }}
+          infoTooltip="Dealers in your territory with invoices currently past their credit due date."
           onClick={() => navigate('/payments/collect?filter=OVERDUE')}
-          className="cursor-pointer"
         />
       </div>
 

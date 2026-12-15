@@ -45,7 +45,10 @@ import {
 import {
   ExecutiveHeader,
 } from './components/executive/ExecutiveHeader';
-import { ExecutiveKpiCard } from './components/executive/ExecutiveKpiCard';
+import {
+  formatFullLkrAmount,
+  ModernKpiCard,
+} from './components/executive/ModernKpiCard';
 import { ExecutiveChartCard } from './components/executive/ExecutiveChartCard';
 import { ExecutiveTooltip } from './components/executive/ExecutiveTooltip';
 import {
@@ -200,47 +203,79 @@ export function DirectorDashboard() {
         }
       />
 
-      {/* Row 1: 4 Executive KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <ExecutiveKpiCard
-          label="Total Net Revenue (B2B + POS)"
-          value={formatCompactLkr(kpis.totalNetRevenue.value)}
+      {/* Row 1: 4 Modern Executive KPI Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <ModernKpiCard
+          title="Total Net Revenue"
+          subtitle={`B2B ${b2bPct}% · Showroom POS ${posPct}%`}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.totalNetRevenue.value)}
           icon={DollarSign}
-          accent="primary"
+          theme="indigo"
+          sparklineVariant="area"
+          sparklineData={revenueTrend.map((point) => point.total)}
           delta={kpis.totalNetRevenue.delta}
-          sublabel={`B2B ${formatCompactLkr(kpis.totalNetRevenue.b2bValue)} (${b2bPct}%) · POS ${formatCompactLkr(kpis.totalNetRevenue.posValue)} (${posPct}%)`}
+          secondaryCaption={`B2B LKR ${formatFullLkrAmount(kpis.totalNetRevenue.b2bValue)} · POS LKR ${formatFullLkrAmount(kpis.totalNetRevenue.posValue)}`}
+          infoTooltip={`Combined company-wide B2B invoiced revenue (${formatCurrency(kpis.totalNetRevenue.b2bValue)}) and net Showroom POS sales (${formatCurrency(kpis.totalNetRevenue.posValue)}).`}
           onClick={() => navigate('/reports/sales')}
         />
 
-        <ExecutiveKpiCard
-          label="Verified Collections"
-          value={formatCompactLkr(kpis.verifiedCollections.value)}
+        <ModernKpiCard
+          title="Verified Collections"
+          subtitle={`Cash realization ${kpis.verifiedCollections.collectionRatePct.toFixed(1)}% of invoiced`}
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.verifiedCollections.value)}
           icon={CheckCircle2}
-          accent="emerald"
+          theme="amber"
+          sparklineVariant="bars"
+          sparklineData={revenueTrend.map((point) => point.collections ?? 0)}
           delta={kpis.verifiedCollections.delta}
-          progressPct={kpis.verifiedCollections.collectionRatePct}
-          progressCaption="Cash Realization vs Invoiced"
-          sublabel="Bank-cleared cheques & approved cash/transfers"
+          secondaryCaption="Bank-cleared cheques & approved receipts"
+          infoTooltip={`Total approved customer receipts and bank-cleared cheques realized against invoiced revenue (${kpis.verifiedCollections.collectionRatePct.toFixed(1)}% realization rate).`}
           onClick={() => navigate('/reports/sales/collections')}
         />
 
-        <ExecutiveKpiCard
-          label="Open Accounts Receivable"
-          value={formatCompactLkr(kpis.openReceivables.value)}
+        <ModernKpiCard
+          title="Open Accounts Receivable"
+          subtitle="Unpaid B2B invoices across territories"
+          valuePrefix="LKR"
+          value={formatFullLkrAmount(kpis.openReceivables.value)}
           icon={AlertCircle}
-          accent="rose"
-          pillText={`${kpis.openReceivables.overdueCount} Overdue`}
-          sublabel={`Overdue exposure: ${formatCurrency(kpis.openReceivables.overdueAmount)}`}
+          theme="coral"
+          sparklineVariant="softArea"
+          sparklineData={territoryBreakdown.map((area) => area.revenue)}
+          trend={{
+            text:
+              kpis.openReceivables.overdueCount > 0
+                ? `${kpis.openReceivables.overdueCount} overdue invoices`
+                : 'No overdue invoices',
+            direction: kpis.openReceivables.overdueCount > 0 ? 'down' : 'neutral',
+            tone: kpis.openReceivables.overdueCount > 0 ? 'negative' : 'positive',
+          }}
+          secondaryCaption={`Overdue LKR ${formatFullLkrAmount(kpis.openReceivables.overdueAmount)}`}
+          infoTooltip={`Total unpaid B2B receivables (${formatCurrency(kpis.openReceivables.value)}), including ${formatCurrency(kpis.openReceivables.overdueAmount)} past credit terms.`}
           onClick={() => navigate('/invoices')}
         />
 
-        <ExecutiveKpiCard
-          label="Pending Executive Approvals"
-          value={`${kpis.pendingExecutiveApprovals.count} Items`}
+        <ModernKpiCard
+          title="Executive Approvals"
+          subtitle="Decisions awaiting Director sign-off"
+          value={String(kpis.pendingExecutiveApprovals.count)}
+          valueSuffix="items"
           icon={ShieldCheck}
-          accent="amber"
-          pillText="Action Required"
-          sublabel={kpis.pendingExecutiveApprovals.breakdown}
+          theme="rose"
+          sparklineVariant="dottedArea"
+          sparklineData={paymentMix.items.map((item) => item.amount)}
+          trend={{
+            text:
+              kpis.pendingExecutiveApprovals.count > 0
+                ? 'Action required'
+                : 'All queues clear',
+            direction: kpis.pendingExecutiveApprovals.count > 0 ? 'up' : 'neutral',
+            tone: kpis.pendingExecutiveApprovals.count > 0 ? 'warning' : 'positive',
+          }}
+          secondaryCaption={kpis.pendingExecutiveApprovals.breakdown}
+          infoTooltip={`Pending high-level Director approvals across the ERP: ${kpis.pendingExecutiveApprovals.breakdown || 'none pending'}.`}
           onClick={() => navigate('/approvals/my-approvals')}
         />
       </div>

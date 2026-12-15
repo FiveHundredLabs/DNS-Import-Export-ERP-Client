@@ -102,6 +102,7 @@ export interface ModernKpiCardProps {
   title: string;
   subtitle: string;
   value: string;
+  valuePrefix?: string;
   valueSuffix?: string;
   infoTooltip: string;
   icon: LucideIcon;
@@ -113,6 +114,18 @@ export interface ModernKpiCardProps {
   secondaryCaption?: string;
   onClick?: () => void;
   className?: string;
+}
+
+/**
+ * Formats a monetary figure with thousand separators and 2 decimals without currency code,
+ * paired with `valuePrefix="LKR"` so the currency symbol renders smaller and the full amount stays prominent.
+ */
+export function formatFullLkrAmount(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(safe);
 }
 
 function normalizePoints(raw: number[], minPoints = 6): number[] {
@@ -156,11 +169,11 @@ function MiniSparkline({
   tokens: ThemeTokens;
 }) {
   const gradId = useId().replace(/:/g, '');
-  const width = 128;
-  const height = 54;
-  const padX = 6;
-  const padTop = 8;
-  const padBottom = 6;
+  const width = 114;
+  const height = 48;
+  const padX = 5;
+  const padTop = 7;
+  const padBottom = 5;
   const innerH = height - padTop - padBottom;
 
   if (variant === 'bars') {
@@ -179,20 +192,20 @@ function MiniSparkline({
 
     const maxVal = Math.max(...barValues, 1);
     const count = barValues.length;
-    const gap = 6;
-    const barW = Math.min(11, Math.max(6, (width - padX * 2 - gap * (count - 1)) / count));
+    const gap = 5;
+    const barW = Math.min(10, Math.max(5.5, (width - padX * 2 - gap * (count - 1)) / count));
     const totalW = count * barW + (count - 1) * gap;
     const startX = width - padX - totalW;
 
     return (
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="h-[52px] w-[112px] sm:w-[126px] shrink-0 overflow-visible"
+        className="h-[44px] w-[96px] sm:h-[48px] sm:w-[112px] shrink-0 overflow-visible"
         aria-hidden="true"
       >
         {barValues.map((val, idx) => {
           const ratio = maxVal > 0 ? val / maxVal : 0;
-          const barH = Math.max(7, ratio * innerH);
+          const barH = Math.max(6, ratio * innerH);
           const x = startX + idx * (barW + gap);
           const y = height - padBottom - barH;
           const isAccent = idx % 2 === 1;
@@ -232,7 +245,6 @@ function MiniSparkline({
 
   const fillOpacityTop = variant === 'softArea' ? 0.28 : variant === 'dottedArea' ? 0.2 : 0.24;
 
-  // Select evenly spaced nodes (max 5-6) for the dotted peak style so dots stay uncluttered
   const dotIndices =
     variant === 'dottedArea'
       ? coords
@@ -245,7 +257,7 @@ function MiniSparkline({
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      className="h-[52px] w-[112px] sm:w-[126px] shrink-0 overflow-visible"
+      className="h-[44px] w-[96px] sm:h-[48px] sm:w-[112px] shrink-0 overflow-visible"
       aria-hidden="true"
     >
       <defs>
@@ -291,7 +303,7 @@ function MiniSparkline({
               key={`dot-${idx}`}
               cx={pt.x}
               cy={pt.y}
-              r={3}
+              r={2.85}
               fill={tokens.dotFill}
               stroke="#FFFFFF"
               strokeWidth={1.25}
@@ -306,6 +318,7 @@ export function ModernKpiCard({
   title,
   subtitle,
   value,
+  valuePrefix,
   valueSuffix,
   infoTooltip,
   icon: Icon,
@@ -362,9 +375,9 @@ export function ModernKpiCard({
         className,
       )}
     >
-      {/* Top Row: Glossy Squircle Icon + Title/Subtitle + Subtle Info Trigger */}
+      {/* Top Row: Glossy Squircle Icon + Full Non-Truncated Title/Subtitle + Subtle Info Trigger */}
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3.5">
+        <div className="flex min-w-0 items-start gap-3.5">
           <div
             className={cn(
               'relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br text-white ring-1 ring-inset ring-white/35 transition-transform duration-200 group-hover:scale-[1.04]',
@@ -374,11 +387,11 @@ export function ModernKpiCard({
           >
             <Icon className="h-5 w-5 stroke-[2]" />
           </div>
-          <div className="min-w-0">
-            <h3 className="truncate text-[14px] font-semibold tracking-tight text-slate-800 leading-snug">
+          <div className="min-w-0 pt-0.5">
+            <h3 className="text-[14px] font-semibold tracking-tight text-slate-800 leading-snug break-words">
               {title}
             </h3>
-            <p className="mt-0.5 truncate text-[11.5px] font-medium text-slate-400">
+            <p className="mt-0.5 text-[12px] font-medium text-slate-400 leading-snug break-words">
               {subtitle}
             </p>
           </div>
@@ -408,7 +421,7 @@ export function ModernKpiCard({
             <div
               role="tooltip"
               onClick={(e) => e.stopPropagation()}
-              className="absolute right-0 top-7 z-30 w-56 rounded-xl border border-slate-200/90 bg-slate-900 px-3 py-2 text-[11px] leading-relaxed text-slate-100 shadow-lg"
+              className="absolute right-0 top-7 z-30 w-64 rounded-xl border border-slate-200/90 bg-slate-900 px-3 py-2 text-[11.5px] leading-relaxed text-slate-100 shadow-lg"
             >
               {infoTooltip}
             </div>
@@ -416,11 +429,16 @@ export function ModernKpiCard({
         </div>
       </div>
 
-      {/* Bottom Row: Hero KPI Value & Compact Trend (Left) + Inline Mini Chart (Right) */}
-      <div className="mt-6 flex items-end justify-between gap-3">
+      {/* Bottom Row: Complete Full Value & Trend (Left) + Inline Mini Chart (Right) */}
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-x-3 gap-y-3">
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-1 min-w-0">
-            <span className="truncate text-[26px] sm:text-[28px] font-bold tracking-tight text-slate-900 tabular-nums leading-none">
+          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            {valuePrefix && (
+              <span className="shrink-0 text-xs sm:text-[13px] font-semibold uppercase tracking-wide text-slate-400">
+                {valuePrefix}
+              </span>
+            )}
+            <span className="text-[22px] sm:text-[24px] xl:text-[26px] font-bold tracking-tight text-slate-900 tabular-nums leading-tight break-words">
               {value}
             </span>
             {valueSuffix && (
@@ -430,22 +448,24 @@ export function ModernKpiCard({
             )}
           </div>
 
-          {resolvedTrend && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] font-medium text-slate-500">
-              <span className="inline-flex items-center gap-0.5 tabular-nums">
-                <span>{resolvedTrend.text}</span>
-                {resolvedTrend.direction === 'up' && (
-                  <ArrowUpRight className={cn('h-3.5 w-3.5 shrink-0', arrowColor)} />
-                )}
-                {resolvedTrend.direction === 'down' && (
-                  <ArrowDownRight className={cn('h-3.5 w-3.5 shrink-0', arrowColor)} />
-                )}
-              </span>
+          {(resolvedTrend || secondaryCaption) && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] font-medium text-slate-500 leading-snug">
+              {resolvedTrend && (
+                <span className="inline-flex items-center gap-0.5 tabular-nums">
+                  <span>{resolvedTrend.text}</span>
+                  {resolvedTrend.direction === 'up' && (
+                    <ArrowUpRight className={cn('h-3.5 w-3.5 shrink-0', arrowColor)} />
+                  )}
+                  {resolvedTrend.direction === 'down' && (
+                    <ArrowDownRight className={cn('h-3.5 w-3.5 shrink-0', arrowColor)} />
+                  )}
+                </span>
+              )}
+              {resolvedTrend && secondaryCaption && (
+                <span className="text-slate-300">·</span>
+              )}
               {secondaryCaption && (
-                <>
-                  <span className="text-slate-300">·</span>
-                  <span className="truncate text-slate-400">{secondaryCaption}</span>
-                </>
+                <span className="text-slate-400 break-words">{secondaryCaption}</span>
               )}
             </div>
           )}
