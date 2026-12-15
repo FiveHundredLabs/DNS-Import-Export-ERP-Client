@@ -250,6 +250,10 @@ describe('Modern KPI Cards & All Role Dashboards', () => {
     expect(screen.getByText('12,450,800.50')).toBeInTheDocument();
     expect(screen.getByText('10,125,400.00')).toBeInTheDocument();
     expect(screen.getByText('3,450,200.00')).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Company-wide commercial revenue, territory performance/i),
+    ).not.toBeInTheDocument();
+    expect(d1.container.querySelector('.xl\\:grid-cols-4')).toBeTruthy();
     d1.unmount();
 
     mockRole = 'MANAGER';
@@ -257,6 +261,10 @@ describe('Modern KPI Cards & All Role Dashboards', () => {
     expect(screen.getByText('4,250,000.00')).toBeInTheDocument();
     expect(screen.getByText('640,000.75')).toBeInTheDocument();
     expect(screen.getByText('86.7')).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Real-time commercial cashflow, multi-department approvals/i),
+    ).not.toBeInTheDocument();
+    expect(d2.container.querySelector('.xl\\:grid-cols-4')).toBeTruthy();
     d2.unmount();
 
     mockRole = 'SALES_MANAGER';
