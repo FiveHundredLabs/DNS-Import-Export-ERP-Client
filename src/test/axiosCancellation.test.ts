@@ -88,7 +88,7 @@ describe('Axios Request Cancellation & Error Suppression', () => {
       const notFoundError = new AxiosError(
         'Request failed with status code 404',
         'ERR_BAD_REQUEST',
-        { url: '/purchasing/supplier-returns', headers: {} } as any,
+        { url: '/finance/supplier-return-debit-notes/register', headers: {} } as any,
         {},
         {
           status: 404,
@@ -99,7 +99,7 @@ describe('Axios Request Cancellation & Error Suppression', () => {
             message: 'Supplier Returns endpoint is not available.',
           },
           headers: {},
-          config: { url: '/purchasing/supplier-returns', headers: {} } as any,
+          config: { url: '/finance/supplier-return-debit-notes/register', headers: {} } as any,
         },
       );
 
