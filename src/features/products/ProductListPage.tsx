@@ -323,6 +323,7 @@ export function ProductListPage() {
           open={createModalOpen}
           onOpenChange={setCreateModalOpen}
           uoms={DEFAULT_UOMS}
+          existingProducts={products}
           onCreate={async (product: any) => {
             const payload: CreateProductPayload = {
               name: product.name,
