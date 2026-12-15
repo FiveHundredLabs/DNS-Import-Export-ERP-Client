@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import axios, { AxiosError, CanceledError } from 'axios';
 import { toast } from 'sonner';
 import { apiClient, isRequestCanceled } from '../api/axios';
@@ -13,6 +13,10 @@ vi.mock('sonner', () => ({
 describe('Axios Request Cancellation & Error Suppression', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   describe('isRequestCanceled helper', () => {
@@ -74,6 +78,39 @@ describe('Axios Request Cancellation & Error Suppression', () => {
         await expect(responseInterceptor.rejected(sampleError)).rejects.toThrow();
         expect(toast.error).toHaveBeenCalledWith('Internal Server Error');
       }
+    });
+
+    it('shows API 404 errors as a toast without navigating away from the current page', async () => {
+      const replace = vi.fn();
+      const pathname = '/purchasing/returns';
+      vi.stubGlobal('window', { location: { pathname, replace } });
+
+      const notFoundError = new AxiosError(
+        'Request failed with status code 404',
+        'ERR_BAD_REQUEST',
+        { url: '/finance/supplier-return-debit-notes/register', headers: {} } as any,
+        {},
+        {
+          status: 404,
+          statusText: 'Not Found',
+          data: {
+            statusCode: 404,
+            code: 'Not Found',
+            message: 'Supplier Returns endpoint is not available.',
+          },
+          headers: {},
+          config: { url: '/finance/supplier-return-debit-notes/register', headers: {} } as any,
+        },
+      );
+
+      const responseInterceptor = (apiClient.interceptors.response as any).handlers[0];
+      await expect(responseInterceptor.rejected(notFoundError)).rejects.toThrow(
+        'Supplier Returns endpoint is not available.',
+      );
+
+      expect(toast.error).toHaveBeenCalledWith('Supplier Returns endpoint is not available.');
+      expect(replace).not.toHaveBeenCalled();
+      expect(window.location.pathname).toBe(pathname);
     });
 
     it('suppresses toast.error when request is canceled in the response interceptor', async () => {

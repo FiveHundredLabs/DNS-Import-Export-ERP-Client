@@ -97,7 +97,7 @@ describe('Vendor Bill True Landed Cost Recalculation Engine', () => {
       expect(screen.getAllByText(/Supplier Unit Cost/i).length).toBeGreaterThan(0);
       expect(screen.getAllByText(/Additional Landed Costs/i).length).toBeGreaterThan(0);
       expect(screen.getAllByText(/Landed Cost per Unit/i).length).toBeGreaterThan(0);
-      expect(screen.getAllByText(/Total Landed Cost/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Capitalized Inventory/i).length).toBeGreaterThan(0);
     });
 
     it('5. Incrementally adds an expense and automatically updates Landed Cost per Unit across products', async () => {
@@ -108,7 +108,7 @@ describe('Vendor Bill True Landed Cost Recalculation Engine', () => {
       );
 
       // Verify 2-step guided workflow is visible
-      expect(screen.getByText(/Step 1: Landed Costing/i)).toBeDefined();
+      expect(screen.getByText(/1\. Landed Costing/i)).toBeDefined();
 
       // Click "+ Detail" to open custom expense breakdown
       const detailBtn = screen.getByText('+ Detail');
@@ -178,6 +178,35 @@ describe('Vendor Bill True Landed Cost Recalculation Engine', () => {
       });
     });
 
+    it('keeps product rows compact, expandable, searchable, and responsive', async () => {
+      render(
+        <MemoryRouter>
+          <VendorBillCostingPage />
+        </MemoryRouter>
+      );
+
+      const section = screen.getByRole('region', { name: /Inbound inventory costing line items/i });
+      const productRows = screen.getAllByRole('button', { name: /costing details for/i });
+      expect(productRows).toHaveLength(8);
+      expect(section.querySelector('[class*="xl:grid-cols-"]')).toBeTruthy();
+
+      const firstRow = productRows[0];
+      const wasExpanded = firstRow.getAttribute('aria-expanded') === 'true';
+      fireEvent.click(firstRow);
+      expect(firstRow.getAttribute('aria-expanded')).toBe(String(!wasExpanded));
+
+      const secondRow = screen.getByRole('button', { name: /costing details for Schneider Acti9 63A Triple Pole MCB/i });
+      fireEvent.click(secondRow);
+      expect(secondRow.getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByRole('region', { name: /Costing details for Schneider Acti9 63A Triple Pole MCB/i })).toBeTruthy();
+
+      fireEvent.change(screen.getByRole('textbox', { name: /Search costing products by name or SKU/i }), {
+        target: { value: 'Schneider Acti9 32A Double Pole MCB' },
+      });
+      expect(screen.getByText('Schneider Acti9 32A Double Pole MCB')).toBeTruthy();
+      expect(screen.queryByText('Schneider Acti9 63A Triple Pole MCB')).toBeNull();
+    });
+
     it('8. Renders 8 example products in the costing table with Step 1 and Step 2 navigation', async () => {
       render(
         <MemoryRouter>
@@ -208,7 +237,7 @@ describe('Vendor Bill True Landed Cost Recalculation Engine', () => {
 
       await waitFor(() => {
         expect(screen.getByText(/Commercial Price & Margin Assignment/i)).toBeDefined();
-        expect(screen.getByRole('button', { name: /back to costing \(step 1\)/i })).toBeDefined();
+        expect(screen.getByRole('button', { name: /back to costing/i })).toBeDefined();
       });
     });
   });
