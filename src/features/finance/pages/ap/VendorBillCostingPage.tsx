@@ -74,6 +74,14 @@ const readyForCosting = ['SUBMITTED', 'APPROVED'];
 const costingStatuses = [...readyForCosting, 'COSTED'];
 const grnUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function costingRowNeedsAttention(row: ProductRowState, liveGrn: boolean): boolean {
+  const unitCost = Number(row.supplierUnitCost);
+  const quantity = Number(row.receivedQuantity);
+  const lineDiscount = Number(row.lineDiscount) || 0;
+  if (!Number.isFinite(unitCost) || unitCost <= 0) return true;
+  return liveGrn && lineDiscount > unitCost * quantity;
+}
+
 export function VendorBillCostingPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -153,6 +161,9 @@ export function VendorBillCostingPage() {
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
   const [showPricingRuleTooltip, setShowPricingRuleTooltip] = useState(false);
   const [expandedBatchRow, setExpandedBatchRow] = useState<string | null>(null);
+  const [expandedCostingRow, setExpandedCostingRow] = useState<string | null>(null);
+  const [costingProductSearch, setCostingProductSearch] = useState('');
+  const [costingStatusFilter, setCostingStatusFilter] = useState<'ALL' | 'NEEDS_ATTENTION'>('ALL');
   const queueParams = new URLSearchParams(searchParams);
   queueParams.delete('grnId');
   queueParams.set('view', 'list');
@@ -420,6 +431,11 @@ export function VendorBillCostingPage() {
         };
       });
       setProductRows(rows);
+      setExpandedCostingRow(
+        rows.find((row) => costingRowNeedsAttention(row, isLiveGrn))?.id ?? rows[0]?.id ?? null,
+      );
+      setCostingProductSearch('');
+      setCostingStatusFilter('ALL');
     } else if (selectedGRN) {
       let breakdown: any = null;
       let supplierCostInputs: GrnSupplierCostInput[] = [];
@@ -505,6 +521,11 @@ export function VendorBillCostingPage() {
         };
       });
       setProductRows(rows);
+      setExpandedCostingRow(
+        rows.find((row) => costingRowNeedsAttention(row, isLiveGrn))?.id ?? rows[0]?.id ?? null,
+      );
+      setCostingProductSearch('');
+      setCostingStatusFilter('ALL');
     }
   }, [selectedGRN, existingBill, isLiveGrn, isAuditLocked]);
 
@@ -644,6 +665,17 @@ export function VendorBillCostingPage() {
     );
   }, [selectedGRN, computedRows, isLiveGrn]);
   const invalidFloorRows = computedRows.filter((row) => row.isFloorInvalid);
+  const costingRowsNeedingAttention = computedRows.filter((row) => costingRowNeedsAttention(row, isLiveGrn)).length;
+  const costingRowsReady = computedRows.length - costingRowsNeedingAttention;
+  const visibleCostingRows = computedRows
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => {
+      const search = costingProductSearch.trim().toLocaleLowerCase();
+      const matchesSearch = !search || row.productName.toLocaleLowerCase().includes(search)
+        || row.sku.toLocaleLowerCase().includes(search);
+      const matchesStatus = costingStatusFilter === 'ALL' || costingRowNeedsAttention(row, isLiveGrn);
+      return matchesSearch && matchesStatus;
+    });
 
   // ---------------------------------------------------------------------------
   // Action Handler: Step 1 -> Step 2 (UI Tab Switch with Local Breakdown Caching)
@@ -1667,81 +1699,204 @@ export function VendorBillCostingPage() {
             )}
           </div>
 
-          {/* Section B: Responsive product costing cards */}
+          {/* Section B: Compact, searchable costing list for large GRNs */}
           <section className="space-y-3" aria-label="Inbound inventory costing line items">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3.5">
-              <div>
-                <h2 className="text-xs font-bold text-foreground uppercase tracking-wider">Inbound Inventory Line Items</h2>
-                <p className="mt-1 text-[11px] text-muted-foreground">Review each product's supplier cost, discount, and landed-cost allocation.</p>
+            <div className="rounded-xl border border-border bg-card p-3.5 sm:p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xs font-bold text-foreground uppercase tracking-wider">Inbound Inventory Line Items</h2>
+                  <p className="mt-1 text-[11px] text-muted-foreground">Review costs and expand a product only when you need to edit its details.</p>
+                </div>
+                <Badge variant="outline" className="text-xs font-mono font-bold bg-background text-foreground uppercase">
+                  {computedRows.length} Products
+                </Badge>
               </div>
-              <Badge variant="outline" className="text-xs font-mono font-bold bg-background text-foreground uppercase">
-                {computedRows.length} Products
-              </Badge>
+
+              <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-center">
+                <div className="relative min-w-0 flex-1 lg:max-w-sm">
+                  <Search aria-hidden="true" className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    value={costingProductSearch}
+                    onChange={(event) => setCostingProductSearch(event.target.value)}
+                    placeholder="Search product name or SKU"
+                    aria-label="Search costing products by name or SKU"
+                    className="h-9 pl-9 text-xs"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter costing products">
+                  <button
+                    type="button"
+                    aria-pressed={costingStatusFilter === 'ALL'}
+                    onClick={() => setCostingStatusFilter('ALL')}
+                    className={cn(
+                      'inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors',
+                      costingStatusFilter === 'ALL' ? 'border-primary bg-primary text-white' : 'border-border bg-background text-muted-foreground hover:bg-muted',
+                    )}
+                  >
+                    All products <span className="font-mono opacity-80">{computedRows.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={costingStatusFilter === 'NEEDS_ATTENTION'}
+                    onClick={() => setCostingStatusFilter('NEEDS_ATTENTION')}
+                    className={cn(
+                      'inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors',
+                      costingStatusFilter === 'NEEDS_ATTENTION' ? 'border-amber-300 bg-amber-100 text-amber-900' : 'border-border bg-background text-muted-foreground hover:bg-muted',
+                    )}
+                  >
+                    Needs attention <span className="font-mono opacity-80">{costingRowsNeedingAttention}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center gap-3" role="status" aria-live="polite">
+                <div className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-[width]"
+                    style={{ width: `${computedRows.length ? (costingRowsReady / computedRows.length) * 100 : 0}%` }}
+                  />
+                </div>
+                <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                  {costingRowsReady} of {computedRows.length} cost lines ready
+                </span>
+              </div>
             </div>
 
-            {computedRows.map((row, idx) => (
-              <article key={row.id} className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
-                <header className="border-b border-border bg-muted/30 px-4 py-3">
-                  <h3 className="text-sm font-bold leading-snug text-foreground">{row.productName}</h3>
-                  <p className="mt-1 font-mono text-[11px] text-muted-foreground">{row.sku}</p>
-                </header>
+            <div className="overflow-hidden rounded-xl border border-border bg-card">
+              {visibleCostingRows.length > 0 ? visibleCostingRows.map(({ row, index }) => {
+                const needsAttention = costingRowNeedsAttention(row, isLiveGrn);
+                const expanded = expandedCostingRow === row.id;
+                const detailsId = `costing-fields-${row.id}`;
+                return (
+                  <article key={row.id} className="border-b border-border last:border-b-0">
+                    <button
+                      type="button"
+                      aria-label={`${expanded ? 'Collapse' : 'Edit'} costing details for ${row.productName}`}
+                      aria-expanded={expanded}
+                      aria-controls={detailsId}
+                      onClick={() => setExpandedCostingRow(expanded ? null : row.id)}
+                      className="block w-full px-3 py-3 text-left transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-4"
+                    >
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1.7fr)_repeat(4,minmax(88px,0.8fr))] xl:items-center">
+                        <div className="flex min-w-0 items-center gap-3 sm:col-span-2 xl:col-span-1">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-bold tabular-nums text-muted-foreground">
+                            {index + 1}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                              <h3 className="min-w-0 truncate text-sm font-semibold text-foreground" title={row.productName}>{row.productName}</h3>
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  'shrink-0 px-1.5 py-0 text-[9px] font-semibold uppercase tracking-wide',
+                                  needsAttention ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800',
+                                )}
+                              >
+                                {needsAttention ? 'Needs attention' : 'Cost entered'}
+                              </Badge>
+                            </div>
+                            <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground" title={row.sku}>{row.sku}</p>
+                          </div>
+                          <ChevronDown aria-hidden="true" className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform xl:hidden', expanded && 'rotate-180')} />
+                        </div>
 
-                <div className="space-y-4 p-4">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    <div className="rounded-lg border border-border bg-muted/20 p-3">
-                      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Received Quantity</span>
-                      <span className="font-mono text-sm font-semibold text-foreground">{row.receivedQuantity} units</span>
-                      {row.damagedQuantity > 0 && <span className="mt-1 block text-[10px] font-semibold text-rose-700">{row.damagedQuantity} damaged</span>}
-                    </div>
-                    <div className="rounded-lg border border-border bg-muted/20 p-3">
-                      <label htmlFor={`supplier-cost-${row.id}`} className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Supplier Unit Cost</label>
-                      <Input
-                        id={`supplier-cost-${row.id}`}
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={row.supplierUnitCost || ''}
-                        onChange={(e) => updateProductRow(idx, 'supplierUnitCost', e.target.value)}
-                        disabled={costingReadOnly || costingOnly}
-                        className="h-9 w-full text-xs font-mono font-semibold text-right bg-background border-border"
-                      />
-                      {row.historicalPurchasePrice && row.historicalPurchasePrice > 0 && (
-                        <span className="mt-1 block text-[10px] text-muted-foreground">Last purchase: {formatCurrency(row.historicalPurchasePrice)}</span>
-                      )}
-                    </div>
-                    <div className="rounded-lg border border-border bg-muted/20 p-3">
-                      <label htmlFor={`line-discount-${row.id}`} className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Line Discount (LKR)</label>
-                      <Input
-                        id={`line-discount-${row.id}`}
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={row.lineDiscount || ''}
-                        onChange={(e) => updateProductRow(idx, 'lineDiscount', e.target.value)}
-                        placeholder="0.00"
-                        disabled={costingReadOnly || costingOnly}
-                        className="h-9 w-full text-xs font-mono text-right bg-background border-border"
-                      />
-                    </div>
-                  </div>
+                        <div className="grid min-w-0 grid-cols-2 gap-2 sm:col-span-2 sm:grid-cols-4 xl:contents">
+                          <div className="min-w-0 rounded-md bg-muted/40 px-2.5 py-2 xl:bg-transparent xl:px-0">
+                            <span className="block text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Received</span>
+                            <span className="mt-0.5 block truncate font-mono text-xs font-semibold text-foreground">
+                              {row.receivedQuantity} units{row.damagedQuantity > 0 ? ` · ${row.damagedQuantity} damaged` : ''}
+                            </span>
+                          </div>
+                          <div className="min-w-0 rounded-md bg-muted/40 px-2.5 py-2 xl:bg-transparent xl:px-0">
+                            <span className="block text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Supplier unit cost</span>
+                            <span className="mt-0.5 block truncate font-mono text-xs font-semibold text-foreground">{formatCurrency(row.supplierUnitCost)}</span>
+                          </div>
+                          <div className="min-w-0 rounded-md bg-emerald-50/70 px-2.5 py-2 xl:bg-transparent xl:px-0">
+                            <span className="block text-[9px] font-semibold uppercase tracking-wide text-emerald-800">Landed / unit</span>
+                            <span className="mt-0.5 block truncate font-mono text-xs font-bold text-emerald-900">{formatCurrency(row.trueLandedCost)}</span>
+                          </div>
+                          <div className="min-w-0 rounded-md bg-primary/5 px-2.5 py-2 xl:bg-transparent xl:px-0">
+                            <span className="block text-[9px] font-semibold uppercase tracking-wide text-primary">Line total</span>
+                            <span className="mt-0.5 block truncate font-mono text-xs font-bold text-foreground">{formatCurrency(row.lineTotal)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </button>
 
-                  <div className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-2 xl:grid-cols-3">
-                    <div className="rounded-lg border border-sky-100 bg-sky-50/50 p-3">
-                      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-sky-800">Allocated Landed Cost / Unit</span>
-                      <span className="font-mono text-sm font-semibold text-sky-900">{formatCurrency(row.allocatedPerUnit)}</span>
-                    </div>
-                    <div className="rounded-lg border border-emerald-100 bg-emerald-50/50 p-3">
-                      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-emerald-800">True Landed Cost per Unit</span>
-                      <span className="font-mono text-sm font-bold text-emerald-900">{formatCurrency(row.trueLandedCost)}</span>
-                    </div>
-                    <div className="rounded-lg border border-primary/15 bg-primary/5 p-3 sm:col-span-2 xl:col-span-1">
-                      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-primary">Product Line Total</span>
-                      <span className="font-mono text-sm font-extrabold text-foreground">{formatCurrency(row.lineTotal)}</span>
-                    </div>
-                  </div>
+                    {expanded && (
+                      <div id={detailsId} role="region" aria-label={`Costing details for ${row.productName}`} className="border-t border-border bg-muted/15 px-3 py-4 sm:px-4">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                          <div className="rounded-lg border border-border bg-background p-3">
+                            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Received Quantity</span>
+                            <span className="font-mono text-sm font-semibold text-foreground">{row.receivedQuantity} units</span>
+                            {row.damagedQuantity > 0 && <span className="mt-1 block text-[10px] font-semibold text-rose-700">{row.damagedQuantity} damaged</span>}
+                          </div>
+                          <div className="rounded-lg border border-border bg-background p-3">
+                            <label htmlFor={`supplier-cost-${row.id}`} className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Supplier Unit Cost</label>
+                            <Input
+                              id={`supplier-cost-${row.id}`}
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={row.supplierUnitCost || ''}
+                              onChange={(event) => updateProductRow(index, 'supplierUnitCost', event.target.value)}
+                              disabled={costingReadOnly || costingOnly}
+                              className="h-9 w-full bg-background text-right text-xs font-mono font-semibold"
+                            />
+                            {row.historicalPurchasePrice && row.historicalPurchasePrice > 0 && (
+                              <span className="mt-1 block text-[10px] text-muted-foreground">Last purchase: {formatCurrency(row.historicalPurchasePrice)}</span>
+                            )}
+                          </div>
+                          <div className="rounded-lg border border-border bg-background p-3">
+                            <label htmlFor={`line-discount-${row.id}`} className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Line Discount (LKR)</label>
+                            <Input
+                              id={`line-discount-${row.id}`}
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={row.lineDiscount || ''}
+                              onChange={(event) => updateProductRow(index, 'lineDiscount', event.target.value)}
+                              placeholder="0.00"
+                              disabled={costingReadOnly || costingOnly}
+                              className="h-9 w-full bg-background text-right text-xs font-mono"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <div className="rounded-lg border border-sky-100 bg-sky-50/60 p-3">
+                            <span className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-sky-800">Allocated Landed Cost / Unit</span>
+                            <span className="font-mono text-sm font-semibold text-sky-900">{formatCurrency(row.allocatedPerUnit)}</span>
+                          </div>
+                          <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 p-3">
+                            <span className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-emerald-800">True Landed Cost per Unit</span>
+                            <span className="font-mono text-sm font-bold text-emerald-900">{formatCurrency(row.trueLandedCost)}</span>
+                          </div>
+                          <div className="rounded-lg border border-primary/15 bg-primary/5 p-3">
+                            <span className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-primary">Product Line Total</span>
+                            <span className="font-mono text-sm font-extrabold text-foreground">{formatCurrency(row.lineTotal)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                );
+              }) : (
+                <div className="px-4 py-10 text-center">
+                  <p className="text-sm font-semibold text-foreground">No products match these filters.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Clear the search or show all products to continue costing.</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => { setCostingProductSearch(''); setCostingStatusFilter('ALL'); }}
+                  >
+                    Show all products
+                  </Button>
                 </div>
-              </article>
-            ))}
+              )}
+            </div>
           </section>
           {/* Step 1 Bottom Summary Bar */}
           <div className="sticky bottom-3 z-30 w-full rounded-xl border border-border bg-card/95 backdrop-blur-md p-3.5 shadow-xl">

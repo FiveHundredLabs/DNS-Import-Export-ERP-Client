@@ -5,10 +5,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../..
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { ConfirmButton } from '../../components/ui/confirm-button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { Skeleton } from '../../components/ui/skeleton';
+import { Input } from '../../components/ui/input';
 import { useGRN } from '../../hooks/useGRN';
 import { grnsApi } from '../../api/grns/grns.api';
+import { useGrnCosting } from '../../api/grns/grns.hooks';
 import { purchaseOrderQueryKeys } from '../../hooks/usePurchaseOrders';
 import { useAuth } from '../../hooks/useAuth';
 import { getOriginalReturnTo, getReturnLabel } from '../../utils/navigationContext';
@@ -16,8 +17,7 @@ import { useNavigationContext } from '../../hooks/useSmartBack';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { UnitBarcodeModal } from '../../components/inventory/UnitBarcodeModal';
 import { unitBarcodeService } from '../../services/UnitBarcodeService';
-import { PaginationControls } from '../../components/common/PaginationControls';
-import { UnitBarcodeRecord, GRN, GRNItem, ElectricalProductCategory } from '../../types/inventory';
+import { GRN, GRNItem, ElectricalProductCategory } from '../../types/inventory';
 import { toast } from 'sonner';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { GRNStockManagerVerificationPanel } from './components/GRNStockManagerVerificationPanel';
@@ -60,152 +60,11 @@ import {
   Eye,
   Info,
   DollarSign,
+  Search,
   Send,
   FileEdit,
   Lock,
 } from 'lucide-react';
-
-// Inline Paginated Barcode Registry for Line Items
-function ItemInlineBarcodes({
-  item,
-  grnNumber,
-  onOpenModal,
-}: {
-  item: any;
-  grnNumber: string;
-  onOpenModal: () => void;
-}) {
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
-
-  const records: UnitBarcodeRecord[] = item.unitRecords || [];
-  const total = records.length;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const safePage = Math.min(Math.max(1, page), totalPages);
-  const pagedRecords = records.slice((safePage - 1) * pageSize, safePage * pageSize);
-
-  const handleCopy = (code: string) => {
-    navigator.clipboard.writeText(code);
-    setCopiedCode(code);
-    toast.success(`Copied barcode: ${code}`);
-    setTimeout(() => setCopiedCode(null), 1500);
-  };
-
-  return (
-    <div className="p-4 bg-slate-50/90 rounded-xl border border-slate-200 space-y-3 my-2">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
-        <div className="flex items-center gap-2 flex-wrap">
-          <Barcode className="h-4 w-4 text-primary shrink-0" />
-          <span className="font-bold text-xs text-slate-800">
-            {item.productNameSnapshot || item.productId} — Unit Barcode Registry
-          </span>
-          <Badge variant="outline" className="text-[10px] bg-white font-mono border-slate-300">
-            {total} Total Units
-          </Badge>
-          <Badge
-            className={
-              item.barcodesConfirmed
-                ? 'bg-emerald-100 text-emerald-800 border-0 text-[10px]'
-                : 'bg-amber-100 text-amber-800 border-0 text-[10px]'
-            }
-          >
-            {item.barcodesConfirmed ? 'All Stickers Affixed' : 'Stickers Pending'}
-          </Badge>
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={onOpenModal}
-          className="h-7 text-xs gap-1 text-primary hover:bg-primary/5 self-start sm:self-auto shadow-2xs font-semibold"
-        >
-          <Printer className="h-3.5 w-3.5" />
-          Open Studio / Print Stickers
-        </Button>
-      </div>
-
-      {total === 0 ? (
-        <p className="text-xs text-slate-400 italic py-2">No unit barcodes generated for this item.</p>
-      ) : (
-        <>
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-2xs">
-            <table className="w-full text-xs">
-              <thead className="bg-slate-100/80 border-b border-slate-200 text-slate-600 font-semibold">
-                <tr>
-                  <th className="py-2 px-3 text-left w-24">Unit #</th>
-                  <th className="py-2 px-3 text-left">System Barcode (Code-128)</th>
-                  <th className="py-2 px-3 text-left">Unit Serial Number</th>
-                  <th className="py-2 px-3 text-center w-36">Physical Tag Status</th>
-                  <th className="py-2 px-2 text-right w-16">Copy</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 font-mono">
-                {pagedRecords.map((r) => (
-                  <tr key={r.unitBarcode} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-1.5 px-3 text-slate-500 font-medium font-sans">
-                      Unit {r.unitIndex}/{total}
-                    </td>
-                    <td className="py-1.5 px-3 font-bold text-slate-900 tracking-wider">
-                      {r.unitBarcode}
-                    </td>
-                    <td className="py-1.5 px-3 text-slate-600">
-                      {r.serialNumber ? (
-                        <span className="text-indigo-700 font-semibold">{r.serialNumber}</span>
-                      ) : (
-                        <span className="text-slate-400 italic font-sans text-[11px]">—</span>
-                      )}
-                    </td>
-                    <td className="py-1.5 px-3 text-center">
-                      {r.status === 'LABELED' ? (
-                        <Badge className="bg-emerald-100 text-emerald-800 border-0 text-[10px] py-0 px-2 gap-1 font-sans">
-                          <CheckCircle2 className="h-3 w-3" /> Affixed
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="bg-amber-50 text-amber-700 border-amber-200 text-[10px] py-0 px-2 gap-1 font-sans"
-                        >
-                          <Clock className="h-3 w-3" /> Pending
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="py-1.5 px-2 text-right">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleCopy(r.unitBarcode)}
-                        className="h-6 w-6 p-0 text-slate-400 hover:text-slate-700"
-                        title="Copy barcode"
-                      >
-                        <Copy className="h-3 w-3" />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <PaginationControls
-            currentPage={safePage}
-            totalItems={total}
-            pageSize={pageSize}
-            onPageChange={setPage}
-            onPageSizeChange={(newSize) => {
-              setPageSize(newSize);
-              setPage(1);
-            }}
-            pageSizeOptions={[10, 25, 50, 100]}
-            label="units"
-            compact
-          />
-        </>
-      )}
-    </div>
-  );
-}
 
 interface GRNDetailPageProps {
   backUrl?: string;
@@ -243,7 +102,21 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
   const [isBarcodeModalOpen, setIsBarcodeModalOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [selectedProductForModal, setSelectedProductForModal] = useState<string>('ALL');
-  const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
+  const [expandedIntakeItemId, setExpandedIntakeItemId] = useState<string | null>(null);
+  const [intakeSearch, setIntakeSearch] = useState('');
+  const costingIsAvailable = Boolean(
+    grn?.backendManaged && (grn.status === 'COSTED' || grn.status === 'PRICED'),
+  );
+  const costingQuery = useGrnCosting(costingIsAvailable ? id : undefined);
+  const landedCostByGrnProductId = useMemo(
+    () => new Map<string, number>(
+      (costingQuery.data?.breakdown ?? []).map((line) => [
+        line.grnProductId,
+        Number(line.landedUnitCost),
+      ] as const),
+    ),
+    [costingQuery.data],
+  );
 
   // Active workspace tab: 'items' | 'inspection' | 'logistics' | 'attachments'
   const [activeTab, setActiveTab] = useState<'items' | 'inspection' | 'logistics' | 'attachments'>('items');
@@ -289,7 +162,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
           grn.grnNumber || grn.id || 'GRN-2025-001'
         );
 
-    return itemsWithRecords.map((item: any) => {
+    return itemsWithRecords.map((item: any, index: number) => {
       // Automatic category inference for imported electrical items
       let category: ElectricalProductCategory = item.category || 'GENERAL_ELECTRICAL';
       const name = (item.productNameSnapshot || '').toLowerCase();
@@ -346,6 +219,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
 
       return {
         ...item,
+        intakeKey: item.id || `${item.productId}-${index}`,
         category,
         expectedQuantity: orderedQty,
         previouslyReceivedQuantity: prevQty,
@@ -403,19 +277,22 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
 
   // Category Filtered Items
   const filteredItems = useMemo(() => {
-    if (categoryFilter === 'ALL') return preparedItems;
-    if (categoryFilter === 'DAMAGED') {
-      return preparedItems.filter((i: any) => (i.damagedQuantity || 0) > 0 || (i.rejectedQuantity || 0) > 0);
-    }
-    return preparedItems.filter((i: any) => i.category === categoryFilter);
-  }, [preparedItems, categoryFilter]);
-
-  const toggleExpandRow = (productId: string) => {
-    setExpandedRows((prev) => ({
-      ...prev,
-      [productId]: !prev[productId],
-    }));
-  };
+    const query = intakeSearch.trim().toLowerCase();
+    return preparedItems.filter((item: any) => {
+      const matchesCategory = categoryFilter === 'ALL'
+        ? true
+        : categoryFilter === 'DAMAGED'
+          ? (item.damagedQuantity || 0) > 0 || (item.rejectedQuantity || 0) > 0
+          : item.category === categoryFilter;
+      const matchesSearch = !query || [
+        item.productNameSnapshot,
+        item.skuSnapshot,
+        item.supplierItemCode,
+        item.batchNumber,
+      ].some((value) => String(value ?? '').toLowerCase().includes(query));
+      return matchesCategory && matchesSearch;
+    });
+  }, [preparedItems, categoryFilter, intakeSearch]);
 
   const handleReject = async () => {
     if (!id || !user) return;
@@ -1043,232 +920,236 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
 
         {/* ── TAB 1: RECEIVED ITEMS & QUANTITY VERIFICATION ── */}
         {activeTab === 'items' && (
-          <Card className="shadow-2xs border-slate-200">
-            <CardHeader className="py-3 px-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-50/50 border-b border-slate-100">
-              <div className="space-y-0.5">
-                <CardTitle className="text-sm font-bold text-slate-900">
-                  Physical Intake Verification Table
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Line-item quantities, batch allocation, and serialized barcode tracking. Click any row arrow to inspect unit barcodes.
-                </CardDescription>
+          <Card className="overflow-hidden border-slate-200 shadow-sm">
+            <CardHeader className="gap-4 border-b border-slate-100 bg-slate-50/70 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 space-y-1">
+                  <CardTitle className="text-base font-bold text-slate-900">
+                    Physical Intake Verification
+                  </CardTitle>
+                  <CardDescription className="max-w-3xl text-xs leading-relaxed">
+                    Review received quantities and finalized Finance costing by product. Barcode and serial details are available in Goods Receipt Verification above.
+                  </CardDescription>
+                </div>
+                <Badge variant="outline" className="w-fit shrink-0 bg-white font-mono text-[11px]">
+                  {preparedItems.length} product {preparedItems.length === 1 ? 'line' : 'lines'}
+                </Badge>
               </div>
 
-              {/* Product Classification Filters */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <Button
-                  size="sm"
-                  variant={categoryFilter === 'ALL' ? 'default' : 'outline'}
-                  onClick={() => setCategoryFilter('ALL')}
-                  className="h-7 text-[11px] px-2.5 rounded-lg"
-                >
-                  All ({preparedItems.length})
-                </Button>
-                
-                {metrics.totalDamaged > 0 && (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+                <div className="relative min-w-0">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    aria-label="Search intake products"
+                    value={intakeSearch}
+                    onChange={(event) => setIntakeSearch(event.target.value)}
+                    placeholder="Search product, SKU, supplier code, or batch..."
+                    className="h-9 pl-9 text-sm"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter intake products">
                   <Button
                     size="sm"
-                    variant={categoryFilter === 'DAMAGED' ? 'destructive' : 'outline'}
-                    onClick={() => setCategoryFilter('DAMAGED')}
-                    className="h-7 text-[11px] px-2.5 rounded-lg gap-1 text-rose-700 border-rose-300"
+                    variant={categoryFilter === 'ALL' ? 'default' : 'outline'}
+                    onClick={() => setCategoryFilter('ALL')}
+                    className="h-8 text-xs"
                   >
-                    <AlertTriangle className="h-3 w-3" />
-                    Damaged / QC ({metrics.totalDamaged})
+                    All products ({preparedItems.length})
                   </Button>
-                )}
+                  {metrics.totalDamaged > 0 && (
+                    <Button
+                      size="sm"
+                      variant={categoryFilter === 'DAMAGED' ? 'destructive' : 'outline'}
+                      onClick={() => setCategoryFilter('DAMAGED')}
+                      className="h-8 gap-1.5 border-rose-200 text-xs text-rose-700"
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Damaged / QC ({preparedItems.filter((item: any) => item.damagedQuantity > 0 || item.rejectedQuantity > 0).length})
+                    </Button>
+                  )}
+                </div>
               </div>
             </CardHeader>
 
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <Table className="min-w-[1050px] w-full">
-                  <TableHeader>
-                    <TableRow className="bg-slate-100/70 border-b border-slate-200 text-slate-700">
-                      <TableHead className="w-10 px-2 text-center"></TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700 w-36 min-w-[130px]">Item Code / SKU</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700 min-w-[200px] max-w-sm">Description &amp; Product Type</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700 w-28 min-w-[100px]">Supplier Code</TableHead>
-                      <TableHead className="text-center text-xs font-bold text-slate-700 w-16 min-w-[55px]">UOM</TableHead>
-                      <TableHead className="text-right text-xs font-bold text-slate-700 w-20 min-w-[70px] px-2">PO Qty</TableHead>
-                      <TableHead className="text-right text-xs font-bold text-slate-700 w-20 min-w-[70px] px-2">Prev</TableHead>
-                      <TableHead className="text-right text-xs font-bold text-slate-700 bg-blue-50/50 w-20 min-w-[75px] px-2">Recv Qty</TableHead>
-                      <TableHead className="text-right text-xs font-bold text-emerald-800 bg-emerald-50/40 w-20 min-w-[75px] px-2">Accepted</TableHead>
-                      <TableHead className="text-right text-xs font-bold text-amber-800 bg-amber-50/40 w-20 min-w-[75px] px-2">Damaged</TableHead>
-                      <TableHead className="text-right text-xs font-bold text-rose-800 bg-rose-50/40 w-20 min-w-[75px] px-2">Rejected</TableHead>
-                      <TableHead className="text-right text-xs font-bold text-slate-700 w-28 min-w-[95px] px-2">Unit Cost</TableHead>
-                      <TableHead className="text-right text-xs font-bold text-slate-900 w-32 min-w-[110px] px-2">Total (LKR)</TableHead>
-                      <TableHead className="text-center text-xs font-bold text-slate-700 w-32 min-w-[110px] px-2">Track &amp; Stickers</TableHead>
-                    </TableRow>
-                  </TableHeader>
+            <CardContent className="space-y-3 p-3 sm:p-4">
+              {costingIsAvailable && costingQuery.isError && (
+                <div className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+                  <span>Finance costing details could not be loaded. Saved batch costing will be shown where available.</span>
+                  <Button type="button" size="sm" variant="outline" onClick={() => costingQuery.refetch()} className="w-fit bg-white">
+                    Retry costing details
+                  </Button>
+                </div>
+              )}
+              {costingIsAvailable && costingQuery.isFetching && !costingQuery.data && (
+                <p role="status" className="text-xs text-slate-500">Loading Finance costing details…</p>
+              )}
 
-                  <TableBody className="divide-y divide-slate-100 text-xs">
-                    {filteredItems.map((item: any, idx: number) => {
-                      const isExpanded = !!expandedRows[item.productId];
-                      const hasDamages = (item.damagedQuantity || 0) > 0;
-                      const hasRejections = (item.rejectedQuantity || 0) > 0;
+              {filteredItems.length > 0 ? (
+                <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                  {filteredItems.map((item: any) => {
+                    const isExpanded = expandedIntakeItemId === item.intakeKey;
+                    const hasDamages = Number(item.damagedQuantity || 0) > 0;
+                    const hasRejections = Number(item.rejectedQuantity || 0) > 0;
+                    const landedUnitCost = item.id
+                      ? landedCostByGrnProductId.get(item.id) ?? item.landedUnitCost
+                      : item.landedUnitCost;
+                    const hasFloorPercentage = item.minFloorPricePercentage !== undefined && item.minFloorPricePercentage !== null;
+                    const hasFloorAmount = item.minimumSellingPrice !== undefined && item.minimumSellingPrice !== null;
+                    const hasFloorPrice = grn?.status === 'PRICED' && hasFloorPercentage && hasFloorAmount;
 
-                      return (
-                        <React.Fragment key={item.productId || idx}>
-                          <TableRow className={cn('hover:bg-slate-50/80 transition-colors', isExpanded && 'bg-slate-50/90')}>
-                            {/* Expand toggle */}
-                            <TableCell className="px-2 text-center">
-                              <button
-                                type="button"
-                                onClick={() => toggleExpandRow(item.productId)}
-                                className="p-1 rounded hover:bg-slate-200/80 text-slate-500 hover:text-slate-900 transition-colors"
-                                title={isExpanded ? 'Collapse barcodes' : 'Expand barcodes'}
-                              >
-                                {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                              </button>
-                            </TableCell>
-
-                            {/* Item SKU & Batch */}
-                            <TableCell className="font-mono font-semibold text-slate-900">
-                              <div>{item.skuSnapshot || item.productId}</div>
-                              <span className="text-[10px] font-normal text-slate-500 font-mono">
-                                Batch: {item.batchNumber}
-                              </span>
-                            </TableCell>
-
-                            {/* Description & Category Tag */}
-                            <TableCell className="max-w-xs">
-                              <div className="font-semibold text-slate-900 truncate">
+                    return (
+                      <article
+                        key={item.intakeKey}
+                        className={cn(
+                          'min-w-0 overflow-hidden rounded-xl border bg-white transition-colors',
+                          isExpanded ? 'border-primary/40 shadow-sm' : 'border-slate-200 hover:border-slate-300',
+                        )}
+                      >
+                        <div className="space-y-3 p-3 sm:p-4">
+                          <div className="flex min-w-0 items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <h3 className="break-words text-sm font-semibold leading-snug text-slate-900">
                                 {item.productNameSnapshot || 'Electrical Product'}
+                              </h3>
+                              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                                <span className="break-all font-mono font-medium text-slate-700">{item.skuSnapshot || item.productId}</span>
+                                {item.batchNumber && <span className="break-all">Batch: <span className="font-mono">{item.batchNumber}</span></span>}
                               </div>
-                              <div className="flex items-center gap-1.5 mt-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                                 {item.category === 'SERIAL_TRACKED' ? (
-                                  <Badge className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] py-0 px-1.5 gap-1">
-                                    <Cpu className="h-2.5 w-2.5" /> Serial-Tracked Unit
+                                  <Badge className="border border-indigo-200 bg-indigo-50 px-1.5 py-0 text-[9px] text-indigo-700">
+                                    <Cpu className="mr-1 h-2.5 w-2.5" /> Serial-tracked
                                   </Badge>
                                 ) : item.category === 'WIRES_CABLES' ? (
-                                  <Badge className="bg-amber-50 text-amber-800 border border-amber-200 text-[9px] py-0 px-1.5 gap-1">
-                                    <Cable className="h-2.5 w-2.5" /> {item.cableSpecs?.coreCount || 'Cable Drum'}
+                                  <Badge className="border border-amber-200 bg-amber-50 px-1.5 py-0 text-[9px] text-amber-800">
+                                    <Cable className="mr-1 h-2.5 w-2.5" /> {item.cableSpecs?.coreCount || 'Cable'}
                                   </Badge>
                                 ) : (
-                                  <Badge className="bg-slate-100 text-slate-700 border border-slate-200 text-[9px] py-0 px-1.5 gap-1">
-                                    <Zap className="h-2.5 w-2.5" /> General Electrical
+                                  <Badge variant="outline" className="px-1.5 py-0 text-[9px] text-slate-600">
+                                    <Zap className="mr-1 h-2.5 w-2.5" /> General electrical
                                   </Badge>
                                 )}
+                                {hasDamages && <Badge className="border border-amber-200 bg-amber-50 px-1.5 py-0 text-[9px] text-amber-800">Damaged {item.damagedQuantity}</Badge>}
+                                {hasRejections && <Badge className="border border-rose-200 bg-rose-50 px-1.5 py-0 text-[9px] text-rose-800">Rejected {item.rejectedQuantity}</Badge>}
                               </div>
-                            </TableCell>
+                            </div>
+                            <div className="shrink-0 rounded-lg bg-slate-50 px-2.5 py-2 text-right">
+                              <span className="block text-[9px] font-semibold uppercase tracking-wide text-slate-500">Received</span>
+                              <span className="font-mono text-sm font-bold tabular-nums text-slate-900">
+                                {Number(item.receivedQuantity || 0).toLocaleString()} <span className="text-[10px] font-medium text-slate-500">{item.uom || 'PCS'}</span>
+                              </span>
+                            </div>
+                          </div>
 
-                            {/* Supplier Code */}
-                            <TableCell className="font-mono text-slate-600">
-                              {item.supplierItemCode}
-                            </TableCell>
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-2.5 py-2">
+                              <span className="block text-[9px] font-semibold uppercase tracking-wide text-emerald-800">Accepted</span>
+                              <span className="font-mono text-sm font-bold tabular-nums text-emerald-800">{Number(item.acceptedQuantity || 0).toLocaleString()}</span>
+                            </div>
+                            <div className="rounded-lg border border-blue-100 bg-blue-50/50 px-2.5 py-2">
+                              <span className="block text-[9px] font-semibold uppercase tracking-wide text-blue-800">Current receipt</span>
+                              <span className="font-mono text-sm font-bold tabular-nums text-blue-800">{Number(item.receivedQuantity || 0).toLocaleString()}</span>
+                            </div>
+                            <div className={cn('rounded-lg border px-2.5 py-2', hasDamages ? 'border-amber-100 bg-amber-50/60' : 'border-slate-100 bg-slate-50/70')}>
+                              <span className={cn('block text-[9px] font-semibold uppercase tracking-wide', hasDamages ? 'text-amber-800' : 'text-slate-500')}>Damaged</span>
+                              <span className={cn('font-mono text-sm font-bold tabular-nums', hasDamages ? 'text-amber-800' : 'text-slate-500')}>{Number(item.damagedQuantity || 0).toLocaleString()}</span>
+                            </div>
+                            <div className={cn('rounded-lg border px-2.5 py-2', hasRejections ? 'border-rose-100 bg-rose-50/60' : 'border-slate-100 bg-slate-50/70')}>
+                              <span className={cn('block text-[9px] font-semibold uppercase tracking-wide', hasRejections ? 'text-rose-800' : 'text-slate-500')}>Rejected</span>
+                              <span className={cn('font-mono text-sm font-bold tabular-nums', hasRejections ? 'text-rose-800' : 'text-slate-500')}>{Number(item.rejectedQuantity || 0).toLocaleString()}</span>
+                            </div>
+                          </div>
 
-                            {/* UOM */}
-                            <TableCell className="text-center font-bold text-slate-700 font-mono">
-                              {item.uom || (item.category === 'WIRES_CABLES' ? 'MTR' : 'PCS')}
-                            </TableCell>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div className="rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2.5">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wide text-violet-800">Final landed cost / unit</span>
+                              <span className="mt-0.5 block break-words font-mono text-sm font-bold tabular-nums text-violet-950">
+                                {costingIsAvailable && landedUnitCost !== undefined && landedUnitCost !== null
+                                  ? formatCurrency(Number(landedUnitCost))
+                                  : costingIsAvailable && costingQuery.isFetching
+                                    ? 'Loading…'
+                                    : 'Not available'}
+                              </span>
+                            </div>
+                            <div className="rounded-lg border border-sky-100 bg-sky-50/70 px-3 py-2.5">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wide text-sky-800">Minimum floor price</span>
+                              {hasFloorPrice ? (
+                                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                  <span className="font-mono text-sm font-bold tabular-nums text-sky-800">{Number(item.minFloorPricePercentage).toLocaleString()}%</span>
+                                  <span className="text-[10px] text-slate-500">floor rate</span>
+                                  <span className="font-mono text-sm font-bold tabular-nums text-slate-900">{formatCurrency(Number(item.minimumSellingPrice))}</span>
+                                </div>
+                              ) : (
+                                <span className="mt-0.5 block text-xs text-slate-500">
+                                  {grn?.status === 'PRICED' ? 'Not available' : 'Available after Finance pricing'}
+                                </span>
+                              )}
+                            </div>
+                          </div>
 
-                            {/* PO Ordered Qty */}
-                            <TableCell className="text-right font-mono text-slate-600">
-                              {item.expectedQuantity.toLocaleString()}
-                            </TableCell>
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            aria-controls={`intake-details-${item.intakeKey}`}
+                            onClick={() => setExpandedIntakeItemId(isExpanded ? null : item.intakeKey)}
+                            className="flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                          >
+                            <span>{isExpanded ? 'Hide receipt details' : 'View receipt details'}</span>
+                            {isExpanded ? <ChevronUp className="h-4 w-4 shrink-0" /> : <ChevronDown className="h-4 w-4 shrink-0" />}
+                          </button>
 
-                            {/* Previously Received */}
-                            <TableCell className="text-right font-mono text-slate-500">
-                              {item.previouslyReceivedQuantity.toLocaleString()}
-                            </TableCell>
-
-                            {/* Current Received Qty */}
-                            <TableCell className="text-right font-mono font-bold text-blue-700 bg-blue-50/30">
-                              {item.receivedQuantity.toLocaleString()}
-                            </TableCell>
-
-                            {/* Accepted Qty */}
-                            <TableCell className="text-right font-mono font-bold text-emerald-700 bg-emerald-50/20">
-                              {item.acceptedQuantity.toLocaleString()}
-                            </TableCell>
-
-                            {/* Damaged Qty */}
-                            <TableCell className={cn('text-right font-mono font-semibold', hasDamages ? 'text-amber-700 bg-amber-50/30 font-bold' : 'text-slate-400')}>
-                              {item.damagedQuantity}
-                            </TableCell>
-
-                            {/* Rejected Qty */}
-                            <TableCell className={cn('text-right font-mono font-semibold', hasRejections ? 'text-rose-700 bg-rose-50/30 font-bold' : 'text-slate-400')}>
-                              {item.rejectedQuantity}
-                            </TableCell>
-
-                            {/* Unit Cost */}
-                            <TableCell className="text-right font-mono text-slate-700">
-                              {formatCurrency(item.unitCostSnapshot)}
-                            </TableCell>
-
-                            {/* Total Line Amount */}
-                            <TableCell className="text-right font-mono font-bold text-slate-900">
-                              {formatCurrency(item.lineValue)}
-                            </TableCell>
-
-                            {/* Unit Barcode Action */}
-                            <TableCell className="text-center">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setSelectedProductForModal(item.productId);
-                                  if (grn?.backendManaged) {
-                                    toast.info('Canonical unit barcodes are generated by inventory after GRN approval.');
-                                  } else {
-                                    setIsBarcodeModalOpen(true);
-                                  }
-                                }}
-                                className="h-6 text-[11px] px-2 text-primary hover:bg-primary/5 font-semibold gap-1 border-primary/30"
-                              >
-                                <Barcode className="h-3 w-3" />
-                                {item.unitRecords?.length || item.acceptedQuantity} Labels
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-
-                          {/* Expanded Barcode Registry / Cable Spec Panel */}
                           {isExpanded && (
-                            <TableRow className="bg-slate-50/70 border-b border-slate-200">
-                              <TableCell colSpan={14} className="p-3">
-                                {item.category === 'WIRES_CABLES' && (
-                                  <div className="mb-3 p-3 bg-amber-50/70 rounded-lg border border-amber-200/80 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                                    <div>
-                                      <span className="text-amber-700 block font-semibold">Cable Specification:</span>
-                                      <span className="text-amber-900 font-bold">{item.cableSpecs?.coreCount} x {item.cableSpecs?.conductorSize}</span>
-                                    </div>
-                                    <div>
-                                      <span className="text-amber-700 block font-semibold">Voltage &amp; Insulation:</span>
-                                      <span className="text-amber-900">{item.cableSpecs?.voltageGrade}</span>
-                                    </div>
-                                    <div>
-                                      <span className="text-amber-700 block font-semibold">Assigned Drum / Roll #:</span>
-                                      <span className="text-amber-900 font-mono font-bold">{item.cableSpecs?.drumNumber}</span>
-                                    </div>
-                                    <div>
-                                      <span className="text-amber-700 block font-semibold">Standard Pack Length:</span>
-                                      <span className="text-amber-900 font-mono">{item.cableSpecs?.lengthPerRoll} Meters/Roll</span>
-                                    </div>
-                                  </div>
-                                )}
-
-                                <ItemInlineBarcodes
-                                  item={item}
-                                  grnNumber={grn.grnNumber || grn.id}
-                                  onOpenModal={() => {
-                                    setSelectedProductForModal(item.productId);
-                                    if (grn?.backendManaged) {
-                                      toast.info('Canonical unit barcodes are generated by inventory after GRN approval.');
-                                    } else {
-                                      setIsBarcodeModalOpen(true);
-                                    }
-                                  }}
-                                />
-                              </TableCell>
-                            </TableRow>
+                            <div id={`intake-details-${item.intakeKey}`} className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 sm:grid-cols-3 lg:grid-cols-4">
+                              {[
+                                ['Supplier code', item.supplierItemCode || '—'],
+                                ['Unit of measure', item.uom || 'PCS'],
+                                ['PO quantity', Number(item.expectedQuantity || 0).toLocaleString()],
+                                ['Previously received', Number(item.previouslyReceivedQuantity || 0).toLocaleString()],
+                                ['Supplier unit cost', formatCurrency(Number(item.unitCostSnapshot || 0))],
+                                ['Supplier line value', formatCurrency(Number(item.lineValue || 0))],
+                              ].map(([label, value]) => (
+                                <div key={label} className="min-w-0 rounded-lg bg-slate-50 px-2.5 py-2">
+                                  <span className="block text-[9px] font-semibold uppercase tracking-wide text-slate-500">{label}</span>
+                                  <span className="mt-0.5 block break-words text-xs font-medium text-slate-800">{value}</span>
+                                </div>
+                              ))}
+                              {item.category === 'WIRES_CABLES' && item.cableSpecs && (
+                                <div className="col-span-2 rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-2 sm:col-span-3 lg:col-span-4">
+                                  <span className="block text-[9px] font-semibold uppercase tracking-wide text-amber-800">Cable specifications</span>
+                                  <span className="mt-0.5 block break-words text-xs text-amber-950">
+                                    {[item.cableSpecs.coreCount, item.cableSpecs.conductorSize, item.cableSpecs.voltageGrade].filter(Boolean).join(' · ') || '—'}
+                                  </span>
+                                </div>
+                              )}
+                              <p className="col-span-2 text-[10px] leading-relaxed text-slate-500 sm:col-span-3 lg:col-span-4">
+                                Unit barcode and serial details are listed in the Goods Receipt Verification section above.
+                              </p>
+                            </div>
                           )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-10 text-center">
+                  <p className="text-sm font-medium text-slate-700">No products found</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {intakeSearch ? 'Try another search term or clear the search.' : 'No products match the selected filter.'}
+                  </p>
+                  {(intakeSearch || categoryFilter !== 'ALL') && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => { setIntakeSearch(''); setCategoryFilter('ALL'); }}
+                      className="mt-3"
+                    >
+                      Clear filters
+                    </Button>
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
         )}
