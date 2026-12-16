@@ -1,0 +1,1271 @@
+/**
+ * ==============================================================================
+ * DNS DISTRIBUTION ERP — CENTRAL SYSTEM STYLES & DESIGN SYSTEM TOKENS
+ * ==============================================================================
+ * Single source of truth for all system-wide styles, theme tokens, typography,
+ * border radiuses, form controls, Radix UI overrides, and layout utilities.
+ *
+ * For UI Developers:
+ * - This stylesheet (`src/globals.css`) is the single unified CSS file imported at root (`src/main.tsx`).
+ * - All components can be imported from a single place: `@/components` or `@/components/ui`.
+ * - Refer to `src/components/UI_DEVELOPER_GUIDE.md` for full design guidelines.
+ *
+ * TABLE OF CONTENTS:
+ * 1. GOOGLE FONTS (Google Sans Flex & JetBrains Mono)
+ * 2. TAILWIND CORE DIRECTIVES
+ * 3. DESIGN TOKENS & DYNAMIC PRIMARY THEME VARIABLES (:root & .dark)
+ * 4. GLOBAL HTML & BODY BASE TYPOGRAPHY
+ * 5. TABULAR FIGURES & ACCOUNTING/FINANCIAL RULES
+ * 6. ENTERPRISE TYPOGRAPHY HIERARCHY (Headings, Tables, Code)
+ * 7. FORM CONTROLS & INTERACTIVE COMPONENT ACCENTS
+ * 8. RADIX UI & SHADCN SYSTEM OVERRIDES (Dropdowns, Menus, Modals)
+ * 9. ENTERPRISE TYPOGRAPHY & LAYOUT UTILITY CLASSES (.erp-*)
+ * 10. SCROLLBAR HIDING & ACCESSIBILITY UTILITIES
+ * 11. STATUTORY FINANCIAL REPORT PRINT SPECIFICATIONS
+ * 12. MOBILE HERO & OVERLAY SAFEGUARDS
+ * 13. REUSABLE SYSTEM COMPONENT CLASSES (@layer components .erp-*)
+ * 14. FINANCE WORKSPACE STYLES
+ * 15. INVOICE & QUOTATION DOCUMENT PRINT STYLES
+ * 16. PURCHASING & GRN DOCUMENT PRINT STYLES
+ * 17. DELIVERY NOTE DOCUMENT PRINT STYLES
+ * ==============================================================================
+ */
+
+/* ------------------------------------------------------------------------------
+ * 1. GOOGLE FONTS (Google Sans Flex for UI, JetBrains Mono for SKUs/Currencies)
+ * ------------------------------------------------------------------------------ */
+@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+/* ------------------------------------------------------------------------------
+ * 2. TAILWIND CORE DIRECTIVES
+ * ------------------------------------------------------------------------------ */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------------------
+ * 3. DESIGN TOKENS & DYNAMIC PRIMARY THEME VARIABLES
+ * ------------------------------------------------------------------------------ */
+@layer base {
+  :root {
+    /* Centralized Dynamic Primary Palette (Set dynamically via ThemeService) */
+    --primary: #263183;
+    --primary-hover: #1D2667;
+    --primary-active: #161D4F;
+    --primary-foreground: #FFFFFF;
+    --primary-foreground-rgb: 255 255 255;
+    --primary-light: #EEF1F9;
+    --primary-border: #C5CBEC;
+    --primary-color: var(--primary);
+    --primary-text: #263183;
+    --primary-ring: rgba(38, 49, 131, 0.35);
+
+    /* Neutral & Background Canvas */
+    --background: 204 27% 97%;       /* #F4F7F9 */
+    --foreground: 222.2 47.4% 11.2%; /* #1E293B */
+
+    /* Card & Surfaces */
+    --card: 0 0% 100%;               /* #FFFFFF */
+    --card-foreground: 222.2 47.4% 11.2%;
+
+    /* Popover & Flyouts */
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 47.4% 11.2%;
+
+    /* Secondary & Muted */
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%; /* #64748B */
+
+    /* Accent & Destructive */
+    --accent: 204 27% 97%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+
+    /* Form Controls & Borders */
+    --border: 214.3 31.8% 91.4%;     /* #E2E8F0 */
+    --input: 214.3 31.8% 91.4%;
+    --ring: var(--primary-ring);
+
+    /* System Default Radius (0.5rem = 8px; low-height controls override to 6px) */
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 6.5%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 6.5%;
+    --popover-foreground: 210 40% 98%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+  }
+}
+
+/* ------------------------------------------------------------------------------
+ * 4. GLOBAL HTML & BODY BASE TYPOGRAPHY
+ * ------------------------------------------------------------------------------ */
+html {
+  font-family: 'Google Sans Flex', Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  background-color: #F4F7F9;
+  color: #1E293B;
+  font-family: 'Google Sans Flex', Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 0.875rem; /* 14px */
+  line-height: 1.5;   /* Enterprise comfortable reading line height */
+  letter-spacing: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* ------------------------------------------------------------------------------
+ * 5. TABULAR FIGURES & ACCOUNTING/FINANCIAL RULES
+ * ------------------------------------------------------------------------------ */
+table,
+.tabular-nums,
+[data-tabular],
+.financial-amount,
+.font-mono {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Numeric form inputs must always align figures identically */
+input[type="number"],
+input[type="tel"],
+input[inputmode="numeric"],
+input[inputmode="decimal"] {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Keep numeric entry editable while removing browser-native stepper controls. */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------------------
+ * 6. ENTERPRISE TYPOGRAPHY HIERARCHY
+ * ------------------------------------------------------------------------------ */
+/* Headings Scale */
+h1 {
+  font-size: 1.5rem;     /* 24px */
+  font-weight: 600;      /* Semibold */
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  text-rendering: optimizeLegibility;
+}
+
+h2 {
+  font-size: 1.125rem;   /* 18px */
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  text-rendering: optimizeLegibility;
+}
+
+h3 {
+  font-size: 1rem;        /* 16px */
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-rendering: optimizeLegibility;
+}
+
+h4, h5, h6 {
+  letter-spacing: normal;
+  text-rendering: optimizeLegibility;
+}
+
+/* Data Tables Typography */
+th {
+  font-size: 0.78125rem; /* 12.5px */
+  font-weight: 600;
+  line-height: 1.35;
+  text-transform: none;  /* Clean sentence casing for fast enterprise scanning */
+  letter-spacing: normal;
+  white-space: nowrap;   /* Keep table column headers readable without awkward line breaks */
+}
+
+td {
+  font-size: 0.84375rem; /* 13.5px */
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+/* Monospace SKUs, Barcodes, Transaction Hashes & Currencies */
+code, kbd, samp, pre, .font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* ------------------------------------------------------------------------------
+ * 7. FORM CONTROLS & INTERACTIVE COMPONENT ACCENTS
+ * ------------------------------------------------------------------------------ */
+label {
+  display: inline-block;
+  font-size: 0.8125rem; /* 13px */
+  font-weight: 500;     /* 500 label weight */
+  line-height: 1.25rem;
+  color: #334155;
+}
+
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: 0.875rem; /* 14px */
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+}
+
+input::placeholder,
+textarea::placeholder {
+  font-size: 0.84375rem; /* 13.5px */
+  font-weight: 400;
+  color: #94A3B8;
+}
+
+/* Dynamic Primary Accent for Native Checkboxes, Radios, and Sliders */
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--primary-color);
+}
+
+/* Text Selection Accent */
+::selection {
+  background-color: var(--primary-light);
+  color: var(--primary-text);
+}
+
+/* Dynamic Primary Focus & Interactive Form Highlights */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--primary-color);
+  outline: none;
+}
+
+/* Dynamic Progress and Meter Bars */
+progress::-webkit-progress-value {
+  background-color: var(--primary-color);
+}
+progress::-moz-progress-bar {
+  background-color: var(--primary-color);
+}
+
+/* Toggles & Checkbox States (Scoped strictly, avoiding dropdown collision) */
+input[type="checkbox"]:checked,
+input[type="radio"]:checked,
+[role="switch"][data-state="checked"],
+[role="checkbox"][data-state="checked"] {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+}
+
+/* ------------------------------------------------------------------------------
+ * 8. RADIX UI & SHADCN SYSTEM OVERRIDES
+ * ------------------------------------------------------------------------------ */
+/*
+ * SAFEGUARD FOR DROPDOWNS:
+ * Radix UI Select items use data-state="checked" and data-highlighted.
+ * Dropdown options must NEVER have dark/black backgrounds on hover or selection.
+ */
+[role="option"],
+[data-radix-collection-item],
+[data-radix-select-item] {
+  background-color: transparent !important;
+  color: #1e293b !important;
+}
+
+[role="option"][data-state="checked"] {
+  background-color: #f8fafc !important; /* Soft light slate-50 */
+  color: #0f172a !important;
+}
+
+[role="option"]:hover,
+[role="option"]:focus,
+[role="option"][data-highlighted],
+[role="option"][data-state="checked"][data-highlighted],
+[role="option"][data-state="checked"]:hover,
+[role="option"][data-state="checked"]:focus {
+  background-color: #f1f5f9 !important; /* Clean light slate-100 */
+  color: #0f172a !important;
+}
+
+/* ------------------------------------------------------------------------------
+ * 9. ENTERPRISE TYPOGRAPHY & LAYOUT UTILITY CLASSES (.erp-*)
+ * ------------------------------------------------------------------------------ */
+@layer utilities {
+  /* Prevent tiny unreadable microcopy on badges, labels, and mobile (No 10px) */
+  .text-\[10px\] {
+    font-size: 0.71875rem; /* 11.5px minimum readable size */
+    line-height: 1rem;
+    letter-spacing: normal;
+  }
+
+  .text-\[11px\] {
+    font-size: 0.75rem;    /* 12px comfortable readable size */
+    line-height: 1.125rem;
+    letter-spacing: normal;
+  }
+
+  /* Centralized Typography Scale Reusable Classes */
+  .erp-page-title {
+    font-size: 1.5rem;    /* 24px */
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+  }
+
+  .erp-section-title {
+    font-size: 1.125rem;  /* 18px */
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  .erp-card-title {
+    font-size: 1rem;       /* 16px */
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .erp-body-text {
+    font-size: 0.875rem;  /* 14px */
+    font-weight: 400;
+    line-height: 1.5;
+  }
+
+  .erp-secondary-text {
+    font-size: 0.8125rem; /* 13px */
+    font-weight: 400;
+    line-height: 1.45;
+  }
+
+  .erp-table-text {
+    font-size: 0.84375rem; /* 13.5px */
+    font-weight: 400;
+    line-height: 1.45;
+  }
+
+  .erp-table-header {
+    font-size: 0.78125rem; /* 12.5px */
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .erp-form-label {
+    font-size: 0.8125rem; /* 13px */
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .erp-input-text {
+    font-size: 0.875rem;  /* 14px */
+    font-weight: 400;
+    line-height: 1.45;
+  }
+
+  .erp-btn-text {
+    font-size: 0.84375rem; /* 13.5px */
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .erp-helper-text {
+    font-size: 0.75rem;   /* 12px */
+    font-weight: 400;
+    line-height: 1.4;
+  }
+
+  .erp-kpi-number {
+    font-size: 1.75rem;   /* 28px */
+    font-weight: 600;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .erp-financial-amount {
+    font-size: 1.375rem;  /* 22px */
+    font-weight: 600;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .erp-nav-text {
+    font-size: 0.84375rem; /* 13.5px */
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  .erp-badge-text {
+    font-size: 0.71875rem; /* 11.5px */
+    font-weight: 500;
+    line-height: 1.3;
+  }
+}
+
+/* ------------------------------------------------------------------------------
+ * 10. SCROLLBAR & HORIZONTAL OVERFLOW TABLE UTILITIES
+ * ------------------------------------------------------------------------------ */
+/* Modern, subtle scrollbars across browsers */
+.overflow-x-auto,
+.overflow-auto,
+.overflow-y-auto,
+[data-radix-scroll-area-viewport] {
+  scrollbar-width: thin !important;
+  scrollbar-color: #cbd5e1 transparent !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+.overflow-x-auto::-webkit-scrollbar,
+.overflow-auto::-webkit-scrollbar,
+.overflow-y-auto::-webkit-scrollbar,
+[data-radix-scroll-area-viewport]::-webkit-scrollbar {
+  display: block !important;
+  width: 7px !important;
+  height: 7px !important;
+}
+
+.overflow-x-auto::-webkit-scrollbar-track,
+.overflow-auto::-webkit-scrollbar-track,
+.overflow-y-auto::-webkit-scrollbar-track,
+[data-radix-scroll-area-viewport]::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+.overflow-x-auto::-webkit-scrollbar-thumb,
+.overflow-auto::-webkit-scrollbar-thumb,
+.overflow-y-auto::-webkit-scrollbar-thumb,
+[data-radix-scroll-area-viewport]::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1 !important;
+  border-radius: 9999px !important;
+}
+
+.overflow-x-auto::-webkit-scrollbar-thumb:hover,
+.overflow-auto::-webkit-scrollbar-thumb:hover,
+.overflow-y-auto::-webkit-scrollbar-thumb:hover,
+[data-radix-scroll-area-viewport]::-webkit-scrollbar-thumb:hover {
+  background-color: #94a3b8 !important;
+}
+
+/* Explicit class to hide scrollbars where specifically desired (e.g. pill tabs) */
+.no-scrollbar {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0px !important;
+  height: 0px !important;
+}
+
+/* Screen rule: Automatically enable horizontal scrolling for any direct container of a table */
+@media screen {
+  div:has(> table) {
+    overflow-x: auto;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* ------------------------------------------------------------------------------
+ * 11. PROFESSIONAL STATUTORY FINANCIAL REPORT PRINT SPECIFICATIONS
+ * ------------------------------------------------------------------------------ */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 15mm 15mm 15mm;
+  }
+
+  html,
+  body {
+    background-color: #ffffff !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 11px !important;
+    line-height: 1.4 !important;
+    height: auto !important;
+    overflow: visible !important;
+    width: 100% !important;
+  }
+
+  /* Unconstrain application layout containers for full multi-page flow */
+  .h-screen,
+  .overflow-hidden,
+  .overflow-x-auto,
+  .overflow-y-auto,
+  main,
+  div[class*="overflow-"] {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+
+  /* Hide application navigation, header, sidebar, popovers, mobile bar */
+  header,
+  aside,
+  nav,
+  .print\\:hidden,
+  [data-radix-popper-content-wrapper],
+  button {
+    display: none !important;
+  }
+
+  /* Cards & tabular formatting for clean paper printing */
+  .rounded-2xl,
+  .rounded-xl,
+  .rounded-lg {
+    border-radius: 4px !important;
+  }
+
+  .shadow-sm,
+  .shadow-md,
+  .shadow-lg,
+  .shadow-2xs,
+  .shadow-xs {
+    box-shadow: none !important;
+  }
+
+  .border,
+  .border-slate-200,
+  .border-slate-300 {
+    border-color: #cbd5e1 !important;
+  }
+
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 10.5px !important;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  tfoot {
+    display: table-footer-group !important;
+  }
+
+  tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  /* Ensure signature blocks and statutory seals do not break across pages */
+  .break-inside-avoid,
+  [data-testid="corporate-signature-block"],
+  [data-testid="corporate-report-header"] {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  /* Purchase Order Multi-Page A4 Sheet Print Specifications */
+  .a4-print-sheet {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 270mm !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  .a4-print-sheet:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+  /* 50mm x 30mm Unit-Wise Thermal Barcode Label Print Specifications */
+  .barcode-sticker-print-mount {
+    width: 50mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .barcode-sticker-print-item {
+    width: 50mm !important;
+    height: 30mm !important;
+    max-width: 50mm !important;
+    max-height: 30mm !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 1.2mm 2mm !important;
+    page-break-after: always !important;
+    break-after: page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .barcode-sticker-print-item:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+}
+
+/* ------------------------------------------------------------------------------
+ * SALES REPRESENTATIVE MOBILE HERO (DYNAMIC GLOBAL THEME + VISUAL EFFECTS)
+ * Applies subtle linear gradient, radial gradient highlights, and soft vignette
+ * derived dynamically from the active global theme colors (--primary, etc.).
+ * Designed to look like one seamless, continuous section across header & greeting card.
+ * ------------------------------------------------------------------------------ */
+@media (max-width: 767px) {
+  .sales-rep-mobile-header {
+    background:
+      radial-gradient(ellipse at 50% -20%, rgba(255, 255, 255, 0.22) 0%, transparent 70%),
+      radial-gradient(circle at 85% 30%, rgba(255, 255, 255, 0.12) 0%, transparent 45%),
+      linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0%, transparent 15%, transparent 85%, rgba(0, 0, 0, 0.16) 100%),
+      linear-gradient(180deg, var(--primary) 0%, var(--primary-hover) 100%) !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+  }
+}
+
+.sales-rep-mobile-greeting {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.18) 0%, transparent 65%),
+    radial-gradient(ellipse at 50% 100%, rgba(0, 0, 0, 0.28) 0%, transparent 75%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0%, transparent 15%, transparent 85%, rgba(0, 0, 0, 0.16) 100%),
+    linear-gradient(180deg, var(--primary-hover) 0%, var(--primary-active) 100%) !important;
+  border-top: none !important;
+}
+
+/* Prevent parent space-y-* / space-x-* utilities from shifting full-viewport fixed overlays */
+.fixed.inset-0 {
+  margin: 0 !important;
+}
+
+/* ------------------------------------------------------------------------------
+ * 13. REUSABLE SYSTEM COMPONENT CLASSES (.erp-*)
+ * Centralized class primitives for consistent cards, tables, badges, alerts,
+ * buttons, and form controls across every module.
+ * ------------------------------------------------------------------------------ */
+@layer components {
+  /* Surfaces & Cards */
+  .erp-card {
+    @apply rounded-2xl border border-slate-200/90 bg-white shadow-xs;
+  }
+
+  .erp-card-header {
+    @apply px-4 py-3.5 sm:px-6 border-b border-slate-100;
+  }
+
+  .erp-card-body {
+    @apply p-4 sm:p-6;
+  }
+
+  /* Data Table Wrapper & Rows */
+  .erp-table-container {
+    @apply rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden;
+  }
+
+  .erp-table-header-row {
+    @apply bg-slate-50/70 border-b border-slate-200/80;
+  }
+
+  .erp-table-row {
+    @apply hover:bg-slate-50/60 transition-colors border-b border-slate-100;
+  }
+
+  /* Filter Toolbar */
+  .erp-filter-bar {
+    @apply flex items-center justify-between gap-4 flex-wrap bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs;
+  }
+
+  /* Status & Delivery Badges */
+  .erp-badge {
+    @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border;
+  }
+
+  .erp-badge-success {
+    @apply erp-badge bg-emerald-50 text-emerald-700 border-emerald-200;
+  }
+
+  .erp-badge-danger {
+    @apply erp-badge bg-rose-50 text-rose-700 border-rose-200;
+  }
+
+  .erp-badge-warning {
+    @apply erp-badge bg-amber-50 text-amber-700 border-amber-200;
+  }
+
+  .erp-badge-info {
+    @apply erp-badge bg-sky-50 text-sky-700 border-sky-200;
+  }
+
+  .erp-badge-purple {
+    @apply erp-badge bg-purple-50 text-purple-700 border-purple-200;
+  }
+
+  .erp-badge-neutral {
+    @apply erp-badge bg-slate-100 text-slate-600 border-slate-200 font-medium;
+  }
+
+  /* Alerts & Callout Banners */
+  .erp-alert {
+    @apply flex items-start gap-3 rounded-2xl border p-3.5 text-xs shadow-2xs;
+  }
+
+  .erp-alert-danger {
+    @apply erp-alert border-rose-200 bg-rose-50/80 text-rose-900;
+  }
+
+  .erp-alert-warning {
+    @apply erp-alert border-amber-200 bg-amber-50/80 text-amber-900;
+  }
+
+  .erp-alert-info {
+    @apply erp-alert border-sky-200 bg-sky-50/80 text-sky-900;
+  }
+
+  .erp-alert-success {
+    @apply erp-alert border-emerald-200 bg-emerald-50/80 text-emerald-900;
+  }
+
+  /* Form Inputs & Labels */
+  .erp-field-label {
+    @apply block text-xs font-semibold text-slate-700;
+  }
+
+  .erp-field-input {
+    @apply h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-2xs transition-colors placeholder:text-slate-400 focus-visible:outline-none focus-visible:border-primary;
+  }
+}
+
+/* ------------------------------------------------------------------------------
+ * 14. FINANCE WORKSPACE STYLES
+ * ------------------------------------------------------------------------------ */
+.finance-workspace {
+  background: hsl(var(--background));
+  overscroll-behavior-y: contain;
+}
+
+.finance-content {
+  container: finance / inline-size;
+  overflow-wrap: anywhere;
+}
+
+.finance-content .erp-page-header {
+  padding: 0 0 0.7rem;
+  border-bottom: 1px solid hsl(var(--border));
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.finance-content .erp-page-heading { font-size: clamp(1.18rem, 2.8cqi, 1.45rem); line-height: 1.2; white-space: normal; }
+.finance-content .erp-page-header-row { flex-flow: row wrap; gap: 0.5rem 1rem; }
+.finance-content .erp-page-header-actions { margin-inline-start: auto; }
+.finance-content .erp-page-header-actions :is(a,button) { min-height: 2rem; padding-block: 0.28rem; }
+.finance-content .erp-page-header-row > div:first-child { flex: 1 1 16rem; }
+.finance-content .erp-page-back-label { display: none; }
+.finance-content .erp-page-header .erp-page-subtitle { font-size: .8rem; margin-top: .2rem; }
+.finance-content [data-slot="badge"] { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
+.finance-content .erp-page-header .shrink-0:has(> [data-slot="badge"]) { max-inline-size: 100%; }
+.finance-content .erp-page-subtitle { display: block; }
+.finance-content :is(select, input, textarea) { min-inline-size: 0; max-inline-size: 100%; }
+.finance-content :is(section, article, form, header, nav, fieldset) { min-inline-size: 0; }
+.finance-content :is(div, section):has(> table) { position: relative; max-inline-size: 100%; overflow-x: auto; }
+.finance-content table { background-color: #fff; }
+.finance-content table thead { background-color: var(--primary-light); color: var(--primary-text); }
+.finance-content table tbody tr:hover { background-color: hsl(var(--muted)); }
+.finance-content .finance-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.finance-content .finance-metrics > * { min-width: 0; }
+
+.finance-segmented {
+  display: flex;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.9rem;
+  background: var(--primary-light);
+}
+
+@container finance (max-width: 48rem) {
+  .finance-content .erp-page-header-actions { margin-inline-start: 0; }
+}
+
+.finance-entry-layout { display: grid; gap: 1rem; max-width: 73rem; }
+.finance-entry-panel { min-width: 0; border: 1px solid hsl(var(--border)); border-radius: 1rem; background: #fff; padding: clamp(.8rem, 2.3cqi, 1.4rem); box-shadow: 0 3px 16px #1d326010; }
+.finance-entry-preview { min-width: 0; border: 1px solid hsl(var(--border)); border-radius: .85rem; padding: 1rem; color: var(--primary-text); background: #fff; }
+.finance-entry-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: .85rem; }
+.finance-entry-fields > label { min-width: 0; }
+.finance-entry-panel :is(input:not([type=radio]),[role=combobox]) { min-height: 2.55rem; }
+.finance-methods { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,6.1rem),1fr)); gap: .4rem; }
+.finance-method { --tone: var(--primary-text); --tint: var(--primary-light); display: flex; align-items: center; justify-content: center; gap: .35rem; min-height: 2.65rem; padding: .4rem; border: 1px solid var(--primary-border); border-radius: .6rem; color: var(--tone); background: white; font-size: .78rem; font-weight: 650; cursor: pointer; }
+.finance-method:hover, .finance-method:has(:checked) { background: var(--tint); border-color: var(--tone); }
+.finance-method:has(:checked) { box-shadow: inset 0 0 0 1px var(--tone); }
+.finance-method:has(:focus-visible) { outline: 2px solid var(--tone); outline-offset: 2px; }
+@container finance (min-width: 55rem) {
+  .finance-entry-layout { grid-template-columns: minmax(0,1.75fr) minmax(15rem,1fr); align-items: start; }
+  .finance-collection-summary { position: sticky; top: .75rem; }
+  .finance-collection-summary ul { max-height: 9rem; overflow-y: auto; }
+}
+@container finance (max-width: 48rem) {
+  .finance-content table.finance-records { display: block; min-width: 0; }
+  .finance-content .finance-records thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .finance-content .finance-records tbody,
+  .finance-content .finance-records tr { display: block; }
+  .finance-content .finance-records tbody tr { padding-block: 0.5rem; }
+  .finance-content .finance-records td[data-label] {
+    display: block;
+    position: relative;
+    min-height: 2rem;
+    padding: 0.4rem 0.8rem 0.4rem max(6.4rem, 34%);
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .finance-content .finance-records td[data-label]::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0.8rem;
+    width: max(5.1rem, calc(34% - 1.5rem));
+    color: hsl(var(--muted-foreground));
+    font-family: inherit;
+    font-size: 0.73rem;
+    font-weight: 600;
+  }
+}
+
+@media print {
+  .finance-workspace { background: white; }
+  .finance-content .erp-page-header { background: white; box-shadow: none; }
+}
+
+@container finance (min-width: 72rem) {
+  .finance-content .finance-journal-layout { flex-direction: row; }
+  .finance-content .finance-journal-entry { width: auto; }
+  .finance-content .finance-journal-library { width: 20rem; }
+}
+
+.finance-filter-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1.5fr) minmax(7rem, 1fr) auto;
+  align-items: center;
+  gap: .5rem;
+}
+.finance-queue-toolbar {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: .65rem;
+}
+.finance-queue-toolbar .finance-segmented button { padding-inline: .4rem; }
+.finance-content kbd {
+  border: 1px solid var(--primary-border);
+  border-radius: .2rem;
+  padding-inline: .2rem;
+}
+@container finance (max-width: 24rem) {
+  .finance-filter-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .finance-filter-row > button { justify-self: start; }
+  .finance-queue-toolbar { grid-template-columns: 1fr; }
+}
+
+.finance-empty-state {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .55rem;
+  min-height: 12rem;
+  padding: clamp(1rem, 4cqi, 2.75rem);
+  border: 1px dashed var(--primary-border);
+  border-radius: .85rem;
+  background: hsl(var(--card));
+  text-align: center;
+  white-space: normal;
+}
+.finance-empty-icon {
+  display: grid;
+  place-items: center;
+  padding: .65rem;
+  margin-bottom: .1rem;
+  border-radius: .7rem;
+  background: var(--primary-light);
+  color: var(--primary-text);
+}
+.finance-empty-compact { min-height: 0; padding: .8rem; gap: .35rem; }
+.finance-empty-compact .finance-empty-icon { padding: .35rem; }
+
+.finance-report-toolbar,
+.finance-report-actions,
+.finance-report-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .625rem;
+}
+.finance-report-toolbar > *, .finance-report-actions > *, .finance-report-navigation > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.finance-report-navigation { justify-content: space-between; }
+.finance-report-tabs { flex: 0 1 auto; }
+.finance-report-tabs > a { white-space: normal; padding-inline: .55rem; }
+.finance-date-range {
+  display: grid;
+  grid-template-columns: minmax(0, 9.25rem) max-content minmax(0, 9.25rem);
+  align-items: center;
+  gap: .35rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.finance-date-range > div { min-inline-size: 0; }
+.finance-date-range input[type="date"] { inline-size: 100%; min-inline-size: 0; padding-inline: .45rem; }
+.finance-report-toolbar label > div { inline-size: auto; min-inline-size: 0; max-inline-size: 100%; }
+.finance-date-range > span { white-space: nowrap; }
+.finance-report-scroll { max-inline-size: 100%; overflow-x: auto; }
+@container finance (max-width: 45rem) {
+  .finance-report-tabs { flex: 1 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .finance-statement :is(.grid-cols-12) { padding-inline: .65rem; column-gap: .3rem; }
+  .finance-statement .grid-cols-12 > :last-child { font-size: .75rem; }
+}
+
+@container finance (max-width: 45rem) {
+  .finance-content td > .finance-empty-state { max-inline-size: calc(100cqi - 2rem); }
+}
+
+.finance-content .finance-action-warning {
+  background-color: #fffbeb;
+  border-color: #fcd34d;
+  color: #78350f;
+}
+.finance-content .finance-action-warning:hover {
+  background-color: #fef3c7;
+  border-color: #f59e0b;
+  color: #78350f;
+}
+
+/* ------------------------------------------------------------------------------
+ * 15. INVOICE & QUOTATION DOCUMENT PRINT STYLES
+ * ------------------------------------------------------------------------------ */
+.invoice-document {
+  --invoice-accent: #2e3b4b;
+  --invoice-ink: #171a1d;
+  --invoice-muted: #555b62;
+  --invoice-rule: #d5d8db;
+  --invoice-panel: #f3f4f5;
+  color: var(--invoice-ink);
+  font: 10pt/1.4 Arial, Helvetica, sans-serif;
+}
+
+.invoice-preview { overflow-x: auto; padding-bottom: 12px; }
+.invoice-print-output { display: none; }
+
+.invoice-print-page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 210mm;
+  min-height: 296mm;
+  margin: 0 auto;
+  padding: 12mm 13mm 13mm;
+  background: white;
+  overflow-wrap: anywhere;
+}
+
+.invoice-preview .invoice-print-page {
+  margin-bottom: 16px;
+  box-shadow: inset 0 0 0 1px var(--invoice-rule), 0 3px 12px #171a1d12;
+}
+
+.invoice-print-header,
+.invoice-brand {
+  display: flex;
+  align-items: flex-start;
+}
+
+.invoice-print-header {
+  justify-content: space-between;
+  gap: 8mm;
+  padding-block: 4mm 5mm;
+  border-top: 1.5pt solid var(--invoice-accent);
+  border-bottom: 1px solid var(--invoice-rule);
+}
+
+.invoice-brand { flex: 1; gap: 5mm; min-width: 0; }
+.invoice-brand img { width: 24mm; height: 24mm; flex: none; object-fit: contain; }
+.invoice-brand h2 { margin: 0 0 2mm; font-size: 12pt; font-weight: 700; }
+.invoice-brand p { margin: 1mm 0; color: var(--invoice-muted); font-size: 8.5pt; }
+
+.invoice-title {
+  display: flex;
+  flex: 0 0 33%;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1.5mm;
+  text-align: right;
+}
+
+.invoice-title h1 {
+  margin: 0;
+  color: var(--invoice-ink);
+  font-size: 19pt;
+  font-weight: 700;
+  letter-spacing: .035em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.invoice-title strong { font-size: 11pt; font-variant-numeric: tabular-nums; }
+.invoice-title small { color: var(--invoice-muted); }
+
+.invoice-parties {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6mm;
+  margin-top: 6mm;
+}
+
+.invoice-info-card {
+  padding: 3mm 0;
+  border-bottom: 1px solid var(--invoice-rule);
+}
+
+.invoice-info-card h2 {
+  margin: 0 0 2mm;
+  color: var(--invoice-ink);
+  font-size: 8pt;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.invoice-info-card p { margin: 1mm 0 0; white-space: pre-line; color: var(--invoice-muted); font-size: 9pt; }
+
+.invoice-meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 5mm 0 0;
+  border-block: 1px solid var(--invoice-rule);
+}
+
+.quotation-meta { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.invoice-meta--compact { grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; grid-template-columns: none; }
+
+.invoice-meta div { padding: 2.5mm 3mm; }
+.invoice-meta div + div { border-left: 1px solid var(--invoice-rule); }
+.invoice-meta dt { margin-bottom: 1mm; color: var(--invoice-muted); font-size: 7.5pt; text-transform: uppercase; letter-spacing: .04em; }
+.invoice-meta dd { margin: 0; font-size: 8.5pt; font-weight: 700; }
+
+.invoice-items-table {
+  width: 100%;
+  margin-top: 6mm;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 8.5pt;
+}
+
+.invoice-items-table .qty-col { width: 11%; }
+.invoice-items-table .code-col { width: 16%; }
+.invoice-items-table .uom-col { width: 8%; }
+.invoice-items-table .price-col,
+.invoice-items-table .amount-col { width: 17%; }
+
+.invoice-items-table th {
+  padding: 2.5mm 2mm;
+  border-block: 1px solid var(--invoice-rule);
+  background: var(--invoice-panel);
+  color: var(--invoice-ink);
+  text-align: left;
+  font-size: 7.5pt;
+  text-transform: uppercase;
+}
+
+.invoice-items-table td { padding: 2mm; border-bottom: 1px solid var(--invoice-rule); vertical-align: top; }
+.invoice-items-table tr { break-inside: avoid; }
+.invoice-items-table th:first-child,
+.invoice-items-table td:first-child { text-align: center; }
+.invoice-items-table th:nth-last-child(-n+2),
+.invoice-items-table td:nth-last-child(-n+2) { text-align: right; font-variant-numeric: tabular-nums; }
+.invoice-items-table td small { display: block; margin-top: .5mm; color: var(--invoice-muted); font-size: 7.5pt; }
+
+.invoice-summary { width: 68mm; margin: 6mm 0 0 auto; font-size: 9pt; break-inside: avoid; }
+.invoice-summary > div { display: flex; justify-content: space-between; gap: 4mm; padding: 1.2mm 0; }
+.invoice-summary dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.invoice-summary .invoice-total { margin-top: 1mm; padding: 2mm 0; border-top: 1pt solid var(--invoice-accent); border-bottom: 1px solid var(--invoice-rule); font-size: 13pt; font-weight: 700; }
+.invoice-notes { margin: 4mm 0 0; padding: 3mm; background: var(--invoice-panel); color: var(--invoice-muted); font-size: 8.5pt; white-space: pre-wrap; }
+
+.invoice-print-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5mm;
+  margin-top: auto;
+  padding-top: 8mm;
+  color: var(--invoice-muted);
+  font-size: 8pt;
+  break-inside: avoid;
+}
+
+.invoice-print-footer p { flex: 1; margin: 0; }
+.invoice-print-footer span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+@media print {
+  @page invoice-sheet { size: A4 portrait; margin: 0; }
+
+  body:has(> .invoice-print-output) { margin: 0; background: white; }
+  body:has(> .invoice-print-output) > :not(.invoice-print-output) { display: none !important; }
+  .invoice-print-output { display: block; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .invoice-print-page { page: invoice-sheet; width: auto; }
+  .invoice-print-output .invoice-print-header { display: flex !important; }
+  .invoice-print-page:not(:last-child) { break-after: page; }
+}
+
+/* ------------------------------------------------------------------------------
+ * 16. PURCHASING & GRN DOCUMENT PRINT STYLES
+ * ------------------------------------------------------------------------------ */
+.procurement-document { color: #172554; font: 9pt/1.4 Arial, Helvetica, sans-serif; }
+.procurement-preview { overflow-x: auto; padding-bottom: 12px; }
+.procurement-print-page { box-sizing: border-box; }
+.procurement-title-note { color: #52627e; font-size: 8pt; }
+.procurement-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 5mm 0 0; border: 1px solid #d7deeb; border-radius: 2mm; }
+.procurement-meta > div { min-width: 0; padding: 2.5mm 3mm; }
+.procurement-meta > div + div { border-left: 1px solid #d7deeb; }
+.procurement-meta dt { margin-bottom: 1mm; color: #52627e; font-size: 7.5pt; letter-spacing: .04em; text-transform: uppercase; }
+.procurement-meta dd { margin: 0; font-size: 8.5pt; font-weight: 700; overflow-wrap: anywhere; }
+.procurement-items-table { width: 100%; margin-top: 6mm; border-collapse: collapse; table-layout: fixed; font-size: 8pt; }
+.procurement-items-table th { padding: 2.2mm 1.7mm; border-block: 1px solid #cbd5e1; background: #eef2fa; color: #243b7a; text-align: left; font-size: 7pt; text-transform: uppercase; }
+.procurement-items-table td { padding: 2mm 1.7mm; border-bottom: 1px solid #e2e8f0; vertical-align: top; overflow-wrap: anywhere; }
+.procurement-items-table tr { break-inside: avoid; }
+.procurement-items-table th:first-child, .procurement-items-table td:first-child { text-align: center; }
+.procurement-items-table .numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.procurement-items-table .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.procurement-items-table small { display: block; margin-top: .7mm; color: #52627e; font-size: 7pt; }
+.procurement-summary { width: 75mm; margin: 5mm 0 0 auto; font-size: 8.5pt; break-inside: avoid; }
+.procurement-summary > div { display: flex; justify-content: space-between; gap: 4mm; padding: 1mm 0; }
+.procurement-summary dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.procurement-summary .invoice-total { margin-top: 1mm; padding: 2mm 0; border-top: 2px solid #243b7a; font-size: 12pt; }
+.procurement-note { margin-top: 4mm; padding: 3mm; border: 1px solid #d7deeb; border-radius: 2mm; background: #f8fafc; color: #475569; font-size: 8pt; white-space: pre-wrap; break-inside: avoid; }
+.procurement-note p { margin: 1.5mm 0 0; }
+.grn-costing-expenses { margin-top: 4mm; break-inside: avoid; }
+.grn-costing-expenses .procurement-items-table { margin-top: 2mm; }
+.grn-costing-expenses .procurement-items-table th:first-child,
+.grn-costing-expenses .procurement-items-table td:first-child { text-align: left; }
+.procurement-approval-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4mm; margin-top: 6mm; break-inside: avoid; }
+.procurement-approval-card { padding: 3mm; border: 1px solid #d7deeb; border-radius: 2mm; }
+.procurement-approval-card h3 { margin: 0 0 1mm; color: #52627e; font-size: 7pt; letter-spacing: .05em; text-transform: uppercase; }
+.procurement-approval-card p { margin: 0; color: #172554; font-size: 8.5pt; font-weight: 700; }
+.procurement-status { display: inline-block; padding: 1mm 2.5mm; border: 1px solid #bfdbfe; border-radius: 99px; background: #eff6ff; color: #1d4ed8; font-size: 7pt; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.grn-serials { color: #52627e; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 7pt; overflow-wrap: anywhere; }
+.grn-summary-values { display: flex; flex-wrap: wrap; gap: 6mm; color: #52627e; font-size: 8pt; }
+.grn-summary-values strong { margin-left: 1mm; color: #172554; font-variant-numeric: tabular-nums; }
+.grn-page-totals { min-height: 0; margin-top: 5mm; }
+.grn-approved-note, .grn-draft-note { display: flex; align-items: center; gap: 2mm; margin-top: 4mm; color: #047857; font-size: 8pt; font-weight: 700; }
+.grn-approved-note svg { width: 4mm; height: 4mm; }
+.grn-draft-note { color: #92400e; }
+
+@media print {
+  .procurement-preview { display: none !important; }
+  .procurement-print-page { break-inside: avoid; }
+  .procurement-items-table thead { display: table-header-group; }
+  .procurement-items-table tfoot { display: table-footer-group; }
+}
+
+/* ------------------------------------------------------------------------------
+ * 17. DELIVERY NOTE DOCUMENT PRINT STYLES
+ * ------------------------------------------------------------------------------ */
+.delivery-note-preview { overflow-x: auto; padding-bottom: 12px; }
+.delivery-print-page { min-height: 296mm; }
+.delivery-note-meta { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.delivery-note-meta dd { overflow-wrap: anywhere; }
+.delivery-continuation-meta { margin-top: 5mm; }
+.delivery-dispatch-note { margin: 4mm 0 0; padding: 2.5mm 3mm; border: 1px solid #d7deeb; border-radius: 2mm; background: #f8fafc; color: #52627e; font-size: 8pt; white-space: pre-wrap; }
+.delivery-dispatch-note strong { color: #243b7a; }
+.delivery-document-status { display: inline-block; padding: 1mm 2.5mm; border: 1px solid; border-radius: 99px; font-size: 7pt; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.delivery-document-status.is-complete { border-color: #a7f3d0; background: #ecfdf5; color: #047857; }
+.delivery-document-status.is-pending { border-color: #fde68a; background: #fffbeb; color: #b45309; }
+.delivery-document-status.is-cancelled { border-color: #fecdd3; background: #fff1f2; color: #be123c; }
+.delivery-document-status.is-transit { border-color: #bae6fd; background: #f0f9ff; color: #0369a1; }
+.delivery-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3mm; margin-top: 5mm; }
+.delivery-summary > div { display: flex; flex-direction: column; gap: 1mm; padding: 2.5mm 3mm; border: 1px solid #d7deeb; border-radius: 2mm; background: #f8fafc; }
+.delivery-summary span { color: #52627e; font-size: 7pt; text-transform: uppercase; letter-spacing: .04em; }
+.delivery-summary strong { color: #172554; font-size: 13pt; font-variant-numeric: tabular-nums; }
+.delivery-unit-table { width: 100%; margin-top: 5mm; border-collapse: collapse; table-layout: fixed; font-size: 8pt; }
+.delivery-unit-table .delivery-number-col { width: 5%; }
+.delivery-unit-table .delivery-product-col { width: 23%; }
+.delivery-unit-table .delivery-batch-col { width: 16%; }
+.delivery-unit-table .delivery-uom-col { width: 7%; }
+.delivery-unit-table .delivery-quantity-col { width: 7%; }
+.delivery-unit-table .delivery-identifier-col { width: 24%; }
+.delivery-unit-table .delivery-status-col { width: 18%; }
+.delivery-unit-table th { padding: 2.2mm 1.7mm; border-block: 1px solid #cbd5e1; background: #eef2fa; color: #243b7a; text-align: left; font-size: 7pt; text-transform: uppercase; }
+.delivery-unit-table td { padding: 2mm 1.7mm; border-bottom: 1px solid #e2e8f0; vertical-align: top; overflow-wrap: anywhere; }
+.delivery-unit-table tr { break-inside: avoid; }
+.delivery-unit-table th:first-child, .delivery-unit-table td:first-child { text-align: center; }
+.delivery-unit-table .numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.delivery-unit-table small { display: block; margin-top: .7mm; color: #52627e; font-size: 7pt; }
+.delivery-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.delivery-unit-status { display: inline-block; padding: .7mm 1.7mm; border: 1px solid; border-radius: 99px; font-size: 7pt; font-weight: 700; white-space: nowrap; }
+.delivery-unit-status.is-delivered { border-color: #a7f3d0; background: #ecfdf5; color: #047857; }
+.delivery-unit-status.is-returned { border-color: #fecdd3; background: #fff1f2; color: #be123c; }
+.delivery-unit-status.is-transit { border-color: #bae6fd; background: #f0f9ff; color: #0369a1; }
+.delivery-empty-units { padding: 8mm !important; color: #64748b; text-align: center; }
+.delivery-confirmed-date { margin: 4mm 0 0; color: #047857; font-size: 8pt; font-weight: 700; }
+.delivery-acknowledgement { margin-top: 6mm; padding: 3mm 4mm; border: 1px solid #d7deeb; border-left: 3px solid #243b7a; border-radius: 1mm; background: #f8fafc; }
+.delivery-acknowledgement h2 { margin: 0 0 1mm; color: #243b7a; font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.delivery-acknowledgement p { margin: 0; color: #52627e; font-size: 8pt; }
+.delivery-signatures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4mm; margin-top: 5mm; break-inside: avoid; }
+.delivery-signatures > div { display: flex; min-height: 30mm; flex-direction: column; gap: 2mm; padding: 3mm; border: 1px solid #d7deeb; border-radius: 2mm; }
+.delivery-signatures h3 { margin: 0; color: #52627e; font-size: 7pt; text-transform: uppercase; letter-spacing: .04em; }
+.delivery-signatures strong { min-height: 4mm; color: #172554; font-size: 8pt; }
+.delivery-signatures span { margin-top: auto; padding-top: 1mm; border-top: 1px solid #94a3b8; color: #64748b; font-size: 7pt; }
+
+@media (max-width: 680px) {
+  .delivery-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media print {
+  .delivery-note-preview { display: none !important; }
+  .delivery-print-page { break-inside: avoid; }
+  .delivery-unit-table thead { display: table-header-group; }
+  .delivery-unit-table tr { break-inside: avoid; }
+}

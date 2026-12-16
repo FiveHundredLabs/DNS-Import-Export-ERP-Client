@@ -1,7 +1,6 @@
 import { createPortal } from 'react-dom';
 import type { QuotationDocumentData } from '../../api/quotations/quotations.types';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import '../invoices/invoice-document.css';
 
 interface QuotationPrintDocumentProps {
   data: QuotationDocumentData;

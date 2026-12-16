@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, FormEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { isAxiosError } from 'axios';
 import {
@@ -21,15 +21,19 @@ import {
   RefreshCw,
   ShieldAlert,
   Map,
+  KeyRound,
+  Clock,
 } from "lucide-react";
 
 import { User, UserRole } from "../../types/auth";
 import { useAuth } from "../../hooks/useAuth";
+import { authService } from "../../services/AuthService";
 import { useUsers } from "../../hooks/useUsers";
 import { useAreas } from "../../hooks/useAreas";
 import { rolesApi } from "../../api/roles/roles.api";
 import { Role } from "../../api/roles/roles.types";
 import { usersApi } from "../../api/users/users.api";
+import { userQueryKeys } from "../../api/users/users.hooks";
 import {
   CreateUserPayload,
   UpdateUserPayload,
@@ -129,8 +133,139 @@ function getRoleBadgeClasses(roleCode?: string): string {
   }
 }
 
+function generateRandomPassword(length = 12): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%&*";
+  const all = upper + lower + digits + symbols;
+  const safeLength = Math.min(14, Math.max(8, length));
+
+  const randomIndex = (max: number) => {
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      const arr = new Uint32Array(1);
+      crypto.getRandomValues(arr);
+      return arr[0] % max;
+    }
+    return Math.floor(Math.random() * max);
+  };
+
+  const chars = [
+    upper[randomIndex(upper.length)],
+    lower[randomIndex(lower.length)],
+    digits[randomIndex(digits.length)],
+    symbols[randomIndex(symbols.length)],
+  ];
+  while (chars.length < safeLength) {
+    chars.push(all[randomIndex(all.length)]);
+  }
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomIndex(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
+
+function getEmailDeliveryBadge(user: User) {
+  const status = user.emailDeliveryStatus || "NOT_SENT";
+  const detail = user.lastEmailError || undefined;
+
+  switch (status) {
+    case "DELIVERED":
+      return (
+        <span
+          title={
+            user.lastEmailEventAt
+              ? `Delivered at ${new Date(user.lastEmailEventAt).toLocaleString()}`
+              : "Email delivered"
+          }
+          className="erp-badge-success"
+        >
+          <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+          Delivered
+        </span>
+      );
+    case "BOUNCED":
+      return (
+        <div className="space-y-0.5">
+          <span
+            title={detail || "Email could not be delivered (bounced)"}
+            className="erp-badge-danger"
+          >
+            <AlertTriangle className="h-3 w-3 text-rose-500" />
+            Not Delivered
+          </span>
+          <p
+            className="text-[11px] text-rose-600 max-w-[200px]"
+            title={detail || "Invalid or unreachable email address"}
+          >
+            Invalid or unreachable email address
+          </p>
+        </div>
+      );
+    case "COMPLAINED":
+      return (
+        <div className="space-y-0.5">
+          <span
+            title={detail || "Recipient marked email as spam"}
+            className="erp-badge-danger"
+          >
+            <ShieldAlert className="h-3 w-3 text-rose-500" />
+            Not Delivered
+          </span>
+          <p className="text-[11px] text-rose-600 max-w-[200px]">
+            Marked as spam by recipient
+          </p>
+        </div>
+      );
+    case "FAILED":
+      return (
+        <div className="space-y-0.5">
+          <span
+            title={detail || "Could not send email"}
+            className="erp-badge-danger"
+          >
+            <XCircle className="h-3 w-3 text-rose-500" />
+            Not Delivered
+          </span>
+          <p className="text-[11px] text-rose-600 max-w-[200px]" title={detail}>
+            Could not send email
+          </p>
+        </div>
+      );
+    case "DELAYED":
+      return (
+        <span
+          title={detail || "Delivery temporarily delayed"}
+          className="erp-badge-warning"
+        >
+          <Clock className="h-3 w-3 text-amber-500" />
+          Delayed
+        </span>
+      );
+    case "SENT":
+      return (
+        <span
+          title={
+            user.lastEmailSentAt
+              ? `Sent at ${new Date(user.lastEmailSentAt).toLocaleString()} — awaiting delivery confirmation`
+              : "Sent — awaiting delivery confirmation"
+          }
+          className="erp-badge-info"
+        >
+          <Mail className="h-3 w-3 text-sky-500" />
+          Sent
+        </span>
+      );
+    default:
+      return <span className="erp-badge-neutral">Not Sent</span>;
+  }
+}
+
 export function TeamListPage() {
+  const queryClient = useQueryClient();
   const { currentUser } = useAuth();
+  const isDirector = currentUser?.role === "DIRECTOR";
   const {
     users,
     rawUsers,
@@ -183,6 +318,7 @@ export function TeamListPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isAreaModalOpen, setIsAreaModalOpen] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
   // Form states
@@ -210,6 +346,16 @@ export function TeamListPage() {
 
   // Area quick assignment state
   const [quickAreaId, setQuickAreaId] = useState("");
+
+  // Director password change modal state
+  const [passwordForm, setPasswordForm] = useState({
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [showTargetNewPassword, setShowTargetNewPassword] = useState(false);
+  const [showTargetConfirmPassword, setShowTargetConfirmPassword] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [isSyncingEmailStatus, setIsSyncingEmailStatus] = useState(false);
 
   // Only active areas can be newly assigned; preserve currently assigned area for existing users
   const activeAreas = useMemo(() => {
@@ -275,6 +421,16 @@ export function TeamListPage() {
 
   const showAreaInCreate = isAreaApplicableRole(selectedCreateRole?.code);
 
+  const bouncedUsers = useMemo(() => {
+    if (!isDirector) return [];
+    return users.filter(
+      (u) =>
+        u.emailDeliveryStatus === "BOUNCED" ||
+        u.emailDeliveryStatus === "COMPLAINED" ||
+        u.emailDeliveryStatus === "FAILED",
+    );
+  }, [isDirector, users]);
+
   // Filtered users
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
@@ -330,7 +486,7 @@ export function TeamListPage() {
       fullName: "",
       displayName: "",
       email: "",
-      tempPassword: "",
+      tempPassword: generateRandomPassword(12),
       roleId: defaultRoleId,
       areaId: "",
       joinedDate: new Date().toISOString().split("T")[0],
@@ -492,6 +648,59 @@ export function TeamListPage() {
     setIsAreaModalOpen(true);
   };
 
+  const handleOpenPasswordModal = (user: User) => {
+    setSelectedUser(user);
+    setPasswordForm({ newPassword: "", confirmPassword: "" });
+    setShowTargetNewPassword(false);
+    setShowTargetConfirmPassword(false);
+    setIsPasswordModalOpen(true);
+  };
+
+  const handleClosePasswordModal = () => {
+    setIsPasswordModalOpen(false);
+    setPasswordForm({ newPassword: "", confirmPassword: "" });
+    setShowTargetNewPassword(false);
+    setShowTargetConfirmPassword(false);
+  };
+
+  const handlePasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedUser) return;
+
+    if (passwordForm.newPassword.length < 8) {
+      toast.error("New password must be at least 8 characters long.");
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      toast.error("New password and confirmation do not match.");
+      return;
+    }
+
+    setIsUpdatingPassword(true);
+    try {
+      const result = await authService.adminChangeUserPassword(
+        selectedUser.id,
+        passwordForm.newPassword,
+      );
+      await queryClient.invalidateQueries({ queryKey: userQueryKeys.lists() });
+      handleClosePasswordModal();
+      toast.success(
+        result.emailSent
+          ? `Password updated for ${result.email}. An email notification was sent and active sessions were signed out.`
+          : `Password updated for ${result.email}. Active sessions were signed out (email notification could not be sent).`,
+      );
+    } catch (err: unknown) {
+      const msg = isAxiosError<ApiErrorResponse>(err)
+        ? err.response?.data?.message || err.message
+        : err instanceof Error
+          ? err.message
+          : "Failed to update user password.";
+      toast.error(msg);
+    } finally {
+      setIsUpdatingPassword(false);
+    }
+  };
+
   const handleQuickAreaSubmit = async () => {
     if (!selectedUser) return;
 
@@ -531,6 +740,26 @@ export function TeamListPage() {
       toast.error(msg);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleSyncEmailStatuses = async () => {
+    setIsSyncingEmailStatus(true);
+    try {
+      const result = await usersApi.syncAllEmailStatuses();
+      await queryClient.invalidateQueries({ queryKey: userQueryKeys.lists() });
+      toast.success(
+        `Synced email statuses from Resend: checked ${result.checked} user(s), updated ${result.updated}.`,
+      );
+    } catch (err: unknown) {
+      const msg = isAxiosError<ApiErrorResponse>(err)
+        ? err.response?.data?.message || err.message
+        : err instanceof Error
+          ? err.message
+          : "Failed to sync email statuses from Resend.";
+      toast.error(msg);
+    } finally {
+      setIsSyncingEmailStatus(false);
     }
   };
 
@@ -590,6 +819,18 @@ export function TeamListPage() {
         ]}
         actions={
           <div className="flex items-center gap-2">
+            {isDirector && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleSyncEmailStatuses}
+                disabled={isSyncingEmailStatus || usersLoading}
+                className="gap-1.5 border-purple-200 text-purple-700 hover:bg-purple-50 hover:text-purple-800"
+              >
+                <Mail className={`h-3.5 w-3.5 ${isSyncingEmailStatus ? "animate-pulse" : ""}`} />
+                {isSyncingEmailStatus ? "Syncing Emails..." : "Sync Email Status"}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -614,12 +855,19 @@ export function TeamListPage() {
       />
 
       {/* Top Filter Bar */}
-      <div className="flex items-center justify-between gap-4 flex-wrap bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="erp-filter-bar">
         {/* Search */}
         <div className="flex-1 min-w-[240px] max-w-sm">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
+              id="team-directory-search"
+              name="team-directory-search"
+              type="search"
+              autoComplete="off"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-form-type="other"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search team by name, email, or area..."
@@ -672,11 +920,30 @@ export function TeamListPage() {
         </div>
       </div>
 
+      {/* Not Delivered Email Warning Banner (Director Only) */}
+      {isDirector && bouncedUsers.length > 0 && (
+        <div className="erp-alert-danger">
+          <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+          <div className="text-xs space-y-1">
+            <p className="font-bold">
+              {bouncedUsers.length} team account(s) could not receive their email (Not Delivered)
+            </p>
+            <p className="text-rose-700">
+              Affected emails:{" "}
+              <span className="font-semibold">
+                {bouncedUsers.map((u) => u.email).join(", ")}
+              </span>
+              . Please verify that these email addresses are valid.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Users Table */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+      <div className="erp-table-container">
         <Table>
           <TableHeader>
-            <TableRow className="bg-slate-50/70 border-b border-slate-200/80">
+            <TableRow className="erp-table-header-row">
               <TableHead className="font-semibold text-slate-700 py-3.5">
                 User
               </TableHead>
@@ -692,6 +959,11 @@ export function TeamListPage() {
               <TableHead className="font-semibold text-slate-700 py-3.5">
                 Status
               </TableHead>
+              {isDirector && (
+                <TableHead className="font-semibold text-slate-700 py-3.5">
+                  Email Delivery
+                </TableHead>
+              )}
               <TableHead className="text-right font-semibold text-slate-700 py-3.5">
                 Actions
               </TableHead>
@@ -701,7 +973,7 @@ export function TeamListPage() {
             {usersLoading ? (
               <TableRow>
                 <TableCell
-                  colSpan={6}
+                  colSpan={isDirector ? 7 : 6}
                   className="text-center py-16 text-slate-500"
                 >
                   <div className="flex flex-col items-center justify-center gap-2">
@@ -715,7 +987,7 @@ export function TeamListPage() {
             ) : filteredUsers.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={6}
+                  colSpan={isDirector ? 7 : 6}
                   className="text-center py-16 text-slate-500"
                 >
                   <div className="flex flex-col items-center justify-center gap-1.5">
@@ -805,6 +1077,13 @@ export function TeamListPage() {
                       )}
                     </TableCell>
 
+                    {/* Email Delivery Status (Director Only) */}
+                    {isDirector && (
+                      <TableCell className="py-3">
+                        {getEmailDeliveryBadge(user)}
+                      </TableCell>
+                    )}
+
                     {/* Actions */}
                     <TableCell className="text-right py-3">
                       <div className="flex items-center justify-end gap-1">
@@ -835,6 +1114,21 @@ export function TeamListPage() {
 
                         {!isSeededDirectorAdmin && (
                           <>
+                            {/* Director: Change User Password */}
+                            {currentUser?.role === "DIRECTOR" &&
+                              user.id !== currentUser?.id && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => handleOpenPasswordModal(user)}
+                                  title="Change User Password"
+                                  aria-label={`Change password for ${user.name}`}
+                                  className="h-8 w-8 text-slate-500 hover:text-purple-600 hover:bg-purple-50"
+                                >
+                                  <KeyRound className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
+
                             {/* Toggle Status (Active / Inactive) */}
                             <Button
                               variant="ghost"
@@ -902,7 +1196,7 @@ export function TeamListPage() {
             </p>
           </DialogHeader>
 
-          <div className="space-y-4">
+          <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="space-y-4">
             {/* Full Name & Display Name */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
@@ -951,7 +1245,11 @@ export function TeamListPage() {
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
+                  name="create-user-email"
                   type="email"
+                  autoComplete="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
                   value={createForm.email}
                   onChange={(e) =>
                     setCreateForm({ ...createForm, email: e.target.value })
@@ -965,13 +1263,32 @@ export function TeamListPage() {
 
             {/* Temporary Password */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700">
-                Temporary Password (min 8 characters) *
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-700">
+                  Temporary Password (min 8 characters) *
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCreateForm((prev) => ({
+                      ...prev,
+                      tempPassword: generateRandomPassword(12),
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:text-blue-700"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Generate Random
+                </button>
+              </div>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
+                  name="create-user-temp-password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
                   value={createForm.tempPassword}
                   onChange={(e) =>
                     setCreateForm({
@@ -1115,7 +1432,7 @@ export function TeamListPage() {
                 {isSubmitting ? "Creating User..." : "Create User"}
               </Button>
             </DialogFooter>
-          </div>
+          </form>
         </div>
       </Dialog>
 
@@ -1333,6 +1650,137 @@ export function TeamListPage() {
               {isSubmitting ? "Updating..." : "Update Area"}
             </Button>
           </DialogFooter>
+        </div>
+      </Dialog>
+
+      {/* ── CHANGE USER PASSWORD MODAL (DIRECTOR ONLY) ── */}
+      <Dialog
+        open={isPasswordModalOpen}
+        onOpenChange={(open) => {
+          if (!open) handleClosePasswordModal();
+        }}
+      >
+        <div className="sm:max-w-[440px]">
+          <DialogHeader className="mb-4">
+            <DialogTitle className="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <KeyRound className="h-5 w-5 text-purple-600" />
+              Change Password: {selectedUser?.name}
+            </DialogTitle>
+            <p className="text-xs text-slate-500 mt-1">
+              Set a new password for {selectedUser?.email}. Active sessions will be signed out and an email notification will be sent.
+            </p>
+          </DialogHeader>
+
+          <form onSubmit={handlePasswordSubmit} className="space-y-4">
+            <div className="space-y-1">
+              <label
+                htmlFor="team-new-password"
+                className="text-xs font-semibold text-slate-700"
+              >
+                New Password (min 8 characters) *
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  id="team-new-password"
+                  type={showTargetNewPassword ? "text" : "password"}
+                  value={passwordForm.newPassword}
+                  onChange={(e) =>
+                    setPasswordForm((prev) => ({
+                      ...prev,
+                      newPassword: e.target.value,
+                    }))
+                  }
+                  placeholder="Enter new password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  className="pl-9 pr-10 h-9 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowTargetNewPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  aria-label={
+                    showTargetNewPassword
+                      ? "Hide new password"
+                      : "Show new password"
+                  }
+                  tabIndex={-1}
+                >
+                  {showTargetNewPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="team-confirm-password"
+                className="text-xs font-semibold text-slate-700"
+              >
+                Confirm New Password *
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  id="team-confirm-password"
+                  type={showTargetConfirmPassword ? "text" : "password"}
+                  value={passwordForm.confirmPassword}
+                  onChange={(e) =>
+                    setPasswordForm((prev) => ({
+                      ...prev,
+                      confirmPassword: e.target.value,
+                    }))
+                  }
+                  placeholder="Re-enter new password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  className="pl-9 pr-10 h-9 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowTargetConfirmPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  aria-label={
+                    showTargetConfirmPassword
+                      ? "Hide confirm password"
+                      : "Show confirm password"
+                  }
+                  tabIndex={-1}
+                >
+                  {showTargetConfirmPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <DialogFooter className="pt-2 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleClosePasswordModal}
+                disabled={isUpdatingPassword}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isUpdatingPassword}
+                className="bg-purple-700 hover:bg-purple-800 text-white font-semibold gap-1.5"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                {isUpdatingPassword ? "Updating..." : "Update Password"}
+              </Button>
+            </DialogFooter>
+          </form>
         </div>
       </Dialog>
     </div>
