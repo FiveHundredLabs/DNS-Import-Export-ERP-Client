@@ -11,8 +11,6 @@ import { deliveryNoteQueryKeys } from '../../../api/delivery-notes/delivery-note
 import type { DeliveryNoteApi, DeliveryNoteUnitApi } from '../../../api/delivery-notes/delivery-notes.types';
 import { formatDate } from '../../../utils/formatters';
 import { printInvoiceDocument } from '../../invoices/InvoicePrintDocument';
-import './delivery-note-document.css';
-import '../../invoices/invoice-document.css';
 
 interface PrintableDeliveryNoteProps {
   note: DeliveryNoteApi;

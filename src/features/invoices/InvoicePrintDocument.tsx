@@ -1,7 +1,6 @@
 import { createPortal } from 'react-dom';
 import type { InvoiceDocumentData } from '../../api/invoices/invoices.types';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import './invoice-document.css';
 
 interface InvoicePrintDocumentProps {
   data: InvoiceDocumentData;

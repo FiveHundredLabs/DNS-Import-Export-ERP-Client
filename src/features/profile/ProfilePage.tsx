@@ -34,6 +34,10 @@ import {
   Sparkles,
   UploadCloud,
   Cake,
+  Lock,
+  KeyRound,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 const AVATAR_PRESETS = [
@@ -59,6 +63,15 @@ export function ProfilePage() {
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [customAvatarInput, setCustomAvatarInput] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+
+  // Self Password Change State
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   // Activity Log State (Server-side paginated, 1-month rolling window)
   const [activityPage, setActivityPage] = useState(1);
@@ -116,6 +129,40 @@ export function ProfilePage() {
       toast.error(err.message || 'Failed to update profile');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleChangeOwnPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentPassword) {
+      toast.error('Please enter your current password');
+      return;
+    }
+    if (newPassword.length < 8) {
+      toast.error('New password must be at least 8 characters');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error('New password and confirmation do not match');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      toast.error('New password must be different from your current password');
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      await authService.changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast.success('Password changed successfully. Please sign in with your new password.');
+      navigate('/login', { replace: true });
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to change password');
+    } finally {
+      setIsChangingPassword(false);
     }
   };
 
@@ -457,6 +504,119 @@ export function ProfilePage() {
               >
                 <Save className="h-3.5 w-3.5" />
                 {isSaving ? 'Updating...' : 'Save / Update Profile'}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* 3b. Change My Password (All Authenticated Users) */}
+      <Card className="rounded-2xl sm:rounded-3xl border-slate-200/90 shadow-xs">
+        <CardHeader className="pb-3 border-b border-slate-100">
+          <CardTitle className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+            <Lock className="h-4 w-4 text-primary" />
+            <span>Change My Password</span>
+          </CardTitle>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Updating your password will sign out all active sessions and require signing in again.
+          </p>
+        </CardHeader>
+        <CardContent className="p-4 sm:p-6">
+          <form onSubmit={handleChangeOwnPassword} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1">
+                <label htmlFor="current-password" className="text-xs font-semibold text-slate-700">
+                  Current Password *
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <Input
+                    id="current-password"
+                    type={showCurrentPassword ? 'text' : 'password'}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    className="pl-9 pr-9 text-xs h-9"
+                    autoComplete="current-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                    aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
+                  >
+                    {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="new-password" className="text-xs font-semibold text-slate-700">
+                  New Password *
+                </label>
+                <div className="relative">
+                  <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <Input
+                    id="new-password"
+                    type={showNewPassword ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimum 8 characters"
+                    className="pl-9 pr-9 text-xs h-9"
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                    aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                  >
+                    {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="confirm-new-password" className="text-xs font-semibold text-slate-700">
+                  Confirm New Password *
+                </label>
+                <div className="relative">
+                  <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <Input
+                    id="confirm-new-password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="pl-9 pr-9 text-xs h-9"
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                  >
+                    {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isChangingPassword}
+                className="bg-slate-900 hover:bg-slate-800 text-white text-xs gap-1.5 h-9 font-semibold shadow-xs"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                {isChangingPassword ? 'Changing Password...' : 'Change Password'}
               </Button>
             </div>
           </form>

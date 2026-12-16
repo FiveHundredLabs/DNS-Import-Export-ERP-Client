@@ -57,4 +57,12 @@ export const usersApi = {
   deleteUser: async (id: string): Promise<void> => {
     return apiDelete<void>(`/users/${id}`);
   },
+
+  syncAllEmailStatuses: async (): Promise<{ checked: number; updated: number }> => {
+    return apiPost<{ checked: number; updated: number }>('/users/email-status/sync', {});
+  },
+
+  syncUserEmailStatus: async (id: string): Promise<{ checked: number; updated: number }> => {
+    return apiPost<{ checked: number; updated: number }>(`/users/${id}/email-status/sync`, {});
+  },
 };

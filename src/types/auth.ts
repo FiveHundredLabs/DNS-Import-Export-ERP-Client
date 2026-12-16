@@ -34,6 +34,10 @@ export interface User {
   displayName?: string;
   roleId?: string;
   status?: string;
+  emailDeliveryStatus?: 'NOT_SENT' | 'SENT' | 'DELIVERED' | 'DELAYED' | 'BOUNCED' | 'COMPLAINED' | 'FAILED';
+  lastEmailSentAt?: string | null;
+  lastEmailEventAt?: string | null;
+  lastEmailError?: string | null;
   joinedDate?: string;
   updatedAt?: string;
 }
