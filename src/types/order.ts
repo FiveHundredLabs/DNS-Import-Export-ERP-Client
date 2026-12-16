@@ -317,7 +317,19 @@ export interface SalesOrder extends BaseEntity {
     orderProductId: string | null;
     originalBatchId: string | null;
     originalBatchNumber: string | null;
+    returnCondition?: 'REUSABLE' | 'DAMAGED' | null;
     rejectionReason: string | null;
+  }>;
+  reservedReplacementBatches?: Array<{
+    deliveryNoteId: string;
+    deliveryNoteNumber: string;
+    productId: string;
+    productName: string;
+    sku: string;
+    batchId: string;
+    batchNumber: string;
+    quantity: number;
+    status: string;
   }>;
   replacementStockIssues?: Array<{
     productId: string;

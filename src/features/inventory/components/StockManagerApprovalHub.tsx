@@ -742,14 +742,14 @@ export const StockManagerApprovalHub: React.FC = () => {
                         </Badge>
                       </CardTitle>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Click any Delivery Note to open its detailed page with full unit serialization, customer return audit, and quarantine decision controls.
+                        Submitted customer rejections are routed to the Sales Manager for approval. View rejection details and replacement reservation status below.
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <Badge className="bg-amber-100 text-amber-800 border-amber-300 text-xs font-semibold mr-2">
-                      {pendingRejectionCount} Awaiting Authorization
+                      {pendingRejectionCount} Awaiting Sales Manager
                     </Badge>
                     {(['ALL', 'PENDING', 'APPROVED', 'DECLINED'] as const).map((st) => (
                       <Button
@@ -819,7 +819,7 @@ export const StockManagerApprovalHub: React.FC = () => {
                           <TableCell className="py-3 px-3 text-center">
                             {dn.status === 'REJECTION_PENDING_APPROVAL' && (
                               <Badge className="bg-amber-100 text-amber-800 border-amber-300 text-[10px] font-semibold py-0.5 px-2">
-                                AWAITING APPROVAL
+                                AWAITING SALES MANAGER
                               </Badge>
                             )}
                             {dn.status === 'REJECTION_APPROVED' && (
@@ -854,8 +854,8 @@ export const StockManagerApprovalHub: React.FC = () => {
                             >
                               {dn.status === 'REJECTION_PENDING_APPROVAL' ? (
                                 <>
-                                  <ShieldCheck className="h-3 w-3" />
-                                  <span>Review &amp; Authorize</span>
+                                  <ExternalLink className="h-3 w-3" />
+                                  <span>View Rejection</span>
                                 </>
                               ) : (
                                 <>
@@ -968,7 +968,7 @@ function PendingReplacements() {
   const query = useDeliveryNotes({ replacements: 'pending', page, limit: 20 });
   if (query.isPending) return <p role="status">Loading pending replacements...</p>;
   if (query.isError) return <Button onClick={() => void query.refetch()}>Retry loading pending replacements</Button>;
-  return <Card><CardHeader><CardTitle>Approved returns awaiting stock</CardTitle></CardHeader>
+  return <Card><CardHeader><CardTitle>Approved returns awaiting stock (Read-Only)</CardTitle><p className="text-xs text-slate-500">Replacement reservations are managed by the Sales Manager, Manager, or Director.</p></CardHeader>
     <CardContent className="space-y-3">
       {query.data.data.length === 0 && <p>No pending replacements on this page.</p>}
       {query.data.data.map(note => <button key={note.id} className="flex w-full flex-wrap justify-between gap-2 rounded border p-3 text-left" onClick={() => navigate('/inventory/delivery-notes/' + note.id)}>
