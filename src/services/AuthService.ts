@@ -42,6 +42,18 @@ interface LoginResponse {
   user: BackendUser;
 }
 
+export interface DirectorPasswordUser {
+  id: string;
+  fullName: string;
+  displayName: string;
+  email: string;
+  status: string;
+  role: {
+    code: string;
+    name: string;
+  };
+}
+
 type AuthListener = (user: User | null) => void;
 
 function mapRole(role: BackendUser['role']): UserRole {
@@ -229,8 +241,27 @@ export class AuthService {
     await apiClient.post(
       '/auth/change-password',
       { currentPassword, newPassword },
+      { suppressErrorToast: true },
     );
     this.clearSession();
+  }
+
+  async listUsersForPasswordManagement(signal?: AbortSignal): Promise<DirectorPasswordUser[]> {
+    const response = await apiClient.get<ApiSuccessResponse<DirectorPasswordUser[]>>(
+      '/auth/director/users',
+      { signal, suppressErrorToast: true },
+    );
+    return Array.isArray(response.data.data) ? response.data.data : [];
+  }
+
+  async adminChangeUserPassword(
+    userId: string,
+    newPassword: string,
+  ): Promise<{ id: string; email: string; emailSent: boolean; message: string }> {
+    const response = await apiClient.patch<
+      ApiSuccessResponse<{ id: string; email: string; emailSent: boolean; message: string }>
+    >(`/auth/users/${userId}/password`, { newPassword }, { suppressErrorToast: true });
+    return response.data.data;
   }
 
   async updateProfile(updates: {
