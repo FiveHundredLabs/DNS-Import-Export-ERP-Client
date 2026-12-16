@@ -49,6 +49,7 @@ import { PrintableDeliveryNote } from './PrintableDeliveryNote';
 import {
   ReplacementReservationPanel,
   type AwaitingReplacementUnitItem,
+  type ReservedReplacementBatchItem,
 } from './ReplacementReservationPanel';
 import {
   DeliveryOutcomeModal,
@@ -122,9 +123,13 @@ export function DeliveryNoteDetailPage() {
     reservedReplacementCount +
     (replacementSummaryRaw.CLOSED_UNFULFILLED ?? 0);
 
-  // Dedicated query so Replacement Reservation always sees all awaiting damaged units
+  // Dedicated query for pending rejection review AND Step 2 replacement reservation
   const pendingReplacementsQuery = useDeliveryNoteUnits(
-    pendingReplacementCount > 0 ? id : undefined,
+    note?.status === 'REJECTION_PENDING_APPROVAL' ||
+      pendingReplacementCount > 0 ||
+      reservedReplacementCount > 0
+      ? id
+      : undefined,
     { page: 1, limit: 100, status: 'REJECTED' },
   );
 
@@ -133,15 +138,12 @@ export function DeliveryNoteDetailPage() {
 
   const role = rawUser?.role;
   const canRecord =
-    ['STOCK_KEEPER', 'STOCK_MANAGER', 'SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(
-      role ?? '',
-    ) && ['DISPATCHED', 'REJECTION_DECLINED'].includes(note?.status ?? '');
+    ['STOCK_KEEPER', 'STOCK_MANAGER'].includes(role ?? '') &&
+    ['DISPATCHED', 'REJECTION_DECLINED'].includes(note?.status ?? '');
   const canReview =
-    ['STOCK_MANAGER', 'DIRECTOR'].includes(role ?? '') &&
+    ['SALES_MANAGER', 'DIRECTOR'].includes(role ?? '') &&
     note?.status === 'REJECTION_PENDING_APPROVAL';
-  const canReserveReplacements = ['STOCK_MANAGER', 'SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(
-    role ?? '',
-  );
+  const canReserveReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
   const canCloseReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
 
   const resolveBatchNumber = useCallback(
@@ -188,7 +190,7 @@ export function DeliveryNoteDetailPage() {
       const result = await submit.mutateAsync(payload);
       toast.success(
         result.status === 'REJECTION_PENDING_APPROVAL'
-          ? 'Outcome submitted for Stock Manager review.'
+          ? 'Outcome submitted for Sales Manager review.'
           : 'Delivery outcome recorded.',
       );
       setOutcomeModalOpen(false);
@@ -210,6 +212,44 @@ export function DeliveryNoteDetailPage() {
     }
   };
 
+  const rejectedSummaryRows = useMemo(() => {
+    const rows = pendingReplacementsQuery.data?.data ?? [];
+    const map = new Map<
+      string,
+      {
+        key: string;
+        productName: string;
+        sku: string;
+        batchNumber: string;
+        condition: 'REUSABLE' | 'DAMAGED';
+        reason: string;
+        quantity: number;
+      }
+    >();
+    for (const row of rows) {
+      if (row.status !== 'REJECTED') continue;
+      const cond: 'REUSABLE' | 'DAMAGED' = row.returnCondition === 'REUSABLE' ? 'REUSABLE' : 'DAMAGED';
+      const batchNo = row.unit.stockBatch?.batchNumber ?? resolveBatchNumber(row) ?? 'N/A';
+      const reason = row.rejectionReason?.trim() || '—';
+      const key = `${row.unit.product.id}:${batchNo}:${cond}:${reason}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.quantity += 1;
+      } else {
+        map.set(key, {
+          key,
+          productName: row.unit.product.name,
+          sku: row.unit.product.sku,
+          batchNumber: batchNo,
+          condition: cond,
+          reason,
+          quantity: 1,
+        });
+      }
+    }
+    return [...map.values()];
+  }, [pendingReplacementsQuery.data?.data, resolveBatchNumber]);
+
   const awaitingReplacementItems: AwaitingReplacementUnitItem[] = useMemo(() => {
     if (!id) return [];
     const source = pendingReplacementsQuery.data?.data ?? unitsQuery.data?.data ?? [];
@@ -217,7 +257,7 @@ export function DeliveryNoteDetailPage() {
       .filter(
         (row) =>
           row.status === 'REJECTED' &&
-          row.returnCondition === 'DAMAGED' &&
+          (row.returnCondition === 'DAMAGED' || row.returnCondition === 'REUSABLE') &&
           row.replacementStatus === 'AWAITING_RESERVATION',
       )
       .map((row) => {
@@ -235,11 +275,44 @@ export function DeliveryNoteDetailPage() {
           productName: row.unit.product.name,
           sku: row.unit.product.sku,
           originalBatchId: row.unit.stockBatchId ?? orderLine?.stockBatchId ?? null,
-          originalBatchNumber: orderLine?.batchNumberSnapshot ?? null,
+          originalBatchNumber:
+            row.unit.stockBatch?.batchNumber ?? orderLine?.batchNumberSnapshot ?? null,
+          returnCondition: row.returnCondition ?? 'DAMAGED',
           rejectionReason: row.rejectionReason ?? null,
         };
       });
   }, [id, note, pendingReplacementsQuery.data?.data, unitsQuery.data?.data]);
+
+  const reservedReplacementBatches: ReservedReplacementBatchItem[] = useMemo(() => {
+    if (!id) return [];
+    const source = pendingReplacementsQuery.data?.data ?? [];
+    const map = new Map<string, ReservedReplacementBatchItem>();
+    for (const row of source) {
+      if (
+        (row.replacementStatus === 'RESERVED' || row.replacementStatus === 'DISPATCHED') &&
+        row.replacementBatchId
+      ) {
+        const key = `${row.unit.product.id}:${row.replacementBatchId}:${row.replacementStatus}`;
+        const existing = map.get(key);
+        if (existing) {
+          existing.quantity += 1;
+        } else {
+          map.set(key, {
+            deliveryNoteId: id,
+            deliveryNoteNumber: note?.deliveryNoteNumber,
+            productId: row.unit.product.id,
+            productName: row.unit.product.name,
+            sku: row.unit.product.sku,
+            batchId: row.replacementBatchId,
+            batchNumber: row.replacementBatch?.batchNumber ?? row.replacementBatchId,
+            quantity: 1,
+            status: row.replacementStatus,
+          });
+        }
+      }
+    }
+    return [...map.values()];
+  }, [id, note?.deliveryNoteNumber, pendingReplacementsQuery.data?.data]);
 
   if (noteQuery.isPending) {
     return (
@@ -474,67 +547,143 @@ export function DeliveryNoteDetailPage() {
         </div>
       )}
 
-      {/* Stock Manager Approval Card (Preserved for REJECTION_PENDING_APPROVAL) */}
-      {canReview && (
+      {/* Step 1: Sales Manager Rejection Approval Decision OR Read-Only Pending View */}
+      {note.status === 'REJECTION_PENDING_APPROVAL' && (
         <Card className="screen-only overflow-hidden border-amber-300 shadow-sm">
           <CardHeader className="border-b border-amber-200/70 bg-amber-50/70 py-3.5">
-            <CardTitle className="flex items-center gap-2 text-sm font-semibold text-amber-950">
-              <ShieldCheck className="h-4 w-4 text-amber-700" />
-              Stock Manager Review Required
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 p-4">
-            <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
-              <span>
-                Review remarks <span className="text-rose-600">*</span>
-              </span>
-              <Textarea
-                rows={2}
-                value={reviewRemarks}
-                onChange={(event) => setReviewRemarks(event.target.value)}
-                placeholder="Enter review remarks (min 3 chars)..."
-                className="text-sm"
-              />
-            </label>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button
-                variant="destructive"
-                size="sm"
-                disabled={reviewRemarks.trim().length < 3 || review.isPending}
-                onClick={() => void doReview('decline')}
-              >
-                <X className="mr-1.5 h-4 w-4" />
-                Decline
-              </Button>
-              <Button
-                size="sm"
-                disabled={reviewRemarks.trim().length < 3 || review.isPending}
-                onClick={() => void doReview('approve')}
-              >
-                <Check className="mr-1.5 h-4 w-4" />
-                Approve Outcome
-              </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2 text-sm font-semibold text-amber-950">
+                <ShieldCheck className="h-4 w-4 text-amber-700" />
+                {canReview
+                  ? 'Step 1: Sales Manager Rejection Approval Decision'
+                  : 'Rejection Submitted — Awaiting Sales Manager Approval'}
+              </CardTitle>
+              <Badge className="bg-amber-100 text-amber-900 border-amber-300 text-[11px]">
+                Pending Sales Manager Review
+              </Badge>
             </div>
+          </CardHeader>
+          <CardContent className="space-y-4 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-700">
+              <span>
+                <strong className="text-slate-900">{returned}</strong> unit{returned === 1 ? '' : 's'} marked for rejection
+                {delivered > 0 && (
+                  <span className="ml-1.5 text-emerald-700">
+                    · <strong>{delivered}</strong> delivered unit{delivered === 1 ? '' : 's'} will remain delivered
+                  </span>
+                )}
+              </span>
+              {note.rejectionReviewRemarks && (
+                <span className="text-slate-600">
+                  Submission note: <em>"{note.rejectionReviewRemarks}"</em>
+                </span>
+              )}
+            </div>
+
+            {rejectedSummaryRows.length > 0 && (
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th className="px-3 py-2">Product</th>
+                      <th className="px-3 py-2">Original Batch</th>
+                      <th className="px-3 py-2">Condition</th>
+                      <th className="px-3 py-2 text-right">Rejected Qty</th>
+                      <th className="px-3 py-2">Rejection Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 bg-white">
+                    {rejectedSummaryRows.map((row) => (
+                      <tr key={row.key}>
+                        <td className="px-3 py-2">
+                          <div className="font-semibold text-slate-900">{row.productName}</div>
+                          {row.sku && <div className="font-mono text-[11px] text-slate-500">{row.sku}</div>}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-slate-700">{row.batchNumber}</td>
+                        <td className="px-3 py-2">
+                          <Badge
+                            className={cn(
+                              'text-[10px]',
+                              row.condition === 'REUSABLE'
+                                ? 'bg-sky-100 text-sky-800 border-sky-200'
+                                : 'bg-rose-100 text-rose-800 border-rose-200',
+                            )}
+                          >
+                            {row.condition}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono font-bold text-slate-900">
+                          {row.quantity}
+                        </td>
+                        <td className="px-3 py-2 text-slate-600">{row.reason}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {canReview ? (
+              <>
+                <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
+                  <span>
+                    Review remarks <span className="text-rose-600">*</span>
+                  </span>
+                  <Textarea
+                    rows={2}
+                    value={reviewRemarks}
+                    onChange={(event) => setReviewRemarks(event.target.value)}
+                    placeholder="Enter approval or decline remarks (min 3 chars)..."
+                    className="text-sm"
+                  />
+                </label>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={reviewRemarks.trim().length < 3 || review.isPending}
+                    onClick={() => void doReview('decline')}
+                  >
+                    <X className="mr-1.5 h-4 w-4" />
+                    Reject Request (Return to Dispatch)
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={reviewRemarks.trim().length < 3 || review.isPending}
+                    onClick={() => void doReview('approve')}
+                  >
+                    <Check className="mr-1.5 h-4 w-4" />
+                    Approve Rejection
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-amber-900">
+                This rejection request is awaiting Sales Manager approval. Replacement batch reservations cannot be modified until it is approved.
+              </p>
+            )}
           </CardContent>
         </Card>
       )}
 
-      {/* Replacement Reservation Panel (Preserved when damaged units await replacement) */}
-      {pendingReplacementCount > 0 && (
-        <ReplacementReservationPanel
-          scopeKey={`dn:${note.id}`}
-          units={awaitingReplacementItems}
-          summary={{
-            required: totalReplacementRequired || pendingReplacementCount,
-            reserved: reservedReplacementCount,
-            awaiting: pendingReplacementCount,
-          }}
-          canReserve={canReserveReplacements}
-          canDefer={canReserveReplacements}
-          canClose={canCloseReplacements}
-          isLoading={pendingReplacementsQuery.isPending}
-        />
-      )}
+      {/* Step 2: Replacement Reservation (Only after approval) */}
+      {note.status !== 'REJECTION_PENDING_APPROVAL' &&
+        (pendingReplacementCount > 0 || reservedReplacementBatches.length > 0) && (
+          <ReplacementReservationPanel
+            scopeKey={`dn:${note.id}`}
+            units={awaitingReplacementItems}
+            reservedBatches={reservedReplacementBatches}
+            summary={{
+              required: totalReplacementRequired || pendingReplacementCount,
+              reserved: reservedReplacementCount,
+              awaiting: pendingReplacementCount,
+            }}
+            canReserve={canReserveReplacements}
+            canDefer={canReserveReplacements}
+            canClose={canCloseReplacements}
+            isLoading={pendingReplacementsQuery.isPending}
+          />
+        )}
 
       {/* 3. Collapsible Dispatched Units Section (Collapsed by Default) */}
       <Card className="overflow-hidden border-slate-200/90 shadow-sm">
