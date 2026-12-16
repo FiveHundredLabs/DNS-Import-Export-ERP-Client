@@ -52,6 +52,7 @@ function mapFinanceAccountToAccount(acc: FinanceAccount): Account {
     description: acc.description || undefined,
     isSystem: acc.isSystem,
     isActive: acc.isActive,
+    protectedPostingWorkflow: acc.protectedPostingWorkflow,
     parentId: acc.categoryId,
     currentBalance: Number(acc.currentBalance ?? 0),
     currency: acc.currency || 'LKR',
@@ -101,6 +102,7 @@ function mapApiJournal(je: ApiJournalEntry): JournalEntry {
     id: je.id,
     entryNumber: je.entryNumber,
     date: je.transactionDate.slice(0, 10),
+    transactionTimestamp: je.transactionDate,
     reference: (je.sourceType === 'MANUAL' ? je.idempotencyKey : je.sourceId) || undefined,
     description: je.description || '',
     sourceDetails: je.sourceDetails,
@@ -117,6 +119,7 @@ function mapApiJournal(je: ApiJournalEntry): JournalEntry {
 export function useFinanceLedger(
   initialLoad: 'all' | 'accounts' | 'none' = 'all',
   journalSourceType?: JournalSourceType,
+  loadAllAccounts = false,
 ) {
   const { currentUser, isAuthenticated } = useAuth();
   const canViewFinanceLedger =
@@ -134,8 +137,21 @@ export function useFinanceLedger(
       return [];
     }
     try {
-      const realAccounts = await coaApi.getAccounts({ limit: 100 });
-      const mapped = (realAccounts || []).map(mapFinanceAccountToAccount);
+      const limit = 100;
+      const realAccounts = [...(await coaApi.getAccounts({ limit }) ?? [])];
+      if (loadAllAccounts && realAccounts.length === limit) {
+        const seenIds = new Set(realAccounts.map(({ id }) => id));
+        for (let page = 2; ; page += 1) {
+          const next = await coaApi.getAccounts({ page, limit }) ?? [];
+          if (next.some(({ id }) => seenIds.has(id))) {
+            throw new Error('The chart of accounts changed while loading. Refresh and try again.');
+          }
+          next.forEach(({ id }) => seenIds.add(id));
+          realAccounts.push(...next);
+          if (next.length < limit) break;
+        }
+      }
+      const mapped = realAccounts.map(mapFinanceAccountToAccount);
       setAccounts(mapped);
       return mapped;
     } catch (err: unknown) {
@@ -144,7 +160,7 @@ export function useFinanceLedger(
       setError(msg);
       return [];
     }
-  }, [canViewFinanceLedger]);
+  }, [canViewFinanceLedger, loadAllAccounts]);
 
   const fetchSuppliers = useCallback(async (query?: string) => {
     if (!isAuthenticated) {
@@ -318,22 +334,11 @@ export function useFinanceLedger(
     id: string,
     reason: string,
   ): Promise<{ original: JournalEntry; replacement: JournalEntry }> => {
-    const origApi = await journalsApi.getById(id);
-    const reversedApi = await journalsApi.reverse(id, { reversalReason: reason });
-    const replacementApi = await journalsApi.createDraft({
-      transactionDate: origApi.transactionDate.slice(0, 10),
-      description: `[Correction of ${origApi.entryNumber}] ${origApi.description}`,
-      lines: origApi.lines.map((l) => ({
-        accountId: l.accountId,
-        debit: Number(l.debit),
-        credit: Number(l.credit),
-        description: l.description || undefined,
-      })),
-    });
+    const { original, replacement } = await journalsApi.correctAndReissue(id, { reversalReason: reason });
     await Promise.all([fetchJournals(), fetchAccounts()]);
     return {
-      original: mapApiJournal(reversedApi),
-      replacement: mapApiJournal(replacementApi),
+      original: mapApiJournal(original),
+      replacement: mapApiJournal(replacement),
     };
   };
 
@@ -497,7 +502,7 @@ export function useFinanceLedger(
     includeAllPages = false,
     page = 1,
   ): Promise<GeneralLedgerAccountReport> => {
-    const params = { accountId, startDate: dateRange?.startDate, endDate: dateRange?.endDate, limit: 20 };
+    const params = { accountId, startDate: dateRange?.startDate, endDate: dateRange?.endDate, limit: 20, sortOrder: 'desc' } as const;
     const res = await reportsApi.getGeneralLedgerPage({ ...params, page: includeAllPages ? 1 : page });
     const toPage = (result: typeof res, expectedPage: number) => {
       if (!result.meta) {
@@ -528,8 +533,8 @@ export function useFinanceLedger(
       const totalDebits = transactions.reduce((s, t) => s + t.debit, 0);
       const totalCredits = transactions.reduce((s, t) => s + t.credit, 0);
       const closingBalance =
-        transactions.length > 0 ? transactions[transactions.length - 1].runningBalance : 0;
-      const firstTx = transactions[0];
+        transactions[0]?.runningBalance ?? 0;
+      const firstTx = transactions[transactions.length - 1];
       const isCreditNormal =
         matchedAccount?.accountClass === 'LIABILITY' ||
         matchedAccount?.accountClass === 'EQUITY' ||

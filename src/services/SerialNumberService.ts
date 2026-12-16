@@ -97,7 +97,7 @@ class SerialNumberService {
         productId: product.id,
         productName: product.name,
         sku: product.sku,
-        barcode: product.barcode,
+        barcode: product.barcode ?? product.sku,
         locationId: params.locationId,
         locationName: params.locationName,
         binLocation: params.binLocation || 'Warehouse General Bay',

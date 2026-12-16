@@ -1,259 +1,199 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
-import { invoiceService } from '../services/InvoiceService';
-import { paymentService } from '../services/PaymentService';
-import { Invoice, InvoiceStatus } from '../types/invoice';
-import { Customer } from '../types/customer';
-import { InvoicePaymentCollectModal } from '../features/invoices/components/InvoicePaymentCollectModal';
-import { calculateInvoiceStatus } from '../rules/invoiceRules';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { Route, Routes } from 'react-router-dom';
+import { CustomerPaymentDetailPage } from '../features/payments/CustomerPaymentDetailPage';
+import { InvoiceReceiptForm } from '../features/finance/pages/ar/FinanceInvoiceReceiptPage';
+import { VoucherForm } from '../features/finance/pages/CashBookPage';
+import { IncomeDeskPage } from '../features/finance/pages/IncomeDeskPage';
+import { invoicesApi } from '../api/invoices/invoices.api';
+import { invoicePaymentsApi } from '../api/invoice-payments/invoice-payments.api';
+import { invoiceDate, invoiceFixture, paginated, paymentFixture } from './invoicePaymentFixtures';
+import { financeAccounts, renderFinance, stubFinanceReads } from './financeUiFixtures';
 
-describe('Invoice-Wise Payment Collection Architecture', () => {
-  const mockSalesRepUser = {
-    id: 'usr-106',
-    name: 'Kasun Wickramasinghe',
-    email: 'kasun@dns.lk',
-    role: 'SALES_REP' as const,
-    areaId: 'area-01',
-    isActive: true,
-  };
+const actor = vi.hoisted(() => ({ id: 'collector-1', role: 'SALES_REP' as string, fullName: 'Kasun Wickramasinghe' }));
+vi.mock('../hooks/useAuth', () => ({
+  useAuth: () => ({ currentUser: actor, role: actor.role }),
+}));
 
-  const mockFinanceUser = {
-    id: 'usr-103',
-    name: 'Dilshan Silva',
-    email: 'dilshan@dns.lk',
-    role: 'FINANCE_MANAGER' as const,
-    isActive: true,
-  };
+const customer = {
+  id: invoiceFixture.customerId,
+  companyName: invoiceFixture.customerName,
+  displayName: invoiceFixture.customerName,
+  customerCode: 'CUST-001',
+  primaryContactNumber: '',
+  whatsappNumber: null,
+};
 
-  // Dedicated test customer with two separate invoices
-  const customerId = 'cust-002'; // Muthurajawela Engineering Enterprises
+vi.mock('../api/customers/customers.hooks', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../api/customers/customers.hooks')>(),
+  useCustomer: () => ({ data: customer }),
+  useCustomers: () => ({ data: { data: [customer] } }),
+  useCustomerFinancials: () => ({ data: { totalOutstanding: 43000, uncollectedBalance: 40000 } }),
+}));
 
-  let testInvoice1: Invoice;
-  let testInvoice2: Invoice;
+const secondInvoice = {
+  ...invoiceFixture,
+  id: 'invoice-2',
+  invoiceNumber: 'INV-2026-0102',
+  balanceAmount: '23000',
+  pendingPaymentAmount: '3000',
+  uncollectedAmount: '20000',
+  dueDate: '2027-01-11',
+};
 
-  beforeEach(async () => {
-    // Reset/Retrieve customer invoices
-    const invoices = await invoiceService.getInvoicesByCustomer(customerId);
-    expect(invoices.length).toBeGreaterThanOrEqual(2);
-    testInvoice1 = invoices[0];
-    testInvoice2 = invoices[1];
+function renderCustomerCollection(query = '') {
+  renderFinance(
+    <Routes><Route path="/payments/collect/:customerId" element={<CustomerPaymentDetailPage />} /></Routes>,
+    `/payments/collect/${customer.id}${query}`,
+  );
+}
+
+function submitButton() {
+  return screen.getByRole('button', { name: 'Submit Collection' });
+}
+
+describe('Invoice-wise collection using the live API contract', () => {
+  beforeEach(() => {
+    actor.role = 'SALES_REP';
+    vi.spyOn(invoicesApi, 'list').mockResolvedValue(paginated([invoiceFixture, secondInvoice]));
+    vi.spyOn(invoicePaymentsApi, 'list').mockResolvedValue({ ...paginated([]), items: [] });
+    vi.spyOn(invoicePaymentsApi, 'recordBulk').mockImplementation(async ({ items }) => ({
+      customer,
+      collectionDate: invoiceDate,
+      batchReceiptNumber: 'REC-2026-0101',
+      totalCollected: items.reduce((total, item) => total + item.amount, 0),
+      payments: items.map((item) => ({ ...paymentFixture, amount: item.amount, invoiceId: item.invoiceId })),
+    }));
+    vi.spyOn(invoicePaymentsApi, 'recordFinancePayment').mockImplementation((payload) =>
+      invoicePaymentsApi.recordBulk(payload));
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows Finance invoice balances separately and fills only the chosen invoice', async () => {
+    actor.role = 'FINANCE_MANAGER';
+    renderFinance(<InvoiceReceiptForm initialCustomerId={customer.id} embedded />, '/finance/income?tab=receipts&view=new');
+
+    const row = within(await screen.findByRole('article', { name: secondInvoice.invoiceNumber }));
+    expect(row.getByText('Outstanding')).toBeInTheDocument();
+    expect(row.getByText('Pending approval')).toBeInTheDocument();
+    expect(row.getByText('Available to collect')).toBeInTheDocument();
+    expect(row.getByText(/LKR\s*23,000\.00/)).toBeInTheDocument();
+    expect(row.getByText(/LKR\s*3,000\.00/)).toBeInTheDocument();
+    expect(row.getByText(/LKR\s*20,000\.00/)).toBeInTheDocument();
+    const save = screen.getByRole('button', { name: 'Record customer payment' });
+    const amount = row.getByLabelText(`Allocation for ${secondInvoice.invoiceNumber}`);
+    fireEvent.change(amount, { target: { value: '23000' } });
+    expect(row.getByRole('alert')).toHaveTextContent('Enter an amount between zero');
+    expect(save).toBeDisabled();
+    fireEvent.click(row.getByRole('button', { name: /Use available balance/ }));
+    expect(amount).toHaveValue(20000);
+    expect(screen.getByLabelText(`Allocation for ${invoiceFixture.invoiceNumber}`)).toHaveValue(null);
+    expect(within(screen.getByRole('list', { name: 'Selected invoice allocations' })).getByText(secondInvoice.invoiceNumber)).toBeInTheDocument();
+    fireEvent.click(save);
+
+    await waitFor(() => expect(invoicePaymentsApi.recordFinancePayment).toHaveBeenCalledWith(expect.objectContaining({
+      customerId: customer.id,
+      items: [expect.objectContaining({ invoiceId: secondInvoice.id, amount: 20000, paymentMethod: 'CASH' })],
+    })));
+    expect(await screen.findByText('Approved and posted. Invoice balances have been updated.')).toBeInTheDocument();
   });
 
-  describe('Requirement 1: Invoice Table Standard Filters & Customer Scoping', () => {
-    it('filters invoices strictly by specific customer without leaking other customers', async () => {
-      const result = await invoiceService.getInvoices({
-        customerId: 'cust-002',
-        pageSize: 50,
-      });
-
-      expect(result.data.length).toBeGreaterThan(0);
-      expect(result.data.every((inv) => inv.customerId === 'cust-002')).toBe(true);
-    });
-
-    it('supports standard payment status filters: OUTSTANDING, OVERDUE, PENDING_COLLECTION, FULLY_SETTLED', async () => {
-      const [allInvoices, outstanding, settled] = await Promise.all([
-        invoiceService.getInvoices({ paymentFilter: 'ALL', pageSize: 50 }),
-        invoiceService.getInvoices({ paymentFilter: 'OUTSTANDING', pageSize: 50 }),
-        invoiceService.getInvoices({ paymentFilter: 'FULLY_SETTLED', pageSize: 50 }),
-      ]);
-
-      expect(allInvoices.total).toBeGreaterThanOrEqual(outstanding.total);
-      // All outstanding invoices have positive balance
-      expect(outstanding.data.every((inv) => inv.balanceAmount > 0)).toBe(true);
-      // Settled invoices are in PAID status
-      expect(settled.data.every((inv) => inv.status === 'PAID' || inv.balanceAmount <= 0)).toBe(true);
-    });
+  it('shows record payment and bad debt in the header without an apply-receipt shortcut', () => {
+    actor.role = 'FINANCE_MANAGER';
+    renderFinance(<IncomeDeskPage />, '/finance/income?tab=receipts');
+    const actions = within(screen.getByRole('banner'));
+    expect(actions.getByRole('link', { name: /Record customer invoice payment/ }))
+      .toHaveAttribute('href', '/finance/income?tab=receipts&view=new');
+    expect(screen.queryByRole('link', { name: /Apply recorded receipt to invoices/ })).not.toBeInTheDocument();
+    expect(actions.getByRole('link', { name: /Bad Debt Write-Offs/ }))
+      .toHaveAttribute('href', '/finance/ar/bad-debt-write-offs');
   });
 
-  describe('Requirement 2 & 3: Single-Invoice Collection & Targeted Isolation', () => {
-    it('Full Payment Scenario (LKR 20,000): Moves status to COLLECTED and leaves other customer invoices unaffected', async () => {
-      // 1. Setup an invoice with LKR 20,000 balance
-      const invToCollect = await invoiceService.updateInvoice(testInvoice1.id, {
-        totalAmount: 20000,
-        paidAmount: 0,
-        balanceAmount: 20000,
-        collectedAmount: 0,
-        status: 'ISSUED',
-      });
-
-      const otherInvoiceInitial = await invoiceService.getInvoiceById(testInvoice2.id);
-      const otherInitialBalance = otherInvoiceInitial?.balanceAmount;
-      const otherInitialCollected = otherInvoiceInitial?.collectedAmount || 0;
-      const otherInitialStatus = otherInvoiceInitial?.status;
-
-      // 2. Sales Rep collects the FULL outstanding amount of LKR 20,000 against testInvoice1 ONLY
-      const payment = await paymentService.recordPayment(
-        {
-          customerId,
-          amount: 20000,
-          paymentMethod: 'CASH',
-          invoiceAllocations: [
-            {
-              invoiceId: invToCollect.id,
-              invoiceNumber: invToCollect.invoiceNumber,
-              allocatedAmount: 20000,
-            },
-          ],
-        },
-        mockSalesRepUser
-      );
-
-      // Verify payment was recorded in PENDING_APPROVAL
-      expect(payment.status).toBe('PENDING_APPROVAL');
-
-      // Verify targeted invoice transitioned to COLLECTED
-      const updatedInv = await invoiceService.getInvoiceById(invToCollect.id);
-      expect(updatedInv).toBeDefined();
-      expect(updatedInv?.collectedAmount).toBe(20000);
-      expect(updatedInv?.status).toBe('COLLECTED');
-
-      // Crucial requirement: Other customer invoice MUST NOT be affected or settled
-      const otherInvoiceAfter = await invoiceService.getInvoiceById(testInvoice2.id);
-      expect(otherInvoiceAfter?.balanceAmount).toBe(otherInitialBalance);
-      expect(otherInvoiceAfter?.collectedAmount || 0).toBe(otherInitialCollected);
-      expect(otherInvoiceAfter?.status).toBe(otherInitialStatus);
-    });
-
-    it('Partial Payment Scenario (Less than LKR 20,000, e.g. LKR 8,000): Moves status to PARTIALLY_COLLECTED and updates remaining balance', async () => {
-      // 1. Setup an invoice with LKR 20,000 balance
-      const invToCollect = await invoiceService.updateInvoice(testInvoice1.id, {
-        totalAmount: 20000,
-        paidAmount: 0,
-        balanceAmount: 20000,
-        collectedAmount: 0,
-        status: 'ISSUED',
-      });
-
-      // 2. Sales Rep collects a partial amount (LKR 8,000 of LKR 20,000)
-      const payment = await paymentService.recordPayment(
-        {
-          customerId,
-          amount: 8000,
-          paymentMethod: 'CASH',
-          invoiceAllocations: [
-            {
-              invoiceId: invToCollect.id,
-              invoiceNumber: invToCollect.invoiceNumber,
-              allocatedAmount: 8000,
-            },
-          ],
-        },
-        mockSalesRepUser
-      );
-
-      expect(payment.status).toBe('PENDING_APPROVAL');
-
-      // Verify targeted invoice transitioned to PARTIALLY_COLLECTED
-      const updatedInv = await invoiceService.getInvoiceById(invToCollect.id);
-      expect(updatedInv).toBeDefined();
-      expect(updatedInv?.collectedAmount).toBe(8000);
-      expect(updatedInv?.status).toBe('PARTIALLY_COLLECTED');
-
-      // Remaining uncollected balance is 20,000 - 8,000 = 12,000
-      const remainingUncollected = (updatedInv?.balanceAmount || 0) - (updatedInv?.collectedAmount || 0);
-      expect(remainingUncollected).toBe(12000);
-    });
+  it('shows only the record-payment action for Finance Officers', () => {
+    actor.role = 'FINANCE_OFFICER';
+    renderFinance(<IncomeDeskPage />, '/finance/income?tab=receipts');
+    const actions = within(screen.getByRole('banner'));
+    expect(actions.getByRole('link', { name: /Record customer invoice payment/ })).toBeInTheDocument();
+    expect(actions.queryByRole('link', { name: /Bad Debt Write-Offs|Apply recorded receipt/ })).not.toBeInTheDocument();
   });
 
-  describe('Requirement 4: Role Boundaries & Finance Confirmation', () => {
-    it('ensures Sales Reps cannot mark payments as PAID or PARTIALLY_PAID, only Finance can approve', async () => {
-      // Rep collects full LKR 20,000
-      const inv = await invoiceService.updateInvoice(testInvoice1.id, {
-        totalAmount: 20000,
-        paidAmount: 0,
-        balanceAmount: 20000,
-        collectedAmount: 0,
-        status: 'ISSUED',
-      });
-
-      const payment = await paymentService.recordPayment(
-        {
-          customerId,
-          amount: 20000,
-          paymentMethod: 'CASH',
-          invoiceAllocations: [
-            {
-              invoiceId: inv.id,
-              invoiceNumber: inv.invoiceNumber,
-              allocatedAmount: 20000,
-            },
-          ],
-        },
-        mockSalesRepUser
-      );
-
-      // Verify sales rep only moved it to COLLECTED / PENDING_APPROVAL
-      expect(payment.status).toBe('PENDING_APPROVAL');
-      const invRepStage = await invoiceService.getInvoiceById(inv.id);
-      expect(invRepStage?.status).toBe('COLLECTED');
-      expect(invRepStage?.paidAmount).toBe(0); // Official ledger paid amount NOT yet touched
-
-      // Finance Manager confirms and approves
-      const approvedPayment = await paymentService.approvePayment(
-        payment.id,
-        mockFinanceUser,
-        'Bank slip verified and reconciled'
-      );
-
-      expect(approvedPayment.status).toBe('APPROVED');
-
-      // Now the invoice officially transitions to PAID with balance 0
-      const invFinanceStage = await invoiceService.getInvoiceById(inv.id);
-      expect(invFinanceStage?.status).toBe('PAID');
-      expect(invFinanceStage?.paidAmount).toBe(20000);
-      expect(invFinanceStage?.balanceAmount).toBe(0);
-    });
+  it('excludes Accounts Receivable from the Other Receipt account picker', async () => {
+    stubFinanceReads([
+      ...financeAccounts,
+      { ...financeAccounts[0], id: 'other-income', code: '4100', name: 'Other Income', normalBalance: 'CREDIT' },
+    ]);
+    renderFinance(<VoucherForm type="RECEIPT" />, '/finance/income?tab=other-receipts&view=new');
+    const offset = screen.getByRole('combobox', { name: 'Offset account' });
+    await waitFor(() => expect(offset).toBeEnabled());
+    fireEvent.keyDown(offset, { key: 'Enter' });
+    expect(await screen.findByRole('option', { name: /4100.*Other Income/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /1020|Accounts Receivable/ })).not.toBeInTheDocument();
   });
 
-  describe('Requirement 5: Mobile UI Component Rendering', () => {
-    it('renders InvoicePaymentCollectModal with targeted scope guarantee and live outcome preview', () => {
-      const sampleInvoice: Invoice = {
-        id: 'inv-test-ui-1',
-        invoiceNumber: 'INV-2026-999',
-        orderId: 'so-999',
-        orderNumber: 'SO-999',
-        customerId: 'cust-002',
-        customerName: 'Muthurajawela Engineering',
-        customerCode: 'DLR-NEG-002',
-        salesRepId: 'usr-106',
-        salesRepName: 'Kasun Wickramasinghe',
-        issueDate: '2026-10-01',
-        dueDate: '2026-10-31',
-        subtotal: 20000,
-        discountTotal: 0,
-        taxTotal: 0,
-        totalAmount: 20000,
-        paidAmount: 0,
-        collectedAmount: 0,
-        balanceAmount: 20000,
-        status: 'ISSUED',
-        items: [],
-        createdAt: '2026-10-01T00:00:00Z',
-      };
+  it('scopes the request to the customer and excludes another customer from the table', async () => {
+    vi.mocked(invoicesApi.list).mockResolvedValue(paginated([
+      invoiceFixture,
+      { ...secondInvoice, customerId: 'another-customer' },
+    ]));
+    renderCustomerCollection();
+    expect(await screen.findByText(invoiceFixture.invoiceNumber)).toBeInTheDocument();
+    expect(screen.queryByText(secondInvoice.invoiceNumber)).not.toBeInTheDocument();
+    expect(invoicesApi.list).toHaveBeenCalledWith(expect.objectContaining({ customerId: customer.id }), expect.any(AbortSignal));
+  });
 
-      render(
-        <InvoicePaymentCollectModal
-          isOpen={true}
-          onClose={() => {}}
-          invoice={sampleInvoice}
-          onPaymentSuccess={() => {}}
-        />
-      );
+  it.each([20000, 8000])('submits %i against the linked invoice only', async (amount) => {
+    renderCustomerCollection(`?invoiceId=${invoiceFixture.id}&amount=${amount}`);
+    expect(await screen.findByRole('checkbox', { name: `Select ${invoiceFixture.invoiceNumber}` })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: `Select ${secondInvoice.invoiceNumber}` })).not.toBeChecked();
+    expect(screen.getByLabelText('Collected Amount (LKR) *')).toHaveValue(amount);
+    fireEvent.click(submitButton());
 
-      // Verify header and invoice context
-      expect(screen.getByText('Invoice Payment Collection')).toBeInTheDocument();
-      expect(screen.getByText('INV-2026-999')).toBeInTheDocument();
-      expect(screen.getByText('Muthurajawela Engineering')).toBeInTheDocument();
+    await waitFor(() => expect(invoicePaymentsApi.recordBulk).toHaveBeenCalledWith({
+      customerId: customer.id,
+      items: [expect.objectContaining({ invoiceId: invoiceFixture.id, amount, paymentMethod: 'CASH' })],
+    }));
+  });
 
-      // Verify Targeted Scope Guarantee notice
-      expect(screen.getByText(/Targeted Invoice-Wise Collection:/i)).toBeInTheDocument();
-      expect(screen.getByText(/Other customer invoices or accounts will NOT be touched or settled/i)).toBeInTheDocument();
+  it('leaves every invoice unselected when the linked invoice is unavailable', async () => {
+    renderCustomerCollection('?invoiceId=missing-invoice&amount=8000');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The linked invoice is unavailable for collection');
+    expect(screen.getAllByRole('checkbox').every((checkbox) => !(checkbox as HTMLInputElement).checked)).toBe(true);
+    expect(submitButton()).toBeDisabled();
+  });
 
-      // Verify Full vs Partial Live Outcome Preview
-      expect(screen.getByText(/Live Collection Outcome Preview/i)).toBeInTheDocument();
-      expect(screen.getByText(/Collected \(Full Settlement\)/i)).toBeInTheDocument();
-    });
+  it('loads a linked invoice outside the first page without selecting the other invoices', async () => {
+    const target = { ...invoiceFixture, id: 'c7eea468-bc12-4d63-ab18-e054658b430d', invoiceNumber: 'INV-2026-0201' };
+    vi.spyOn(invoicesApi, 'getById').mockResolvedValue(target);
+    renderCustomerCollection(`?invoiceId=${target.id}`);
+    expect(await screen.findByRole('checkbox', { name: `Select ${target.invoiceNumber}` })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: `Select ${invoiceFixture.invoiceNumber}` })).not.toBeChecked();
+    expect(screen.getByLabelText('Collected Amount (LKR) *')).toHaveValue(20000);
+  });
+
+  it('allocates FIFO, blocks a short allocation, and recalculates when the amount changes', async () => {
+    renderCustomerCollection('?amount=25000');
+    const first = await screen.findByLabelText(`Allocation for ${invoiceFixture.invoiceNumber}`);
+    const second = screen.getByLabelText(`Allocation for ${secondInvoice.invoiceNumber}`);
+    const amount = screen.getByLabelText('Collected Amount (LKR) *');
+    expect(first).toHaveValue(20000);
+    expect(second).toHaveValue(5000);
+
+    fireEvent.change(second, { target: { value: '2000' } });
+    expect(submitButton()).toBeDisabled();
+    expect(screen.getAllByText(/Unallocated:.*3,000/).length).toBeGreaterThan(0);
+    expect(invoicePaymentsApi.recordBulk).not.toHaveBeenCalled();
+
+    fireEvent.change(amount, { target: { value: '22000' } });
+    expect(first).toHaveValue(20000);
+    expect(second).toHaveValue(2000);
+    expect(submitButton()).toBeEnabled();
+    fireEvent.change(amount, { target: { value: '' } });
+    expect(submitButton()).toBeDisabled();
+  });
+
+  it('shows the pending amount separately from the invoice balance', async () => {
+    renderCustomerCollection(`?invoiceId=${secondInvoice.id}`);
+    expect(await screen.findByText(/Pending Finance:.*3,000/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Collected Amount (LKR) *')).toHaveValue(20000);
   });
 });

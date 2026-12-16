@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/card';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../../components/ui/table';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
@@ -166,9 +167,7 @@ export const PurchasingApprovalHub: React.FC = () => {
     return poApprovals.filter(
       (a) =>
         a.status === 'PENDING' &&
-        (a.currentApproverRole === 'MANAGER' ||
-          a.currentApproverRole === 'SYSTEM_MANAGER' ||
-          a.currentApproverRole === 'GENERAL_MANAGER')
+        a.currentApproverRole === 'MANAGER'
     );
   }, [poApprovals]);
 
@@ -269,14 +268,14 @@ export const PurchasingApprovalHub: React.FC = () => {
         id: p.id,
         paymentType: 'SETTLEMENT',
         referenceNumber: p.paymentNumber,
-        paymentReference: p.chequeNumber || p.bankReferenceNumber || p.paymentNumber,
+        paymentReference: p.paymentReference || p.paymentNumber,
         paymentDate: p.paymentDate,
         supplierId: p.supplierId,
         supplierName: p.supplierName,
-        bankAccount: p.sourceAccountName || 'Operations Account',
-        amount: p.totalPaidAmount,
-        status: p.status,
-        linkedDocumentRef: p.allocations.map((a) => a.vendorBillNumber).join(', ') || 'Direct AP Payment',
+        bankAccount: p.bankAccountName || p.bankAccountCode,
+        amount: p.totalPaymentAmount,
+        status: 'POSTED',
+        linkedDocumentRef: p.allocations.map((a) => a.vendorInvoiceNumber || a.billNumber).filter(Boolean).join(', ') || 'Direct AP Payment',
         notes: p.notes,
         rawRecord: p,
       });
@@ -287,11 +286,11 @@ export const PurchasingApprovalHub: React.FC = () => {
         id: adv.id,
         paymentType: 'ADVANCE',
         referenceNumber: adv.advanceNumber,
-        paymentReference: adv.chequeNumber || adv.bankReferenceNumber || adv.advanceNumber,
+        paymentReference: adv.reference || adv.advanceNumber,
         paymentDate: adv.paymentDate,
         supplierId: adv.supplierId,
         supplierName: adv.supplierName,
-        bankAccount: adv.sourceAccountName || 'Purchasing Account',
+        bankAccount: adv.bankAccountCode,
         amount: adv.amount,
         status: adv.status,
         linkedDocumentRef: adv.purchaseOrderNumber || 'Unlinked Advance',

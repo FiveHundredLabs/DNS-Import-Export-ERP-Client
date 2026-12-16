@@ -465,7 +465,7 @@ export function FinanceOverview() {
     { label: 'Cheques', method: 'CHEQUE', color: palette.teal },
     { label: 'Bank transfers', method: 'BANK_TRANSFER', color: palette.amber },
   ].map(({ label, method, color }) => ({
-    label, color,
+    label, method, color,
     value: allocations.reduce((sum, item) => item.paymentMethod === method ? sum + Number(item.amount) : sum, 0),
   }));
 

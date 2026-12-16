@@ -230,7 +230,7 @@ class SalesManagerDashboardService {
     return {
       areaId: area.id,
       areaName: area.name,
-      region: area.region,
+      region: area.region ?? '—',
       managerId: managerUser.id,
       managerName: managerUser.name,
       month: selectedMonth,

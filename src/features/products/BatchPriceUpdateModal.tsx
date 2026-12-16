@@ -406,7 +406,7 @@ export function BatchPriceUpdateModal({
                 Cancel
               </Button>
               <Button
-                variant="primary"
+                variant="default"
                 size="sm"
                 onClick={handleProceedToPreview}
                 disabled={!newSellingPrice || parseFloat(newSellingPrice) <= 0}
@@ -426,7 +426,7 @@ export function BatchPriceUpdateModal({
                 Back to Edit
               </Button>
               <Button
-                variant="primary"
+                variant="default"
                 size="sm"
                 onClick={handleConfirmUpdate}
                 disabled={eligibleBatches.length === 0 || updateMutation.isPending}

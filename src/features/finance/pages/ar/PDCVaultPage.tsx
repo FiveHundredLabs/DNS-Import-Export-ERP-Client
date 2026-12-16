@@ -2,7 +2,7 @@ import { useAuth } from '../../../../hooks/useAuth';
 import { extractErrorMessage } from '../../../../api/client';
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { useDebounce } from '../../../../hooks/useDebounce';
 import { PaginationControls } from '../../../../components/common/PaginationControls';
 import type { PdcVaultView } from '../../../../api/finance/pdc/pdc.types';
@@ -12,10 +12,11 @@ import {
   usePdcCheques,
   useClearPdcCheque,
   useBouncePdcCheque,
+  useAccounts,
   PdcChequeRecord,
 } from '../../../../api/finance';
 import { PostDatedCheque } from '../../api/types';
-import { useFinanceLedger } from '../../hooks/useFinanceLedger';
+import { isBankAccount } from '../../cashBankAccounts';
 import { Button } from '../../../../components/ui/button';
 import { ConfirmButton } from '../../../../components/ui/confirm-button';
 import { Input } from '../../../../components/ui/input';
@@ -71,7 +72,7 @@ function mapPdcRecordToUi(r: PdcChequeRecord): PostDatedCheque {
 }
 
 export function PDCVaultPage() {
-  const { accounts } = useFinanceLedger();
+  const { data: accounts = [] } = useAccounts();
   const { hasPermission } = useAuth();
   const canSettleCheque = hasPermission('finance:voucher_approve');
   const [params, setParams] = useSearchParams();
@@ -193,9 +194,8 @@ export function PDCVaultPage() {
     }
   };
 
-  const bankAccounts = useMemo(() => {
-    return accounts.filter((a) => a.isActive && a.name.toLowerCase().includes('bank'));
-  }, [accounts]);
+  const bankAccounts = accounts.filter((account) => account.isActive && isBankAccount(account));
+  const receivingAccount = bankAccounts.find((account) => account.id === targetBankAccountId);
 
   return (
     <div className="space-y-4 w-full pb-16">
@@ -525,13 +525,13 @@ export function PDCVaultPage() {
                                 description="Clearing this matured cheque transfers funds from Vault custody to Bank Account:"
                                 lines={[
                                   {
-                                    accountCode: '1010',
-                                    accountName: 'Operating Bank Account (Cash Inflow)',
+                                    accountCode: '',
+                                    accountName: 'Receiving bank account',
                                     type: 'DEBIT',
                                     amount: cheque.amount,
                                   },
                                   {
-                                    accountCode: '1018',
+                                    accountCode: cheque.holdingAccountCode,
                                     accountName: 'Cheques in Hand (PDC Vault Release)',
                                     type: 'CREDIT',
                                     amount: cheque.amount,
@@ -617,10 +617,11 @@ export function PDCVaultPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="pdc-receiving-bank" className="block text-xs font-semibold text-slate-700 mb-1">
                   Receiving bank account
                 </label>
                 <Select
+                  id="pdc-receiving-bank"
                   value={targetBankAccountId}
                   onChange={(e) => setTargetBankAccountId(e.target.value)}
                   className="w-full h-8 text-xs rounded-md border border-slate-300 px-2 bg-white text-slate-800"
@@ -655,7 +656,7 @@ export function PDCVaultPage() {
               </div>
               <div className="flex justify-between text-emerald-700 font-medium">
                 <span>
-                  Dr {bankAccounts.find((a) => a.id === targetBankAccountId)?.code || ''} {bankAccounts.find((a) => a.id === targetBankAccountId)?.name || 'Configured bank account'}
+                  Dr {receivingAccount?.code} {receivingAccount?.name || 'Configured bank account'}
                 </span>
                 <span className="tabular-nums">+{formatCurrency(clearingCheque.amount)}</span>
               </div>
@@ -696,8 +697,8 @@ export function PDCVaultPage() {
               description="Realizing this cheque moves funds from Vault custody to Bank Account:"
               lines={[
                 {
-                  accountCode: bankAccounts.find((a) => a.id === targetBankAccountId)?.code || '',
-                  accountName: bankAccounts.find((a) => a.id === targetBankAccountId)?.name || 'Configured bank account',
+                  accountCode: receivingAccount?.code || '',
+                  accountName: receivingAccount?.name || 'Configured bank account',
                   type: 'DEBIT',
                   amount: clearingCheque.amount,
                 },

@@ -141,7 +141,7 @@ export function GeneralLedgerPage() {
               <table className="w-full min-w-[940px] text-left text-[13px] tabular-nums">
                 <thead className="border-b border-slate-200 bg-slate-50 text-[12.5px] font-semibold text-slate-600">
                   <tr>
-                    <th className="px-4 py-3 whitespace-nowrap">Date</th>
+                    <th className="px-4 py-3 whitespace-nowrap" aria-sort="descending">Date</th>
                     <th className="px-4 py-3 whitespace-nowrap">Voucher #</th>
                     <th className="px-4 py-3 whitespace-nowrap">Source</th>
                     <th className="px-4 py-3 whitespace-nowrap">Description & Reference</th>
@@ -151,23 +151,6 @@ export function GeneralLedgerPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {/* Opening Balance Row */}
-                  {page === 1 && <tr className="bg-slate-50/50 font-medium text-slate-500 italic">
-                    <td className="px-4 py-2.5">{dateFilter.startDate}</td>
-                    <td className="px-4 py-2.5">—</td>
-                    <td className="px-4 py-2.5">
-                      <Badge variant="outline" className="text-xs font-medium">
-                        OPENING
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-2.5">Opening balance brought forward</td>
-                    <td className="px-4 py-2.5 text-right">—</td>
-                    <td className="px-4 py-2.5 text-right">—</td>
-                    <td className="px-4 py-2.5 text-right font-mono font-semibold text-slate-800 tabular-nums">
-                      {formatCurrency(report?.openingBalance || 0)}
-                    </td>
-                  </tr>}
-
                   {/* Transactions */}
                   {report?.transactions.length === 0 ? (
                     <tr>
@@ -205,6 +188,23 @@ export function GeneralLedgerPage() {
                       </tr>
                     ))
                   )}
+                  {/* Opening Balance Row */}
+                  {page === totalPages && <tr className="bg-slate-50/50 font-medium text-slate-500 italic">
+                    <td className="px-4 py-2.5">{dateFilter.startDate}</td>
+                    <td className="px-4 py-2.5">—</td>
+                    <td className="px-4 py-2.5">
+                      <Badge variant="outline" className="text-xs font-medium">
+                        OPENING
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2.5">Opening balance brought forward</td>
+                    <td className="px-4 py-2.5 text-right">—</td>
+                    <td className="px-4 py-2.5 text-right">—</td>
+                    <td className="px-4 py-2.5 text-right font-mono font-semibold text-slate-800 tabular-nums">
+                      {formatCurrency(report?.openingBalance || 0)}
+                    </td>
+                  </tr>}
+
                 </tbody>
                 <tfoot className="border-t-2 border-slate-300 bg-slate-50 text-[13px] font-semibold text-slate-900">
                   <tr>

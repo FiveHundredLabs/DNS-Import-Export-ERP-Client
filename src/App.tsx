@@ -9,88 +9,88 @@ import { Toaster } from 'sonner';
 
 // Route-based code splitting for all page components
 const DashboardPage = React.lazy(() =>
-  import('./features/dashboard/DashboardPage').then(m => ({ default: m.DashboardPage || m.default }))
+  import('./features/dashboard/DashboardPage').then(m => ({ default: m.DashboardPage }))
 );
 const ProductListPage = React.lazy(() =>
-  import('./features/products/ProductListPage').then(m => ({ default: m.ProductListPage || m.default }))
+  import('./features/products/ProductListPage').then(m => ({ default: m.ProductListPage }))
 );
 const ProductDetailPage = React.lazy(() =>
-  import('./features/products/ProductDetailPage').then(m => ({ default: m.ProductDetailPage || m.default }))
+  import('./features/products/ProductDetailPage').then(m => ({ default: m.ProductDetailPage }))
 );
 const CustomerListPage = React.lazy(() =>
-  import('./features/customers/CustomerListPage').then(m => ({ default: m.CustomerListPage || m.default }))
+  import('./features/customers/CustomerListPage').then(m => ({ default: m.CustomerListPage }))
 );
 const CustomerOnboardingPage = React.lazy(() =>
-  import('./features/customers/CustomerOnboardingPage').then(m => ({ default: m.CustomerOnboardingPage || m.default }))
+  import('./features/customers/CustomerOnboardingPage').then(m => ({ default: m.CustomerOnboardingPage }))
 );
 const CustomerDetailPage = React.lazy(() =>
-  import('./features/customers/CustomerDetailPage').then(m => ({ default: m.CustomerDetailPage || m.default }))
+  import('./features/customers/CustomerDetailPage').then(m => ({ default: m.CustomerDetailPage }))
 );
 const ApprovalsPage = React.lazy(() =>
-  import('./features/approvals/ApprovalsPage').then(m => ({ default: m.ApprovalsPage || m.default }))
+  import('./features/approvals/ApprovalsPage').then(m => ({ default: m.ApprovalsPage }))
 );
 const ApprovalEnginePage = React.lazy(() =>
-  import('./features/approvals/ApprovalEnginePage').then(m => ({ default: m.ApprovalEnginePage || m.default }))
+  import('./features/approvals/ApprovalEnginePage').then(m => ({ default: m.ApprovalEnginePage }))
 );
 const StockManagerApprovalHub = React.lazy(() =>
-  import('./features/inventory/components/StockManagerApprovalHub').then(m => ({ default: m.StockManagerApprovalHub || m.default }))
+  import('./features/inventory/components/StockManagerApprovalHub').then(m => ({ default: m.StockManagerApprovalHub }))
 );
 const QuotationListPage = React.lazy(() =>
-  import('./features/quotations/QuotationListPage').then(m => ({ default: m.QuotationListPage || m.default }))
+  import('./features/quotations/QuotationListPage').then(m => ({ default: m.QuotationListPage }))
 );
 const QuotationCreateEditPage = React.lazy(() =>
-  import('./features/quotations/QuotationCreateEditPage').then(m => ({ default: m.QuotationCreateEditPage || m.default }))
+  import('./features/quotations/QuotationCreateEditPage').then(m => ({ default: m.QuotationCreateEditPage }))
 );
 const QuotationDetailPage = React.lazy(() =>
-  import('./features/quotations/QuotationDetailPage').then(m => ({ default: m.QuotationDetailPage || m.default }))
+  import('./features/quotations/QuotationDetailPage').then(m => ({ default: m.QuotationDetailPage }))
 );
 const OrderListPage = React.lazy(() =>
-  import('./features/orders/OrderListPage').then(m => ({ default: m.OrderListPage || m.default }))
+  import('./features/orders/OrderListPage').then(m => ({ default: m.OrderListPage }))
 );
 const OrderCreateEditPage = React.lazy(() =>
-  import('./features/orders/OrderCreateEditPage').then(m => ({ default: m.OrderCreateEditPage || m.default }))
+  import('./features/orders/OrderCreateEditPage').then(m => ({ default: m.OrderCreateEditPage }))
 );
 const OrderDetailPage = React.lazy(() =>
-  import('./features/orders/OrderDetailPage').then(m => ({ default: m.OrderDetailPage || m.default }))
+  import('./features/orders/OrderDetailPage').then(m => ({ default: m.OrderDetailPage }))
 );
 const ProFormaInvoicePreviewPage = React.lazy(() =>
   import('./features/orders/ProFormaInvoicePreviewPage').then(m => ({ default: m.ProFormaInvoicePreviewPage || m.default }))
 );
 const OrderTrackingPage = React.lazy(() =>
-  import('./features/orders/OrderTrackingPage').then(m => ({ default: m.OrderTrackingPage || m.default }))
+  import('./features/orders/OrderTrackingPage').then(m => ({ default: m.OrderTrackingPage }))
 );
 const OrderActivityLogPage = React.lazy(() =>
-  import('./features/orders/OrderActivityLogPage').then(m => ({ default: m.OrderActivityLogPage || m.default }))
+  import('./features/orders/OrderActivityLogPage').then(m => ({ default: m.OrderActivityLogPage }))
 );
 const InventoryDashboardPage = React.lazy(() =>
-  import('./features/inventory/InventoryDashboardPage').then(m => ({ default: m.InventoryDashboardPage || m.default }))
+  import('./features/inventory/InventoryDashboardPage').then(m => ({ default: m.InventoryDashboardPage }))
 );
 const GRNListPage = React.lazy(() =>
-  import('./features/inventory/GRNListPage').then(m => ({ default: m.GRNListPage || m.default }))
+  import('./features/inventory/GRNListPage').then(m => ({ default: m.GRNListPage }))
 );
 const GRNCreateEditPage = React.lazy(() =>
-  import('./features/inventory/GRNCreateEditPage').then(m => ({ default: m.GRNCreateEditPage || m.default }))
+  import('./features/inventory/GRNCreateEditPage').then(m => ({ default: m.GRNCreateEditPage }))
 );
 const GRNDetailPage = React.lazy(() =>
-  import('./features/inventory/GRNDetailPage').then(m => ({ default: m.GRNDetailPage || m.default }))
+  import('./features/inventory/GRNDetailPage').then(m => ({ default: m.GRNDetailPage }))
 );
 const GRNUnitStickersPage = React.lazy(() =>
-  import('./features/inventory/GRNUnitStickersPage').then(m => ({ default: m.GRNUnitStickersPage || m.default }))
+  import('./features/inventory/GRNUnitStickersPage').then(m => ({ default: m.GRNUnitStickersPage }))
 );
 const StockBalancePage = React.lazy(() =>
-  import('./features/inventory/StockBalancePage').then(m => ({ default: m.StockBalancePage || m.default }))
+  import('./features/inventory/StockBalancePage').then(m => ({ default: m.StockBalancePage }))
 );
 const DamagedStockPage = React.lazy(() =>
   import('./features/inventory/DamagedStockPage').then(m => ({ default: m.DamagedStockPage }))
 );
 const StockMovementsPage = React.lazy(() =>
-  import('./features/inventory/StockMovementsPage').then(m => ({ default: m.StockMovementsPage || m.default }))
+  import('./features/inventory/StockMovementsPage').then(m => ({ default: m.StockMovementsPage }))
 );
 const OrderPickingPage = React.lazy(() =>
-  import('./features/inventory/OrderPickingPage').then(m => ({ default: m.OrderPickingPage || m.default }))
+  import('./features/inventory/OrderPickingPage').then(m => ({ default: m.OrderPickingPage }))
 );
 const DispatchPage = React.lazy(() =>
-  import('./features/inventory/DispatchPage').then(m => ({ default: m.DispatchPage || m.default }))
+  import('./features/inventory/DispatchPage').then(m => ({ default: m.DispatchPage }))
 );
 const DeliveryNoteListPage = React.lazy(() =>
   import('./features/inventory/delivery-notes/DeliveryNoteListPage').then(m => ({ default: m.DeliveryNoteListPage || m.default }))
@@ -117,43 +117,43 @@ const OrderApprovalDetailPage = React.lazy(() =>
   import('./features/approvals/OrderApprovalDetailPage').then(m => ({ default: m.OrderApprovalDetailPage || m.default }))
 );
 const MyApprovalsPage = React.lazy(() =>
-  import('./features/approvals/MyApprovalsPage').then(m => ({ default: m.MyApprovalsPage || m.default }))
+  import('./features/approvals/MyApprovalsPage').then(m => ({ default: m.MyApprovalsPage }))
 );
 const PaymentListPage = React.lazy(() =>
-  import('./features/payments/PaymentListPage').then(m => ({ default: m.PaymentListPage || m.default }))
+  import('./features/payments/PaymentListPage').then(m => ({ default: m.PaymentListPage }))
 );
 const PaymentCollectionPage = React.lazy(() =>
-  import('./features/payments/PaymentCollectionPage').then(m => ({ default: m.PaymentCollectionPage || m.default }))
+  import('./features/payments/PaymentCollectionPage').then(m => ({ default: m.PaymentCollectionPage }))
 );
 const PaymentDetailPage = React.lazy(() =>
-  import('./features/payments/PaymentDetailPage').then(m => ({ default: m.PaymentDetailPage || m.default }))
+  import('./features/payments/PaymentDetailPage').then(m => ({ default: m.PaymentDetailPage }))
 );
 const CustomerPaymentDetailPage = React.lazy(() =>
-  import('./features/payments/CustomerPaymentDetailPage').then(m => ({ default: m.CustomerPaymentDetailPage || m.default }))
+  import('./features/payments/CustomerPaymentDetailPage').then(m => ({ default: m.CustomerPaymentDetailPage }))
 );
 const CustomerPaymentsTab = React.lazy(() =>
-  import('./features/payments/CustomerPaymentsTab').then(m => ({ default: m.CustomerPaymentsTab || m.default }))
+  import('./features/payments/CustomerPaymentsTab').then(m => ({ default: m.CustomerPaymentsTab }))
 );
 const ShowroomManagerHub = React.lazy(() =>
-  import('./features/pos/ShowroomManagerHub').then(m => ({ default: m.ShowroomManagerHub || m.default }))
+  import('./features/pos/ShowroomManagerHub').then(m => ({ default: m.ShowroomManagerHub }))
 );
 const DayEndPOSReportPage = React.lazy(() =>
-  import('./features/pos/DayEndPOSReport').then(m => ({ default: m.DayEndPOSReportPage || m.default }))
+  import('./features/pos/DayEndPOSReport').then(m => ({ default: m.DayEndPOSReportPage }))
 );
 const POSTransactionHistoryPage = React.lazy(() =>
-  import('./features/pos/POSTransactionHistoryPage').then(m => ({ default: m.POSTransactionHistoryPage || m.default }))
+  import('./features/pos/POSTransactionHistoryPage').then(m => ({ default: m.POSTransactionHistoryPage }))
 );
 const POSSessionsPage = React.lazy(() =>
-  import('./features/pos/POSSessionsPage').then(m => ({ default: m.POSSessionsPage || m.default }))
+  import('./features/pos/POSSessionsPage').then(m => ({ default: m.POSSessionsPage }))
 );
 const WarrantyHubPage = React.lazy(() =>
   import('./features/warranty/WarrantyHubPage').then(m => ({ default: m.WarrantyHubPage }))
 );
 const SalesRepWarrantyPage = React.lazy(() =>
-  import('./features/warranty/SalesRepWarrantyPage').then(m => ({ default: m.SalesRepWarrantyPage || m.default }))
+  import('./features/warranty/SalesRepWarrantyPage').then(m => ({ default: m.SalesRepWarrantyPage }))
 );
 const CommissionHubPage = React.lazy(() =>
-  import('./features/commissions/CommissionHubPage').then(m => ({ default: m.CommissionHubPage || m.default }))
+  import('./features/commissions/CommissionHubPage').then(m => ({ default: m.CommissionHubPage }))
 );
 const CommissionConfigPage = React.lazy(() =>
   import('./features/commissions/CommissionConfigPage').then(m => ({ default: m.CommissionConfigPage || m.default }))
@@ -165,7 +165,7 @@ const CustomerCreditTermsSettings = React.lazy(() =>
   import('./features/dashboard/CustomerCreditTermsSettings').then(m => ({ default: m.CustomerCreditTermsSettings || m.default }))
 );
 const FinanceLayout = React.lazy(() =>
-  import('./features/finance/FinanceLayout').then(m => ({ default: m.FinanceLayout || m.default }))
+  import('./features/finance/FinanceLayout').then(m => ({ default: m.FinanceLayout }))
 );
 const FinanceMyApprovalsPage = React.lazy(() =>
   import('./features/finance/pages/FinanceMyApprovalsPage').then(m => ({ default: m.FinanceMyApprovalsPage }))
@@ -180,13 +180,13 @@ const SuppliersPage = React.lazy(() =>
   import('./features/finance/pages/SuppliersPage').then(m => ({ default: m.SuppliersPage || m.default }))
 );
 const PaymentApprovalPage = React.lazy(() =>
-  import('./features/finance/pages/PaymentApprovalPage').then(m => ({ default: m.PaymentApprovalPage || m.default }))
+  import('./features/finance/pages/PaymentApprovalPage').then(m => ({ default: m.PaymentApprovalPage }))
 );
 const FinanceCommissionsPage = React.lazy(() =>
   import('./features/finance/pages/FinanceCommissionsPage').then(m => ({ default: m.FinanceCommissionsPage }))
 );
 const FinanceDeskPage = React.lazy(() =>
-  import('./features/finance/pages/FinanceDeskPage').then(m => ({ default: m.FinanceDeskPage || m.default }))
+  import('./features/finance/pages/FinanceDeskPage').then(m => ({ default: m.FinanceDeskPage }))
 );
 const FinanceReportsHubPage = React.lazy(() =>
   import('./features/finance/pages/reports/FinanceReportsHubPage').then(m => ({ default: m.FinanceReportsHubPage }))
@@ -228,10 +228,13 @@ const ARCollectionAllocationPage = React.lazy(() =>
   import('./features/finance/pages/ar/ARCollectionAllocationPage').then(m => ({ default: m.ARCollectionAllocationPage }))
 );
 const PDCVaultPage = React.lazy(() =>
-  import('./features/finance/pages/ar/PDCVaultPage').then(m => ({ default: m.PDCVaultPage || m.default }))
+  import('./features/finance/pages/ar/PDCVaultPage').then(m => ({ default: m.PDCVaultPage }))
 );
 const CustomerCreditNotesPage = React.lazy(() =>
   import('./features/finance/pages/ar/CustomerCreditNotesPage').then(m => ({ default: m.CustomerCreditNotesPage }))
+);
+const CustomerBadDebtWriteOffsPage = React.lazy(() =>
+  import('./features/finance/pages/ar/CustomerBadDebtWriteOffsPage').then(m => ({ default: m.CustomerBadDebtWriteOffsPage }))
 );
 const CommercialNotesPage = React.lazy(() =>
   import('./features/finance/pages/CommercialNotesPage').then(m => ({ default: m.CommercialNotesPage }))
@@ -359,64 +362,61 @@ const StockActivityReportPage = React.lazy(() =>
   import('./features/reports/inventory/InventoryLiveReports').then(m => ({ default: m.StockActivityReportPage }))
 );
 const LoginPage = React.lazy(() =>
-  import('./features/auth/LoginPage').then(m => ({ default: m.LoginPage || m.default }))
+  import('./features/auth/LoginPage').then(m => ({ default: m.LoginPage }))
 );
 const AreaListPage = React.lazy(() =>
   import('./features/administration/AreaListPage').then(m => ({ default: m.AreaListPage || m.default }))
 );
 const TeamListPage = React.lazy(() =>
-  import('./features/administration/TeamListPage').then(m => ({ default: m.TeamListPage || m.default }))
+  import('./features/administration/TeamListPage').then(m => ({ default: m.TeamListPage }))
 );
 const AuditLogPage = React.lazy(() =>
   import('./features/administration/AuditLogPage').then(m => ({ default: m.AuditLogPage }))
 );
 const PurchasingDashboard = React.lazy(() =>
-  import('./features/purchasing/PurchasingDashboard').then(m => ({ default: m.PurchasingDashboard || m.default }))
+  import('./features/purchasing/PurchasingDashboard').then(m => ({ default: m.PurchasingDashboard }))
 );
 const PurchasingSuppliersPage = React.lazy(() =>
   import('./features/purchasing/PurchasingSuppliersPage').then(m => ({ default: m.PurchasingSuppliersPage || m.default }))
 );
 const PurchaseOrderListPage = React.lazy(() =>
-  import('./features/purchasing/PurchaseOrderListPage').then(m => ({ default: m.PurchaseOrderListPage || m.default }))
+  import('./features/purchasing/PurchaseOrderListPage').then(m => ({ default: m.PurchaseOrderListPage }))
 );
 const PurchaseOrderCreateEditPage = React.lazy(() =>
-  import('./features/purchasing/PurchaseOrderCreateEditPage').then(m => ({ default: m.PurchaseOrderCreateEditPage || m.default }))
+  import('./features/purchasing/PurchaseOrderCreateEditPage').then(m => ({ default: m.PurchaseOrderCreateEditPage }))
 );
 const PurchaseOrderDetailPage = React.lazy(() =>
-  import('./features/purchasing/PurchaseOrderDetailPage').then(m => ({ default: m.PurchaseOrderDetailPage || m.default }))
+  import('./features/purchasing/PurchaseOrderDetailPage').then(m => ({ default: m.PurchaseOrderDetailPage }))
 );
 const PurchaseOrderPrintPage = React.lazy(() =>
-  import('./features/purchasing/PurchaseOrderPrintPage').then(m => ({ default: m.PurchaseOrderPrintPage || m.default }))
+  import('./features/purchasing/PurchaseOrderPrintPage').then(m => ({ default: m.PurchaseOrderPrintPage }))
 );
 const PurchaseOrderApprovalPage = React.lazy(() =>
-  import('./features/purchasing/PurchaseOrderApprovalPage').then(m => ({ default: m.PurchaseOrderApprovalPage || m.default }))
+  import('./features/purchasing/PurchaseOrderApprovalPage').then(m => ({ default: m.PurchaseOrderApprovalPage }))
 );
 const PurchasingGRNListPage = React.lazy(() =>
-  import('./features/purchasing/PurchasingGRNListPage').then(m => ({ default: m.PurchasingGRNListPage || m.default }))
+  import('./features/purchasing/PurchasingGRNListPage').then(m => ({ default: m.PurchasingGRNListPage }))
 );
 const PurchasingGRNDetailPage = React.lazy(() =>
-  import('./features/purchasing/PurchasingGRNDetailPage').then(m => ({ default: m.PurchasingGRNDetailPage || m.default }))
+  import('./features/purchasing/PurchasingGRNDetailPage').then(m => ({ default: m.PurchasingGRNDetailPage }))
 );
 const PurchasingReportsPage = React.lazy(() =>
-  import('./features/purchasing/PurchasingReportsPage').then(m => ({ default: m.PurchasingReportsPage || m.default }))
-);
-const PurchasingSupplierPaymentsPage = React.lazy(() =>
-  import('./features/purchasing/PurchasingSupplierPaymentsPage').then(m => ({ default: m.PurchasingSupplierPaymentsPage || m.default }))
+  import('./features/purchasing/PurchasingReportsPage').then(m => ({ default: m.PurchasingReportsPage }))
 );
 const PurchaseOrderApprovalQueue = React.lazy(() =>
   import('./features/purchasing/PurchaseOrderApprovalQueue').then(m => ({ default: m.PurchaseOrderApprovalQueue }))
 );
 const ProfilePage = React.lazy(() =>
-  import('./features/profile/ProfilePage').then(m => ({ default: m.ProfilePage || m.default }))
+  import('./features/profile/ProfilePage').then(m => ({ default: m.ProfilePage }))
 );
 const SupplierReturnsPage = React.lazy(() =>
   import('./features/purchasing/SupplierReturnsPage').then(m => ({ default: m.SupplierReturnsPage || m.default }))
 );
 const NotFoundPage = React.lazy(() =>
-  import('./features/errors/NotFoundPage').then(m => ({ default: m.NotFoundPage || m.default }))
+  import('./features/errors/NotFoundPage').then(m => ({ default: m.NotFoundPage }))
 );
 const ServerErrorPage = React.lazy(() =>
-  import('./features/errors/ServerErrorPage').then(m => ({ default: m.ServerErrorPage || m.default }))
+  import('./features/errors/ServerErrorPage').then(m => ({ default: m.ServerErrorPage }))
 );
 const PublicDocumentPage = React.lazy(() =>
   import('./features/public-documents/PublicDocumentPage').then(m => ({ default: m.PublicDocumentPage || m.default }))
@@ -1106,7 +1106,7 @@ export function App() {
           path="purchasing/payments"
           element={
             <ProtectedRoute>
-              <PurchasingSupplierPaymentsPage />
+              <SupplierPaymentReportPage />
             </ProtectedRoute>
           }
         />
@@ -1260,6 +1260,7 @@ export function App() {
           <Route path="ar/allocate" element={<ARCollectionAllocationPage />} />
           <Route path="ar/pdc-vault" element={<PDCVaultPage />} />
           <Route path="ar/credit-notes" element={<CustomerCreditNotesPage />} />
+          <Route path="ar/bad-debt-write-offs" element={<CustomerBadDebtWriteOffsPage />} />
 
           {/* Bank Reconciliation Workspace */}
           <Route path="reconciliation" element={<BankReconciliationPage />} />

@@ -232,8 +232,6 @@ export class MockQuotationRepository implements IQuotationRepository {
         taxAmount: 64998,
         totalAmount: 426198,
         status: 'PENDING_APPROVAL',
-        approvalStatus: 'PENDING',
-        targetApproverRole: approval.targetApproverRole || 'SALES_MANAGER',
         validUntil: '2026-12-31',
         notes: approval.description,
         requiresApproval: true,

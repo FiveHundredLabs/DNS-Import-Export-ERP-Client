@@ -209,11 +209,13 @@ export function useRecordInvoicePayment() {
   );
 }
 
-export function useRecordBulkInvoicePayment() {
+export function useRecordBulkInvoicePayment(mode: 'collection' | 'finance' = 'collection') {
   const queryClient = useSafeQueryClient();
   return useMutation<BulkPaymentResponse, Error, RecordBulkPaymentPayload>(
     {
-      mutationFn: (payload: RecordBulkPaymentPayload) => invoicePaymentsApi.recordBulk(payload),
+      mutationFn: (payload: RecordBulkPaymentPayload) => mode === 'finance'
+        ? invoicePaymentsApi.recordFinancePayment(payload)
+        : invoicePaymentsApi.recordBulk(payload),
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: invoicePaymentKeys.all });
         queryClient.invalidateQueries({ queryKey: ['invoices'] });

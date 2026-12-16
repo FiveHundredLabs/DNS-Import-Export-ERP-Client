@@ -1,198 +1,155 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { ManualJournalPage } from '../features/finance/pages/journal/ManualJournalPage';
-import { financeManagerAuth, renderFinance, stubFinanceReads } from './financeUiFixtures';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { coaApi } from '../api/finance';
+import { ManualJournalPage, type JournalTemplate } from '../features/finance/pages/journal/ManualJournalPage';
+import { financeAccounts, financeManagerAuth, renderFinance, stubFinanceReads } from './financeUiFixtures';
 
 vi.mock('../hooks/useAuth', () => ({ useAuth: () => financeManagerAuth }));
 vi.mock('../hooks/useCustomers', () => ({ useCustomers: () => ({ customers: [] }) }));
 
-describe('Manual Journal Entry Templates & Searchable Selection', () => {
-  beforeEach(async () => {
+const expense = { ...financeAccounts[4], id: 'expense', code: '5020', name: 'Operating Expenses - General' };
+const protectedAccount = { ...financeAccounts[3], protectedPostingWorkflow: 'Supplier Payments and Bills' };
+const savedTemplate: JournalTemplate = {
+  id: 'custom-template',
+  isCustom: true,
+  name: 'Saved supplier accrual',
+  memo: 'Legacy supplier accrual',
+  description: 'Saved before manual account protection',
+  lines: [
+    { accountCode: '5020', accountName: expense.name, description: 'Expense', isDebit: true },
+    { accountCode: protectedAccount.code, accountName: protectedAccount.name, description: 'Supplier payable', isDebit: false },
+  ],
+};
+
+function openLibrary() {
+  fireEvent.click(screen.getByRole('button', { name: 'Journal Templates' }));
+  return within(screen.getByRole('dialog'));
+}
+
+describe('Journal Templates', () => {
+  beforeEach(() => {
     localStorage.clear();
-    stubFinanceReads();
+    stubFinanceReads([...financeAccounts.filter((account) => account.id !== protectedAccount.id), expense, protectedAccount]);
   });
 
-  it('renders templates library sidebar and allows real-time live search', async () => {
+  it('opens one searchable library without taking space from the journal', async () => {
     renderFinance(<ManualJournalPage />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('Quick Journal Presets:')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New Template' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Save as Template' })).toBeDisabled();
+    const library = openLibrary();
+    expect(library.queryByRole('button', { name: 'New Template' })).not.toBeInTheDocument();
+    expect(library.queryByRole('button', { name: 'Save as Template' })).not.toBeInTheDocument();
+    expect(library.getByText('Operating Expense Payment')).toBeInTheDocument();
+    expect(library.getByText('Fixed Asset Purchase')).toBeInTheDocument();
+    expect(library.queryByText('Office Utilities Accrual')).not.toBeInTheDocument();
+    expect(library.queryByText('Payroll & Statutory Accrual')).not.toBeInTheDocument();
 
-    // Initial templates visible in sidebar
-    const sidebarList = await screen.findByTestId('sidebar-templates-list');
-    expect(within(sidebarList).getByText('Monthly Depreciation')).toBeDefined();
-    expect(within(sidebarList).getByText('Office Utilities Accrual')).toBeDefined();
-    expect(within(sidebarList).getByText('Payroll & Statutory Accrual')).toBeDefined();
-
-    // Find the template search input
-    const searchInput = screen.getByTestId('template-search-input');
-    expect(searchInput).toBeDefined();
-
-    // Search for "Payroll"
-    fireEvent.change(searchInput, { target: { value: 'Payroll' } });
-
-    // Should match Payroll and hide Depreciation in sidebar
-    expect(within(sidebarList).getByText('Payroll & Statutory Accrual')).toBeDefined();
-    expect(within(sidebarList).queryByText('Monthly Depreciation')).toBeNull();
-
-    // Search by Account code "6010"
-    fireEvent.change(searchInput, { target: { value: '6010' } });
-    expect(within(sidebarList).getByText('Monthly Depreciation')).toBeDefined();
-    expect(within(sidebarList).getByText('Payroll & Statutory Accrual')).toBeDefined();
-    expect(within(sidebarList).queryByText('Office Utilities Accrual')).toBeNull();
-
-    // Clear search
-    const clearBtn = screen.getByRole('button', { name: /Clear template search/i });
-    fireEvent.click(clearBtn);
-    expect(within(sidebarList).getByText('Office Utilities Accrual')).toBeDefined();
+    fireEvent.change(library.getByLabelText('Search journal templates'), { target: { value: '5020' } });
+    expect(library.getByText('Operating Expense Payment')).toBeInTheDocument();
+    expect(library.queryByText('Fixed Asset Purchase')).not.toBeInTheDocument();
+    fireEvent.click(library.getByRole('button', { name: 'Clear template search' }));
+    expect(library.getByText('Fixed Asset Purchase')).toBeInTheDocument();
+    fireEvent.click(library.getByRole('button', { name: 'Close drawer' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('filters templates by category chips', async () => {
+  it('applies active accounts from the chart and leaves amounts for Finance to enter', async () => {
     renderFinance(<ManualJournalPage />);
-
-    const sidebarList = await screen.findByTestId('sidebar-templates-list');
-    expect(within(sidebarList).getByText('Monthly Depreciation')).toBeDefined();
-
-    // Click 'Payroll' category chip
-    const payrollChip = screen.getByRole('button', { name: 'Payroll' });
-    fireEvent.click(payrollChip);
-
-    expect(within(sidebarList).getByText('Payroll & Statutory Accrual')).toBeDefined();
-    expect(within(sidebarList).queryByText('Monthly Depreciation')).toBeNull();
-
-    // Click 'All' category chip
-    const allChip = screen.getByRole('button', { name: 'All' });
-    fireEvent.click(allChip);
-    expect(within(sidebarList).getByText('Monthly Depreciation')).toBeDefined();
+    const library = openLibrary();
+    const apply = library.getByRole('button', { name: 'Apply Operating Expense Payment' });
+    await waitFor(() => expect(apply).toBeEnabled());
+    fireEvent.click(apply);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue('Operating expense payment')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Cash or bank payment')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Post Journal' })).toBeDisabled();
   });
 
-  it('applies a template to populate journal entry voucher memo and lines', async () => {
+  it('leaves the fixed asset account unselected for the user to choose', async () => {
     renderFinance(<ManualJournalPage />);
-
-    const sidebarList = await screen.findByTestId('sidebar-templates-list');
-
-    // Click template "Monthly Depreciation" inside sidebar
-    const tmplBtn = within(sidebarList).getByText('Monthly Depreciation');
-    fireEvent.click(tmplBtn);
-
-    // Verify memo is populated
-    await waitFor(() => {
-      const memoInput = screen.getByPlaceholderText('e.g. Monthly utilities') as HTMLInputElement;
-      expect(memoInput.value).toBe('Monthly straight-line depreciation on plant and vehicles');
-    });
-
-    // Verify account lines populated (Depreciation Expense 6010 and Accumulated Depreciation 1510)
-    expect(screen.getByDisplayValue(/Monthly depreciation expense on capital assets/i)).toBeDefined();
-    expect(screen.getByDisplayValue(/Accumulated depreciation contra-asset reserve/i)).toBeDefined();
+    const apply = openLibrary().getByRole('button', { name: 'Apply Fixed Asset Purchase' });
+    await waitFor(() => expect(apply).toBeEnabled());
+    fireEvent.click(apply);
+    expect(screen.getByDisplayValue('Fixed asset acquisition')).toBeInTheDocument();
+    expect(screen.getByText('Select GL Account...')).toBeInTheDocument();
+    expect(screen.queryByText(/1510 - Fixed Asset/)).not.toBeInTheDocument();
   });
 
-  it('opens Create Template dialog and enforces name and line balance invariants', async () => {
+  it('preserves an existing custom template but blocks it until its protected account is replaced', async () => {
+    localStorage.setItem('dns_finance_journal_templates', JSON.stringify([savedTemplate]));
     renderFinance(<ManualJournalPage />);
+    const library = openLibrary();
+    const apply = library.getByRole('button', { name: 'Apply Saved supplier accrual' });
+    await library.findByText(/protected.*Supplier Payments and Bills/i);
+    expect(apply).toBeDisabled();
+    expect(JSON.parse(localStorage.getItem('dns_finance_journal_templates')!)).toEqual([savedTemplate]);
 
-    // Click "New Template" button
-    const newTmplBtn = screen.getAllByRole('button', { name: /New Template/i })[0];
-    fireEvent.click(newTmplBtn);
-
-    // Dialog title visible
-    expect(await screen.findByText('Create Journal Entry Template')).toBeDefined();
-
-    // Try saving without entering a name
-    const saveBtn = screen.getByTestId('save-template-submit-button');
-    fireEvent.click(saveBtn);
-
-    // Dialog remains open because name is required
-    expect(screen.getByText('Create Journal Entry Template')).toBeDefined();
-
-    // Enter template name
-    const nameInput = screen.getByTestId('template-name-input');
-    fireEvent.change(nameInput, { target: { value: 'Annual Audit Fee Provision' } });
-
-    fireEvent.click(saveBtn);
-    expect(screen.getByText('Create Journal Entry Template')).toBeInTheDocument();
-
-    const accountSelects = screen.getAllByTestId('template-line-account-select');
-    fireEvent.keyDown(accountSelects[0], { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('option', { name: /^6010 - / }));
-    fireEvent.keyDown(accountSelects[1], { key: 'Enter' });
+    fireEvent.click(library.getByRole('button', { name: 'Edit Saved supplier accrual' }));
+    expect(screen.getByText('Edit Journal Entry Template')).toBeInTheDocument();
+    const accounts = screen.getAllByTestId('template-line-account-select');
+    fireEvent.keyDown(accounts[1], { key: 'Enter' });
     fireEvent.click(await screen.findByRole('option', { name: /^1010 - / }));
+    fireEvent.click(screen.getByTestId('save-template-submit-button'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'CREDIT (Cr)' }));
-    fireEvent.click(saveBtn);
-    expect(screen.getByText('Create Journal Entry Template')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: 'DEBIT (Dr)' })[1]);
-
-    // Click Save Template
-    fireEvent.click(saveBtn);
-
-    // Template is created and dialog closes
-    await waitFor(() => {
-      const list = screen.getByTestId('sidebar-templates-list');
-      expect(within(list).getAllByText('Annual Audit Fee Provision').length).toBeGreaterThan(0);
-      expect(within(list).getByText('Custom')).toBeDefined();
-    });
-
-    // Verify persistence in localStorage
-    const saved = localStorage.getItem('dns_finance_journal_templates');
-    expect(saved).not.toBeNull();
-    expect(saved).toContain('Annual Audit Fee Provision');
+    expect(await screen.findByRole('button', { name: 'Apply Saved supplier accrual' })).toBeEnabled();
+    const [updated] = JSON.parse(localStorage.getItem('dns_finance_journal_templates')!);
+    expect(updated.id).toBe(savedTemplate.id);
+    expect(updated.lines.map((line: { accountCode: string }) => line.accountCode)).toEqual(['5020', '1010']);
   });
 
-  it('allows deleting custom templates', async () => {
-    // Seed localStorage with a custom template
-    localStorage.setItem(
-      'dns_finance_journal_templates',
-      JSON.stringify([
-        {
-          id: 'custom-to-delete',
-          name: 'Temporary Test Template',
-          category: 'General Adjustments',
-          description: 'To be deleted in test',
-          memo: 'Test memo',
-          isCustom: true,
-          lines: [
-            { accountCode: '6030', accountName: 'Operating Expense', description: 'Test Dr', isDebit: true },
-            { accountCode: '1010', accountName: 'Bank Account', description: 'Test Cr', isDebit: false },
-          ],
-        },
-      ])
-    );
-
+  it('disables a default template when an account is missing from the current chart', async () => {
+    stubFinanceReads();
     renderFinance(<ManualJournalPage />);
+    const library = openLibrary();
+    expect(await library.findByText('Account 5020 is missing or inactive.')).toBeInTheDocument();
+    expect(library.getByRole('button', { name: 'Apply Operating Expense Payment' })).toBeDisabled();
+  });
 
-    const sidebarList = await screen.findByTestId('sidebar-templates-list');
+  it('uses current account metadata even when a default account is on a later chart page', async () => {
+    const bank = financeAccounts[0];
+    const firstPage = [bank, ...Array.from({ length: 99 }, (_, index) => ({
+      ...bank, id: `page-one-${index}`, code: `4${String(index).padStart(3, '0')}`,
+    }))];
+    vi.mocked(coaApi.getAccounts).mockImplementation(async (params) =>
+      params?.page === 2 ? [expense] : firstPage);
+    renderFinance(<ManualJournalPage />);
+    const apply = openLibrary().getByRole('button', { name: 'Apply Operating Expense Payment' });
+    await waitFor(() => expect(apply).toBeEnabled());
+    expect(coaApi.getAccounts).toHaveBeenCalledWith({ page: 2, limit: 100 });
+  });
 
-    // Custom template is rendered
-    expect(within(sidebarList).getByText('Temporary Test Template')).toBeDefined();
-
-    // Delete custom template
-    const deleteBtn = screen.getByRole('button', { name: 'Delete Temporary Test Template' });
-    fireEvent.click(deleteBtn);
+  it('opens a blank template directly and keeps delete in the library', () => {
+    localStorage.setItem('dns_finance_journal_templates', JSON.stringify([savedTemplate]));
+    renderFinance(<ManualJournalPage />);
+    const library = openLibrary();
+    fireEvent.click(library.getByRole('button', { name: 'Delete Saved supplier accrual' }));
     fireEvent.click(screen.getByTestId('confirm-dialog-submit-btn'));
+    expect(library.queryByText(savedTemplate.name)).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('dns_finance_journal_templates')!)).toEqual([]);
 
-    // Template is removed from UI
-    await waitFor(() => {
-      expect(within(sidebarList).queryByText('Temporary Test Template')).toBeNull();
-    });
-
-    // Removed from localStorage
-    const saved = localStorage.getItem('dns_finance_journal_templates');
-    expect(saved).not.toContain('Temporary Test Template');
+    fireEvent.click(library.getByRole('button', { name: 'Close drawer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New Template' }));
+    expect(screen.getByText('Create Journal Entry Template')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('save-template-submit-button'));
+    expect(screen.getByText('Create Journal Entry Template')).toBeInTheDocument();
   });
 
-  it('supports quick template dropdown selection from the toolbar', async () => {
+  it('saves current journal lines directly and returns to the journal', async () => {
     renderFinance(<ManualJournalPage />);
+    const apply = openLibrary().getByRole('button', { name: 'Apply Operating Expense Payment' });
+    await waitFor(() => expect(apply).toBeEnabled());
+    fireEvent.click(apply);
 
-    await screen.findByTestId('sidebar-templates-list');
+    fireEvent.click(screen.getByRole('button', { name: 'Save as Template' }));
+    const editorTitle = screen.getByRole('heading', { name: 'Create Journal Entry Template' });
+    expect(screen.getByDisplayValue('Operating expense payment Template')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Template', exact: true }));
+    expect(editorTitle).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Journal Templates' })).not.toBeInTheDocument();
 
-    // Quick select dropdown
-    const quickSelect = screen.getByRole('combobox', { name: /Quick Select Template/i });
-    expect(quickSelect).toBeDefined();
-
-    // Select "Office Utilities Accrual"
-    fireEvent.keyDown(quickSelect, { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('option', { name: 'Office Utilities Accrual' }));
-
-    // Memo updated
-    await waitFor(() => {
-      const memoInput = screen.getByPlaceholderText('e.g. Monthly utilities') as HTMLInputElement;
-      expect(memoInput.value).toBe('Monthly utilities and telecoms accrual');
-    });
+    const [template] = JSON.parse(localStorage.getItem('dns_finance_journal_templates')!);
+    expect(template.lines.map((line: { accountCode: string }) => line.accountCode)).toEqual(['5020', '1010']);
   });
 });

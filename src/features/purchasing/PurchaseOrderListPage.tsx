@@ -199,7 +199,7 @@ export function PurchaseOrderListPage() {
                                   confirmText="Verify PO"
                                   disabled={actionLoading}
                                   onConfirm={async () => {
-                                    await verifyPO(po.id);
+                                    await verifyPO(po.id, '');
                                     toast.success(`${po.poNumber} verified and forwarded.`);
                                   }}
                                 >
@@ -220,7 +220,7 @@ export function PurchaseOrderListPage() {
                                   confirmText="Approve PO"
                                   disabled={actionLoading}
                                   onConfirm={async () => {
-                                    await approvePO(po.id, undefined, role === 'DIRECTOR');
+                                    await approvePO(po.id, '', role === 'DIRECTOR');
                                     toast.success(`${po.poNumber} approved.`);
                                   }}
                                 >

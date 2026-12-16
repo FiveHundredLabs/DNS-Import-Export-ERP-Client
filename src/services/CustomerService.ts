@@ -1,11 +1,11 @@
 import { customersApi } from '../api/customers/customers.api';
-import { UpdateCustomerPayload } from '../api/customers/customers.types';
+import { type Customer as ApiCustomer, UpdateCustomerPayload } from '../api/customers/customers.types';
 import { Customer, CommercialTerms, CustomerApprovalStage, CustomerStatus } from '../types/customer';
 import { PaginatedResult } from '../types/common';
 import { CustomerFilters } from '../repositories/ICustomerRepository';
 import { User } from '../types/auth';
 
-function mapBackendCustomer(c: any): Customer {
+export function mapBackendCustomer(c: ApiCustomer): Customer {
   return {
     ...c,
     id: c.id,
@@ -32,11 +32,11 @@ function mapBackendCustomer(c: any): Customer {
     registrationAddress: c.registrationAddress,
     tinNumber: c.tinNumber || undefined,
     vatNumber: c.vatNumber || undefined,
-    creditPeriod: c.creditPeriod || 30,
-    creditLimit: c.creditLimit ? Number(c.creditLimit) : 500000,
+    creditPeriod: c.creditPeriod ?? 30,
+    creditLimit: c.creditLimit == null ? 500000 : Number(c.creditLimit),
     commercialTerms: {
-      creditLimit: c.creditLimit ? Number(c.creditLimit) : 500000,
-      creditDays: c.creditPeriod || 30,
+      creditLimit: c.creditLimit == null ? 500000 : Number(c.creditLimit),
+      creditDays: c.creditPeriod ?? 30,
       paymentTermNotes: c.paymentTermNotes || undefined,
     },
     financials: {
@@ -44,7 +44,7 @@ function mapBackendCustomer(c: any): Customer {
       currentDue: 0,
       nearDue: 0,
       overdue: 0,
-      availableCredit: c.creditLimit ? Number(c.creditLimit) : 500000,
+      availableCredit: c.creditLimit == null ? 500000 : Number(c.creditLimit),
     },
     approvalStage: c.approvalStage as CustomerApprovalStage,
     status: c.status as CustomerStatus,
@@ -74,7 +74,7 @@ export class CustomerService {
       pageSize: filters?.pageSize ? Math.min(filters.pageSize, 100) : 20,
       search: filters?.search,
       areaId: filters?.areaId,
-      salesRepId: filters?.salesRepId || (filters as any)?.assignedRepId,
+      salesRepId: filters?.salesRepId || filters?.assignedRepId,
       approvalStage: filters?.approvalStage as any,
       customerType: filters?.type as any,
     });
@@ -121,6 +121,7 @@ export class CustomerService {
       whatsappNumber: data.whatsappNumber || data.primaryContactNumber || data.phone,
       secondaryContactNumber: data.secondaryContactNumber || data.secondaryPhone || undefined,
       registrationAddress: data.registrationAddress || data.address,
+      areaId: data.areaId,
       tinNumber: data.tinNumber || data.taxNumber || undefined,
       vatNumber: data.vatNumber || undefined,
       customerType: data.customerType || data.type || 'DEALER',
@@ -162,7 +163,7 @@ export class CustomerService {
     }
     if (updates.areaId) payload.areaId = updates.areaId;
     if (updates.assignedRepId || updates.salesRepId) {
-      payload.salesRepId = updates.assignedRepId || updates.salesRepId;
+      payload.salesRepId = updates.assignedRepId || updates.salesRepId || undefined;
     }
     if (updates.areaManagerId) payload.areaManagerId = updates.areaManagerId;
     if (updates.loyaltyLevel) payload.loyaltyLevel = updates.loyaltyLevel;
@@ -172,16 +173,16 @@ export class CustomerService {
     if (updates.tinNumber || updates.taxNumber) {
       payload.tinNumber = updates.tinNumber || updates.taxNumber;
     }
-    if (updates.vatNumber !== undefined) payload.vatNumber = updates.vatNumber;
+    if (updates.vatNumber !== undefined) payload.vatNumber = updates.vatNumber ?? undefined;
     if (updates.commercialTerms?.creditDays !== undefined) {
       payload.creditPeriod = updates.commercialTerms.creditDays;
     } else if (updates.creditPeriod !== undefined) {
-      payload.creditPeriod = updates.creditPeriod;
+      payload.creditPeriod = updates.creditPeriod ?? undefined;
     }
     if (updates.commercialTerms?.creditLimit !== undefined) {
       payload.creditLimit = updates.commercialTerms.creditLimit;
     } else if (updates.creditLimit !== undefined) {
-      payload.creditLimit = updates.creditLimit;
+      payload.creditLimit = updates.creditLimit == null ? undefined : Number(updates.creditLimit);
     }
     if (updates.commercialTerms?.paymentTermNotes !== undefined) {
       payload.paymentTermNotes = updates.commercialTerms.paymentTermNotes;

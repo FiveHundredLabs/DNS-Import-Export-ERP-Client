@@ -210,7 +210,7 @@ export function validateChequeDetails(
  */
 export function canUserCollectPayment(
   user: { id: string; role: UserRole; areaId?: string },
-  customer: { assignedRepId: string; areaId?: string }
+  customer: { assignedRepId?: string; areaId?: string }
 ): { allowed: boolean; reason?: string } {
   if (user.role === 'SALES_REP') {
     if (customer.assignedRepId && customer.assignedRepId !== user.id) {
