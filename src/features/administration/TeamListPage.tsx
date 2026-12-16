@@ -319,6 +319,7 @@ export function TeamListPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isAreaModalOpen, setIsAreaModalOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [isEmailSyncModalOpen, setIsEmailSyncModalOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
   // Form states
@@ -356,6 +357,15 @@ export function TeamListPage() {
   const [showTargetConfirmPassword, setShowTargetConfirmPassword] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [isSyncingEmailStatus, setIsSyncingEmailStatus] = useState(false);
+  const [emailSyncResult, setEmailSyncResult] = useState<{
+    checked: number;
+    updated: number;
+    syncedAt: string;
+  } | null>(null);
+  const [emailSyncError, setEmailSyncError] = useState<string | null>(null);
+  const [emailSyncFilter, setEmailSyncFilter] = useState<
+    "ALL" | "FAILED" | "DELIVERED" | "SENT" | "NOT_SENT"
+  >("ALL");
 
   // Only active areas can be newly assigned; preserve currently assigned area for existing users
   const activeAreas = useMemo(() => {
@@ -745,23 +755,81 @@ export function TeamListPage() {
 
   const handleSyncEmailStatuses = async () => {
     setIsSyncingEmailStatus(true);
+    setEmailSyncError(null);
     try {
       const result = await usersApi.syncAllEmailStatuses();
       await queryClient.invalidateQueries({ queryKey: userQueryKeys.lists() });
-      toast.success(
-        `Synced email statuses from Resend: checked ${result.checked} user(s), updated ${result.updated}.`,
-      );
+      setEmailSyncResult({
+        checked: result.checked,
+        updated: result.updated,
+        syncedAt: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      });
     } catch (err: unknown) {
       const msg = isAxiosError<ApiErrorResponse>(err)
         ? err.response?.data?.message || err.message
         : err instanceof Error
           ? err.message
-          : "Failed to sync email statuses from Resend.";
+          : "Unable to sync email statuses right now.";
+      setEmailSyncError(msg);
       toast.error(msg);
     } finally {
       setIsSyncingEmailStatus(false);
     }
   };
+
+  const handleOpenEmailSyncModal = () => {
+    setEmailSyncFilter(bouncedUsers.length > 0 ? "FAILED" : "ALL");
+    setIsEmailSyncModalOpen(true);
+    void handleSyncEmailStatuses();
+  };
+
+  const emailDeliveryStats = useMemo(() => {
+    let delivered = 0;
+    let sent = 0;
+    let failed = 0;
+    let notSent = 0;
+    for (const user of users) {
+      const status = user.emailDeliveryStatus || "NOT_SENT";
+      if (status === "DELIVERED") delivered += 1;
+      else if (status === "SENT" || status === "DELAYED") sent += 1;
+      else if (
+        status === "BOUNCED" ||
+        status === "COMPLAINED" ||
+        status === "FAILED"
+      ) {
+        failed += 1;
+      } else {
+        notSent += 1;
+      }
+    }
+    return { delivered, sent, failed, notSent };
+  }, [users]);
+
+  const emailSyncModalUsers = useMemo(() => {
+    const rank = (u: User) => {
+      const st = u.emailDeliveryStatus || "NOT_SENT";
+      if (st === "BOUNCED" || st === "COMPLAINED" || st === "FAILED") return 0;
+      if (st === "DELAYED") return 1;
+      if (st === "SENT") return 2;
+      if (st === "DELIVERED") return 3;
+      return 4;
+    };
+    return [...users]
+      .filter((user) => {
+        const st = user.emailDeliveryStatus || "NOT_SENT";
+        if (emailSyncFilter === "FAILED") {
+          return st === "BOUNCED" || st === "COMPLAINED" || st === "FAILED";
+        }
+        if (emailSyncFilter === "DELIVERED") return st === "DELIVERED";
+        if (emailSyncFilter === "SENT") return st === "SENT" || st === "DELAYED";
+        if (emailSyncFilter === "NOT_SENT") return st === "NOT_SENT";
+        return true;
+      })
+      .sort((a, b) => rank(a) - rank(b));
+  }, [users, emailSyncFilter]);
 
   const handleToggleStatus = async (user: User) => {
     try {
@@ -823,12 +891,12 @@ export function TeamListPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={handleSyncEmailStatuses}
-                disabled={isSyncingEmailStatus || usersLoading}
+                onClick={handleOpenEmailSyncModal}
+                disabled={usersLoading}
                 className="gap-1.5 border-purple-200 text-purple-700 hover:bg-purple-50 hover:text-purple-800"
               >
                 <Mail className={`h-3.5 w-3.5 ${isSyncingEmailStatus ? "animate-pulse" : ""}`} />
-                {isSyncingEmailStatus ? "Syncing Emails..." : "Sync Email Status"}
+                Sync Email Status
               </Button>
             )}
             <Button
@@ -920,25 +988,6 @@ export function TeamListPage() {
         </div>
       </div>
 
-      {/* Not Delivered Email Warning Banner (Director Only) */}
-      {isDirector && bouncedUsers.length > 0 && (
-        <div className="erp-alert-danger">
-          <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
-          <div className="text-xs space-y-1">
-            <p className="font-bold">
-              {bouncedUsers.length} team account(s) could not receive their email (Not Delivered)
-            </p>
-            <p className="text-rose-700">
-              Affected emails:{" "}
-              <span className="font-semibold">
-                {bouncedUsers.map((u) => u.email).join(", ")}
-              </span>
-              . Please verify that these email addresses are valid.
-            </p>
-          </div>
-        </div>
-      )}
-
       {/* Users Table */}
       <div className="erp-table-container">
         <Table>
@@ -959,11 +1008,6 @@ export function TeamListPage() {
               <TableHead className="font-semibold text-slate-700 py-3.5">
                 Status
               </TableHead>
-              {isDirector && (
-                <TableHead className="font-semibold text-slate-700 py-3.5">
-                  Email Delivery
-                </TableHead>
-              )}
               <TableHead className="text-right font-semibold text-slate-700 py-3.5">
                 Actions
               </TableHead>
@@ -973,7 +1017,7 @@ export function TeamListPage() {
             {usersLoading ? (
               <TableRow>
                 <TableCell
-                  colSpan={isDirector ? 7 : 6}
+                  colSpan={6}
                   className="text-center py-16 text-slate-500"
                 >
                   <div className="flex flex-col items-center justify-center gap-2">
@@ -987,7 +1031,7 @@ export function TeamListPage() {
             ) : filteredUsers.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={isDirector ? 7 : 6}
+                  colSpan={6}
                   className="text-center py-16 text-slate-500"
                 >
                   <div className="flex flex-col items-center justify-center gap-1.5">
@@ -1076,13 +1120,6 @@ export function TeamListPage() {
                         </span>
                       )}
                     </TableCell>
-
-                    {/* Email Delivery Status (Director Only) */}
-                    {isDirector && (
-                      <TableCell className="py-3">
-                        {getEmailDeliveryBadge(user)}
-                      </TableCell>
-                    )}
 
                     {/* Actions */}
                     <TableCell className="text-right py-3">
@@ -1783,6 +1820,178 @@ export function TeamListPage() {
           </form>
         </div>
       </Dialog>
+
+      {/* ── EMAIL SYNC STATUS MODAL (DIRECTOR ONLY) ── */}
+      {isDirector && (
+        <Dialog
+          open={isEmailSyncModalOpen}
+          onOpenChange={setIsEmailSyncModalOpen}
+          className="max-w-2xl"
+        >
+          <div className="space-y-4">
+            <DialogHeader className="mb-1">
+              <div className="flex items-start justify-between gap-3 pr-6">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-700 border border-purple-200/70">
+                    <Mail className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <DialogTitle className="text-base font-bold text-slate-900">
+                      Email Sync Status
+                    </DialogTitle>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {isSyncingEmailStatus
+                        ? "Checking latest email delivery statuses..."
+                        : emailSyncResult
+                          ? `Checked ${emailSyncResult.checked} account${emailSyncResult.checked === 1 ? "" : "s"} · Updated ${emailSyncResult.updated} · Synced at ${emailSyncResult.syncedAt}`
+                          : "Overview of team account email delivery statuses."}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </DialogHeader>
+
+            {emailSyncError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+              >
+                <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{emailSyncError}</span>
+              </div>
+            )}
+
+            {/* Compact Delivery Summary */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 px-3 py-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+                  Delivered
+                </p>
+                <p className="mt-0.5 font-mono text-xl font-bold text-emerald-900 tabular-nums">
+                  {emailDeliveryStats.delivered}
+                </p>
+              </div>
+              <div className="rounded-xl border border-sky-200/70 bg-sky-50/50 px-3 py-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-700">
+                  Sent
+                </p>
+                <p className="mt-0.5 font-mono text-xl font-bold text-sky-900 tabular-nums">
+                  {emailDeliveryStats.sent}
+                </p>
+              </div>
+              <div className="rounded-xl border border-rose-200/70 bg-rose-50/50 px-3 py-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">
+                  Not Delivered
+                </p>
+                <p className="mt-0.5 font-mono text-xl font-bold text-rose-900 tabular-nums">
+                  {emailDeliveryStats.failed}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                  Not Sent
+                </p>
+                <p className="mt-0.5 font-mono text-xl font-bold text-slate-800 tabular-nums">
+                  {emailDeliveryStats.notSent}
+                </p>
+              </div>
+            </div>
+
+            {/* Filter Pills */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="group"
+                aria-label="Filter email sync results"
+                className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs font-medium"
+              >
+                {(
+                  [
+                    { id: "ALL", label: `All (${users.length})` },
+                    { id: "FAILED", label: `Not Delivered (${emailDeliveryStats.failed})` },
+                    { id: "DELIVERED", label: `Delivered (${emailDeliveryStats.delivered})` },
+                    { id: "SENT", label: `Sent (${emailDeliveryStats.sent})` },
+                    { id: "NOT_SENT", label: `Not Sent (${emailDeliveryStats.notSent})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setEmailSyncFilter(tab.id)}
+                    className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                      emailSyncFilter === tab.id
+                        ? "bg-white text-slate-900 shadow-2xs font-semibold"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Clean Accounts List */}
+            <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
+              {isSyncingEmailStatus && !emailSyncResult ? (
+                <div className="py-10 flex flex-col items-center justify-center gap-2 text-slate-500">
+                  <RefreshCw className="h-5 w-5 animate-spin text-purple-600" />
+                  <span className="text-xs font-medium">
+                    Synchronizing email statuses...
+                  </span>
+                </div>
+              ) : emailSyncModalUsers.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500">
+                  {emailSyncFilter === "FAILED"
+                    ? "All sent emails were delivered without issues."
+                    : "No accounts match this filter."}
+                </div>
+              ) : (
+                emailSyncModalUsers.map((user) => (
+                  <div
+                    key={user.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-slate-50/70 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-slate-900 truncate">
+                        {user.name}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {user.email}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      {getEmailDeliveryBadge(user)}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <DialogFooter className="gap-2 border-t border-slate-100 pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleSyncEmailStatuses()}
+                disabled={isSyncingEmailStatus}
+                className="gap-1.5 border-purple-200 text-purple-700 hover:bg-purple-50 hover:text-purple-800"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isSyncingEmailStatus ? "animate-spin" : ""}`}
+                />
+                {isSyncingEmailStatus ? "Refreshing..." : "Refresh"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setIsEmailSyncModalOpen(false)}
+              >
+                Close
+              </Button>
+            </DialogFooter>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

@@ -146,10 +146,10 @@ describe('ProfilePage & TeamListPage Password Management', () => {
       name: 'Change password for Colombo Rep',
     });
     expect(screen.queryByRole('button', { name: 'Change password for Director' })).toBeNull();
-    expect(screen.getByText('Email Delivery')).toBeTruthy();
-    expect(screen.getByText('Delivered')).toBeTruthy();
-    expect(screen.getByText('Not Delivered')).toBeTruthy();
-    expect(screen.getByText('Invalid or unreachable email address')).toBeTruthy();
+
+    // Red warning banner & Email Delivery table column are removed from main listing
+    expect(screen.queryByText('Email Delivery')).toBeNull();
+    expect(screen.queryByText(/could not receive their email/i)).toBeNull();
 
     // Search bar starts empty and stays empty
     const searchInput = screen.getByPlaceholderText(
@@ -167,10 +167,22 @@ describe('ProfilePage & TeamListPage Password Management', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(searchInput.value).toBe('');
 
+    // Clicking Sync Email Status opens the Email Sync Status modal with results & Refresh button
     fireEvent.click(screen.getByRole('button', { name: /Sync Email Status/i }));
     await waitFor(() => {
       expect(syncSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('Email Sync Status')).toBeTruthy();
+      expect(screen.getByText(/Checked 3 accounts · Updated 1/i)).toBeTruthy();
+      expect(screen.getByText('Invalid or unreachable email address')).toBeTruthy();
     });
+
+    // Clicking Refresh inside the modal triggers manual sync refresh
+    const refreshButtons = screen.getAllByRole('button', { name: /^Refresh$/i });
+    fireEvent.click(refreshButtons[refreshButtons.length - 1]);
+    await waitFor(() => {
+      expect(syncSpy).toHaveBeenCalledTimes(2);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
 
     fireEvent.click(repPasswordBtn);
 
