@@ -179,7 +179,7 @@ function getEmailDeliveryBadge(user: User) {
               ? `Delivered at ${new Date(user.lastEmailEventAt).toLocaleString()}`
               : "Email delivered"
           }
-          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
+          className="erp-badge-success"
         >
           <CheckCircle2 className="h-3 w-3 text-emerald-500" />
           Delivered
@@ -190,7 +190,7 @@ function getEmailDeliveryBadge(user: User) {
         <div className="space-y-0.5">
           <span
             title={detail || "Email could not be delivered (bounced)"}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200"
+            className="erp-badge-danger"
           >
             <AlertTriangle className="h-3 w-3 text-rose-500" />
             Not Delivered
@@ -208,7 +208,7 @@ function getEmailDeliveryBadge(user: User) {
         <div className="space-y-0.5">
           <span
             title={detail || "Recipient marked email as spam"}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200"
+            className="erp-badge-danger"
           >
             <ShieldAlert className="h-3 w-3 text-rose-500" />
             Not Delivered
@@ -223,7 +223,7 @@ function getEmailDeliveryBadge(user: User) {
         <div className="space-y-0.5">
           <span
             title={detail || "Could not send email"}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200"
+            className="erp-badge-danger"
           >
             <XCircle className="h-3 w-3 text-rose-500" />
             Not Delivered
@@ -237,7 +237,7 @@ function getEmailDeliveryBadge(user: User) {
       return (
         <span
           title={detail || "Delivery temporarily delayed"}
-          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200"
+          className="erp-badge-warning"
         >
           <Clock className="h-3 w-3 text-amber-500" />
           Delayed
@@ -251,18 +251,14 @@ function getEmailDeliveryBadge(user: User) {
               ? `Sent at ${new Date(user.lastEmailSentAt).toLocaleString()} — awaiting delivery confirmation`
               : "Sent — awaiting delivery confirmation"
           }
-          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200"
+          className="erp-badge-info"
         >
           <Mail className="h-3 w-3 text-sky-500" />
           Sent
         </span>
       );
     default:
-      return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200">
-          Not Sent
-        </span>
-      );
+      return <span className="erp-badge-neutral">Not Sent</span>;
   }
 }
 
@@ -859,7 +855,7 @@ export function TeamListPage() {
       />
 
       {/* Top Filter Bar */}
-      <div className="flex items-center justify-between gap-4 flex-wrap bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="erp-filter-bar">
         {/* Search */}
         <div className="flex-1 min-w-[240px] max-w-sm">
           <div className="relative">
@@ -926,7 +922,7 @@ export function TeamListPage() {
 
       {/* Not Delivered Email Warning Banner (Director Only) */}
       {isDirector && bouncedUsers.length > 0 && (
-        <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-3.5 text-rose-900 shadow-2xs">
+        <div className="erp-alert-danger">
           <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
           <div className="text-xs space-y-1">
             <p className="font-bold">
@@ -944,10 +940,10 @@ export function TeamListPage() {
       )}
 
       {/* Users Table */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+      <div className="erp-table-container">
         <Table>
           <TableHeader>
-            <TableRow className="bg-slate-50/70 border-b border-slate-200/80">
+            <TableRow className="erp-table-header-row">
               <TableHead className="font-semibold text-slate-700 py-3.5">
                 User
               </TableHead>

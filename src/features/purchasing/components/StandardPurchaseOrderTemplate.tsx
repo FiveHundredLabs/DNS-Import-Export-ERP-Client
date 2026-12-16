@@ -3,8 +3,6 @@ import type { PurchaseOrder } from '../../../types/purchasing';
 import { formatCurrency, formatDate } from '../../../utils/formatters';
 import { DOCUMENT_COMPANY } from '../../../constants/documentCompany';
 import { paginatePurchaseOrder, type POPageData } from '../utils/purchaseOrderPaginator';
-import '../purchasing-document.css';
-import '../../invoices/invoice-document.css';
 
 interface StandardPurchaseOrderTemplateProps {
   purchaseOrder: PurchaseOrder;
