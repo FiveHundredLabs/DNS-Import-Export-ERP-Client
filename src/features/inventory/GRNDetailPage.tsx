@@ -1060,7 +1060,15 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2.5">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600">Supplier unit cost</span>
+                              <span className="mt-0.5 block break-words font-mono text-sm font-bold tabular-nums text-slate-900">
+                                {Number(item.unitCostSnapshot || 0) > 0
+                                  ? formatCurrency(Number(item.unitCostSnapshot))
+                                  : '—'}
+                              </span>
+                            </div>
                             <div className="rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2.5">
                               <span className="block text-[10px] font-semibold uppercase tracking-wide text-violet-800">Final landed cost / unit</span>
                               <span className="mt-0.5 block break-words font-mono text-sm font-bold tabular-nums text-violet-950">
@@ -1069,6 +1077,14 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
                                   : costingIsAvailable && costingQuery.isFetching
                                     ? 'Loading…'
                                     : 'Not available'}
+                              </span>
+                            </div>
+                            <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2.5">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wide text-emerald-800">Selling price</span>
+                              <span className="mt-0.5 block break-words font-mono text-sm font-bold tabular-nums text-emerald-950">
+                                {item.currentSellingPrice !== undefined && item.currentSellingPrice !== null
+                                  ? formatCurrency(Number(item.currentSellingPrice))
+                                  : 'Not set'}
                               </span>
                             </div>
                             <div className="rounded-lg border border-sky-100 bg-sky-50/70 px-3 py-2.5">

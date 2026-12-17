@@ -33,6 +33,8 @@ export interface ProductInventoryBatch {
   reservedQuantity: number;
   landedUnitCost: number;
   sellingPrice: number;
+  minFloorPricePercentage?: number;
+  minimumFloorPrice?: number;
   status: 'ACTIVE' | 'HOLD' | 'DEPLETED';
   receivedDate: string;
 }
@@ -72,6 +74,8 @@ export interface ListAvailableInventoryUnitsParams {
   search?: string;
   serialsOnly?: boolean;
   condition?: 'GOOD' | 'DAMAGED';
+  batchId?: string;
+  sortBy?: 'barcode' | 'batch';
 }
 
 export interface PaginatedAvailableInventoryUnitsResponse {

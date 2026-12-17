@@ -113,6 +113,10 @@ export function UnitBarcodeModal({
   const allStickers = useMemo(() => {
     if (grnId) {
       const apiUnits = grnUnitsQuery.data?.data ?? [];
+      const totalForCurrentScope =
+        selectedProductFilter === 'ALL'
+          ? (grnUnitsQuery.data?.meta?.total ?? apiUnits.length)
+          : (grnUnitsQuery.data?.meta?.total ?? activeItems.find((i) => i.productId === selectedProductFilter)?.receivedQuantity ?? apiUnits.length);
       return apiUnits.map((u, idx) => {
         const itemMatch = activeItems.find((i) => i.productId === u.productId);
         return {
@@ -121,7 +125,7 @@ export function UnitBarcodeModal({
           sku: u.product?.sku || itemMatch?.skuSnapshot || '',
           unitIndex: (currentPage - 1) * pageSize + idx + 1,
           unitId: undefined,
-          totalUnitsForProduct: itemMatch?.receivedQuantity ?? apiUnits.length,
+          totalUnitsForProduct: totalForCurrentScope,
           record: {
             id: u.id,
             unitBarcode: u.barcode,

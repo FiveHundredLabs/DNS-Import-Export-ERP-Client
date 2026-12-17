@@ -8,7 +8,7 @@ import type { CostedPriceItemInfo } from '../../services/PdfService';
 import { DOCUMENT_COMPANY } from '../../constants/documentCompany';
 import { printInvoiceDocument } from '../invoices/InvoicePrintDocument';
 import { getGrnCostingExpenses, getGrnReceivingRemarks } from './utils/grnDocumentNotes';
-import { Printer, X, ShieldCheck } from 'lucide-react';
+import { Printer, ShieldCheck } from 'lucide-react';
 
 export type { CostedPriceItemInfo };
 
@@ -226,9 +226,6 @@ export function PrintableGRN({ grn, open, onOpenChange, pricingData }: Printable
             <div className="flex items-center gap-2 pr-8">
               <Button type="button" onClick={() => void handlePrint()} className="gap-2">
                 <Printer className="h-4 w-4" /> Print / Save PDF
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} aria-label="Close GRN preview">
-                <X className="h-4 w-4" />
               </Button>
             </div>
           </DialogHeader>
