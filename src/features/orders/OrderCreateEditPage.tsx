@@ -118,7 +118,13 @@ export function OrderCreateEditPage() {
           sellingPrice: b.sellingPrice,
           minFloorPricePercentage: b.minFloorPricePercentage,
           status: 'ACTIVE',
-        }));
+        }))
+        .sort((a, b) => {
+          const timeA = a.receivedDate ? new Date(a.receivedDate).getTime() : Number.MAX_SAFE_INTEGER;
+          const timeB = b.receivedDate ? new Date(b.receivedDate).getTime() : Number.MAX_SAFE_INTEGER;
+          if (timeA !== timeB) return timeA - timeB;
+          return (a.batchNumber || '').localeCompare(b.batchNumber || '');
+        });
       setLiveBatchesByProduct((prev) => ({ ...prev, [product.id]: activeOnly }));
       return activeOnly;
     } catch {
@@ -325,6 +331,10 @@ export function OrderCreateEditPage() {
       return;
     }
 
+    // Automatically select the oldest available batch (FIFO) by default
+    const oldestAvailableBatch =
+      activeBatches.find((b) => (b.availableQuantity ?? 0) > 0) ?? activeBatches[0];
+
     setItems([
       ...items,
       {
@@ -332,9 +342,9 @@ export function OrderCreateEditPage() {
         product,
         quantity: 1,
         discountPercentage: 0,
-        selectedBatchId: undefined,
-        selectedBatchNumber: undefined,
-        selectedUnitPrice: undefined,
+        selectedBatchId: oldestAvailableBatch?.id,
+        selectedBatchNumber: oldestAvailableBatch?.batchNumber,
+        selectedUnitPrice: oldestAvailableBatch?.sellingPrice,
       },
     ]);
   };

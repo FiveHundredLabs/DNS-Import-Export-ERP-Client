@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '../../../components/common/PageHeader';
+import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/card';
@@ -1908,9 +1909,16 @@ export function DeliveryNoteCreatePage() {
                     >
                       Cancel
                     </Button>
-                    <Button
-                      type="submit"
+                    <ConfirmButton
+                      type="button"
                       disabled={!selectedOrder || units.length === 0 || create.isPending}
+                      confirmTitle="Confirm Delivery Note Dispatch?"
+                      confirmMessage={`Create and dispatch a Delivery Note for Order ${selectedOrder?.order.orderNumber ?? ''} with ${units.length} scanned unit(s) via ${deliveryPerson.trim() || 'assigned driver'}? Physical units will immediately move to DISPATCH status.`}
+                      confirmText="Yes, Create & Dispatch"
+                      onConfirm={() => {
+                        const form = document.querySelector('form');
+                        if (form) form.requestSubmit();
+                      }}
                     >
                       {create.isPending ? (
                         <>
@@ -1923,7 +1931,7 @@ export function DeliveryNoteCreatePage() {
                           Create &amp; Dispatch Delivery Note
                         </>
                       )}
-                    </Button>
+                    </ConfirmButton>
                   </div>
                 </div>
               </CardContent>
