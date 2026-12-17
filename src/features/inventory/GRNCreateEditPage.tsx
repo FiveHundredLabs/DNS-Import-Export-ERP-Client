@@ -862,6 +862,13 @@ export function GRNCreateEditPage() {
   // Flattened stickers list for Step 4 preview
   const allStickers = useMemo(() => {
     if (activeGrnId && grnUnitsQuery.data?.data) {
+      const combinedReceived = items.reduce((sum, i) => sum + Number(i.receivedQuantity || 0), 0);
+      const totalForScope =
+        selectedProductFilter === 'ALL'
+          ? (grnUnitsQuery.data.meta?.total ?? combinedReceived)
+          : (grnUnitsQuery.data.meta?.total ??
+              items.find((i) => i.productId === selectedProductFilter)?.receivedQuantity ??
+              grnUnitsQuery.data.data.length);
       return grnUnitsQuery.data.data.map((u, idx) => {
         const itemMatch = items.find((i) => i.productId === u.productId);
         const uIdx = (barcodePage - 1) * barcodePageSize + idx + 1;
@@ -871,7 +878,7 @@ export function GRNCreateEditPage() {
           sku: u.product?.sku || itemMatch?.skuSnapshot || '',
           unitIndex: uIdx,
           unitId: undefined,
-          totalUnitsForProduct: itemMatch?.receivedQuantity ?? grnUnitsQuery.data!.meta.total,
+          totalUnitsForProduct: totalForScope,
           record: {
             id: u.id,
             unitIndex: uIdx,
@@ -903,7 +910,7 @@ export function GRNCreateEditPage() {
       records.forEach((r: UnitBarcodeRecord, rIdx: number) => {
         if (conditionFilter === 'DAMAGED' && !r.isDamaged) return;
         if (conditionFilter === 'GOOD' && r.isDamaged) return;
-        const uIdx = r.unitIndex || rIdx + 1;
+        const uIdx = list.length + 1;
         const uId = r.unitId || (r.unitSeq ? `UNIT${String(r.unitSeq).padStart(6, '0')}` : undefined);
         const bCode = r.unitBarcode || r.barcode || '';
         list.push({
@@ -923,7 +930,13 @@ export function GRNCreateEditPage() {
       });
     });
 
-    return list;
+    const totalForScope = list.length;
+    return list.map((entry, idx) => ({
+      ...entry,
+      unitIndex: idx + 1,
+      totalUnitsForProduct: totalForScope,
+      record: { ...entry.record, unitIndex: idx + 1 },
+    }));
   }, [activeGrnId, grnUnitsQuery.data, items, selectedProductFilter, conditionFilter, barcodePage, barcodePageSize]);
 
   // Paginated barcode stickers for Step 4
@@ -974,6 +987,10 @@ export function GRNCreateEditPage() {
         productId: productId && productId !== 'ALL' ? productId : undefined,
         isDamaged,
       });
+      const isAllProducts = !productId || productId === 'ALL';
+      const totalForPrintScope = isAllProducts
+        ? res.meta.total
+        : (res.meta.total ?? items.find((i) => i.productId === productId)?.receivedQuantity ?? res.data.length);
       res.data.forEach((u, idx) => {
         const itemMatch = items.find((i) => i.productId === u.productId);
         const uIdx = (page - 1) * 200 + idx + 1;
@@ -983,7 +1000,7 @@ export function GRNCreateEditPage() {
           sku: u.product?.sku || itemMatch?.skuSnapshot || '',
           unitIndex: uIdx,
           unitId: undefined,
-          totalUnitsForProduct: itemMatch?.receivedQuantity ?? res.meta.total,
+          totalUnitsForProduct: totalForPrintScope,
           record: {
             id: u.id,
             unitIndex: uIdx,
