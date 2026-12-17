@@ -26,6 +26,7 @@ const fixtures = vi.hoisted(() => {
       receivedQuantity: 2,
       damagedQuantity: 0,
       currentSellingPrice: 200,
+      minFloorPricePercentage: 5,
     }],
   };
   return {
@@ -137,22 +138,36 @@ describe('live vendor costing workflow', () => {
     expect(screen.getByRole('combobox', { name: 'Batch rule for Test product' })).toHaveTextContent('Batch Only');
 
     const price = screen.getByRole('spinbutton', { name: 'New selling price for Test product' });
+    const unitProfit = price.closest('td')?.nextElementSibling;
     const floor = screen.getByRole('spinbutton', { name: 'Floor percentage for Test product' });
+    const floorPrice = floor.closest('td')?.nextElementSibling;
     const post = screen.getByRole('button', { name: /post bill & apply prices/i });
     expect(price).toHaveValue(null);
+    expect(unitProfit).toBeEmptyDOMElement();
+    expect(floor).toHaveValue(null);
+    expect(floorPrice).toBeEmptyDOMElement();
     expect(post).toBeDisabled();
 
     fireEvent.change(price, { target: { value: '110' } });
+    expect(unitProfit).toHaveTextContent('10.00');
+    expect(floorPrice).toBeEmptyDOMElement();
     fireEvent.change(floor, { target: { value: '20' } });
     expect(floor).toHaveAccessibleDescription(/between 0% and 10.00%/);
     expect(post).toBeDisabled();
 
     fireEvent.change(floor, { target: { value: '10' } });
     expect(floor).not.toHaveAttribute('aria-invalid');
+    expect(floorPrice).toHaveTextContent('110.00');
     expect(post).toBeEnabled();
+
+    fireEvent.change(floor, { target: { value: '0' } });
+    expect(floorPrice).toHaveTextContent('100.00');
+    fireEvent.change(floor, { target: { value: '' } });
+    expect(floorPrice).toBeEmptyDOMElement();
 
     fireEvent.change(price, { target: { value: '' } });
     expect(price).toHaveValue(null);
+    expect(unitProfit).toBeEmptyDOMElement();
     expect(post).toBeDisabled();
   });
 
@@ -215,6 +230,7 @@ describe('live vendor costing workflow', () => {
     const price = screen.getByRole('spinbutton', { name: 'New selling price for Test product' });
     expect(price).toHaveValue(200);
     expect(price).toBeDisabled();
+    expect(screen.getByRole('spinbutton', { name: 'Floor percentage for Test product' })).toHaveValue(5);
   });
 
   it('posts the line costs to the server and does not create a local AP journal', async () => {
@@ -233,7 +249,7 @@ describe('live vendor costing workflow', () => {
 
     await waitFor(() => expect(fixtures.capitalize).toHaveBeenCalledTimes(1));
     expect(fixtures.pricing).toHaveBeenCalledWith({
-      items: [expect.objectContaining({ grnProductId: fixtures.lineId, sellingPrice: 200 })],
+      items: [expect.objectContaining({ grnProductId: fixtures.lineId, sellingPrice: 200, minFloorPricePercentage: 5 })],
     });
     expect(fixtures.update).toHaveBeenCalledWith(expect.objectContaining({
       items: [{ grnProductId: fixtures.lineId, unitCost: 110, lineDiscount: 0 }],

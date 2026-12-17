@@ -482,6 +482,7 @@ export class POSService {
       approvedById: user.id,
       approvedByName: user.name,
       voidedAt: tx.voidedAt,
+      createdAt: tx.voidedAt ?? new Date().toISOString(),
     };
     await this.posRepo.createVoidRequest(voidReq);
 
@@ -585,7 +586,7 @@ export class POSService {
       bal.lastUpdated = new Date().toISOString();
       await this.invRepo.saveBalance(bal);
 
-      const movType = reqItem.condition === 'DAMAGED' ? 'DAMAGED_WRITE_OFF' : 'SALES_RETURN';
+      const movType = reqItem.condition === 'DAMAGED' ? 'DAMAGE_WRITE_OFF' : 'SALES_RETURN';
       const returnMovement: StockMovement = {
         id: `mov-ret-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`,
         productId: reqItem.productId,

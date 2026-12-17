@@ -87,6 +87,10 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
       {orderedRecords.map((record) => {
         const note = record.debitNote;
         const settlement = settlements[record.id];
+        const supplierCost = record.supplierCostAmount == null
+          ? null
+          : formatCurrency(Number(record.supplierCostAmount));
+        const posted = record.financeStatus === 'POSTED';
         return (
           <article key={record.id} className={`space-y-3 rounded-lg border bg-card p-4 ${record.id === focusedReturnId ? 'border-primary' : ''}`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -96,12 +100,19 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
               </div>
               <div className="space-x-2">
                 <Badge variant={record.financeStatus === 'POSTED' ? 'success' : 'warning'}>
-                  {record.financeStatus === 'POSTED' ? 'Posted' : note ? 'Awaiting review' : 'Needs reconciliation'}
+                  {posted ? 'Posted' : note && supplierCost !== null ? 'Awaiting review' : 'Needs reconciliation'}
                 </Badge>
-                <span className="font-mono text-sm font-semibold">{formatCurrency(Number(note?.amount ?? record.totalEstimatedValue))}</span>
+                <span className="font-mono text-sm font-semibold">
+                  {posted && note
+                    ? `Posted credit ${formatCurrency(Number(note.amount))}`
+                    : supplierCost !== null ? `Supplier cost ${supplierCost}` : 'Supplier cost unavailable'}
+                </span>
               </div>
             </div>
             <p className="text-sm">{record.reason}</p>
+            <p className="text-sm text-muted-foreground">
+              Stock carrying value {formatCurrency(Number(record.totalEstimatedValue))}
+            </p>
             <details className="text-sm">
               <summary className="cursor-pointer">Returned barcodes</summary>
               <ul className="mt-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
@@ -133,11 +144,11 @@ export function SupplierDebitNotesPage({ hideTopSwitcher = false }: { hideTopSwi
                 <ConfirmButton
                   variant="success"
                   dialogVariant="success"
-                  disabled={!settlement || post.isPending}
+                  disabled={!settlement || supplierCost === null || post.isPending}
                   confirmTitle="Post supplier debit note?"
-                  confirmMessage={`Post ${note.noteNumber} and clear the supplier-return balance for ${record.returnNumber}.`}
+                  confirmMessage={`Post ${note.noteNumber} at the original supplier cost of ${supplierCost}?`}
                   onConfirm={async () => {
-                    if (settlement) await post.mutateAsync({ returnId: record.id, settlement });
+                    if (settlement && supplierCost !== null) await post.mutateAsync({ returnId: record.id, settlement });
                   }}
                 >
                   Post debit note

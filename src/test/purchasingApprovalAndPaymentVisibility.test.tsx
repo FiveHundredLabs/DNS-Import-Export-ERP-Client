@@ -1,6 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { purchaseOrderService } from '../services/PurchaseOrderService';
 import { approvalService } from '../services/ApprovalService';
 import { apService } from '../features/finance/services/apService';
@@ -8,8 +7,13 @@ import { mockPurchaseOrderRepository } from '../repositories/mock/MockPurchaseOr
 import { MockApprovalRepository } from '../repositories/mock/MockApprovalRepository';
 import { canAccessRoute, hasPermission } from '../rules/permissions';
 import { User } from '../types/auth';
-import { PurchasingSupplierPaymentsPage } from '../features/purchasing/PurchasingSupplierPaymentsPage';
-import { ApprovalsPage } from '../features/approvals/ApprovalsPage';
+import { SupplierPaymentReportPage } from '../features/reports/purchasing/SupplierPaymentReportPage';
+import { PurchaseOrderApprovalQueue } from '../features/purchasing/PurchaseOrderApprovalQueue';
+import { PurchaseOrderDetailPage } from '../features/purchasing/PurchaseOrderDetailPage';
+import { purchaseOrdersApi } from '../api/purchase-orders/purchase-orders.api';
+import { mapPurchaseOrder, type PurchaseOrderApiRecord } from '../api/purchase-orders/purchase-orders.types';
+import * as apiClient from '../api/client';
+import { renderFinance } from './financeUiFixtures';
 import { PurchaseOrderApprovalPage } from '../features/purchasing/PurchaseOrderApprovalPage';
 import { authService } from '../services/AuthService';
 import { Routes, Route } from 'react-router-dom';
@@ -52,6 +56,8 @@ const mockDirector: User = {
 };
 
 describe('Purchasing Approval System & Supplier Payment Visibility', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   beforeEach(() => {
     mockPurchaseOrderRepository.reset();
     MockApprovalRepository.getInstance().resetToDefaults();
@@ -454,7 +460,7 @@ describe('Purchasing Approval System & Supplier Payment Visibility', () => {
   // =========================================================================
   describe('Supplier Payment Visibility & Backend Role Authorization', () => {
     it('verifies route permissions for /purchasing/payments', () => {
-      expect(canAccessRoute('PURCHASING_OFFICER', '/purchasing/payments')).toBe(true);
+      expect(canAccessRoute('PURCHASING_OFFICER', '/purchasing/payments')).toBe(false);
       expect(canAccessRoute('PURCHASING_MANAGER', '/purchasing/payments')).toBe(true);
       expect(canAccessRoute('MANAGER', '/purchasing/payments')).toBe(true);
       expect(canAccessRoute('DIRECTOR', '/purchasing/payments')).toBe(true);
@@ -507,242 +513,99 @@ describe('Purchasing Approval System & Supplier Payment Visibility', () => {
       ).rejects.toThrow(/view-only access to supplier payments/i);
     });
 
-    it('renders PurchasingSupplierPaymentsPage in view-only mode without create/edit controls', async () => {
-      render(
-        <MemoryRouter>
-          <PurchasingSupplierPaymentsPage />
-        </MemoryRouter>
-      );
-
-      // Verify title & View-Only badge
-      expect(screen.getByText('Supplier Payments Register')).toBeDefined();
-      expect(screen.getByText(/Finance Audited • View-Only Access/i)).toBeDefined();
-
-      // Wait for async load to finish and verify table headers
-      await waitFor(() => {
-        expect(screen.getByText('Payment #')).toBeDefined();
+    it('renders recorded settlements and advances without payment creation controls', async () => {
+      const report = vi.spyOn(apiClient, 'apiGet').mockResolvedValue({
+        rows: [
+          { id: 'payment-1', paymentNumber: 'SP-LIVE-101', supplier: 'Lanka Electrical', type: 'SETTLEMENT', amount: 25000 },
+          { id: 'advance-1', paymentNumber: 'SP-LIVE-102', supplier: 'Lanka Electrical', type: 'ADVANCE', amount: 6000 },
+        ],
+        total: 2,
+        pageSize: 10,
       });
-      expect(screen.getByText('Date Paid')).toBeDefined();
-      expect(screen.getByText('Bank / Cash Account')).toBeDefined();
-
-      // Ensure NO create/record payment button is present
-      expect(screen.queryByText(/Record Payment/i)).toBeNull();
-      expect(screen.queryByText(/Post Payment/i)).toBeNull();
-      expect(screen.queryByText(/New Disbursement/i)).toBeNull();
+      renderFinance(<SupplierPaymentReportPage />, '/purchasing/payments');
+      const settlement = await screen.findByRole('row', { name: /SP-LIVE-101/ });
+      const advance = await screen.findByRole('row', { name: /SP-LIVE-102/ });
+      expect(within(settlement).getByText('SETTLEMENT')).toBeInTheDocument();
+      expect(within(advance).getByText('ADVANCE')).toBeInTheDocument();
+      expect(report).toHaveBeenCalledWith(expect.stringMatching(/^\/reports\/purchasing\/payments\?/), expect.anything());
+      expect(screen.queryByRole('button', { name: /post payment|record payment|edit payment/i })).toBeNull();
     });
   });
-  // =========================================================================
-  // 3. Purchasing Approvals Hub & Role Routing (/approvals)
-  // =========================================================================
-  describe('Workflow 3: Purchasing Approvals Hub UI & Departmental Isolation (/approvals)', () => {
-    it('verifies route permissions for /approvals for purchasing roles', () => {
-      expect(canAccessRoute('PURCHASING_OFFICER', '/approvals')).toBe(false);
-      expect(canAccessRoute('PURCHASING_MANAGER', '/approvals')).toBe(true);
+
+  describe('Purchase order approval queue and detail', () => {
+    const orderId = '19d17416-e576-4e33-9bcb-d81007b782f6';
+    const apiOrder = (status: PurchaseOrderApiRecord['status']): PurchaseOrderApiRecord => ({
+      id: orderId,
+      poNumber: 'PO-LIVE-100',
+      supplierId: 'supplier-1',
+      supplier: { id: 'supplier-1', name: 'Lanka Electrical', supplierCode: 'SUP-001' },
+      status,
+      orderDate: '2026-12-16',
+      createdAt: '2026-12-16',
+      updatedAt: '2026-12-16',
+      createdById: 'different-purchasing-officer',
+      totalDiscount: '0',
+      subtotal: '25000',
+      totalAmount: '25000',
+      stage1Bypassed: false,
+      items: [],
     });
 
-    it('renders PurchasingApprovalHub for PURCHASING_MANAGER without cross-department sales discounts', async () => {
-      authService.switchRole('PURCHASING_MANAGER');
-
-      render(
-        <MemoryRouter initialEntries={['/approvals']}>
-          <ApprovalsPage />
-        </MemoryRouter>
+    function mockOrderDetails(status: PurchaseOrderApiRecord['status']) {
+      vi.spyOn(purchaseOrdersApi, 'getById').mockResolvedValue(mapPurchaseOrder(apiOrder(status)));
+      vi.spyOn(purchaseOrdersApi, 'activity').mockResolvedValue([]);
+      return (
+        <Routes>
+          <Route path="/purchasing/approvals/:id" element={<PurchaseOrderApprovalPage />} />
+          <Route path="/purchasing/orders/:id" element={<PurchaseOrderDetailPage />} />
+        </Routes>
       );
+    }
 
-      // Verify Purchasing Approval Hub header
-      await waitFor(() => {
-        expect(screen.getByText('Purchasing Approvals & Visibility Hub')).toBeDefined();
-      });
-
-      // Verify 3 dedicated tabs
-      expect(screen.getByText('Purchase Order Approvals')).toBeDefined();
-      expect(screen.getByText('Supplier Payments Visibility')).toBeDefined();
-      expect(screen.getByText('Approval Audit Log & History')).toBeDefined();
-
-      // Ensure NO Sales Quotation discount (QT-2026-008) is displayed to Purchasing Manager
-      expect(screen.queryByText('Discount Approval for Muthurajawela Engineering Enterprises')).toBeNull();
-      expect(screen.queryByText(/Enterprise Approvals Engine/i)).toBeNull();
+    it('allows Purchasing Manager to use the PO queue and keeps the general approval engine restricted', () => {
+      expect(canAccessRoute('PURCHASING_OFFICER', '/purchasing/approvals')).toBe(false);
+      expect(canAccessRoute('PURCHASING_MANAGER', '/purchasing/approvals')).toBe(true);
+      expect(canAccessRoute('PURCHASING_MANAGER', '/purchasing/orders/order-id/approval')).toBe(true);
+      expect(canAccessRoute('PURCHASING_MANAGER', '/approvals')).toBe(false);
     });
 
-    it('switches to Supplier Payments Visibility tab in view-only mode within the hub', async () => {
+    it('loads orders waiting for Purchasing Manager verification from the API', async () => {
       authService.switchRole('PURCHASING_MANAGER');
-
-      render(
-        <MemoryRouter initialEntries={['/approvals?tab=supplier-payments']}>
-          <ApprovalsPage />
-        </MemoryRouter>
-      );
-
-      await waitFor(() => {
-        expect(screen.getByText('Total Supplier Disbursements')).toBeDefined();
+      const list = vi.spyOn(purchaseOrdersApi, 'list').mockResolvedValue({
+        data: [mapPurchaseOrder(apiOrder('PENDING_VERIFICATION'))],
+        meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
       });
-
-      expect(screen.getByText('Settlement Payments Recorded')).toBeDefined();
-      expect(screen.getByText('Supplier Advances Tracked')).toBeDefined();
-      // Ensure view-only: no recording buttons
-      expect(screen.queryByText(/Post Payment/i)).toBeNull();
-      expect(screen.queryByText(/Record Payment/i)).toBeNull();
+      renderFinance(<PurchaseOrderApprovalQueue />, '/purchasing/approvals');
+      expect(await screen.findByRole('row', { name: /PO-LIVE-100/ })).toBeInTheDocument();
+      expect(list).toHaveBeenCalledWith(expect.objectContaining({ status: 'PENDING_VERIFICATION' }), expect.anything());
     });
 
-    it('shows two sections on Purchasing Manager PO Approval page and removes lower split cards', async () => {
-      authService.switchRole('PURCHASING_MANAGER');
-
-      render(
-        <MemoryRouter initialEntries={['/approvals']}>
-          <ApprovalsPage />
-        </MemoryRouter>
-      );
-
-      // Verify the two sections exist and list their POs
-      await waitFor(() => {
-        expect(screen.getByText('POs Pending Purchasing Manager Approval')).toBeInTheDocument();
-        expect(screen.getByText('POs Pending Manager Approval')).toBeInTheDocument();
-        expect(screen.getAllByText('PO-2026-0002').length).toBeGreaterThan(0);
-        expect(screen.getAllByText('PO-2026-0006').length).toBeGreaterThan(0);
-      });
-
-      // Verify badges for Stage 1 (Pending PM) and Stage 2 (Awaiting Manager)
-      expect(screen.getAllByText(/Pending PM Approval/i).length).toBeGreaterThan(0);
-      expect(screen.getAllByText(/Awaiting Manager/i).length).toBeGreaterThan(0);
-
-      // Verify buttons to review and navigate to dedicated approval page
-      expect(screen.getAllByText('Review & Approve').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('View Details (View-Only)').length).toBeGreaterThan(0);
-
-      // Verify the bottom split cards are REMOVED from /approvals
-      expect(screen.queryByText('Approval Decision & Review')).toBeNull();
-      expect(screen.queryByText(/Awaiting action by MANAGER/i)).toBeNull();
-      expect(screen.queryByText(/Pre-Approval Verification Checklist/i)).toBeNull();
-    });
-
-    it('navigates to dedicated PurchaseOrderApprovalPage showing full PO details, Print PO, and mock approval workflow for Stage 1 & Stage 2', async () => {
-      authService.switchRole('PURCHASING_MANAGER');
-
-      // Test Stage 1: Render dedicated approval page for app-po-01 (PO-2026-0002)
-      const { unmount } = render(
-        <MemoryRouter initialEntries={['/purchasing/approvals/app-po-01']}>
-          <Routes>
-            <Route path="/purchasing/approvals/:id" element={<PurchaseOrderApprovalPage />} />
-          </Routes>
-        </MemoryRouter>
-      );
-
-      // Verify dedicated page header and Back button
-      await waitFor(() => {
-        expect(screen.getByText('Back to Approvals')).toBeInTheDocument();
-        expect(screen.getByText('PO-2026-0002')).toBeInTheDocument();
-      });
-
-      // Verify Stage 1 badge
-      expect(screen.getByText(/Stage 1: Awaiting Purchasing Manager Approval/i)).toBeInTheDocument();
-
-      // Verify Print PO and Approve PO action buttons
-      expect(screen.getByRole('button', { name: /Print PO/i })).toBeInTheDocument();
-      const approveBtn = screen.getByRole('button', { name: /Approve PO/i });
-      expect(approveBtn).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Reject PO/i })).toBeInTheDocument();
-
-      // Verify full PO details are shown
-      expect(screen.getByText(/Product Lines/i)).toBeInTheDocument();
-      expect(screen.getByText(/Total Units/i)).toBeInTheDocument();
-      expect(screen.getByText(/Grand Total \(LKR\)/i)).toBeInTheDocument();
-      expect(screen.getByText(/Purchased Product Line Items/i)).toBeInTheDocument();
-      expect(screen.getByText(/Siemens SINAMICS V20 7.5kW VFD Inverter/i)).toBeInTheDocument();
-      expect(screen.getAllByText(/Apex International Importers/i).length).toBeGreaterThan(0);
-
-      // Verify PO activity log / history card is REMOVED
-      expect(screen.queryByText(/Approval History & Audit Trail/i)).toBeNull();
-      expect(screen.queryByText(/Verification Events/i)).toBeNull();
-
-      // Verify approval stepper and explanation banner
-      expect(screen.getByText(/Multi-Tier Approval Journey/i)).toBeInTheDocument();
-      expect(screen.getByText(/3\. Manager Authorization/i)).toBeInTheDocument();
-
-      // Click Approve PO to trigger mock Stage 1 approval workflow modal
-      fireEvent.click(approveBtn);
-
-      await waitFor(() => {
-        expect(screen.getByText(/Approve & Forward Purchase Order/i)).toBeInTheDocument();
-        expect(screen.getByText(/Purchasing Manager Verification Checklist/i)).toBeInTheDocument();
-      });
-
-      // Confirm approval in modal
-      const confirmApproveBtn = screen.getByRole('button', {
-        name: /Approve & Forward to Manager/i,
-      });
-      fireEvent.click(confirmApproveBtn);
-
-      // Verify approval request progressed to Manager (Stage 2)
-      await waitFor(async () => {
-        const updated = await approvalService.getApproval('app-po-01');
-        expect(updated?.currentApproverRole).toBe('MANAGER');
-      });
-
-      unmount();
-
-      // Test Stage 2 View-Only access for Purchasing Manager
-      // When Purchasing Manager views a Stage 2 PO (e.g. app-po-02 awaiting Manager)
-      authService.switchRole('PURCHASING_MANAGER');
-
-      const { unmount: unmountPmView } = render(
-        <MemoryRouter initialEntries={['/purchasing/approvals/app-po-02']}>
-          <Routes>
-            <Route path="/purchasing/approvals/:id" element={<PurchaseOrderApprovalPage />} />
-          </Routes>
-        </MemoryRouter>
-      );
-
-      await waitFor(() => {
-        expect(screen.getByText('PO-2026-0006')).toBeInTheDocument();
-        expect(screen.getByText(/Stage 2: Awaiting Manager Approval/i)).toBeInTheDocument();
-      });
-
-      // Verify Purchasing Manager has strictly view-only access at Stage 2
-      expect(screen.getByRole('button', { name: /Print PO/i })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Approve PO/i })).toBeNull();
-      expect(screen.queryByRole('button', { name: /Reject PO/i })).toBeNull();
-      expect(screen.getByText(/View-Only Mode \(Awaiting Manager\)/i)).toBeInTheDocument();
-      expect(screen.getByText(/Purchasing Manager View-Only Access/i)).toBeInTheDocument();
-
-      unmountPmView();
-
-      // Test Stage 2 Manager Authorization
+    it('loads orders waiting for final authorization in the Manager queue', async () => {
       authService.switchRole('MANAGER');
-
-      render(
-        <MemoryRouter initialEntries={['/purchasing/approvals/app-po-02']}>
-          <Routes>
-            <Route path="/purchasing/approvals/:id" element={<PurchaseOrderApprovalPage />} />
-          </Routes>
-        </MemoryRouter>
-      );
-
-      await waitFor(() => {
-        expect(screen.getByText('PO-2026-0006')).toBeInTheDocument();
-        expect(screen.getByText(/Stage 2: Awaiting Manager Approval/i)).toBeInTheDocument();
+      const list = vi.spyOn(purchaseOrdersApi, 'list').mockResolvedValue({
+        data: [mapPurchaseOrder(apiOrder('PENDING_APPROVAL'))],
+        meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
       });
+      renderFinance(<PurchaseOrderApprovalQueue />, '/purchasing/approvals');
+      expect(await screen.findByRole('row', { name: /PO-LIVE-100/ })).toBeInTheDocument();
+      expect(list).toHaveBeenCalledWith(expect.objectContaining({ status: 'PENDING_APPROVAL' }), expect.anything());
+    });
 
-      expect(screen.getByRole('button', { name: /Print PO/i })).toBeInTheDocument();
-      const stage2ApproveBtn = screen.getByRole('button', { name: /Approve PO/i });
-      expect(stage2ApproveBtn).toBeInTheDocument();
+    it('keeps a Purchasing Manager’s access read-only when a PO awaits final authorization', async () => {
+      authService.switchRole('PURCHASING_MANAGER');
+      renderFinance(mockOrderDetails('PENDING_APPROVAL'), `/purchasing/approvals/${orderId}`);
+      expect(await screen.findByRole('heading', { name: /PO-LIVE-100/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /approve|verify|reject/i })).toBeNull();
+    });
 
-      // Click Approve PO for Stage 2 as Manager
-      fireEvent.click(stage2ApproveBtn);
-
-      await waitFor(() => {
-        expect(screen.getByText(/Manager Final Authorization/i)).toBeInTheDocument();
-        expect(screen.getByText(/Final Approval Stage:/i)).toBeInTheDocument();
-      });
-
-      const confirmStage2Btn = screen.getByRole('button', {
-        name: /Authorize & Approve PO/i,
-      });
-      fireEvent.click(confirmStage2Btn);
-
-      await waitFor(async () => {
-        const finalized = await approvalService.getApproval('app-po-02');
-        expect(finalized?.status).toBe('APPROVED');
-      });
+    it('opens the current PO detail and sends stage-one verification to the API', async () => {
+      authService.switchRole('PURCHASING_MANAGER');
+      const routes = mockOrderDetails('PENDING_VERIFICATION');
+      const verify = vi.spyOn(purchaseOrdersApi, 'verify').mockResolvedValue(apiOrder('PENDING_APPROVAL'));
+      renderFinance(routes, `/purchasing/approvals/${orderId}`);
+      expect(await screen.findByRole('heading', { name: /PO-LIVE-100/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /^verify and forward$/i }));
+      await waitFor(() => expect(verify).toHaveBeenCalledWith(orderId, { remark: '' }));
     });
   });
 });

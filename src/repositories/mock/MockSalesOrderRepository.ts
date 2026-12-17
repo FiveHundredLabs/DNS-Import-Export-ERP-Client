@@ -1,8 +1,18 @@
 import { ISalesOrderRepository } from '../ISalesOrderRepository';
-import { SalesOrder, OrderFilters, OrderUserContext } from '../../types/order';
+import { SalesOrder, OrderFilters, OrderUserContext, type OrderApproverRole } from '../../types/order';
 import { PaginatedResult } from '../../types/common';
 import { MOCK_ORDERS } from '../../mock/mockOrders';
 import { MOCK_APPROVALS } from '../../mock/mockApprovals';
+
+function orderApprover(role?: string): OrderApproverRole | undefined {
+  switch (role) {
+    case 'AREA_MANAGER':
+    case 'SALES_MANAGER':
+    case 'MANAGER':
+    case 'DIRECTOR':
+      return role;
+  }
+}
 
 const SALES_ORDERS_STORAGE_KEY = 'dns_erp_sales_orders_v2';
 
@@ -182,8 +192,8 @@ export class MockSalesOrderRepository implements ISalesOrderRepository {
         status: approval.isSpecialScenario ? 'SPECIAL_APPROVAL' : 'PENDING_APPROVAL',
         isSpecialApproval: approval.isSpecialScenario,
         specialApprovalReasons: approval.specialReason ? [approval.specialReason] : [],
-        targetApproverRole: approval.targetApproverRole || approval.currentApproverRole || 'SALES_MANAGER',
-        currentApproverRole: approval.currentApproverRole,
+        targetApproverRole: orderApprover(approval.targetApproverRole) ?? orderApprover(approval.currentApproverRole) ?? 'SALES_MANAGER',
+        currentApproverRole: orderApprover(approval.currentApproverRole),
         approvalRequestId: approval.id,
         approvalHistory: approval.history.map((h) => ({
           id: h.id,
@@ -191,7 +201,7 @@ export class MockSalesOrderRepository implements ISalesOrderRepository {
           actorId: h.actorId,
           actorName: h.actorName,
           actorRole: h.actorRole,
-          action: h.action === 'APPROVE' ? 'APPROVE' : h.action === 'ESCALATE' ? 'FORWARD' : 'SUBMIT',
+          action: h.action === 'APPROVE' ? 'APPROVE' : h.action === 'ESCALATE' ? 'ESCALATE' : 'SUBMIT',
           fromStatus: 'DRAFT',
           toStatus: approval.isSpecialScenario ? 'SPECIAL_APPROVAL' : 'PENDING_APPROVAL',
           comment: h.comment,

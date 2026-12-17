@@ -59,14 +59,14 @@ export function posShiftDocument(summary: SessionSummary): ExportDocument {
   const { session, reconciliation } = summary;
   const counted = session.actualCash != null;
   return {
-    title: 'POS Shift Reconciliation Preview',
+    title: 'POS Shift Reconciliation',
     filename: `POS_Shift_${session.sessionNumber}`,
     details: [
       ['Shift', session.sessionNumber], ['Status', session.status.replace(/_/g, ' ')],
       ['Cashier', session.cashierName], ['Terminal', session.terminalCode],
       ['Opened (Colombo)', dateTime.format(new Date(session.openedAt))],
       ['Closed (Colombo)', session.closedAt && dateTime.format(new Date(session.closedAt))],
-      ['Data source', 'POS demo data'], ['Notes', session.notes],
+      ['Notes', session.notes],
     ],
     tables: [
       amountTable('Sales and Tender', [

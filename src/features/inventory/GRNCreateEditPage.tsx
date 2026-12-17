@@ -183,10 +183,10 @@ export function GRNCreateEditPage() {
     if (!id) return;
     let isCancelled = false;
 
-    async function loadExistingDraft() {
+    async function loadExistingDraft(grnId: string) {
       try {
         setSubmitting(true);
-        const existing = await grnsApi.getById(id);
+        const existing = await grnsApi.getById(grnId);
         if (isCancelled || !existing) return;
 
         if (existing.status !== 'DRAFT') {
@@ -212,7 +212,7 @@ export function GRNCreateEditPage() {
         }
         setNotes(existing.notes || '');
 
-        const sourceItems = (existing.items && existing.items.length > 0) ? existing.items : (existing.grnProducts || []);
+        const sourceItems = existing.items ?? [];
         if (sourceItems.length > 0) {
           const loadedLines: LineItem[] = sourceItems.map((it: any) => {
             const rawUnits = it.unitRecords || it.cableSpecs?.units || [];
@@ -258,7 +258,7 @@ export function GRNCreateEditPage() {
       }
     }
 
-    loadExistingDraft();
+    loadExistingDraft(id);
     return () => {
       isCancelled = true;
     };
@@ -275,6 +275,7 @@ export function GRNCreateEditPage() {
     supplierName: supplierName || 'Unspecified Supplier',
     supplierInvoiceNumber: deliveryNoteRef,
     status: 'DRAFT',
+    warehouseId: '',
     totalValue: items.reduce((sum, item) => sum + item.lineValue, 0),
     receivedDate: receivedDate || new Date().toISOString(),
     submittedAt: new Date().toISOString(),
@@ -931,7 +932,7 @@ export function GRNCreateEditPage() {
     ? (grnUnitsQuery.data?.meta?.total ?? allStickers.length)
     : allStickers.length;
   const totalBarcodePages = activeGrnId
-    ? Math.max(1, grnUnitsQuery.data?.meta?.totalPages ?? Math.ceil(totalBarcodeStickers / barcodePageSize))
+    ? Math.max(1, Math.ceil(totalBarcodeStickers / barcodePageSize))
     : Math.max(1, Math.ceil(totalBarcodeStickers / barcodePageSize));
   const safeBarcodePage = Math.min(Math.max(1, barcodePage), totalBarcodePages);
   const barcodeStartIndex = (safeBarcodePage - 1) * barcodePageSize;
@@ -995,7 +996,7 @@ export function GRNCreateEditPage() {
           } as UnitBarcodeRecord,
         });
       });
-      totalPages = res.meta.totalPages || 1;
+      totalPages = Math.max(1, Math.ceil(res.meta.total / res.meta.pageSize));
       page += 1;
     } while (page <= totalPages);
     return allUnits;

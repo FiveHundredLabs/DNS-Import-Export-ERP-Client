@@ -1,6 +1,6 @@
 import { Customer } from '../types/customer';
 
-export const MOCK_CUSTOMERS: Customer[] = [
+const customerFixtures: Omit<Customer, 'displayName' | 'primaryContactNumber' | 'registrationAddress' | 'customerType'>[] = [
   {
     id: 'cust-001',
     code: 'DLR-COL-001',
@@ -367,10 +367,18 @@ export const MOCK_CUSTOMERS: Customer[] = [
     approvalStage: 'APPROVED',
     status: 'ACTIVE',
     loyaltyTier: 'BRONZE',
-    loyaltyLevel: 'STANDARD',
+    loyaltyLevel: 'NEW',
     warrantyNotesExpected: 50,
     warrantyNotesReceived: 42,
     createdAt: '2025-01-18T10:30:00Z',
     updatedAt: '2025-01-28T14:00:00Z',
   },
 ];
+
+export const MOCK_CUSTOMERS: Customer[] = customerFixtures.map((customer) => ({
+  ...customer,
+  displayName: customer.name,
+  primaryContactNumber: customer.phone,
+  registrationAddress: customer.address,
+  customerType: customer.type,
+}));

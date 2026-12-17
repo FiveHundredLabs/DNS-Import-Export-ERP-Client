@@ -352,7 +352,7 @@ export function ProductFloorPercentageModal({
                   Save Future Default Only
                 </Button>
                 <Button
-                  variant="primary"
+                  variant="default"
                   size="sm"
                   onClick={handleProceedToBatchConfirmation}
                   disabled={!proposedFloorPct}
@@ -373,7 +373,7 @@ export function ProductFloorPercentageModal({
                 Back to Step 1
               </Button>
               <Button
-                variant="primary"
+                variant="default"
                 size="sm"
                 onClick={handleConfirmBatchPropagation}
                 disabled={eligibleBatches.length === 0 || updateMutation.isPending}

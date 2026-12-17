@@ -101,10 +101,10 @@ export class ReportService {
       scopedOrders = scopedOrders.filter((o) => o.customerId === effective.customerId);
     }
     if (effective.startDate) {
-      scopedOrders = scopedOrders.filter((o) => (o.orderDate || o.createdAt.slice(0, 10)) >= effective.startDate!);
+      scopedOrders = scopedOrders.filter((o) => (o.createdAt || o.createdAt.slice(0, 10)) >= effective.startDate!);
     }
     if (effective.endDate) {
-      scopedOrders = scopedOrders.filter((o) => (o.orderDate || o.createdAt.slice(0, 10)) <= effective.endDate!);
+      scopedOrders = scopedOrders.filter((o) => (o.createdAt || o.createdAt.slice(0, 10)) <= effective.endDate!);
     }
     if (effective.areaId) {
       const custIdSet = new Set(scopedCustomers.map((c) => c.id));
@@ -878,7 +878,7 @@ export class ReportService {
     return {
       areaId: area.id,
       areaName: area.name,
-      region: area.region,
+      region: area.region ?? '—',
       areaManagerId: area.areaManagerId,
       areaManagerName: area.areaManagerName,
       totalSales,

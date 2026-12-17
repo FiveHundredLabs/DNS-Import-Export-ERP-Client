@@ -51,6 +51,12 @@ export const journalsApi = {
     });
   },
 
+  correctAndReissue: (id: string, payload: ReverseJournalPayload) =>
+    apiPost<{ original: JournalEntry; replacement: JournalEntry }>(
+      `/finance/journals/${id}/correct-and-reissue`, payload,
+      { successMessage: 'Journal reversed and replacement draft created' },
+    ),
+
   updateDraft: async (id: string, payload: UpdateJournalPayload, signal?: AbortSignal): Promise<JournalEntry> => {
     return apiPatch<JournalEntry>(`/finance/journals/${id}`, payload, {
       signal,
