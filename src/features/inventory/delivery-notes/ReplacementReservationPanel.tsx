@@ -22,6 +22,7 @@ import { productsApi } from '../../../api/products/products.api';
 import { extractErrorMessage } from '../../../api/client';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
+import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/card';
 import { Textarea } from '../../../components/ui/textarea';
 import { formatCurrency } from '../../../utils/formatters';
@@ -483,10 +484,13 @@ function BatchGroupCard({
                   max={maxReservable}
                   onChange={setReserveQuantity}
                 />
-                <Button
+                <ConfirmButton
                   size="sm"
                   disabled={mutation.isPending || reserveQuantity < 1}
-                  onClick={handleReserve}
+                  confirmTitle="Confirm Same-Batch Replacement Reservation?"
+                  confirmMessage={`Reserve ${reserveQuantity} replacement unit(s) of ${group.productName} from batch ${originalBatchOption.batchNumber}?`}
+                  confirmText="Yes, Reserve Stock"
+                  onConfirm={handleReserve}
                   className="bg-sky-700 hover:bg-sky-800 text-white"
                 >
                   {mutation.isPending ? (
@@ -495,7 +499,7 @@ function BatchGroupCard({
                     <Check className="mr-1.5 h-3.5 w-3.5" />
                   )}
                   Reserve {reserveQuantity} from Same Batch
-                </Button>
+                </ConfirmButton>
               </div>
             </div>
           </div>
@@ -529,10 +533,13 @@ function BatchGroupCard({
                 max={maxReservable}
                 onChange={setReserveQuantity}
               />
-              <Button
+              <ConfirmButton
                 size="sm"
                 disabled={mutation.isPending || reserveQuantity < 1}
-                onClick={handleReserve}
+                confirmTitle="Confirm Original-Batch Replacement Reservation?"
+                confirmMessage={`Reserve ${reserveQuantity} replacement unit(s) of ${group.productName} from original batch ${originalBatchOption!.batchNumber}?`}
+                confirmText="Yes, Reserve Stock"
+                onConfirm={handleReserve}
                 className="bg-emerald-700 hover:bg-emerald-800 text-white"
               >
                 {mutation.isPending ? (
@@ -541,7 +548,7 @@ function BatchGroupCard({
                   <Check className="mr-1.5 h-3.5 w-3.5" />
                 )}
                 Reserve {reserveQuantity} from Original Batch
-              </Button>
+              </ConfirmButton>
             </div>
           </div>
         </div>
@@ -593,10 +600,13 @@ function BatchGroupCard({
                 max={maxReservable}
                 onChange={setReserveQuantity}
               />
-              <Button
+              <ConfirmButton
                 size="sm"
                 disabled={mutation.isPending || reserveQuantity < 1}
-                onClick={handleReserve}
+                confirmTitle="Confirm Alternative-Batch Replacement Reservation?"
+                confirmMessage={`Reserve ${reserveQuantity} replacement unit(s) of ${group.productName} from batch ${chosenBatch.batchNumber}?`}
+                confirmText="Yes, Reserve Stock"
+                onConfirm={handleReserve}
                 className="bg-indigo-600 hover:bg-indigo-700 text-white"
               >
                 {mutation.isPending ? (
@@ -605,7 +615,7 @@ function BatchGroupCard({
                   <Check className="mr-1.5 h-3.5 w-3.5" />
                 )}
                 Reserve {reserveQuantity} from {chosenBatch.batchNumber}
-              </Button>
+              </ConfirmButton>
             </div>
           )}
         </div>
@@ -645,24 +655,31 @@ function BatchGroupCard({
               />
               <div className="flex flex-wrap justify-end gap-2">
                 {canDefer && (
-                  <Button
+                  <ConfirmButton
                     size="sm"
                     variant="outline"
-                    disabled={mutation.isPending}
-                    onClick={() => handleDeferOrClose('defer')}
+                    disabled={mutation.isPending || remarks.trim().length < 3}
+                    confirmTitle="Confirm Deferral?"
+                    confirmMessage={`Defer replacement reservation for ${group.pendingQuantity} unit(s) of ${group.productName}? They will remain in Pending Reservation.`}
+                    confirmText="Yes, Defer"
+                    onConfirm={() => handleDeferOrClose('defer')}
                   >
                     Defer (Keep Pending)
-                  </Button>
+                  </ConfirmButton>
                 )}
                 {canClose && (
-                  <Button
+                  <ConfirmButton
                     size="sm"
                     variant="destructive"
-                    disabled={mutation.isPending}
-                    onClick={() => handleDeferOrClose('close')}
+                    disabled={mutation.isPending || remarks.trim().length < 3}
+                    confirmTitle="Close Pending Replacement as Unfulfilled?"
+                    confirmMessage={`Permanently close ${group.pendingQuantity} unreserved replacement obligation(s) for ${group.productName} as unfulfilled? This cannot be undone.`}
+                    confirmText="Yes, Close Unfulfilled"
+                    confirmVariant="destructive"
+                    onConfirm={() => handleDeferOrClose('close')}
                   >
                     Close Unfulfilled
-                  </Button>
+                  </ConfirmButton>
                 )}
               </div>
             </div>

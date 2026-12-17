@@ -27,7 +27,7 @@ export function A4PurchaseOrderViewer({
   onBack,
 }: A4PurchaseOrderViewerProps) {
   const navigate = useNavigate();
-  const [zoomMode, setZoomMode] = useState<'fit' | '75' | '100' | '125'>('fit');
+  const [zoomMode, setZoomMode] = useState<'75' | '100' | '125'>('100');
   const [containerWidth, setContainerWidth] = useState<number>(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -60,15 +60,8 @@ export function A4PurchaseOrderViewer({
 
   const calculateScale = (): number => {
     if (zoomMode === '75') return 0.75;
-    if (zoomMode === '100') return 1.0;
     if (zoomMode === '125') return 1.25;
-
-    // 'fit' mode: responsive calculation based on container width
-    if (containerWidth <= 0) return 1.0;
-    const horizontalPadding = 32; // 16px each side
-    const availableWidth = containerWidth - horizontalPadding;
-    const fitScale = availableWidth / A4_WIDTH_PX;
-    return Math.min(fitScale, 1.0);
+    return 1.0;
   };
 
   const scale = calculateScale();
@@ -124,19 +117,6 @@ export function A4PurchaseOrderViewer({
           <div className="flex items-center gap-2">
             {/* Zoom Controls */}
             <div className="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200 text-xs">
-              <button
-                type="button"
-                onClick={() => setZoomMode('fit')}
-                className={cn(
-                  'px-2 py-1 rounded font-medium transition-colors text-[11px]',
-                  zoomMode === 'fit'
-                    ? 'bg-white shadow-xs text-slate-900'
-                    : 'text-slate-600 hover:text-slate-900'
-                )}
-                title="Fit to screen width"
-              >
-                Fit
-              </button>
               <button
                 type="button"
                 onClick={() => setZoomMode('75')}

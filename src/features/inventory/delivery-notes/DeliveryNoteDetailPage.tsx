@@ -28,6 +28,7 @@ import { Button } from '../../../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/card';
 import { Input } from '../../../components/ui/input';
 import { PageHeader } from '../../../components/common/PageHeader';
+import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Textarea } from '../../../components/ui/textarea';
 import { useAuth } from '../../../hooks/useAuth';
 import {
@@ -137,6 +138,7 @@ export function DeliveryNoteDetailPage() {
   const review = useReviewDeliveryRejection(id ?? '');
 
   const role = rawUser?.role;
+  const canViewSalesOrder = !['STOCK_KEEPER', 'STOCK_MANAGER'].includes(role ?? '');
   const canRecord =
     ['STOCK_KEEPER', 'STOCK_MANAGER'].includes(role ?? '') &&
     ['DISPATCHED', 'REJECTION_DECLINED'].includes(note?.status ?? '');
@@ -367,7 +369,7 @@ export function DeliveryNoteDetailPage() {
           backLabel="Delivery Notes"
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              {note.orderId && (
+              {note.orderId && canViewSalesOrder && (
                 <Link to={`/orders/${note.orderId}`}>
                   <Button variant="outline" size="sm">
                     View Sales Order
@@ -406,12 +408,18 @@ export function DeliveryNoteDetailPage() {
                   Sales Order
                 </p>
                 {note.orderId && note.order?.orderNumber ? (
-                  <Link
-                    to={`/orders/${note.orderId}`}
-                    className="mt-0.5 inline-block font-mono font-semibold text-indigo-600 hover:underline"
-                  >
-                    {note.order.orderNumber}
-                  </Link>
+                  canViewSalesOrder ? (
+                    <Link
+                      to={`/orders/${note.orderId}`}
+                      className="mt-0.5 inline-block font-mono font-semibold text-indigo-600 hover:underline"
+                    >
+                      {note.order.orderNumber}
+                    </Link>
+                  ) : (
+                    <p className="mt-0.5 font-mono font-semibold text-slate-900">
+                      {note.order.orderNumber}
+                    </p>
+                  )
                 ) : (
                   <p className="mt-0.5 font-mono font-semibold text-slate-900">—</p>
                 )}
@@ -638,23 +646,30 @@ export function DeliveryNoteDetailPage() {
                   />
                 </label>
                 <div className="flex flex-wrap justify-end gap-2">
-                  <Button
+                  <ConfirmButton
                     variant="destructive"
                     size="sm"
                     disabled={reviewRemarks.trim().length < 3 || review.isPending}
-                    onClick={() => void doReview('decline')}
+                    confirmTitle="Reject Delivery Rejection Request?"
+                    confirmMessage={`Are you sure you want to reject this request for ${note.deliveryNoteNumber}? All affected units will return to DISPATCH status for warehouse re-inspection.`}
+                    confirmText="Yes, Reject Request"
+                    confirmVariant="destructive"
+                    onConfirm={() => doReview('decline')}
                   >
                     <X className="mr-1.5 h-4 w-4" />
                     Reject Request (Return to Dispatch)
-                  </Button>
-                  <Button
+                  </ConfirmButton>
+                  <ConfirmButton
                     size="sm"
                     disabled={reviewRemarks.trim().length < 3 || review.isPending}
-                    onClick={() => void doReview('approve')}
+                    confirmTitle="Approve Delivery Rejection?"
+                    confirmMessage={`Confirm approval of ${returned} rejected unit(s) on ${note.deliveryNoteNumber}${delivered > 0 ? ` (${delivered} delivered unit(s) will remain delivered)` : ''}? Approved returns will be processed and queued for Step 2 replacement reservation.`}
+                    confirmText="Yes, Approve Rejection"
+                    onConfirm={() => doReview('approve')}
                   >
                     <Check className="mr-1.5 h-4 w-4" />
                     Approve Rejection
-                  </Button>
+                  </ConfirmButton>
                 </div>
               </>
             ) : (

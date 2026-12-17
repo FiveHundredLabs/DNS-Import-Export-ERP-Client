@@ -72,6 +72,8 @@ export const inventoryApi = {
     if (params.search?.trim()) query.set('search', params.search.trim());
     if (params.serialsOnly) query.set('serialsOnly', 'true');
     if (params.condition) query.set('condition', params.condition);
+    if (params.batchId) query.set('batchId', params.batchId);
+    if (params.sortBy) query.set('sortBy', params.sortBy);
     const qs = query.toString();
     const path = params.condition === 'DAMAGED'
       ? (productId ? `/inventory/products/${encodeURIComponent(productId)}/damaged-units` : '/inventory/damaged-unit-identifiers')
