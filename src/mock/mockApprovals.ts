@@ -180,7 +180,7 @@ export const MOCK_APPROVALS: ApprovalRequest[] = [
     description: 'Inbound warehouse receipt GRN-2025-005 (3 products, 378 received units) submitted for sign-off & landed bill costing.',
     initiatorId: 'usr-201',
     initiatorName: 'Amal Perera (Warehouse Officer)',
-    initiatorRole: 'WAREHOUSE',
+    initiatorRole: 'STOCK_KEEPER',
     currentApproverRole: 'STOCK_MANAGER',
     targetApproverRole: 'FINANCE_MANAGER',
     isSpecialScenario: false,

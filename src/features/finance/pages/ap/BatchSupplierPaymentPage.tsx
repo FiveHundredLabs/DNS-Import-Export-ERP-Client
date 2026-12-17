@@ -47,7 +47,7 @@ import { purchaseOrderService } from '../../../../services/PurchaseOrderService'
 import { PurchaseOrder } from '../../../../types/purchasing';
 import { JournalEntry } from '../../api/types';
 import { cashBookService } from '../../../../services/CashBookService';
-import { journalsApi, useCreateVoucher } from '../../../../api/finance';
+import { journalsApi, useCreateVoucher, useVoucherPage } from '../../../../api/finance';
 import {
   useCreateSupplierPayment,
   useAvailableAdvances,
@@ -253,7 +253,7 @@ export function BatchSupplierPaymentPage({
   // Executive Overview Stats (Synchronized across Finance Desks)
   const [allVendorBills, setAllVendorBills] = useState<VendorBill[]>([]);
   const [allAdvances, setAllAdvances] = useState<any[]>([]);
-  const [allVouchersList, setAllVouchersList] = useState<PaymentVoucher[]>([]);
+  const { data: recentVouchers } = useVoucherPage({ type: 'PAYMENT', limit: 100 });
 
   const refreshOverviewStats = () => {
     try {
@@ -261,8 +261,6 @@ export function BatchSupplierPaymentPage({
       setAllVendorBills(bills);
       const advs = apService.getSupplierAdvances() || [];
       setAllAdvances(advs);
-      const vchs = cashBookService.getPaymentVouchers() || [];
-      setAllVouchersList(vchs);
     } catch {
       // fallback
     }
@@ -278,7 +276,7 @@ export function BatchSupplierPaymentPage({
 
   const totalPendingPayables = useMemo(() => {
     return pendingBills.reduce((sum, b) => {
-      const balance = Math.max(0, (b.totalAmount || 0) - (b.paidAmount || 0));
+      const balance = Math.max(0, b.balanceDue);
       return sum + balance;
     }, 0);
   }, [pendingBills]);
@@ -290,7 +288,7 @@ export function BatchSupplierPaymentPage({
 
   const totalOverdueAmount = useMemo(() => {
     return overdueBills.reduce((sum, b) => {
-      const balance = Math.max(0, (b.totalAmount || 0) - (b.paidAmount || 0));
+      const balance = Math.max(0, b.balanceDue);
       return sum + balance;
     }, 0);
   }, [overdueBills]);
@@ -300,14 +298,11 @@ export function BatchSupplierPaymentPage({
   }, [allAdvances]);
 
   const totalDisbursed = useMemo(() => {
-    return allVouchersList
-      .filter((v) => v.status === 'APPROVED' || v.status === 'POSTED')
-      .reduce((sum, v) => sum + (v.amount || 0), 0);
-  }, [allVouchersList]);
-
-  const pendingVouchersCount = useMemo(() => {
-    return allVouchersList.filter((v) => v.status === 'PENDING_APPROVAL' || v.status === 'DRAFT').length;
-  }, [allVouchersList]);
+    return recentVouchers?.items
+      .filter((voucher) => voucher.journalEntry.status === 'POSTED')
+      .reduce((sum, voucher) => sum.plus(voucher.amount), new Decimal(0))
+      .toNumber();
+  }, [recentVouchers]);
 
   const selectedSupplier = useMemo(
     () => suppliers.find((s) => s.id === selectedSupplierId),
@@ -340,7 +335,7 @@ export function BatchSupplierPaymentPage({
       advanceNumber: adv.paymentNumber,
       supplierId: selectedSupplierId,
       supplierName: selectedSupplier?.name || 'Selected Supplier',
-      purchaseOrderId: adv.purchaseOrderId || undefined,
+      purchaseOrderId: adv.purchaseOrder?.id,
       purchaseOrderNumber: adv.purchaseOrder?.poNumber || undefined,
       paymentDate: adv.paymentDate,
       bankAccountId: bankAccountId || '',
@@ -1066,7 +1061,7 @@ export function BatchSupplierPaymentPage({
             <FileText className="h-3.5 w-3.5 text-slate-600" />
             <span>Vouchers Registry <span className="sr-only">(All Vouchers History)</span></span>
             <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-muted text-muted-foreground font-mono">
-              {allVouchersList.length}
+              {recentVouchers?.meta.total ?? '—'}
             </span>
           </button>
         </div>
@@ -1193,11 +1188,11 @@ export function BatchSupplierPaymentPage({
 
           <Card className="p-3.5 border-border bg-card shadow-2xs">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Disbursed (Total)</span>
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Disbursed (Latest 100)</span>
               <Wallet className="h-4 w-4 text-indigo-600" />
             </div>
             <div className="mt-1.5 text-lg font-bold font-mono text-foreground">
-              {formatCurrency(totalDisbursed)}
+              {totalDisbursed === undefined ? '—' : formatCurrency(totalDisbursed)}
             </div>
           </Card>
         </div>

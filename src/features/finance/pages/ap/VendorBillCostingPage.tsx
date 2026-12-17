@@ -64,7 +64,8 @@ interface ProductRowState {
   lineDiscount: number;
   currentSellingPrice: number;
   newSellingPrice: number;
-  minFloorPricePercentage?: number | string;
+  minFloorPricePercentage: number;
+  floorPercentageInput?: string;
   priceScope: 'BATCH_ONLY' | 'ALL_STOCK';
   historicalPurchasePrice?: number;
 }
@@ -412,7 +413,7 @@ export function VendorBillCostingPage() {
         const floorPct =
           backendFloor !== undefined
             ? Number(backendFloor)
-            : (item as any).minFloorPricePercentage ?? 0;
+            : Number((item as any).minFloorPricePercentage ?? 0);
         return {
           id: item.id || `line-${idx}`,
           grnProductId: grnItem?.id,
@@ -616,9 +617,7 @@ export function VendorBillCostingPage() {
       const profitMarkupPercent = trueLandedCost > 0 && selling > trueLandedCost
         ? Number((((selling - trueLandedCost) / trueLandedCost) * 100).toFixed(2))
         : 0;
-      const floorPct = r.minFloorPricePercentage !== undefined && r.minFloorPricePercentage !== ''
-        ? Number(r.minFloorPricePercentage)
-        : 0;
+      const floorPct = r.floorPercentageInput ? Number(r.floorPercentageInput) : r.minFloorPricePercentage;
       const computedFloorPrice = Number((trueLandedCost * (1 + floorPct / 100)).toFixed(2));
 
       return {
@@ -631,6 +630,7 @@ export function VendorBillCostingPage() {
         profitPerUnit,
         isFloorInvalid: Number.isNaN(floorPct) || floorPct < 0 || (selling > 0 && floorPct > profitMarkupPercent),
         profitMarkupPercent,
+        floorPct,
         computedFloorPrice,
       };
     });
@@ -851,13 +851,10 @@ export function VendorBillCostingPage() {
             selectedGRN.items.find((it) => it.productId === r.productId) ||
             selectedGRN.items[idx];
           const rawId = r.grnProductId || grnItem?.id || r.id;
-          const userFloor = r.minFloorPricePercentage !== undefined && r.minFloorPricePercentage !== ''
-            ? Number(r.minFloorPricePercentage)
-            : 0;
           return {
             grnProductId: rawId,
             sellingPrice: r.newSellingPrice,
-            minFloorPricePercentage: userFloor,
+            minFloorPricePercentage: r.floorPct,
             priceScope: r.priceScope,
           };
         });
@@ -2110,7 +2107,7 @@ export function VendorBillCostingPage() {
                             'px-3 py-2.5 text-right font-mono font-semibold',
                             row.profitPerUnit !== null && row.profitPerUnit < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground',
                           )}>
-                            {row.profitPerUnit === null ? 'â€”' : formatCurrency(row.profitPerUnit)}
+                            {row.profitPerUnit === null ? null : formatCurrency(row.profitPerUnit)}
                           </td>
                           <td className="px-3 py-2.5">
                             <Input
@@ -2121,15 +2118,14 @@ export function VendorBillCostingPage() {
                               min="0"
                               max={row.profitMarkupPercent}
                               step="0.01"
-                              placeholder="0.00"
-                              value={row.minFloorPricePercentage ?? ''}
-                              onChange={(e) => updateProductRow(idx, 'minFloorPricePercentage', e.target.value)}
+                              value={costingReadOnly ? row.floorPct : row.floorPercentageInput ?? ''}
+                              onChange={(e) => updateProductRow(idx, 'floorPercentageInput', e.target.value)}
                               disabled={costingReadOnly}
                               className={cn('h-8 min-w-20 text-right font-mono text-xs', row.isFloorInvalid && 'border-rose-500 text-rose-600')}
                             />
                           </td>
                           <td className="px-3 py-2.5 text-right font-mono text-muted-foreground">
-                            {formatCurrency(row.computedFloorPrice)}
+                            {costingReadOnly || row.floorPercentageInput ? formatCurrency(row.computedFloorPrice) : null}
                           </td>
                           <td className="px-4 py-2.5">
                             <Select

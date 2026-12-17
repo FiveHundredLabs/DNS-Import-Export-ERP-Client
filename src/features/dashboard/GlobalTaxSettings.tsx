@@ -162,7 +162,7 @@ export function GlobalTaxSettings() {
             confirmTitle="Reset Tax Settings to Statutory Defaults?"
             confirmMessage="This will restore the statutory default VAT rate of 18% and enable global tax enforcement across all new quotations and invoices."
             confirmLabel="Reset Defaults"
-            confirmVariant="warning"
+            confirmVariant="outline"
             onConfirm={handleResetToDefault}
             className="text-xs gap-1.5 h-8 text-slate-600 hover:text-slate-900"
             title="Reset to 18% statutory default"

@@ -6,6 +6,7 @@ import {
   CreateAccountDTO,
   CreateSupplierDTO,
   CreateJournalEntryDTO,
+  CreateJournalLineDTO,
   ProfitLossReport,
   BalanceSheetReport,
   TrialBalanceReport,

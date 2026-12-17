@@ -42,7 +42,7 @@ describe('Finance journal draft review', () => {
     vi.spyOn(journalsApi, 'list').mockResolvedValue([]);
   });
 
-  it('shows manual vouchers even when newer automated entries fill the first unfiltered page', async () => {
+  it('defaults to all origins and can find manual vouchers when automated entries fill the first page', async () => {
     const automated = Array.from({ length: 100 }, (_, index): JournalEntry => ({
       ...draft,
       id: `automated-${index}`,
@@ -58,6 +58,12 @@ describe('Finance journal draft review', () => {
 
     openJournal('/finance/journal/new');
 
+    expect(await screen.findByRole('button', { name: 'AUTO-0' })).toBeInTheDocument();
+    const origin = screen.getByRole('combobox', { name: 'Recent voucher origin' });
+    expect(origin).toHaveTextContent('All origins');
+    await waitFor(() => expect(origin).toBeEnabled());
+    fireEvent.click(origin);
+    fireEvent.click(screen.getByRole('option', { name: 'Manual' }));
     expect(await screen.findByRole('button', { name: draft.entryNumber })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'AUTO-0' })).not.toBeInTheDocument();
   });
@@ -87,5 +93,48 @@ describe('Finance journal draft review', () => {
 
     expect(await screen.findByDisplayValue(draft.description)).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Post Journal', exact: true })).not.toBeInTheDocument();
+  });
+
+  it('uses the server restriction to keep protected accounts out of new journal lines', async () => {
+    const account = {
+      id: 'protected', code: '5030', name: 'Warranty Expense', categoryId: 'expense-category',
+      normalBalance: 'DEBIT' as const, currency: 'LKR', isSystem: true, isActive: true,
+      description: null, createdAt: draft.createdAt, updatedAt: draft.updatedAt,
+    };
+    vi.mocked(coaApi.getAccounts).mockResolvedValue([
+      { ...account, id: 'general', code: '5020', name: 'General Expenses' },
+      { ...account, protectedPostingWorkflow: 'the warranty workflow' },
+    ]);
+    openJournal('/finance/journal/new');
+
+    const [accountPicker] = await screen.findAllByRole('combobox', { name: /Select GL Account/i });
+    fireEvent.keyDown(accountPicker, { key: 'Enter' });
+    expect(await screen.findByRole('option', { name: /5020.*General Expenses/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /5030.*Warranty Expense/ })).not.toBeInTheDocument();
+  });
+
+  it('opens the replacement draft returned by the atomic correction endpoint', async () => {
+    const original: JournalEntry = { ...draft, status: 'POSTED' };
+    const replacement: JournalEntry = { ...draft, id: 'replacement-1', description: 'Replacement draft' };
+    vi.spyOn(journalsApi, 'getById').mockImplementation(async (id) =>
+      id === replacement.id ? replacement : original,
+    );
+    const correct = vi.spyOn(journalsApi, 'correctAndReissue').mockResolvedValue({
+      original: { ...original, status: 'REVERSED' },
+      replacement,
+    });
+    const reverse = vi.spyOn(journalsApi, 'reverse');
+    const createDraft = vi.spyOn(journalsApi, 'createDraft');
+    openJournal();
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Correct & Reissue' }))[0]);
+    fireEvent.change(screen.getByTestId('reissue-reason-input'), { target: { value: 'Correct expense narration' } });
+    fireEvent.click(screen.getByTestId('confirm-reissue-button'));
+
+    expect(await screen.findByDisplayValue(replacement.description)).toBeInTheDocument();
+    expect(correct).toHaveBeenCalledTimes(1);
+    expect(correct).toHaveBeenCalledWith(original.id, { reversalReason: 'Correct expense narration' });
+    expect(reverse).not.toHaveBeenCalled();
+    expect(createDraft).not.toHaveBeenCalled();
   });
 });

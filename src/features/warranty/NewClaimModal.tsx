@@ -10,7 +10,7 @@ import {
   SelectValue,
 } from '../../components/ui/select';
 import { Alert, AlertDescription } from '../../components/ui/alert';
-import { WarrantyRecord } from '../../types/warranty';
+import type { WarrantyClaim, WarrantyRecord } from '../../types/warranty';
 import { warrantyService } from '../../services/WarrantyService';
 import { useAuth } from '../../hooks/useAuth';
 import { isWarrantyValid } from '../../rules/warrantyRules';

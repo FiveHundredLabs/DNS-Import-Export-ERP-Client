@@ -349,6 +349,8 @@ export class AuthService {
         email: this.currentUser?.email || `${role.toLowerCase()}@dnserp.com`,
         role,
         status: 'ACTIVE',
+        isActive: true,
+        phone: this.currentUser?.phone ?? '',
         createdAt: this.currentUser?.createdAt || '2026-01-01',
         updatedAt: '2026-01-01',
       };

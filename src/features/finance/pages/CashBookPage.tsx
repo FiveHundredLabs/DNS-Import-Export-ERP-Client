@@ -1,4 +1,4 @@
-import { isCashOrBankAccount } from '../cashBankAccounts';
+import { isBankAccount, isCashAccount } from '../cashBankAccounts';
 import { Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { exportDocument } from '../../../services/documentExport';
@@ -195,7 +195,14 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Colombo' }).format(new Date());
   const receiptCheque = type === 'RECEIPT' && method === 'CHEQUE';
   const liquidAccounts = (accounts.data ?? []).filter((account) =>
-    receiptCheque ? account.code === '1018' : isCashOrBankAccount(account),
+    receiptCheque ? account.code === '1018' :
+      !account.protectedPostingWorkflow && (method === 'CASH' ? isCashAccount(account) : isBankAccount(account)),
+  );
+
+  const offsetAccounts = (accounts.data ?? []).filter((account) =>
+    account.id !== liquidId && account.code !== '1018' &&
+    !account.protectedPostingWorkflow &&
+    (type !== 'RECEIPT' || account.code !== '1020'),
   );
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -208,7 +215,7 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
       invalid.focus();
       return;
     }
-    if (!liquidAccounts.some((account) => account.id === liquidId) || !offsetId || offsetId === liquidId) {
+    if (!liquidAccounts.some((account) => account.id === liquidId) || !offsetAccounts.some((account) => account.id === offsetId)) {
       setFormError('Choose two different ledger accounts.');
       return;
     }
@@ -254,7 +261,7 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
 
   const receipt = type === 'RECEIPT';
   const liquid = accounts.data?.find((account) => account.id === liquidId);
-  const offset = accounts.data?.find((account) => account.id === offsetId);
+  const offset = offsetAccounts.find((account) => account.id === offsetId);
   const journalLines = [
     { side: 'Debit', account: receipt ? liquid : offset },
     { side: 'Credit', account: receipt ? offset : liquid },
@@ -305,7 +312,7 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
             </label>
             <label className="grid gap-1 text-sm">Offset account
               <Select aria-label="Offset account" value={offsetId} placeholder="Choose offset account" disabled={accounts.isPending} onValueChange={setOffsetId}>
-                {accounts.data?.filter((account) => account.id !== liquidId && account.code !== '1018').map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}
+                {offsetAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}
               </Select>
             </label>
           </div>

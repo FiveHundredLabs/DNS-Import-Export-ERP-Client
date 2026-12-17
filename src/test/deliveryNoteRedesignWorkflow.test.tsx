@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeliveryNoteCreatePage } from '../features/inventory/delivery-notes/DeliveryNoteCreatePage';
+import * as apiClient from '../api/client';
 import { DeliveryNoteDetailPage } from '../features/inventory/delivery-notes/DeliveryNoteDetailPage';
 
 const mockNavigate = vi.fn();
@@ -90,7 +91,7 @@ describe('Delivery Note 5-Step Workflow & Replacement Reservation', () => {
     window.scrollTo = vi.fn();
   });
 
-  it('completes the 5-step Create Delivery Note workflow with barcode print step and scroll-to-top', async () => {
+  it('switches the reserved batch and completes the five-step Delivery Note workflow', async () => {
     mockUseAuth.mockReturnValue({ rawUser: { id: 'u1', role: 'STOCK_MANAGER' } });
     mockUseEligibleDispatchOrders.mockReturnValue({
       data: {
@@ -144,12 +145,21 @@ describe('Delivery Note 5-Step Workflow & Replacement Reservation', () => {
       isPlaceholderData: false,
       refetch: vi.fn(),
     });
+    mockGetOrderableBatches.mockResolvedValue({
+      batches: [{ id: 'batch-2', batchNumber: 'BAT-ALTERNATE', availableQuantity: 1 }],
+    });
+    const switchBatch = vi.spyOn(apiClient, 'apiPost').mockResolvedValue({
+      reservations: [
+        { stockBatchId: 'batch-1', quantity: 1, stockBatch: { batchNumber: 'BAT-20261204-001', status: 'ACTIVE' } },
+        { stockBatchId: 'batch-2', quantity: 1, stockBatch: { batchNumber: 'BAT-ALTERNATE', status: 'ACTIVE' } },
+      ],
+    });
     mockLookupMutateAsync.mockResolvedValue({
       id: 'unit-1',
       barcode: 'BC-0001',
       status: 'AVAILABLE',
       productId: 'prod-1',
-      stockBatchId: 'batch-1',
+      stockBatchId: 'batch-2',
       product: { id: 'prod-1', name: 'Test Bulb', sku: 'DNS-TB-001' },
     });
     mockPrintBarcodeStickers.mockResolvedValue(undefined);
@@ -167,6 +177,22 @@ describe('Delivery Note 5-Step Workflow & Replacement Reservation', () => {
     fireEvent.click(screen.getByText('ORD-20261215-00001'));
     fireEvent.click(screen.getByRole('button', { name: /Continue to Scan Units/i }));
     expect(window.scrollTo).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('Reserved batch short?'));
+    fireEvent.click(screen.getByRole('button', { name: /Switch Test Bulb/ }));
+    await screen.findByRole('option', { name: /BAT-ALTERNATE/ });
+    fireEvent.change(screen.getByRole('combobox', { name: 'New batch' }), { target: { value: 'batch-2' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Reason' }), { target: { value: 'Original batch short' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Switch batch$/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(switchBatch).toHaveBeenCalledWith('/delivery-notes/orders/order-1/lines/line-1/switch-batch', {
+      fromBatchId: 'batch-1',
+      toBatchId: 'batch-2',
+      expectedSourceQuantity: 2,
+      quantity: 1,
+      reason: 'Original batch short',
+    });
+    switchBatch.mockRestore();
 
     // Step 2: Scan unit
     fireEvent.change(screen.getByLabelText('Unit barcode'), { target: { value: 'BC-0001' } });

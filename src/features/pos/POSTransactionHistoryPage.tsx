@@ -1,19 +1,16 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { usePOS } from '../../hooks/usePOS';
+import { useQuery } from '@tanstack/react-query';
+import { listRegisterReceipts } from './financeRegisterReadModels';
 import { POSTransaction } from '../../types/pos';
 import { formatCurrency } from '../../utils/formatters';
 import { ThermalReceiptModal } from './ThermalReceiptModal';
 import {
   Receipt,
   Search,
-  RotateCcw,
   Printer,
-  Calendar,
-  Filter,
   CheckCircle,
   AlertCircle,
-  X,
   CreditCard,
   Building2,
   Banknote,
@@ -31,20 +28,16 @@ import {
 } from '../../components/ui/select';
 
 export function POSTransactionHistoryPage() {
-  const { transactions, loading, refund, refresh } = usePOS();
+  const { data: transactions = [], isLoading: loading, isError } = useQuery({
+    queryKey: ['finance-register', 'receipts'],
+    queryFn: listRegisterReceipts,
+  });
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'COMPLETED' | 'REFUNDED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | POSTransaction['status']>('ALL');
   const [methodFilter, setMethodFilter] = useState<string>('ALL');
 
   // Selected transaction for thermal receipt preview
   const [viewingTx, setViewingTx] = useState<POSTransaction | null>(null);
-
-  // Refund Modal state
-  const [refundingTx, setRefundingTx] = useState<POSTransaction | null>(null);
-  const [refundReason, setRefundReason] = useState('');
-  const [refundError, setRefundError] = useState<string | null>(null);
-  const [isProcessingRefund, setIsProcessingRefund] = useState(false);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   const filteredTransactions = transactions.filter((tx) => {
     if (statusFilter !== 'ALL' && tx.status !== statusFilter) return false;
@@ -63,31 +56,6 @@ export function POSTransactionHistoryPage() {
     }
     return true;
   });
-
-  const handleProcessRefund = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!refundingTx) return;
-
-    if (!refundReason.trim()) {
-      setRefundError('A valid reason is required for processing a refund.');
-      return;
-    }
-
-    try {
-      setIsProcessingRefund(true);
-      setRefundError(null);
-      await refund(refundingTx.id, refundReason.trim());
-      setActionSuccess(`Refund processed for receipt #${refundingTx.receiptNumber}. Stock returned to Showroom.`);
-      setRefundingTx(null);
-      setRefundReason('');
-      await refresh();
-      setTimeout(() => setActionSuccess(null), 4000);
-    } catch (err: any) {
-      setRefundError(err.message || 'Failed to process refund.');
-    } finally {
-      setIsProcessingRefund(false);
-    }
-  };
 
   const getMethodBadge = (method: string) => {
     switch (method) {
@@ -124,7 +92,7 @@ export function POSTransactionHistoryPage() {
             POS Showroom Transactions
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Audit trail of retail checkouts, receipts, and inventory return movements.
+            Read-only history for the latest 100 finance register receipts.
           </p>
         </div>
 
@@ -164,18 +132,6 @@ export function POSTransactionHistoryPage() {
         </div>
       </div>
 
-      {actionSuccess && (
-        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-800 font-semibold flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CheckCircle className="h-4 w-4 text-emerald-600" />
-            {actionSuccess}
-          </div>
-          <button onClick={() => setActionSuccess(null)}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
       {/* Filter & Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
         <div className="flex flex-1 items-center gap-3 min-w-[280px]">
@@ -194,7 +150,7 @@ export function POSTransactionHistoryPage() {
           {/* Status Filter */}
           <Select
             value={statusFilter}
-            onValueChange={(val) => setStatusFilter(val as any)}
+            onValueChange={(val) => setStatusFilter(val as typeof statusFilter)}
           >
             <SelectTrigger className="rounded-md border border-slate-300 bg-white px-3 h-9 text-xs font-semibold text-slate-700 min-w-32">
               <SelectValue placeholder="Status" />
@@ -203,6 +159,7 @@ export function POSTransactionHistoryPage() {
               <SelectItem value="ALL">All Statuses</SelectItem>
               <SelectItem value="COMPLETED">Completed</SelectItem>
               <SelectItem value="REFUNDED">Refunded</SelectItem>
+              <SelectItem value="VOIDED">Voided</SelectItem>
             </SelectContent>
           </Select>
 
@@ -242,7 +199,9 @@ export function POSTransactionHistoryPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-              {loading ? (
+              {isError ? (
+                <tr><td colSpan={9} className="py-8 text-center" role="alert">Could not load POS transactions.</td></tr>
+              ) : loading ? (
                 <tr>
                   <td colSpan={9} className="py-8 text-center text-slate-400">
                     Loading transactions...
@@ -285,7 +244,7 @@ export function POSTransactionHistoryPage() {
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-800">
-                          <AlertCircle className="h-3 w-3" /> Refunded
+                          <AlertCircle className="h-3 w-3" /> {tx.status === 'VOIDED' ? 'Voided' : 'Refunded'}
                         </span>
                       )}
                     </td>
@@ -300,21 +259,6 @@ export function POSTransactionHistoryPage() {
                           <Printer className="h-3 w-3 text-primary" />
                           Receipt
                         </Button>
-                        {tx.status === 'COMPLETED' && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setRefundingTx(tx);
-                              setRefundReason('');
-                              setRefundError(null);
-                            }}
-                            className="h-7 text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700 flex items-center gap-1"
-                          >
-                            <RotateCcw className="h-3 w-3" />
-                            Refund
-                          </Button>
-                        )}
                       </div>
                     </td>
                   </tr>
@@ -332,86 +276,6 @@ export function POSTransactionHistoryPage() {
         onClose={() => setViewingTx(null)}
       />
 
-      {/* Refund Confirmation Modal */}
-      {refundingTx && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl transition-all border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
-                  <RotateCcw className="h-5 w-5" />
-                </span>
-                <div>
-                  <h3 className="text-base font-semibold text-slate-900">Process Sale Refund</h3>
-                  <p className="text-xs text-slate-500 font-mono">
-                    Receipt: {refundingTx.receiptNumber}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setRefundingTx(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleProcessRefund} className="mt-4 space-y-4">
-              {refundError && (
-                <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 font-medium">
-                  {refundError}
-                </div>
-              )}
-
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 space-y-1">
-                <div className="font-semibold flex items-center gap-1">
-                  <AlertCircle className="h-3.5 w-3.5" /> Inventory Ledger Notice
-                </div>
-                <div>
-                  Refunding this sale will automatically create a <strong>SALES_RETURN</strong> movement and add {refundingTx.items.reduce((sum, i) => sum + i.quantity, 0)} units back to the <strong>SHOWROOM</strong> location stock balance.
-                </div>
-                <div className="font-semibold tabular-nums pt-1">
-                  Total Refund Amount: {formatCurrency(refundingTx.totalAmount)}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-slate-700 block mb-1">
-                  Refund Reason / Customer Justification <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="e.g. Customer returned sealed items due to incorrect voltage rating requirement."
-                  value={refundReason}
-                  onChange={(e) => setRefundReason(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-primary focus:ring-1 focus:ring-primary"
-                  required
-                  autoFocus
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setRefundingTx(null)}
-                  disabled={isProcessingRefund}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isProcessingRefund}
-                  className="bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1.5"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  {isProcessingRefund ? 'Processing...' : 'Confirm Refund & Return Stock'}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

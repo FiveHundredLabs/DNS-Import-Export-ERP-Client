@@ -206,6 +206,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   // =========================================================================
   const directorPurchasingItems: SidebarItem[] = [
     { id: 'purchasing-orders', name: 'Purchase Orders', path: '/purchasing/orders', icon: ShoppingCart, category: 'purchasing' },
+    { id: 'purchasing-approvals', name: 'PO Approvals', path: '/purchasing/approvals', icon: ShieldCheck, category: 'purchasing', allowedRoles: ['PURCHASING_MANAGER', 'MANAGER', 'DIRECTOR'] },
     { id: 'purchasing-payments', name: 'Supplier Payments (View Only)', path: '/purchasing/payments', icon: CreditCard, category: 'purchasing' },
     { id: 'purchasing-grn', name: 'Goods Received Notes (View Only)', path: '/purchasing/grn', icon: Boxes, category: 'purchasing' },
     { id: 'purchasing-returns', name: 'Supplier Returns & RMA', path: '/purchasing/returns', icon: RotateCcw, category: 'purchasing' },
@@ -291,7 +292,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'purchasing-dashboard', name: 'Purchasing Dashboard', path: '/purchasing', icon: LayoutGrid, category: 'purchasing', exact: true, excludedRoles: ['MANAGER', 'PURCHASING_OFFICER', 'PURCHASING_MANAGER'] },
     { id: 'purchasing-suppliers', name: 'Supplier Management', path: '/purchasing/suppliers', icon: Store, category: 'purchasing' },
     { id: 'purchasing-orders', name: 'Purchase Orders', path: '/purchasing/orders', icon: ShoppingCart, category: 'purchasing' },
-    { id: 'purchasing-approvals', name: 'PO Approvals', path: '/approvals', icon: ShieldCheck, category: 'purchasing', excludedRoles: ['PURCHASING_OFFICER', 'PURCHASING_MANAGER'] },
+    { id: 'purchasing-approvals', name: 'PO Approvals', path: '/purchasing/approvals', icon: ShieldCheck, category: 'purchasing', allowedRoles: ['PURCHASING_MANAGER', 'MANAGER', 'DIRECTOR'] },
     { id: 'purchasing-payments', name: 'Supplier Payments (View Only)', path: '/purchasing/payments', icon: CreditCard, category: 'purchasing' },
     { id: 'purchasing-grn', name: 'Goods Received Notes (View Only)', path: '/purchasing/grn', icon: Boxes, category: 'purchasing' },
     { id: 'purchasing-reports', name: 'Purchase Reports', path: '/purchasing/reports', icon: BarChart3, category: 'purchasing', excludedRoles: ['MANAGER', 'PURCHASING_OFFICER', 'PURCHASING_MANAGER'] },
@@ -553,7 +554,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   // Check if a sidebar item's route is currently active (respecting preserved returnTo context)
   const isItemActive = (item: SidebarItem) => {
-    if (item.path === '/finance/income' && ['/finance/receipts/new', '/finance/ar/allocate'].includes(effectivePath)) {
+    if (item.path === '/finance/income' && ['/finance/receipts/new', '/finance/ar/allocate', '/finance/ar/bad-debt-write-offs'].includes(effectivePath)) {
       return true;
     }
     if (item.path === '/finance/expense' && ['/finance/ap/payments/new', '/finance/ap/advances'].includes(effectivePath)) {

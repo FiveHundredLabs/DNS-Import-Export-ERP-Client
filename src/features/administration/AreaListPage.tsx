@@ -99,7 +99,7 @@ export function AreaListPage() {
 
   const areaManagers = useMemo(() => {
     return users.filter((u) => {
-      const code = (typeof u.role === 'object' && u.role ? u.role.code : u.role) || (u as any).roleCode;
+      const code = u.role;
       return code === 'AREA_MANAGER';
     });
   }, [users]);
@@ -145,7 +145,7 @@ export function AreaListPage() {
 
   const salesReps = useMemo(() => {
     return users.filter((u) => {
-      const code = (typeof u.role === 'object' && u.role ? u.role.code : u.role) || (u as any).roleCode;
+      const code = u.role;
       return code === 'SALES_REP';
     });
   }, [users]);

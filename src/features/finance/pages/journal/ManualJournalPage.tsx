@@ -20,6 +20,7 @@ import { DoubleEntryHoverBadge } from '../../components/DoubleEntryHoverBadge';
 import { Button } from '../../../../components/ui/button';
 import { ConfirmButton } from '../../../../components/ui/confirm-button';
 import { cn } from '../../../../utils/cn';
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../../../../components/ui/drawer';
 import { Input } from '../../../../components/ui/input';
 import { Select } from '../../../../components/ui/select';
 import { Badge } from '../../../../components/ui/badge';
@@ -47,7 +48,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   Send,
-  Sparkles,
   Lock,
   RotateCcw,
   Zap,
@@ -58,8 +58,6 @@ import {
   Clock,
   ShieldCheck,
   UserCheck,
-  ChevronRight,
-  ChevronLeft,
   FileText,
   Layers,
 } from 'lucide-react';
@@ -105,7 +103,8 @@ function getStoredTemplates(): JournalTemplate[] {
   try {
     const raw = localStorage.getItem(TEMPLATES_STORAGE_KEY);
     if (!raw) return [];
-    return JSON.parse(raw);
+    const templates = JSON.parse(raw);
+    return Array.isArray(templates) ? templates.filter((template) => template?.isCustom && Array.isArray(template.lines)) : [];
   } catch {
     return [];
   }
@@ -121,87 +120,25 @@ function saveStoredTemplates(templates: JournalTemplate[]): void {
 
 const TEMPLATES: JournalTemplate[] = [
   {
-    id: 'depreciation',
-    name: 'Monthly Depreciation',
+    id: 'operating-expense-payment',
+    name: 'Operating Expense Payment',
+    category: 'General Adjustments',
+    description: 'Record an operating expense paid directly from cash or bank.',
+    memo: 'Operating expense payment',
+    lines: [
+      { accountCode: '5020', accountName: 'Operating Expenses - General', description: 'Operating expense', isDebit: true },
+      { accountCode: '1010', accountName: 'Cash & Bank Balances', description: 'Cash or bank payment', isDebit: false },
+    ],
+  },
+  {
+    id: 'fixed-asset-payment',
+    name: 'Fixed Asset Purchase',
     category: 'Fixed Assets & Depreciation',
-    description: 'Fixed asset straight-line depreciation allocation',
-    memo: 'Monthly straight-line depreciation on plant and vehicles',
+    description: 'Record a fixed asset paid directly from cash or bank. Choose the asset account on the debit line.',
+    memo: 'Fixed asset purchase',
     lines: [
-      {
-        accountCode: '6010',
-        accountName: 'Depreciation Expense',
-        description: 'Monthly depreciation expense on capital assets',
-        isDebit: true,
-      },
-      {
-        accountCode: '1510',
-        accountName: 'Accumulated Depreciation / Fixed Assets',
-        description: 'Accumulated depreciation contra-asset reserve',
-        isDebit: false,
-      },
-    ],
-  },
-  {
-    id: 'utilities',
-    name: 'Office Utilities Accrual',
-    category: 'Accruals & Provisions',
-    description: 'Showroom electricity, water and telecoms accrual',
-    memo: 'Monthly utilities and telecoms accrual',
-    lines: [
-      {
-        accountCode: '6030',
-        accountName: 'Office Rent & Utilities',
-        description: 'Office electricity & internet bill',
-        isDebit: true,
-      },
-      {
-        accountCode: '2010',
-        accountName: 'Accounts Payable',
-        description: 'Accrued trade payable to CEB / SLT',
-        isDebit: false,
-      },
-    ],
-  },
-  {
-    id: 'payroll',
-    name: 'Payroll & Statutory Accrual',
-    category: 'Payroll & Statutory',
-    description: 'Staff salaries, EPF 12% and ETF 3% accruals',
-    memo: 'Monthly staff salaries and statutory contributions accrual',
-    lines: [
-      {
-        accountCode: '6010',
-        accountName: 'Commission / Staff Expense',
-        description: 'Staff monthly gross compensation',
-        isDebit: true,
-      },
-      {
-        accountCode: '2030',
-        accountName: 'Commission / Payroll Payable',
-        description: 'Net salaries and compensation payable',
-        isDebit: false,
-      },
-    ],
-  },
-  {
-    id: 'amortization',
-    name: 'Prepaid Expense Amortization',
-    category: 'Prepayments & Amortization',
-    description: 'Annual corporate insurance policy monthly amortization',
-    memo: 'Monthly amortization of prepaid insurance',
-    lines: [
-      {
-        accountCode: '6030',
-        accountName: 'Operating Expense (Insurance)',
-        description: 'Insurance expense portion for current month',
-        isDebit: true,
-      },
-      {
-        accountCode: '1010',
-        accountName: 'Bank Account (Prepaid Cash)',
-        description: 'Reduction of prepaid insurance asset',
-        isDebit: false,
-      },
+      { accountCode: '', accountName: 'Choose a fixed asset account', description: 'Fixed asset acquisition', isDebit: true },
+      { accountCode: '1010', accountName: 'Cash & Bank Balances', description: 'Cash or bank payment', isDebit: false },
     ],
   },
 ];
@@ -216,6 +153,7 @@ export function ManualJournalPage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { currentUser } = useAuth();
+  const [recentOrigin, setRecentOrigin] = useState<'ALL' | 'MANUAL'>('ALL');
   const { customers } = useCustomers({ status: 'ACTIVE', page: 1, pageSize: 100 });
   const {
     accounts,
@@ -226,9 +164,9 @@ export function ManualJournalPage() {
     voidJournalEntry,
     correctAndReissueJournalEntry,
     createReclassificationEntry,
-    fetchAccounts,
     fetchJournals,
-  } = useFinanceLedger('all', 'MANUAL');
+    loading: recentJournalsLoading,
+  } = useFinanceLedger('all', recentOrigin === 'MANUAL' ? recentOrigin : undefined, true);
 
   const journalIdParam = searchParams.get('id');
   const [loadedJournal, setLoadedJournal] = useState<JournalEntry | null>(null);
@@ -263,11 +201,10 @@ export function ManualJournalPage() {
   // Line items
   const [lines, setLines] = useState<ManualJournalLine[]>(DEFAULT_LINES);
 
-  // Sidebar Templates Collapsed state
-  const [isTemplatesOpen, setIsTemplatesOpen] = useState(true);
+  const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<JournalTemplate[]>(() => getStoredTemplates());
   const [templateSearch, setTemplateSearch] = useState('');
-  const [templateCategoryFilter, setTemplateCategoryFilter] = useState('ALL');
+  const [editingTemplateId, setEditingTemplateId] = useState<string>();
 
   // Create Template Dialog State
   const [isCreateTemplateOpen, setIsCreateTemplateOpen] = useState(false);
@@ -371,7 +308,7 @@ export function ManualJournalPage() {
 
   // Active accounts
   const activeAccounts = useMemo(() => {
-    return accounts.filter((a) => a.isActive !== false);
+    return accounts.filter((a) => a.isActive !== false && !a.protectedPostingWorkflow);
   }, [accounts]);
 
   const handleAddLine = () => {
@@ -487,162 +424,66 @@ export function ManualJournalPage() {
     }
   };
 
-  // One-Click Presets from the merged Finance Desk
-  const applyPreset = async (type: 'SUPPLIER_PAYMENT' | 'ASSET_PURCHASE' | 'OFFICE_OVERHEAD') => {
-    if (isAuditLocked) return;
-    let currentAccounts = accounts;
-    if (currentAccounts.length === 0) {
-      currentAccounts = await fetchAccounts();
-    }
-    const bankAcc = currentAccounts.find((a) => a.code === '1010');
-    const apAcc = currentAccounts.find((a) => a.code === '2010');
-    const assetAcc =
-      currentAccounts.find((a) => a.code === '1510') ||
-      currentAccounts.find((a) => a.accountSubClass === 'NON_CURRENT_ASSET');
-    const overheadAcc =
-      currentAccounts.find((a) => a.code === '6030') ||
-      currentAccounts.find((a) => a.accountSubClass === 'OPERATING_EXPENSE');
+  const accountByCode = useMemo(() => new Map(accounts.map((account) => [account.code, account])), [accounts]);
+  const filteredTemplates = [...TEMPLATES, ...customTemplates].filter((template) => {
+    const query = templateSearch.trim().toLowerCase();
+    return [template.name, template.description, template.category, ...template.lines.flatMap((line) =>
+      [line.accountCode, accountByCode.get(line.accountCode)?.name ?? line.accountName],
+    )].some((value) => value?.toLowerCase().includes(query));
+  });
 
-    if (!bankAcc) {
-      toast.error('Bank Account (1010) not found in Chart of Accounts');
-      return;
+  const templateIssue = (template: JournalTemplate) => {
+    if (template.lines.length < 2) return 'This template needs at least two lines.';
+    for (const line of template.lines) {
+      if (!line.accountCode && !template.isCustom) continue;
+      const account = accountByCode.get(line.accountCode);
+      if (!account || account.isActive === false) {
+        return accounts.length ? `Account ${line.accountCode} is missing or inactive.` : 'Chart of accounts unavailable.';
+      }
+      if (account.protectedPostingWorkflow) {
+        return `Account ${account.code} is protected. Use ${account.protectedPostingWorkflow}.`;
+      }
     }
-
-    if (type === 'SUPPLIER_PAYMENT') {
-      if (!apAcc) return;
-      const defaultSupplier = suppliers[0];
-      setMemo('Settlement of vendor trade payable invoice');
-      setReferenceNumber(`PAY-SUP-${Math.floor(100 + Math.random() * 900)}`);
-      setLines([
-        {
-          id: 'line-preset-1',
-          accountId: apAcc.id,
-          description: 'Reduce Accounts Payable for supplier bill',
-          debit: 250000,
-          credit: 0,
-          supplierId: defaultSupplier ? defaultSupplier.id : undefined,
-          supplierName: defaultSupplier ? defaultSupplier.name : undefined,
-        },
-        {
-          id: 'line-preset-2',
-          accountId: bankAcc.id,
-          description: 'Bank payment remittance transfer',
-          debit: 0,
-          credit: 250000,
-        },
-      ]);
-      toast.info('Applied preset: Pay Supplier Bill (Dr 2010 A/P / Cr 1010 Bank)');
-    } else if (type === 'ASSET_PURCHASE') {
-      if (!assetAcc) return;
-      setMemo('Purchase of capital equipment / delivery van asset');
-      setReferenceNumber(`CAPEX-${Math.floor(1000 + Math.random() * 9000)}`);
-      setLines([
-        {
-          id: 'line-preset-1',
-          accountId: assetAcc.id,
-          description: 'Capitalize office equipment / vehicle asset',
-          debit: 450000,
-          credit: 0,
-        },
-        {
-          id: 'line-preset-2',
-          accountId: bankAcc.id,
-          description: 'Bank transfer settlement for capital purchase',
-          debit: 0,
-          credit: 450000,
-        },
-      ]);
-      toast.info('Applied preset: Buy Company Asset (Dr 1510 Fixed Asset / Cr 1010 Bank)');
-    } else if (type === 'OFFICE_OVERHEAD') {
-      if (!overheadAcc) return;
-      setMemo('Monthly office lease, utilities, and general facility overhead');
-      setReferenceNumber(`EXP-RENT-${new Date().toISOString().slice(0, 7)}`);
-      setLines([
-        {
-          id: 'line-preset-1',
-          accountId: overheadAcc.id,
-          description: 'Monthly office rent & utility expenses',
-          debit: 120000,
-          credit: 0,
-        },
-        {
-          id: 'line-preset-2',
-          accountId: bankAcc.id,
-          description: 'Bank transfer payment for facility overhead',
-          debit: 0,
-          credit: 120000,
-        },
-      ]);
-      toast.info('Applied preset: Record Office Overhead (Dr 6030 Operating Expense / Cr 1010 Bank)');
-    }
+    return '';
   };
 
-  // Combine custom templates + system templates
-  const allTemplates = useMemo(() => {
-    return [...customTemplates, ...TEMPLATES];
-  }, [customTemplates]);
-
-  // Filter templates by search input and category chip
-  const filteredTemplates = useMemo(() => {
-    return allTemplates.filter((tmpl) => {
-      // Category filter
-      if (templateCategoryFilter !== 'ALL') {
-        if (templateCategoryFilter === 'CUSTOM' && !tmpl.isCustom) return false;
-        if (templateCategoryFilter !== 'CUSTOM' && tmpl.category !== templateCategoryFilter) return false;
-      }
-
-      // Search term filter
-      if (!templateSearch.trim()) return true;
-      const q = templateSearch.toLowerCase().trim();
-      const matchName = tmpl.name.toLowerCase().includes(q);
-      const matchDesc = tmpl.description.toLowerCase().includes(q);
-      const matchMemo = tmpl.memo.toLowerCase().includes(q);
-      const matchCat = tmpl.category?.toLowerCase().includes(q);
-      const matchLines = tmpl.lines.some(
-        (l) =>
-          l.accountCode.toLowerCase().includes(q) ||
-          l.accountName.toLowerCase().includes(q) ||
-          l.description.toLowerCase().includes(q)
-      );
-
-      return matchName || matchDesc || matchMemo || matchCat || matchLines;
-    });
-  }, [allTemplates, templateSearch, templateCategoryFilter]);
-
-  // Apply Template to Current Journal
-  const handleApplyTemplate = (tmpl: JournalTemplate) => {
-    if (isAuditLocked) return;
-    setMemo(tmpl.memo);
-    const newLines: ManualJournalLine[] = tmpl.lines.map((tl, idx) => {
-      const matched =
-        accounts.find((a) => a.code === tl.accountCode) ||
-        accounts.find((a) => a.name.toLowerCase().includes(tl.accountName.toLowerCase())) ||
-        accounts[idx] ||
-        accounts[0];
-
-      const isAp = matched?.code === '2010' || tl.accountCode === '2010';
-      const isAr = matched?.code === '1020' || tl.accountCode === '1020';
-
-      return {
-        id: `line-tmpl-${idx}-${Date.now()}`,
-        accountId: matched ? matched.id : '',
-        description: tl.description,
-        debit: 0,
-        credit: 0,
-        supplierId: isAp ? (tl.supplierId || (suppliers[0] ? suppliers[0].id : undefined)) : undefined,
-        supplierName: isAp ? (tl.supplierName || (suppliers[0] ? suppliers[0].name : undefined)) : undefined,
-        customerId: isAr ? (tl.customerId || (customers[0] ? customers[0].id : undefined)) : undefined,
-        customerName: isAr ? (tl.customerName || (customers[0] ? customers[0].name : undefined)) : undefined,
-      };
-    });
-
-    setLines(newLines);
-    toast.success(`Applied template: "${tmpl.name}". Enter line amounts to balance.`);
+  const handleApplyTemplate = (template: JournalTemplate) => {
+    if (isAuditLocked || templateIssue(template)) return;
+    setMemo(template.memo);
+    setLines(template.lines.map((line, index) => ({
+      id: `line-tmpl-${index}-${Date.now()}`,
+      accountId: accountByCode.get(line.accountCode)?.id ?? '',
+      description: line.description,
+      debit: 0,
+      credit: 0,
+      customerId: line.customerId,
+      customerName: line.customerName,
+      supplierId: line.supplierId,
+      supplierName: line.supplierName,
+    })));
+    setIsTemplatesOpen(false);
+    toast.success(`Applied ${template.name}. Enter the journal amounts.`);
   };
 
   // Open Create Template Modal
-  const handleOpenCreateTemplate = (fromCurrentVoucher = false) => {
-    if (fromCurrentVoucher) {
+  const handleOpenCreateTemplate = (fromCurrentVoucher = false, template?: JournalTemplate) => {
+    setIsTemplatesOpen(false);
+    setEditingTemplateId(template?.id);
+    if (template) {
+      setNewTemplateName(template.name);
+      setNewTemplateCategory(template.category || 'General Adjustments');
+      setNewTemplateDescription(template.description);
+      setNewTemplateMemo(template.memo);
+      setNewTemplateLines(template.lines.map((line, index) => {
+        const account = accountByCode.get(line.accountCode);
+        return {
+          id: `edit-template-${index}`,
+          accountId: account && activeAccounts.some(({ id }) => id === account.id) ? account.id : '',
+          description: line.description,
+          isDebit: line.isDebit,
+        };
+      }));
+    } else if (fromCurrentVoucher) {
       setNewTemplateName(memo ? `${memo} Template` : 'Custom Journal Template');
       setNewTemplateCategory('General Adjustments');
       setNewTemplateDescription(memo || 'Custom reusable journal entry voucher');
@@ -727,9 +568,10 @@ export function ManualJournalPage() {
       return;
     }
 
-    const missingAccount = newTemplateLines.some((l) => !l.accountId);
+    const missingAccount = newTemplateLines.some((line) =>
+      !activeAccounts.some((account) => account.id === line.accountId));
     if (missingAccount) {
-      toast.error('Please select a General Ledger account for all template lines.');
+      toast.error('Select an active manual journal account for every template line.');
       return;
     }
 
@@ -742,22 +584,16 @@ export function ManualJournalPage() {
 
     const templateLines: JournalTemplate['lines'] = newTemplateLines.map((l) => {
       const acc = accounts.find((a) => a.id === l.accountId);
-      const isAp = acc?.code === '2010';
-      const isAr = acc?.code === '1020';
       return {
-        accountCode: acc?.code || '0000',
-        accountName: acc?.name || 'General Ledger Account',
+        accountCode: acc!.code,
+        accountName: acc!.name,
         description: l.description || (l.isDebit ? 'Debit allocation' : 'Credit allocation'),
         isDebit: l.isDebit,
-        supplierId: isAp && suppliers[0] ? suppliers[0].id : undefined,
-        supplierName: isAp && suppliers[0] ? suppliers[0].name : undefined,
-        customerId: isAr && customers[0] ? customers[0].id : undefined,
-        customerName: isAr && customers[0] ? customers[0].name : undefined,
       };
     });
 
     const newTemplate: JournalTemplate = {
-      id: `tmpl-custom-${Date.now()}`,
+      id: editingTemplateId ?? `tmpl-custom-${Date.now()}`,
       name: trimmedName,
       category: newTemplateCategory,
       description: newTemplateDescription.trim() || trimmedName,
@@ -767,11 +603,14 @@ export function ManualJournalPage() {
       createdAt: new Date().toISOString(),
     };
 
-    const updated = [newTemplate, ...customTemplates];
+    const updated = editingTemplateId
+      ? customTemplates.map((template) => template.id === editingTemplateId ? newTemplate : template)
+      : [newTemplate, ...customTemplates];
     setCustomTemplates(updated);
     saveStoredTemplates(updated);
     setIsCreateTemplateOpen(false);
-    toast.success(`Journal template "${trimmedName}" created successfully!`);
+    if (editingTemplateId) setIsTemplatesOpen(true);
+    toast.success(`Journal template "${trimmedName}" saved.`);
   };
 
   const handleDeleteTemplate = (id: string, name: string) => {
@@ -805,18 +644,11 @@ export function ManualJournalPage() {
     return difference === 0;
   }, [totalDebit, totalCredit, difference]);
 
-  // Sub-ledger Control Account Rule: Check if 1020 or 2010 lines are missing customer/supplier tags
-  const missingTagLines = useMemo(() => {
-    return lines.filter((l) => {
-      const acc = accounts.find((a) => a.id === l.accountId);
-      if (!acc) return false;
-      if (acc.code === '1020' && !l.customerId && !l.customerName) return true;
-      if (acc.code === '2010' && !l.supplierId && !l.supplierName) return true;
-      return false;
-    });
-  }, [lines, accounts]);
-
-  const hasMissingEntityTags = missingTagLines.length > 0;
+  const protectedLines = lines.flatMap((line) => {
+    const account = accounts.find(({ id }) => id === line.accountId);
+    return account?.protectedPostingWorkflow ? [account] : [];
+  });
+  const hasProtectedLines = protectedLines.length > 0;
 
   // Form validity
   const isFormValid = useMemo(() => {
@@ -826,9 +658,9 @@ export function ManualJournalPage() {
       Boolean(accountId) && ((debit > 0 && credit === 0) || (credit > 0 && debit === 0)),
     );
     if (!validLines) return false;
-    if (hasMissingEntityTags) return false;
+    if (hasProtectedLines) return false;
     return isBalanced;
-  }, [journalDate, memo, lines, isBalanced, hasMissingEntityTags]);
+  }, [journalDate, memo, lines, isBalanced, hasProtectedLines]);
 
   // Maker-Checker Submission: Post directly (Manager) or Save Draft / Submit for Approval (Clerk)
   const handleSaveEntry = async (status: JournalEntryStatus = 'POSTED') => {
@@ -959,7 +791,7 @@ export function ManualJournalPage() {
   // Reclassification Handlers
   const handleOpenReclassify = (index: number) => {
     const line = lines[index];
-    if (!line || !line.accountId) return;
+    if (!line || !activeAccounts.some(({ id }) => id === line.accountId)) return;
     setReclassifyLineIndex(index);
     const lineAmt = line.debit > 0 ? line.debit : line.credit;
     setReclassifyAmount(lineAmt);
@@ -972,11 +804,12 @@ export function ManualJournalPage() {
 
   const reclassificationLine = reclassifyLineIndex === null ? undefined : lines[reclassifyLineIndex];
   const validReclassificationAmount = typeof reclassifyAmount === 'number' && reclassifyAmount > 0
-    && Boolean(reclassificationLine && reclassifyAmount <= Math.max(reclassificationLine.debit, reclassificationLine.credit));
+    && Boolean(reclassificationLine && activeAccounts.some(({ id }) => id === reclassificationLine.accountId) &&
+      reclassifyAmount <= Math.max(reclassificationLine.debit, reclassificationLine.credit));
 
   const handlePostReclassification = async () => {
     if (!loadedJournal || reclassifyLineIndex === null || !validReclassificationAmount) return;
-    if (!reclassifyTargetAccountId) {
+    if (!activeAccounts.some(({ id }) => id === reclassifyTargetAccountId)) {
       toast.error('Please select a target account to reclassify to.');
       return;
     }
@@ -1087,109 +920,26 @@ export function ManualJournalPage() {
             )}
           </div>
         }
-        actions={
-          !isAuditLocked ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => handleOpenCreateTemplate(true)}
-                className="text-xs gap-1.5 border-border bg-white hover:bg-slate-50 text-slate-700 shadow-2xs h-8"
-                title="Save currently configured lines as a template"
-              >
-                <BookmarkPlus className="h-3.5 w-3.5 text-primary" />
-                <span>Save as Template</span>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => handleOpenCreateTemplate(false)}
-                className="text-xs gap-1.5 border-border bg-white hover:bg-slate-50 text-slate-700 shadow-2xs h-8"
-              >
-                <Plus className="h-3.5 w-3.5 text-primary" />
-                <span>New Template</span>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setIsTemplatesOpen(!isTemplatesOpen)}
-                className="text-xs gap-1.5 shadow-2xs h-8"
-              >
-                <Bookmark className="h-3.5 w-3.5 text-primary" />
-                <span>{isTemplatesOpen ? 'Hide Templates' : 'Templates Library'}</span>
-              </Button>
-            </div>
-          ) : undefined
-        }
+        actions={!isAuditLocked && !isPendingApproval && (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="gap-2"
+              onClick={() => handleOpenCreateTemplate(true)}
+              disabled={lines.filter((line) => activeAccounts.some((account) => account.id === line.accountId)).length < 2}
+            >
+              <BookmarkPlus className="size-4 text-primary" aria-hidden /> Save as Template
+            </Button>
+            <Button type="button" variant="outline" onClick={() => handleOpenCreateTemplate()} className="gap-2">
+              <Plus className="size-4 text-primary" aria-hidden /> New Template
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setIsTemplatesOpen(true)} className="gap-2">
+              <Bookmark className="size-4 text-primary" aria-hidden /> Journal Templates
+            </Button>
+          </>
+        )}
       />
-
-      {/* Quick Journal Presets Bar (Merged from The Finance Desk) */}
-      {!isAuditLocked && (
-        <Card className="p-3 bg-gradient-to-r from-primary-light/60 via-white to-slate-50 border-slate-200 shadow-2xs">
-          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Zap className="h-4 w-4 text-primary shrink-0" />
-              <span className="text-xs font-bold text-slate-800">Quick Journal Presets:</span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-              <button
-                type="button"
-                onClick={() => applyPreset('SUPPLIER_PAYMENT')}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs hover:border-primary-border hover:bg-primary-light/60 hover:text-primary-text transition-colors"
-                title="Dr Accounts Payable (2010) with Supplier | Cr Bank Account (1010)"
-              >
-                <Receipt className="h-3.5 w-3.5 text-primary" />
-                <span>Pay Supplier Bill</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => applyPreset('ASSET_PURCHASE')}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs hover:border-emerald-300 hover:bg-emerald-50/60 hover:text-emerald-700 transition-colors"
-                title="Dr Capital Asset (1510) | Cr Bank Account (1010)"
-              >
-                <Building2 className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Buy Company Asset</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => applyPreset('OFFICE_OVERHEAD')}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs hover:border-amber-300 hover:bg-amber-50/60 hover:text-amber-700 transition-colors"
-                title="Dr Operating Expense (6030) | Cr Bank Account (1010)"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-                <span>Record Office Overhead</span>
-              </button>
-
-              {/* Quick Template Dropdown Selector */}
-              <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200">
-                <Bookmark className="h-3.5 w-3.5 text-primary shrink-0" />
-                <Select
-                  aria-label="Quick Select Template"
-                  value=""
-                  onChange={(e) => {
-                    const tmpl = allTemplates.find((t) => t.id === e.target.value);
-                    if (tmpl) handleApplyTemplate(tmpl);
-                  }}
-                  className="flex h-8 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 shadow-2xs hover:border-primary-border focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-                >
-                  <option value="">Apply Template ({allTemplates.length})...</option>
-                  {allTemplates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} {t.isCustom ? '(Custom)' : ''}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            </div>
-          </div>
-        </Card>
-      )}
 
       {/* Correction Lineage Banners */}
       {loadedJournal?.correctionOf && (
@@ -1255,7 +1005,7 @@ export function ManualJournalPage() {
                 Posted financial transactions are permanently locked against direct editing to safeguard the general ledger audit trail.
                 {isPeriodClosedForLoadedJournal ? (
                   <strong className="text-rose-600 block mt-0.5">
-                    ⛔ Financial Period Closed: Cannot void past transactions in this closed period.
+                    The original period is closed. Corrections use the current open period.
                   </strong>
                 ) : (
                   loadedJournal?.status === 'POSTED' && ' Authorized personnel may void/reverse or re-correct this entry.'
@@ -1266,17 +1016,19 @@ export function ManualJournalPage() {
           {loadedJournal?.status === 'POSTED' && isAuthorizedForVoid && (
             <div className="flex items-center gap-2 shrink-0">
               {/* Correct & Reissue Button */}
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => setReissueDialogOpen(true)}
-                disabled={submitting || isPeriodClosedForLoadedJournal}
-                className="gap-1.5 text-xs bg-amber-600 hover:bg-amber-700 text-white font-semibold shadow-xs cursor-pointer"
-                title="Void original entry and create an editable replacement draft voucher pre-populated with all lines"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Correct & Reissue</span>
-              </Button>
+              {loadedJournal.source === 'MANUAL' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setReissueDialogOpen(true)}
+                  disabled={submitting}
+                  className="gap-1.5 text-xs bg-amber-600 hover:bg-amber-700 text-white font-semibold shadow-xs cursor-pointer"
+                  title="Void original entry and create an editable replacement draft voucher pre-populated with all lines"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Correct & Reissue</span>
+                </Button>
+              )}
 
               <ConfirmButton
                 variant="destructive"
@@ -1336,24 +1088,23 @@ export function ManualJournalPage() {
         </div>
       )}
 
-      {/* Sub-Ledger Control Tag Warning */}
-      {hasMissingEntityTags && (
+      {/* Protected account warning */}
+      {hasProtectedLines && (
         <div className="rounded-lg bg-rose-50 border border-rose-200 p-3.5 text-rose-800 flex items-center gap-2.5 animate-in fade-in-50">
           <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0" />
           <div className="text-xs">
             <span className="font-bold block uppercase tracking-wider">
-              Sub-Ledger Entity Tagging Required
+              Protected journal accounts
             </span>
             <span>
-              Lines posting to <span className="font-mono font-bold">1020 Accounts Receivable</span> must be tagged with a valid Customer ID, and lines posting to <span className="font-mono font-bold">2010 Accounts Payable</span> must be tagged with a valid Supplier ID.
+              Use the source workflow for protected accounts. {protectedLines.map((account) =>
+                `${account.code} · ${account.protectedPostingWorkflow}`).join(', ')}
             </span>
           </div>
         </div>
       )}
 
-      <div className="finance-journal-layout flex flex-col gap-5 items-start">
-        {/* Main Journal Form */}
-        <div className="finance-journal-entry min-w-0 flex-1 w-full space-y-6">
+        <div className="min-w-0 w-full space-y-6">
           {/* Header Inputs: Journal Date, Reference Number, Memo/Description */}
           <Card className="p-5 border-slate-200 shadow-xs bg-white space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1468,8 +1219,8 @@ export function ManualJournalPage() {
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {lines.map((line, idx) => {
                     const matchedAccount = accounts.find((a) => a.id === line.accountId);
-                    const isArLine = matchedAccount?.code === '1020';
-                    const isApLine = matchedAccount?.code === '2010';
+                    const isArLine = matchedAccount?.code === '1020' && !matchedAccount.protectedPostingWorkflow;
+                    const isApLine = matchedAccount?.code === '2010' && !matchedAccount.protectedPostingWorkflow;
 
                     return (
                       <tr
@@ -1487,12 +1238,16 @@ export function ManualJournalPage() {
                         {/* Account + Inline Subledger Tagging Chip */}
                         <td className="py-2 px-3 align-top">
                           <Select
+                            aria-label="Select GL Account"
                             value={line.accountId}
                             onChange={(e) => handleUpdateLine(line.id, 'accountId', e.target.value)}
                             disabled={isAuditLocked}
                             className="h-8 text-xs w-full bg-white border-slate-200"
                           >
                             <option value="">Select GL Account...</option>
+                            {matchedAccount?.protectedPostingWorkflow && (
+                              <option value={matchedAccount.id} disabled>{matchedAccount.code} - {matchedAccount.name}</option>
+                            )}
                             {activeAccounts.map((a) => (
                               <option key={a.id} value={a.id}>
                                 {a.code} - {a.name} ({a.accountClass})
@@ -1734,16 +1489,18 @@ export function ManualJournalPage() {
                 {isAuditLocked ? (
                   loadedJournal?.status === 'POSTED' && isAuthorizedForVoid ? (
                     <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        onClick={() => setReissueDialogOpen(true)}
-                        disabled={submitting || isPeriodClosedForLoadedJournal}
-                        className="font-semibold gap-1.5 shadow-xs bg-amber-600 hover:bg-amber-700 text-white cursor-pointer h-9 text-xs"
-                        title="Void original and create a replacement draft voucher pre-populated with all lines"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        <span>Correct & Reissue</span>
-                      </Button>
+                      {loadedJournal.source === 'MANUAL' && (
+                        <Button
+                          type="button"
+                          onClick={() => setReissueDialogOpen(true)}
+                          disabled={submitting}
+                          className="font-semibold gap-1.5 shadow-xs bg-amber-600 hover:bg-amber-700 text-white cursor-pointer h-9 text-xs"
+                          title="Void original and create a replacement draft voucher pre-populated with all lines"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>Correct & Reissue</span>
+                        </Button>
+                      )}
 
                       <ConfirmButton
                         variant="destructive"
@@ -1847,266 +1604,90 @@ export function ManualJournalPage() {
           </Card>
         </div>
 
-        {/* Collapsible Sidebar: Templates Library / Slim Icon Rail */}
-        {!isTemplatesOpen ? (
-          <aside className="hidden lg:flex flex-col items-center py-4 px-2 w-14 bg-white border border-slate-200 rounded-xl space-y-3 shrink-0 shadow-2xs self-start sticky top-4">
-            <button
-              type="button"
-              onClick={() => setIsTemplatesOpen(true)}
-              className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 hover:text-primary hover:border-primary-border hover:bg-primary-light transition-all shadow-2xs group relative"
-              title="Expand Templates Library (Slide-over)"
-              aria-label="Expand Templates Library"
-            >
-              <Bookmark className="h-4 w-4 text-primary" />
-              <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-white font-mono">
-                {allTemplates.length}
-              </span>
-            </button>
-            <div className="w-8 h-px bg-slate-200" />
-            <button
-              type="button"
-              onClick={() => {
-                setIsTemplatesOpen(true);
-                handleOpenCreateTemplate(false);
-              }}
-              className="p-2 rounded-lg bg-white border border-dashed border-slate-300 text-slate-500 hover:text-primary hover:border-primary-border transition-all shadow-2xs"
-              title="Create New Template"
-              aria-label="Create New Template"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsTemplatesOpen(true)}
-              className="mt-6 flex flex-col items-center gap-2 cursor-pointer group text-slate-400 hover:text-primary"
-            >
-              <ChevronLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
-              <span className="text-[10px] font-mono font-bold tracking-widest text-slate-400 group-hover:text-primary [writing-mode:vertical-rl] rotate-180 uppercase">
-                Templates ({allTemplates.length})
-              </span>
-            </button>
-          </aside>
-        ) : (
-          <div className="finance-journal-library w-full min-w-0 space-y-3 shrink-0">
-            <Card className="p-4 border-slate-200 bg-slate-50/90 shadow-xs space-y-3">
-              {/* Header with Title and "New Template" */}
-              <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <Bookmark className="h-4 w-4 text-primary" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    Templates Library
-                  </span>
-                  <Badge variant="outline" className="text-[10px] bg-white text-slate-600 border-slate-200 font-mono">
-                    {allTemplates.length}
-                  </Badge>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleOpenCreateTemplate(false)}
-                    className="h-7 px-2 text-[11px] font-semibold gap-1 text-primary border-primary-border bg-white hover:bg-primary-light/50"
-                  >
-                    <Plus className="h-3 w-3" />
-                    New
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setIsTemplatesOpen(false)}
-                    className="h-7 w-7 p-0 text-slate-400 hover:text-slate-600"
-                    title="Collapse to icon rail"
-                    aria-label="Collapse to icon rail"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-
-              {/* SEARCH BAR */}
-              <div className="relative">
-                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
-                <Input
-                  type="text"
-                  placeholder="Search templates (e.g. Payroll, 6010, Rent)..."
-                  value={templateSearch}
-                  onChange={(e) => setTemplateSearch(e.target.value)}
-                  className="pl-8 pr-7 h-8 text-xs bg-white border-slate-200 focus:border-primary shadow-2xs"
-                  data-testid="template-search-input"
-                />
-                {templateSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setTemplateSearch('')}
-                    className="absolute right-2 top-2 text-slate-400 hover:text-slate-600"
-                    aria-label="Clear template search"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-
-              {/* Category filter pills */}
-              <div className="flex items-center gap-1 overflow-x-auto pb-1 text-[11px] no-scrollbar">
-                {[
-                  { key: 'ALL', label: 'All' },
-                  { key: 'CUSTOM', label: 'Custom' },
-                  { key: 'Accruals & Provisions', label: 'Accruals' },
-                  { key: 'Payroll & Statutory', label: 'Payroll' },
-                  { key: 'Fixed Assets & Depreciation', label: 'Assets' },
-                ].map((pill) => (
-                  <button
-                    key={pill.key}
-                    type="button"
-                    onClick={() => setTemplateCategoryFilter(pill.key)}
-                    className={cn(
-                      'px-2 py-0.5 rounded-full font-medium whitespace-nowrap transition-colors text-[10.5px]',
-                      templateCategoryFilter === pill.key
-                        ? 'bg-primary text-white shadow-2xs font-semibold'
-                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                    )}
-                  >
-                    {pill.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Search results summary when searching */}
-              {templateSearch && (
-                <div className="text-[11px] text-slate-500 flex items-center justify-between px-0.5">
-                  <span>Found {filteredTemplates.length} matching template(s)</span>
-                  <button
-                    type="button"
-                    onClick={() => setTemplateSearch('')}
-                    className="text-primary hover:underline text-[11px]"
-                  >
-                    Reset
-                  </button>
-                </div>
-              )}
-
-              {/* Templates List */}
-              <div data-testid="sidebar-templates-list" className="space-y-2 max-h-[520px] overflow-y-auto pr-0.5">
-                {filteredTemplates.length === 0 ? (
-                  <div className="p-4 text-center rounded-lg border border-dashed border-slate-300 bg-white space-y-2">
-                    <Bookmark className="h-6 w-6 text-slate-300 mx-auto" />
-                    <FinanceEmptyState title="No matching templates" compact>Try another template name.</FinanceEmptyState>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setNewTemplateName(templateSearch);
-                        setTemplateSearch('');
-                        setIsCreateTemplateOpen(true);
-                      }}
-                      className="h-7 text-xs gap-1 border-primary-border text-primary bg-primary-light/40 hover:bg-primary-light"
-                    >
-                      <Plus className="h-3 w-3" />
-                      Create "{templateSearch}"
-                    </Button>
-                  </div>
-                ) : (
-                  filteredTemplates.map((tmpl) => (
-                    <div
-                      key={tmpl.id}
-                      className="p-3 rounded-lg border border-slate-200 bg-white hover:border-primary-border hover:bg-primary-light/20 transition-all space-y-2 shadow-2xs group relative"
-                    >
-                      <div className="flex items-start justify-between gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleApplyTemplate(tmpl)}
-                          className="text-left flex-1 group"
-                        >
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-bold text-xs text-slate-900 group-hover:text-primary transition-colors">
-                              {tmpl.name}
-                            </span>
-                            {tmpl.isCustom ? (
-                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                Custom
-                              </span>
-                            ) : (
-                              <span className="text-[9px] font-medium px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">
-                                System
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-slate-500 leading-snug mt-1">
-                            {tmpl.description}
-                          </p>
-                        </button>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          {tmpl.isCustom && (
-                            <ConfirmButton
-                              variant="ghost"
-                              size="sm"
-                              confirmTitle="Delete Journal Template?"
-                              confirmMessage={`Are you sure you want to delete template "${tmpl.name}"?`}
-                              confirmLabel="Delete Template"
-                              dialogVariant="destructive"
-                              onConfirm={() => handleDeleteTemplate(tmpl.id, tmpl.name)}
-                              className="h-7 w-7 p-0 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors cursor-pointer"
-                              title="Delete template"
-                              aria-label={`Delete ${tmpl.name}`}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </ConfirmButton>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleApplyTemplate(tmpl)}
-                            className="p-1 text-primary hover:text-primary-dark"
-                            title="Apply template"
-                            aria-label={`Apply ${tmpl.name}`}
-                          >
-                            <Sparkles className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Line items badge breakdown */}
-                      <div
-                        onClick={() => handleApplyTemplate(tmpl)}
-                        className="cursor-pointer pt-1.5 border-t border-slate-100 flex flex-wrap gap-1 items-center"
-                      >
-                        {tmpl.lines.map((l, i) => (
-                          <span
-                            key={i}
-                            className={cn(
-                              'text-[9.5px] font-mono px-1.5 py-0.5 rounded',
-                              l.isDebit
-                                ? 'bg-blue-50 text-blue-700 border border-blue-100'
-                                : 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-                            )}
-                          >
-                            {l.isDebit ? 'Dr' : 'Cr'} {l.accountCode} {l.accountName}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </Card>
+      <Drawer open={isTemplatesOpen && !isAuditLocked && !isPendingApproval} onOpenChange={setIsTemplatesOpen} width="sm">
+        <DrawerHeader>
+          <DrawerTitle>Journal Templates</DrawerTitle>
+          <DrawerDescription>Apply accounts and descriptions to the journal, then enter the amounts.</DrawerDescription>
+        </DrawerHeader>
+        <DrawerContent className="!space-y-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" aria-hidden />
+            <Input aria-label="Search journal templates" placeholder="Search by template or account" className="pl-9 pr-9"
+              value={templateSearch} onChange={(event) => setTemplateSearch(event.target.value)} autoFocus />
+            {templateSearch && (
+              <button type="button" aria-label="Clear template search" className="absolute right-2 top-2 rounded p-0.5 text-slate-600 hover:bg-slate-100"
+                onClick={() => setTemplateSearch('')}>
+                <X className="size-4" aria-hidden />
+              </button>
+            )}
           </div>
-        )}
-      </div>
+          {filteredTemplates.length === 0 ? <FinanceEmptyState title="No matching templates" compact /> : (
+            <ul className="space-y-3">
+              {filteredTemplates.map((template) => {
+                const issue = templateIssue(template);
+                return (
+                  <li key={template.id} className="rounded-lg border p-3.5">
+                    <h3 className="text-sm font-semibold text-slate-900">{template.name}</h3>
+                    <p className="mt-1 text-xs text-slate-600">{template.description}</p>
+                    <ul className="my-2 space-y-1 text-xs text-slate-700">
+                      {template.lines.map((line, index) => (
+                        <li key={index}>
+                          <span className={line.isDebit ? 'font-semibold text-primary' : 'font-semibold text-emerald-700'}>
+                            {line.isDebit ? 'Dr' : 'Cr'}
+                          </span>{' '}
+                          {[line.accountCode, accountByCode.get(line.accountCode)?.name ?? line.accountName].filter(Boolean).join(' · ')}
+                        </li>
+                      ))}
+                    </ul>
+                    {issue && <p className="my-2 rounded bg-amber-50 px-2 py-1.5 text-xs text-amber-900">{issue}</p>}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button type="button" variant="outline" size="sm" disabled={Boolean(issue)}
+                        aria-label={`Apply ${template.name}`} onClick={() => handleApplyTemplate(template)}>Apply</Button>
+                      {template.isCustom && (
+                        <>
+                          <Button type="button" variant="ghost" size="sm" aria-label={`Edit ${template.name}`}
+                            onClick={() => handleOpenCreateTemplate(false, template)}>Edit</Button>
+                          <ConfirmButton variant="ghost" size="sm" className="ml-auto text-slate-500 hover:text-rose-700"
+                            confirmTitle="Delete Journal Template?"
+                            confirmMessage={`Are you sure you want to delete template "${template.name}"?`}
+                            confirmLabel="Delete Template" dialogVariant="destructive"
+                            onConfirm={() => handleDeleteTemplate(template.id, template.name)} aria-label={`Delete ${template.name}`}>
+                            <Trash2 className="size-4" aria-hidden />
+                          </ConfirmButton>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </DrawerContent>
+      </Drawer>
 
       {/* Maker-Checker & General Journal Vouchers Queue */}
       <div className="space-y-3 pt-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-primary" />
             <h2 className="text-base font-bold text-slate-900">
-              Recent Manual Journal Vouchers
+              Recent Journal Vouchers
             </h2>
           </div>
-          <FinanceLink variant="outline" fromLabel="Journal Entry Voucher" to="/finance/reports/monthly-audit">Open Monthly Journal Audit</FinanceLink>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              aria-label="Recent voucher origin"
+              className="w-36"
+              searchable={false}
+              disabled={recentJournalsLoading}
+              value={recentOrigin}
+              onChange={(event) => setRecentOrigin(event.target.value === 'MANUAL' ? 'MANUAL' : 'ALL')}
+            >
+              <option value="ALL">All origins</option>
+              <option value="MANUAL">Manual</option>
+            </Select>
+            <FinanceLink variant="outline" fromLabel="Journal Entry Voucher" to="/finance/reports/monthly-audit">Open Monthly Journal Audit</FinanceLink>
+          </div>
         </div>
 
         <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
@@ -2117,6 +1698,7 @@ export function ManualJournalPage() {
                   <th className="px-4 py-3">Voucher #</th>
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3">Description & Reference</th>
+                  <th className="px-4 py-3">Source</th>
                   <th className="px-4 py-3 text-right">Debit Total</th>
                   <th className="px-4 py-3 text-right">Credit Total</th>
                   <th className="px-4 py-3 text-center">Status</th>
@@ -2126,7 +1708,7 @@ export function ManualJournalPage() {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {journals.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-slate-400"><FinanceEmptyState title="No manual journals recorded" compact /></td>
+                    <td colSpan={8} className="p-6 text-center text-slate-400"><FinanceEmptyState title="No journals recorded" compact /></td>
                   </tr>
                 ) : (
                   journals.slice(0, 8).map((je) => (
@@ -2161,6 +1743,7 @@ export function ManualJournalPage() {
                           <div className="font-mono text-[11px] text-slate-400">Ref: {je.reference}</div>
                         )}
                       </td>
+                      <td className="px-4 py-3">{je.source.replace(/_/g, ' ')}</td>
                       <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900">
                         {formatCurrency(je.totalDebit)}
                       </td>
@@ -2213,10 +1796,10 @@ export function ManualJournalPage() {
         <DialogHeader>
           <div className="flex items-center gap-2">
             <BookmarkPlus className="h-5 w-5 text-primary" />
-            <DialogTitle>Create Journal Entry Template</DialogTitle>
+            <DialogTitle>{editingTemplateId ? 'Edit Journal Entry Template' : 'Create Journal Entry Template'}</DialogTitle>
           </div>
           <DialogDescription>
-            Configure recurring double-entry accounts and descriptions as a reusable template for 1-click posting in future periods.
+            Save the accounts and descriptions you want to reuse.
           </DialogDescription>
         </DialogHeader>
 
@@ -2411,7 +1994,7 @@ export function ManualJournalPage() {
             <DialogTitle>Correct & Reissue Journal Voucher</DialogTitle>
           </div>
           <DialogDescription>
-            Audit-compliant re-correction workflow: void the erroneous posted voucher (posting reversal counter-entries) and clone all lines into an editable replacement draft voucher.
+            Post a linked reversal and create an editable draft with the original lines in the same transaction.
           </DialogDescription>
         </DialogHeader>
 
@@ -2422,7 +2005,7 @@ export function ManualJournalPage() {
               <span>Audit Trail Integrity & Lineage</span>
             </div>
             <p className="text-[11px] text-amber-800 leading-relaxed">
-              Original voucher <strong>{loadedJournal?.entryNumber}</strong> will be marked <code className="font-bold">VOIDED</code> and its account balances reversed in the General Ledger. A new draft replacement voucher will be created with pre-filled lines and cross-referenced in the audit lineage.
+              The reversal and replacement draft use the current accounting date. The replacement links back to <strong>{loadedJournal?.entryNumber}</strong>.
             </p>
           </div>
 

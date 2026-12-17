@@ -880,12 +880,6 @@ input[type="radio"]:checked,
   .finance-content .erp-page-header { background: white; box-shadow: none; }
 }
 
-@container finance (min-width: 72rem) {
-  .finance-content .finance-journal-layout { flex-direction: row; }
-  .finance-content .finance-journal-entry { width: auto; }
-  .finance-content .finance-journal-library { width: 20rem; }
-}
-
 .finance-filter-row {
   display: grid;
   grid-template-columns: minmax(8rem, 1.5fr) minmax(7rem, 1fr) auto;

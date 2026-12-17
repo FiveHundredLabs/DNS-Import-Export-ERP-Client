@@ -1,8 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import { InvoiceStatusBadge } from '../features/invoices/InvoiceStatusBadge';
 import { InvoiceListPage } from '../features/invoices/InvoiceListPage';
 import { InvoiceDetailPage } from '../features/invoices/InvoiceDetailPage';
@@ -11,8 +11,27 @@ import { PaymentListPage } from '../features/payments/PaymentListPage';
 import { PaymentCollectionPage } from '../features/payments/PaymentCollectionPage';
 import { PaymentDetailPage } from '../features/payments/PaymentDetailPage';
 import { ThermalReceiptModal } from '../features/payments/ThermalReceiptModal';
-import { MOCK_INVOICES } from '../mock/mockInvoices';
 import { MOCK_PAYMENTS } from '../mock/mockPayments';
+import { invoicesApi } from '../api/invoices/invoices.api';
+import { invoicePaymentsApi } from '../api/invoice-payments/invoice-payments.api';
+import type { HandoverCollectionItem } from '../api/invoice-payments/invoice-payments.types';
+import { invoiceFixture, paymentFixture, paginated } from './invoicePaymentFixtures';
+import { renderFinance } from './financeUiFixtures';
+
+const actor = vi.hoisted(() => ({ id: 'collector-1', role: 'SALES_REP' as string }));
+vi.mock('../hooks/useAuth', () => ({
+  useAuth: () => ({ rawUser: actor, currentUser: actor, role: actor.role, hasPermission: () => false }),
+}));
+
+function Destination() {
+  const location = useLocation();
+  return <output aria-label="Destination">{location.pathname}{location.search}</output>;
+}
+
+afterEach(() => {
+  actor.role = 'SALES_REP';
+  vi.restoreAllMocks();
+});
 
 describe('Phase 7 — Invoice & Payment UI Components', () => {
   it('renders InvoiceStatusBadge with all expected status badges', () => {
@@ -52,165 +71,89 @@ describe('Phase 7 — Invoice & Payment UI Components', () => {
     expect(screen.getByText('Rejected')).toBeInTheDocument();
   });
 
-  it('renders InvoiceListPage with title, metrics, search, and action buttons', async () => {
-    render(
-      <MemoryRouter>
-        <InvoiceListPage />
-      </MemoryRouter>
-    );
+  it('renders the live invoice register with collection and accounting filters', async () => {
+    vi.spyOn(invoicesApi, 'list').mockResolvedValue(paginated([invoiceFixture]));
+    renderFinance(<InvoiceListPage />, '/invoices');
 
-    expect(screen.getByText('Commercial Tax Invoices')).toBeInTheDocument();
-    expect(screen.getByText('Record Payment')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Search by invoice #/i)).toBeInTheDocument();
-    expect(screen.getByText('All Invoices')).toBeInTheDocument();
-    expect(screen.getByText('Overdue')).toBeInTheDocument();
-    expect(screen.getByText('All Customers')).toBeInTheDocument();
+    expect(await screen.findByText(invoiceFixture.invoiceNumber)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Invoices' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Search invoices' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter invoice status')).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter collection status')).toBeInTheDocument();
+  });
 
-    await waitFor(() => {
-      expect(screen.getAllByText('INV-2025-0101').length).toBeGreaterThan(0);
+  it('shows invoice details and offers the live print action', async () => {
+    vi.spyOn(invoicesApi, 'getById').mockResolvedValue(invoiceFixture);
+    renderFinance(<Routes><Route path="/invoices/:id" element={<InvoiceDetailPage />} /></Routes>,
+      `/invoices/${invoiceFixture.id}`);
+
+    expect(await screen.findByRole('heading', { name: invoiceFixture.invoiceNumber })).toBeInTheDocument();
+    expect(screen.getByText('Invoice and Customer')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'SO-2026-0101' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Print / Save PDF' })).toBeInTheDocument();
+  });
+
+  it('shows the live wallet and pending handover actions', async () => {
+    const totals = { cash: 8000, cheque: 0, bankTransfer: 0, total: 8000, count: 1 };
+    const item: HandoverCollectionItem = {
+      ...paymentFixture,
+      amount: 8000,
+      collectionDay: '2026-12-10',
+      isHandoverOverdue: false,
+      daysPendingHandover: 0,
+      paymentNumber: 'PAY-2026-0101',
+      handoverStatus: 'NOT_HANDED_OVER',
+      collector: { id: 'collector-1', fullName: 'Kasun Wickramasinghe', displayName: 'Kasun Wickramasinghe' },
+      invoice: { id: invoiceFixture.id, invoiceNumber: invoiceFixture.invoiceNumber,
+        customerId: invoiceFixture.customerId, customerName: invoiceFixture.customerName },
+    };
+    vi.spyOn(invoicePaymentsApi, 'getMyHandoverCollections').mockResolvedValue({
+      summary: {
+        notHandedOverTotals: { ...totals, overdueCount: 0, overdueTotal: 0 },
+        handoverRequestedTotals: { cash: 0, cheque: 0, bankTransfer: 0, total: 0, count: 0 },
+      },
+      items: [item],
+      groupedByDate: [{ date: item.collectionDay, totalAmount: item.amount, overdueCount: 0, items: [item] }],
     });
+    renderFinance(<PaymentListPage />, '/payments');
+
+    expect(screen.getByRole('heading', { name: 'Cash in Hand (Wallet)' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Request to Handover' })).toBeInTheDocument();
+    expect(screen.getByText('Not Handed Over Total')).toBeInTheDocument();
+    expect(screen.getAllByText(paymentFixture.paymentNumber!).length).toBeGreaterThan(0);
   });
 
-  it('renders InvoiceDetailPage with full IRD commercial layout and printable toolbar', async () => {
-    render(
-      <MemoryRouter initialEntries={[`/invoices/${MOCK_INVOICES[0].id}`]}>
-        <Routes>
-          <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
-        </Routes>
-      </MemoryRouter>
+  it('preserves the customer, invoice and amount when opening an old sales collection link', async () => {
+    renderFinance(<Routes>
+      <Route path="/payments/new" element={<PaymentCollectionPage />} />
+      <Route path="/payments/collect/:customerId" element={<Destination />} />
+    </Routes>, '/payments/new?customerId=customer-1&invoiceId=invoice-1&amount=8000');
+    expect(await screen.findByLabelText('Destination')).toHaveTextContent(
+      '/payments/collect/customer-1?invoiceId=invoice-1&amount=8000',
     );
-
-    await waitFor(() => {
-      expect(screen.getByText('DNS IMPORT & EXPORT (PVT) LTD')).toBeInTheDocument();
-      expect(screen.getByText('COMMERCIAL TAX INVOICE')).toBeInTheDocument();
-      expect(screen.getAllByText(MOCK_INVOICES[0].invoiceNumber).length).toBeGreaterThan(0);
-      expect(screen.getByText('Print Invoice')).toBeInTheDocument();
-      expect(screen.getByText('Download PDF')).toBeInTheDocument();
-      expect(screen.getByText('Share WhatsApp')).toBeInTheDocument();
-    });
   });
 
-  it('renders PaymentListPage with metrics, payment method filter, and record button', async () => {
-    render(
-      <MemoryRouter>
-        <PaymentListPage />
-      </MemoryRouter>
-    );
-
-    expect(screen.getByText(/Cash in Hand & Collections Management|Payment Collections/i)).toBeInTheDocument();
-    expect(screen.getByText(/Hand Over Cash|Executive Management Center/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Search by receipt #/i)).toBeInTheDocument();
-    expect(screen.getByText('All Receipts')).toBeInTheDocument();
-    expect(screen.getByText('All Customers')).toBeInTheDocument();
-    expect(screen.getByText('All Payment Methods')).toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(screen.getAllByText('REC-2025-001').length).toBeGreaterThan(0);
-    });
+  it('sends old other-receipt links to the live Finance receipt entry point', async () => {
+    actor.role = 'FINANCE_MANAGER';
+    renderFinance(<Routes>
+      <Route path="/payments/new" element={<PaymentCollectionPage />} />
+      <Route path="/finance/receipts/new" element={<Destination />} />
+    </Routes>, '/payments/new?type=other&from=finance');
+    expect(await screen.findByLabelText('Destination')).toHaveTextContent('/finance/receipts/new?type=other');
   });
 
-  it('renders PaymentCollectionPage with customer selector, collection fields, and allocation ledger', async () => {
-    render(
-      <MemoryRouter initialEntries={['/payments/new']}>
-        <PaymentCollectionPage />
-      </MemoryRouter>
-    );
+  it('prints a single allocation using its own payment reference, with the batch separately identified', async () => {
+    vi.spyOn(invoicePaymentsApi, 'getById').mockResolvedValue(paymentFixture);
+    renderFinance(<Routes><Route path="/payments/:id" element={<PaymentDetailPage />} /></Routes>,
+      `/payments/${paymentFixture.id}`);
 
-    expect(screen.getByText('Record Payment Collection')).toBeInTheDocument();
-    expect(screen.getByText('1. Customer Account')).toBeInTheDocument();
-    expect(screen.getByText('2. Collection Details')).toBeInTheDocument();
-    expect(screen.getByText('3. Open Invoice Settlement Allocation')).toBeInTheDocument();
-    expect(screen.getByText('Issue Receipt (Submit for Approval)')).toBeInTheDocument();
-  });
-
-  it('automatically calculates FIFO allocations when invoices load with an amount and updates allocations when user changes Collection Amount', async () => {
-    render(
-      <MemoryRouter initialEntries={['/payments/new?customerId=cust-001&amount=1450000']}>
-        <PaymentCollectionPage />
-      </MemoryRouter>
-    );
-
-    // Wait for customer open invoices to load (matching table row or card)
-    await waitFor(() => {
-      expect(screen.getAllByText('INV-2025-0101').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('INV-2025-0102').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('INV-2025-0103').length).toBeGreaterThan(0);
-    }, { timeout: 4000 });
-
-    const row1 = screen.getAllByText('INV-2025-0101').find((el) => el.closest('tr'))?.closest('tr');
-    const row2 = screen.getAllByText('INV-2025-0102').find((el) => el.closest('tr'))?.closest('tr');
-    const row3 = screen.getAllByText('INV-2025-0103').find((el) => el.closest('tr'))?.closest('tr');
-
-    const allocInput1 = row1?.querySelector('input[type="number"]') as HTMLInputElement;
-    const allocInput2 = row2?.querySelector('input[type="number"]') as HTMLInputElement;
-    const allocInput3 = row3?.querySelector('input[type="number"]') as HTMLInputElement;
-
-    // Initially with 1,450,000, all three invoices are fully allocated
-    expect(allocInput1.value).toBe('150000');
-    expect(allocInput2.value).toBe('450000');
-    expect(allocInput3.value).toBe('850000');
-
-    // Find Collection Amount input
-    const collectionAmountInput = screen.getByDisplayValue('1450000') as HTMLInputElement;
-
-    // User changes Collection Amount to 100,000 (as in the screenshot issue)
-    fireEvent.change(collectionAmountInput, { target: { value: '100000' } });
-
-    // Oldest invoice (INV-2025-0101) must receive 100,000 and subsequent invoices must receive 0
-    expect(allocInput1.value).toBe('100000');
-    expect(allocInput2.value).toBe('0');
-    expect(allocInput3.value).toBe('0');
-
-    // Total allocated must equal 100,000 and unallocated float must be 0
-    expect(screen.getByText(/Total Allocated:/i).parentElement?.textContent).toContain('100,000.00');
-    expect(screen.getByText(/Collected:/i).parentElement?.textContent).toContain('100,000.00');
-    expect(screen.getByText(/Unallocated Float:/i).parentElement?.textContent).toContain('0.00');
-
-    // User changes Collection Amount to 200,000 (covers 150,000 of INV-2025-0101 and 50,000 of INV-2025-0102)
-    fireEvent.change(collectionAmountInput, { target: { value: '200000' } });
-    expect(allocInput1.value).toBe('150000');
-    expect(allocInput2.value).toBe('50000');
-    expect(allocInput3.value).toBe('0');
-    expect(screen.getByText(/Total Allocated:/i).parentElement?.textContent).toContain('200,000.00');
-    expect(screen.getByText(/Unallocated Float:/i).parentElement?.textContent).toContain('0.00');
-
-    // User manually modifies an invoice allocation (e.g. INV-2025-0102 set to 20000)
-    fireEvent.change(allocInput2, { target: { value: '20000' } });
-    expect(allocInput2.value).toBe('20000');
-    // Float becomes positive (30,000 unallocated float)
-    expect(screen.getByText(/Unallocated Float:/i).parentElement?.textContent).toContain('30,000.00');
-
-    // Changing Collection Amount again re-applies FIFO and overwrites stale/manual allocations
-    fireEvent.change(collectionAmountInput, { target: { value: '100000' } });
-    expect(allocInput1.value).toBe('100000');
-    expect(allocInput2.value).toBe('0');
-    expect(allocInput3.value).toBe('0');
-    expect(screen.getByText(/Unallocated Float:/i).parentElement?.textContent).toContain('0.00');
-
-    // User clears Collection Amount
-    fireEvent.change(collectionAmountInput, { target: { value: '' } });
-    expect(allocInput1.value).toBe('0');
-    expect(allocInput2.value).toBe('0');
-    expect(allocInput3.value).toBe('0');
-    expect(screen.getByText(/Total Allocated:/i).parentElement?.textContent).toContain('0.00');
-    expect(screen.getByText(/Unallocated Float:/i).parentElement?.textContent).toContain('0.00');
-  });
-
-  it('renders PaymentDetailPage with collection summary and action buttons', async () => {
-    render(
-      <MemoryRouter initialEntries={[`/payments/${MOCK_PAYMENTS[0].id}`]}>
-        <Routes>
-          <Route path="/payments/:id" element={<PaymentDetailPage />} />
-        </Routes>
-      </MemoryRouter>
-    );
-
-    await waitFor(() => {
-      expect(screen.getAllByText(MOCK_PAYMENTS[0].receiptNumber).length).toBeGreaterThan(0);
-      expect(screen.getByText('Thermal ESC/POS')).toBeInTheDocument();
-      expect(screen.getByText('Download PDF')).toBeInTheDocument();
-      expect(screen.getByText('Allocated Invoices')).toBeInTheDocument();
-    });
+    expect(await screen.findByRole('link', { name: invoiceFixture.invoiceNumber })).toHaveAttribute('href', `/invoices/${invoiceFixture.id}`);
+    expect(screen.getByText(paymentFixture.batchReceiptNumber!)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save PDF' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Thermal Receipt' }));
+    const receiptNumber = await screen.findByText('Rcpt No:');
+    expect(within(receiptNumber.parentElement!).getByText(paymentFixture.paymentNumber!)).toBeInTheDocument();
+    expect(within(receiptNumber.parentElement!).queryByText(paymentFixture.batchReceiptNumber!)).not.toBeInTheDocument();
   });
 
   it('renders ThermalReceiptModal with realistic 80mm ESC/POS layout', () => {

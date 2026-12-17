@@ -12,7 +12,7 @@ import { PaginatedResult } from '../types/common';
 import { orderService, OrderService } from './OrderService';
 import { customerService, CustomerService } from './CustomerService';
 import { taxService, TaxService } from './TaxService';
-import { productService } from './ProductService';
+import { productService, type ProductService } from './ProductService';
 import { batchInventoryService } from './BatchInventoryService';
 import { deliveryNoteService, DeliveryNoteService } from './DeliveryNoteService';
 import { orderActivityService } from './OrderActivityService';
@@ -37,7 +37,8 @@ export class InvoiceService {
     orderSvc?: OrderService,
     customerSvc?: CustomerService,
     taxSvc?: TaxService,
-    deliveryNoteSvc?: DeliveryNoteService
+    deliveryNoteSvc?: DeliveryNoteService,
+    private readonly productSvc: ProductService = productService,
   ) {
     this.repo = repo || new MockInvoiceRepository();
     this.orderSvc = orderSvc || orderService;
@@ -365,7 +366,7 @@ export class InvoiceService {
         if (batch && batch.unitCost > 0) unitCost = batch.unitCost;
       }
       if (unitCost === 0) {
-        const prod = await productService.getProduct(it.productId);
+        const prod = await this.productSvc.getProduct(it.productId);
         unitCost = prod?.pricing.costPrice || 0;
       }
       calculatedCostTotal += Math.round(unitCost * it.quantity * 100) / 100;
@@ -472,6 +473,7 @@ export class InvoiceService {
           {
             invoiceId: newInvoice.id,
             invoiceNumber: newInvoice.invoiceNumber,
+            unitCount: invoiceItems.reduce((count, item) => count + item.quantity, 0),
             totalAmount: calculatedGrandTotal,
             orderStatus: nextOrderStatus,
           },
@@ -610,7 +612,7 @@ export class InvoiceService {
         if (batch) available = batch.availableQuantity;
       }
       if (!available) {
-        const prod = await productService.getProduct(it.productId);
+        const prod = await this.productSvc.getProduct(it.productId);
         if (prod) {
           available = Math.max(0, (prod.stockOnHand ?? 0) - (prod.damagedStock ?? 0));
         }
@@ -679,7 +681,7 @@ export class InvoiceService {
         if (batch) available = batch.availableQuantity;
       }
       if (!available) {
-        const prod = await productService.getProduct(it.productId);
+        const prod = await this.productSvc.getProduct(it.productId);
         if (prod) {
           available = Math.max(0, (prod.stockOnHand ?? 0) - (prod.damagedStock ?? 0));
         }

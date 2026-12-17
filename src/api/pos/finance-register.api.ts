@@ -1,8 +1,9 @@
-import { apiClient } from '../axios';
+import { apiGet, apiPost } from '../client';
 
 export type PosSessionStatus = 'OPEN' | 'CLOSED';
 export type PosPaymentMethod = 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'CHEQUE' | 'SPLIT';
 export type PosCashMovementType = 'CASH_IN' | 'CASH_OUT' | 'HANDOVER';
+export type PosRefundTender = 'CASH' | 'CARD';
 export type PosRefundCondition = 'RESTOCKABLE' | 'DAMAGED';
 
 export interface PosCheckoutItemPayload {
@@ -31,66 +32,41 @@ export interface PosCheckoutPayload {
 }
 
 export const financePosApi = {
-  openSession: async (payload: { terminalCode?: string; openingBalance: number; notes?: string }) => {
-    const { data } = await apiClient.post('/pos/sessions/open', payload);
-    return data;
-  },
+  openSession: (payload: { terminalCode?: string; openingBalance: number; notes?: string }) =>
+    apiPost('/pos/sessions/open', payload),
 
-  listSessions: async (status?: PosSessionStatus) => {
-    const { data } = await apiClient.get('/pos/finance-register/sessions', {
-      params: status ? { status } : undefined,
-    });
-    return data;
-  },
+  listSessions: <T = unknown>(status?: PosSessionStatus) =>
+    apiGet<T>('/pos/finance-register/sessions', { params: status ? { status } : undefined }),
 
-  getSession: async (id: string) => {
-    const { data } = await apiClient.get(`/pos/finance-register/sessions/${id}`);
-    return data;
-  },
+  getSession: <T = unknown>(id: string) =>
+    apiGet<T>(`/pos/finance-register/sessions/${id}`),
 
-  recordCashMovement: async (
+  recordCashMovement: (
     sessionId: string,
     payload: { type: PosCashMovementType; amount: number; reason: string; referenceNumber?: string },
-  ) => {
-    const { data } = await apiClient.post(`/pos/finance-register/sessions/${sessionId}/cash-movements`, payload);
-    return data;
-  },
+  ) => apiPost(`/pos/finance-register/sessions/${sessionId}/cash-movements`, payload),
 
-  closeSession: async (sessionId: string, payload: { actualCash: number; notes?: string }) => {
-    const { data } = await apiClient.post(`/pos/sessions/${sessionId}/close`, payload);
-    return data;
-  },
+  closeSession: (sessionId: string, payload: { actualCash: number; notes?: string }) =>
+    apiPost(`/pos/sessions/${sessionId}/close`, payload),
 
-  checkout: async (payload: PosCheckoutPayload) => {
-    const { data } = await apiClient.post('/pos/transactions/checkout', payload);
-    return data;
-  },
+  checkout: (payload: PosCheckoutPayload) =>
+    apiPost('/pos/transactions/checkout', payload),
 
-  listTransactions: async (sessionId?: string) => {
-    const { data } = await apiClient.get('/pos/transactions', {
-      params: sessionId ? { sessionId } : undefined,
-    });
-    return data;
-  },
+  listTransactions: <T = unknown>(sessionId?: string) =>
+    apiGet<T>('/pos/transactions', { params: sessionId ? { sessionId } : undefined }),
 
-  getTransaction: async (id: string) => {
-    const { data } = await apiClient.get(`/pos/transactions/${id}`);
-    return data;
-  },
+  getTransaction: (id: string) =>
+    apiGet(`/pos/transactions/${id}`),
 
-  voidTransaction: async (id: string, reason: string) => {
-    const { data } = await apiClient.post(`/pos/transactions/${id}/void`, { reason });
-    return data;
-  },
+  voidTransaction: (id: string, reason: string) =>
+    apiPost(`/pos/transactions/${id}/void`, { reason }),
 
-  refundTransaction: async (
+  refundTransaction: (
     id: string,
     payload: {
       reason: string;
+      tender: PosRefundTender;
       items: Array<{ transactionItemId: string; condition: PosRefundCondition; quantity?: number }>;
     },
-  ) => {
-    const { data } = await apiClient.post(`/pos/transactions/${id}/refund`, payload);
-    return data;
-  },
+  ) => apiPost(`/pos/transactions/${id}/refund`, payload),
 };
