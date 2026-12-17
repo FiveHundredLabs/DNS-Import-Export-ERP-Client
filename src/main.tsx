@@ -6,7 +6,7 @@ import { queryClient } from './api/queryClient';
 import { App } from './App';
 import { ThemeProvider } from './context/ThemeContext';
 import { TaxProvider } from './context/TaxContext';
-import './styles.css';
+import './globals.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

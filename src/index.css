@@ -1,5 +1,5 @@
 /**
  * DNS DISTRIBUTION ERP — STYLES ENTRY POINT
- * All system-wide styles are centralized in src/styles.css.
+ * All system-wide styles are centralized in src/globals.css.
  */
-@import './styles.css';
+@import './globals.css';

@@ -17,6 +17,7 @@ const mockReviewRejectionMutateAsync = vi.fn();
 const mockReserveReplacements = vi.fn();
 const mockDeferReplacements = vi.fn();
 const mockCloseReplacements = vi.fn();
+const mockListUnits = vi.fn();
 const mockGetOrderableBatches = vi.fn();
 const mockPrintBarcodeStickers = vi.fn();
 
@@ -44,6 +45,7 @@ vi.mock('../api/delivery-notes/delivery-notes.hooks', () => ({
 
 vi.mock('../api/delivery-notes/delivery-notes.api', () => ({
   deliveryNotesApi: {
+    units: (id: string, params?: unknown) => mockListUnits(id, params),
     reserveReplacements: (id: string, payload: unknown) => mockReserveReplacements(id, payload),
     deferReplacements: (id: string, payload: unknown) => mockDeferReplacements(id, payload),
     closeReplacements: (id: string, payload: unknown) => mockCloseReplacements(id, payload),
@@ -419,6 +421,239 @@ describe('Delivery Note 5-Step Workflow & Replacement Reservation', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/No replacement units are currently available/i)).toBeTruthy();
+    });
+  });
+
+  it('shows compact summary, collapsed units by default, and double-confirmed Confirm All as Delivered for 50+ units', async () => {
+    mockUseAuth.mockReturnValue({ rawUser: { id: 'sk-1', role: 'STOCK_KEEPER' } });
+    mockUseDeliveryNote.mockReturnValue({
+      data: {
+        id: 'dn-50',
+        deliveryNoteNumber: 'DN-20261216-00050',
+        orderId: 'order-50',
+        status: 'DISPATCHED',
+        deliveryPerson: 'Ruwan Silva',
+        deliveryPersonContact: '0771234567',
+        vehicleNumber: 'WP-CAA-1234',
+        deliveryAddress: '279, Bokundara, Maharagama',
+        dispatchedAt: '2026-12-16T08:00:00Z',
+        createdAt: '2026-12-16T08:00:00Z',
+        order: {
+          id: 'order-50',
+          orderNumber: 'ORD-20261216-00050',
+          status: 'DISPATCHED',
+          customer: { companyName: 'Devmini Electricals Test', customerCode: 'MA-DE-00003' },
+          items: [
+            {
+              id: 'line-50',
+              productId: 'prod-50',
+              stockBatchId: 'batch-50',
+              batchNumberSnapshot: 'BAT-20261216-427C28',
+              qty: 50,
+              unitPrice: 1000,
+              discount: 0,
+              totalPrice: 50000,
+              product: { id: 'prod-50', name: 'Power Grill', sku: 'DNS-PG-001' },
+            },
+          ],
+        },
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    const sampleUnitRow = {
+      id: 'dnu-50-1',
+      unitId: 'u-50-1',
+      status: 'DISPATCHED',
+      orderProductId: 'line-50',
+      unit: {
+        id: 'u-50-1',
+        barcode: 'BC-LARGE-001',
+        status: 'DISPATCH',
+        stockBatchId: 'batch-50',
+        product: { id: 'prod-50', name: 'Power Grill', sku: 'DNS-PG-001' },
+      },
+    };
+
+    mockUseDeliveryNoteUnits.mockImplementation((id?: string) => {
+      if (!id) return { data: undefined, isPending: false };
+      return {
+        data: {
+          data: [sampleUnitRow],
+          meta: { total: 50, page: 1, limit: 50, totalPages: 1 },
+          summary: { DISPATCHED: 50, DELIVERED: 0, REJECTED: 0 },
+          unitSummary: [
+            { productId: 'prod-50', orderProductId: 'line-50', status: 'DISPATCHED', quantity: 50 },
+          ],
+          replacementSummary: {},
+        },
+        isPending: false,
+      };
+    });
+    mockSubmitOutcomeMutateAsync.mockResolvedValue({ status: 'DELIVERED' });
+
+    renderWithQuery(
+      <Routes>
+        <Route path="/inventory/delivery-notes/:id" element={<DeliveryNoteDetailPage />} />
+      </Routes>,
+      '/inventory/delivery-notes/dn-50',
+    );
+
+    // Essential summary info visible; dispatched unit barcodes hidden (collapsed) by default
+    expect(screen.getAllByText('DN-20261216-00050').length).toBeGreaterThan(0);
+    expect(screen.getByText('ORD-20261216-00050')).toBeTruthy();
+    expect(screen.getByText('Devmini Electricals Test')).toBeTruthy();
+    expect(screen.getByText('Ruwan Silva')).toBeTruthy();
+    expect(screen.queryByText('BC-LARGE-001')).toBeNull();
+
+    // Expanding Dispatched Units reveals barcode + batch number
+    fireEvent.click(screen.getByRole('button', { name: /Dispatched Units/i }));
+    await waitFor(() => {
+      expect(screen.getByText('BC-LARGE-001')).toBeTruthy();
+      expect(screen.getByText('BAT-20261216-427C28')).toBeTruthy();
+    });
+
+    // Open Delivery Outcome modal and test double confirmation for Confirm All as Delivered
+    fireEvent.click(screen.getByRole('button', { name: /Record Delivery Outcome/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm All as Delivered/i }));
+
+    // Must NOT submit yet — second confirmation step must appear first
+    expect(mockSubmitOutcomeMutateAsync).not.toHaveBeenCalled();
+    expect(screen.getByText(/Mark all 50 dispatched units as delivered\?/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Yes, Confirm All 50 Delivered/i }));
+    await waitFor(() => {
+      expect(mockSubmitOutcomeMutateAsync).toHaveBeenCalledWith({
+        outcomeGroups: [
+          { orderProductId: 'line-50', productId: 'prod-50', deliveredQuantity: 50 },
+        ],
+        deliveredUnitIds: [],
+        returnedUnits: [],
+        remarks: undefined,
+      });
+    });
+  });
+
+  it('scans a rejected barcode in the modal, requires condition & reason, and delivers remaining units automatically', async () => {
+    mockUseAuth.mockReturnValue({ rawUser: { id: 'sm-1', role: 'STOCK_MANAGER' } });
+    mockUseDeliveryNote.mockReturnValue({
+      data: {
+        id: 'dn-50',
+        deliveryNoteNumber: 'DN-20261216-00050',
+        orderId: 'order-50',
+        status: 'DISPATCHED',
+        deliveryPerson: 'Ruwan Silva',
+        deliveryAddress: '279, Bokundara, Maharagama',
+        dispatchedAt: '2026-12-16T08:00:00Z',
+        createdAt: '2026-12-16T08:00:00Z',
+        order: {
+          id: 'order-50',
+          orderNumber: 'ORD-20261216-00050',
+          status: 'DISPATCHED',
+          customer: { companyName: 'Devmini Electricals Test', customerCode: 'MA-DE-00003' },
+          items: [
+            {
+              id: 'line-50',
+              productId: 'prod-50',
+              stockBatchId: 'batch-50',
+              batchNumberSnapshot: 'BAT-20261216-427C28',
+              qty: 50,
+              unitPrice: 1000,
+              discount: 0,
+              totalPrice: 50000,
+              product: { id: 'prod-50', name: 'Power Grill', sku: 'DNS-PG-001' },
+            },
+          ],
+        },
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    mockUseDeliveryNoteUnits.mockImplementation((id?: string) => {
+      if (!id) return { data: undefined, isPending: false };
+      return {
+        data: {
+          data: [],
+          meta: { total: 50, page: 1, limit: 1, totalPages: 50 },
+          summary: { DISPATCHED: 50, DELIVERED: 0, REJECTED: 0 },
+          unitSummary: [
+            { productId: 'prod-50', orderProductId: 'line-50', status: 'DISPATCHED', quantity: 50 },
+          ],
+          replacementSummary: {},
+        },
+        isPending: false,
+      };
+    });
+    mockListUnits.mockResolvedValue({
+      data: [
+        {
+          id: 'dnu-50-7',
+          unitId: 'u-50-7',
+          status: 'DISPATCHED',
+          orderProductId: 'line-50',
+          unit: {
+            id: 'u-50-7',
+            barcode: 'BC-BAD-007',
+            status: 'DISPATCH',
+            stockBatchId: 'batch-50',
+            product: { id: 'prod-50', name: 'Power Grill', sku: 'DNS-PG-001' },
+          },
+        },
+      ],
+      meta: { total: 1, page: 1, limit: 25, totalPages: 1 },
+      summary: { DISPATCHED: 50 },
+      unitSummary: [],
+    });
+    mockSubmitOutcomeMutateAsync.mockResolvedValue({ status: 'PARTIALLY_REJECTED' });
+
+    renderWithQuery(
+      <Routes>
+        <Route path="/inventory/delivery-notes/:id" element={<DeliveryNoteDetailPage />} />
+      </Routes>,
+      '/inventory/delivery-notes/dn-50',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Record Delivery Outcome/i }));
+
+    // Scan a rejected barcode
+    const scanInput = screen.getByLabelText(/Scan rejected unit barcode/i);
+    fireEvent.change(scanInput, { target: { value: 'BC-BAD-007' } });
+    fireEvent.click(screen.getByRole('button', { name: /Identify/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('BC-BAD-007')).toBeTruthy();
+      expect(screen.getByText(/Batch: BAT-20261216-427C28/i)).toBeTruthy();
+    });
+
+    // Validation prevents adding without condition & reason
+    fireEvent.click(screen.getByRole('button', { name: /Add Rejected Unit/i }));
+    expect(screen.getByRole('alert')).toBeTruthy();
+
+    // Choose Damaged + Rejection Reason
+    fireEvent.click(screen.getByRole('button', { name: /^Damaged$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Damaged in transit/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Add Rejected Unit/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Marked Rejected Units \(1\)/i)).toBeTruthy();
+    });
+
+    // Submit: 49 remaining units delivered automatically + 1 rejected unit returned
+    fireEvent.click(screen.getByRole('button', { name: /Save Outcome \(49 Delivered, 1 Rejected\)/i }));
+    await waitFor(() => {
+      expect(mockSubmitOutcomeMutateAsync).toHaveBeenCalledWith({
+        outcomeGroups: [
+          { orderProductId: 'line-50', productId: 'prod-50', deliveredQuantity: 49 },
+        ],
+        deliveredUnitIds: [],
+        returnedUnits: [
+          { unitId: 'u-50-7', condition: 'DAMAGED', reason: 'Damaged in transit' },
+        ],
+        remarks: undefined,
+      });
     });
   });
 });

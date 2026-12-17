@@ -1,19 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertCircle,
-  AlertTriangle,
   Barcode,
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  Eye,
+  ChevronUp,
+  ClipboardCheck,
+  FileText,
+  Hash,
   MapPin,
+  Package,
   Printer,
-  RotateCcw,
   Search,
   ShieldCheck,
   Truck,
@@ -36,8 +38,9 @@ import {
 } from '../../../api/delivery-notes/delivery-notes.hooks';
 import type {
   DeliveryNoteStatus,
+  DeliveryNoteUnitApi,
   DeliveryNoteUnitStatus,
-  UnitReturnCondition,
+  SubmitDeliveryOutcomeRequest,
 } from '../../../api/delivery-notes/delivery-notes.types';
 import { extractErrorMessage } from '../../../api/client';
 import { formatDate } from '../../../utils/formatters';
@@ -46,15 +49,12 @@ import { PrintableDeliveryNote } from './PrintableDeliveryNote';
 import {
   ReplacementReservationPanel,
   type AwaitingReplacementUnitItem,
+  type ReservedReplacementBatchItem,
 } from './ReplacementReservationPanel';
-
-const RETURN_REASON_PRESETS = [
-  'Transit damage',
-  'Defective unit',
-  'Packaging damaged',
-  'Customer refused',
-  'Wrong item',
-];
+import {
+  DeliveryOutcomeModal,
+  type PendingProductLine,
+} from './DeliveryOutcomeModal';
 
 function statusVariant(
   status: DeliveryNoteStatus,
@@ -82,30 +82,31 @@ export function DeliveryNoteDetailPage() {
   const note = noteQuery.data;
 
   const [printOpen, setPrintOpen] = useState(false);
+  const [outcomeModalOpen, setOutcomeModalOpen] = useState(false);
+  const [unitsExpanded, setUnitsExpanded] = useState(false);
+
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<DeliveryNoteUnitStatus | ''>('');
-
-  // Delivery outcome classification state
-  const [accepted, setAccepted] = useState<Record<string, boolean>>({});
-  const [returns, setReturns] = useState<
-    Record<string, { group: string; condition: UnitReturnCondition; reason: string }>
-  >({});
-  const [remarks, setRemarks] = useState('');
   const [reviewRemarks, setReviewRemarks] = useState('');
 
+  // Keep Dispatched Units collapsed by default whenever switching Delivery Notes
   useEffect(() => {
-    setAccepted({});
-    setReturns({});
-  }, [id, note?.status]);
+    setUnitsExpanded(false);
+    setOutcomeModalOpen(false);
+    setPage(1);
+    setSearch('');
+    setStatusFilter('');
+  }, [id]);
 
-  const unitsQuery = useDeliveryNoteUnits(id, {
+  // Lightweight summary query always runs; full paginated units list runs when expanded
+  const summaryQuery = useDeliveryNoteUnits(id, { limit: 1 });
+  const unitsQuery = useDeliveryNoteUnits(unitsExpanded ? id : undefined, {
     page,
     limit: 50,
     search,
     status: statusFilter || undefined,
   });
-  const summaryQuery = useDeliveryNoteUnits(id, { limit: 1 });
 
   const summary = summaryQuery.data?.summary ?? {};
   const replacementSummaryRaw = summaryQuery.data?.replacementSummary ?? {};
@@ -113,6 +114,7 @@ export function DeliveryNoteDetailPage() {
   const delivered = summary.DELIVERED ?? 0;
   const returned = summary.REJECTED ?? 0;
   const totalUnits = pending + delivered + returned;
+
   const pendingReplacementCount = replacementSummaryRaw.AWAITING_RESERVATION ?? 0;
   const reservedReplacementCount =
     (replacementSummaryRaw.RESERVED ?? 0) + (replacementSummaryRaw.DISPATCHED ?? 0);
@@ -121,10 +123,13 @@ export function DeliveryNoteDetailPage() {
     reservedReplacementCount +
     (replacementSummaryRaw.CLOSED_UNFULFILLED ?? 0);
 
-  // Dedicated query so Replacement Reservation always sees all awaiting damaged units
-  // regardless of Barcode Inspection's active filter or page.
+  // Dedicated query for pending rejection review AND Step 2 replacement reservation
   const pendingReplacementsQuery = useDeliveryNoteUnits(
-    pendingReplacementCount > 0 ? id : undefined,
+    note?.status === 'REJECTION_PENDING_APPROVAL' ||
+      pendingReplacementCount > 0 ||
+      reservedReplacementCount > 0
+      ? id
+      : undefined,
     { page: 1, limit: 100, status: 'REJECTED' },
   );
 
@@ -133,18 +138,34 @@ export function DeliveryNoteDetailPage() {
 
   const role = rawUser?.role;
   const canRecord =
-    ['STOCK_KEEPER', 'STOCK_MANAGER', 'SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(
-      role ?? '',
-    ) && ['DISPATCHED', 'REJECTION_DECLINED'].includes(note?.status ?? '');
+    ['STOCK_KEEPER', 'STOCK_MANAGER'].includes(role ?? '') &&
+    ['DISPATCHED', 'REJECTION_DECLINED'].includes(note?.status ?? '');
   const canReview =
-    ['STOCK_MANAGER', 'DIRECTOR'].includes(role ?? '') &&
+    ['SALES_MANAGER', 'DIRECTOR'].includes(role ?? '') &&
     note?.status === 'REJECTION_PENDING_APPROVAL';
-  const canReserveReplacements = ['STOCK_MANAGER', 'SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(
-    role ?? '',
-  );
+  const canReserveReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
   const canCloseReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
 
-  const products = useMemo(() => {
+  const resolveBatchNumber = useCallback(
+    (row: DeliveryNoteUnitApi): string | null => {
+      const items = note?.order?.items ?? [];
+      const byOrderLine = row.orderProductId
+        ? items.find((item) => item.id === row.orderProductId)
+        : undefined;
+      if (byOrderLine?.batchNumberSnapshot) return byOrderLine.batchNumberSnapshot;
+
+      const byBatchId = row.unit.stockBatchId
+        ? items.find((item) => item.stockBatchId === row.unit.stockBatchId)
+        : undefined;
+      if (byBatchId?.batchNumberSnapshot) return byBatchId.batchNumberSnapshot;
+
+      const byProduct = items.find((item) => item.productId === row.unit.product.id);
+      return byProduct?.batchNumberSnapshot ?? null;
+    },
+    [note?.order?.items],
+  );
+
+  const products: PendingProductLine[] = useMemo(() => {
     if (!note || !summaryQuery.data) return [];
     return summaryQuery.data.unitSummary
       .filter((row) => row.status === 'DISPATCHED')
@@ -164,77 +185,15 @@ export function DeliveryNoteDetailPage() {
       });
   }, [note, summaryQuery.data]);
 
-  const returnedByGroup = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const row of Object.values(returns)) {
-      map.set(row.group, (map.get(row.group) ?? 0) + 1);
-    }
-    return map;
-  }, [returns]);
-
-  const markedReusableCount = useMemo(
-    () => Object.values(returns).filter((r) => r.condition === 'REUSABLE').length,
-    [returns],
-  );
-  const markedDamagedCount = useMemo(
-    () => Object.values(returns).filter((r) => r.condition === 'DAMAGED').length,
-    [returns],
-  );
-  const markedDeliverCount = useMemo(
-    () =>
-      products.reduce((sum, row) => {
-        const retCount = returnedByGroup.get(row.key) ?? 0;
-        const rem = Math.max(0, row.pending - retCount);
-        return sum + (accepted[row.key] ? rem : 0);
-      }, 0),
-    [products, returnedByGroup, accepted],
-  );
-
-  const assigned = products.reduce(
-    (sum, row) => sum + (accepted[row.key] ? row.pending : (returnedByGroup.get(row.key) ?? 0)),
-    0,
-  );
-  const complete = pending > 0 && assigned === pending;
-
-  const confirmAllRemainingDelivered = () => {
-    const next: Record<string, boolean> = {};
-    for (const row of products) {
-      const rem = row.pending - (returnedByGroup.get(row.key) ?? 0);
-      if (rem > 0) next[row.key] = true;
-    }
-    setAccepted(next);
-  };
-
-  const submitOutcome = async () => {
-    if (!complete) return toast.error('Review every pending line before submitting.');
+  const handleSubmitOutcome = async (payload: SubmitDeliveryOutcomeRequest) => {
     try {
-      const outcomeGroups = products
-        .filter((row) => accepted[row.key])
-        .map((row) => ({
-          orderProductId: row.orderProductId,
-          productId: row.productId,
-          deliveredQuantity: row.pending - (returnedByGroup.get(row.key) ?? 0),
-        }))
-        .filter((g) => g.deliveredQuantity > 0);
-      const returnedUnits = Object.entries(returns).map(([unitId, row]) => ({
-        unitId,
-        condition: row.condition,
-        reason: row.reason.trim() || undefined,
-      }));
-      const result = await submit.mutateAsync({
-        outcomeGroups,
-        deliveredUnitIds: [],
-        returnedUnits,
-        remarks: remarks.trim() || undefined,
-      });
+      const result = await submit.mutateAsync(payload);
       toast.success(
         result.status === 'REJECTION_PENDING_APPROVAL'
-          ? 'Outcome submitted for Stock Manager review.'
+          ? 'Outcome submitted for Sales Manager review.'
           : 'Delivery outcome recorded.',
       );
-      setAccepted({});
-      setReturns({});
-      setRemarks('');
+      setOutcomeModalOpen(false);
     } catch (error) {
       toast.error(extractErrorMessage(error, 'Delivery outcome could not be submitted.'));
     }
@@ -253,6 +212,44 @@ export function DeliveryNoteDetailPage() {
     }
   };
 
+  const rejectedSummaryRows = useMemo(() => {
+    const rows = pendingReplacementsQuery.data?.data ?? [];
+    const map = new Map<
+      string,
+      {
+        key: string;
+        productName: string;
+        sku: string;
+        batchNumber: string;
+        condition: 'REUSABLE' | 'DAMAGED';
+        reason: string;
+        quantity: number;
+      }
+    >();
+    for (const row of rows) {
+      if (row.status !== 'REJECTED') continue;
+      const cond: 'REUSABLE' | 'DAMAGED' = row.returnCondition === 'REUSABLE' ? 'REUSABLE' : 'DAMAGED';
+      const batchNo = row.unit.stockBatch?.batchNumber ?? resolveBatchNumber(row) ?? 'N/A';
+      const reason = row.rejectionReason?.trim() || '—';
+      const key = `${row.unit.product.id}:${batchNo}:${cond}:${reason}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.quantity += 1;
+      } else {
+        map.set(key, {
+          key,
+          productName: row.unit.product.name,
+          sku: row.unit.product.sku,
+          batchNumber: batchNo,
+          condition: cond,
+          reason,
+          quantity: 1,
+        });
+      }
+    }
+    return [...map.values()];
+  }, [pendingReplacementsQuery.data?.data, resolveBatchNumber]);
+
   const awaitingReplacementItems: AwaitingReplacementUnitItem[] = useMemo(() => {
     if (!id) return [];
     const source = pendingReplacementsQuery.data?.data ?? unitsQuery.data?.data ?? [];
@@ -260,7 +257,7 @@ export function DeliveryNoteDetailPage() {
       .filter(
         (row) =>
           row.status === 'REJECTED' &&
-          row.returnCondition === 'DAMAGED' &&
+          (row.returnCondition === 'DAMAGED' || row.returnCondition === 'REUSABLE') &&
           row.replacementStatus === 'AWAITING_RESERVATION',
       )
       .map((row) => {
@@ -278,18 +275,51 @@ export function DeliveryNoteDetailPage() {
           productName: row.unit.product.name,
           sku: row.unit.product.sku,
           originalBatchId: row.unit.stockBatchId ?? orderLine?.stockBatchId ?? null,
-          originalBatchNumber: orderLine?.batchNumberSnapshot ?? null,
+          originalBatchNumber:
+            row.unit.stockBatch?.batchNumber ?? orderLine?.batchNumberSnapshot ?? null,
+          returnCondition: row.returnCondition ?? 'DAMAGED',
           rejectionReason: row.rejectionReason ?? null,
         };
       });
   }, [id, note, pendingReplacementsQuery.data?.data, unitsQuery.data?.data]);
 
+  const reservedReplacementBatches: ReservedReplacementBatchItem[] = useMemo(() => {
+    if (!id) return [];
+    const source = pendingReplacementsQuery.data?.data ?? [];
+    const map = new Map<string, ReservedReplacementBatchItem>();
+    for (const row of source) {
+      if (
+        (row.replacementStatus === 'RESERVED' || row.replacementStatus === 'DISPATCHED') &&
+        row.replacementBatchId
+      ) {
+        const key = `${row.unit.product.id}:${row.replacementBatchId}:${row.replacementStatus}`;
+        const existing = map.get(key);
+        if (existing) {
+          existing.quantity += 1;
+        } else {
+          map.set(key, {
+            deliveryNoteId: id,
+            deliveryNoteNumber: note?.deliveryNoteNumber,
+            productId: row.unit.product.id,
+            productName: row.unit.product.name,
+            sku: row.unit.product.sku,
+            batchId: row.replacementBatchId,
+            batchNumber: row.replacementBatch?.batchNumber ?? row.replacementBatchId,
+            quantity: 1,
+            status: row.replacementStatus,
+          });
+        }
+      }
+    }
+    return [...map.values()];
+  }, [id, note?.deliveryNoteNumber, pendingReplacementsQuery.data?.data]);
+
   if (noteQuery.isPending) {
     return (
-      <main className="w-full space-y-5 px-4 py-5 sm:px-6 lg:px-8">
+      <main className="w-full space-y-4 px-4 py-5 sm:px-6 lg:px-8">
         <div className="h-10 w-72 animate-pulse rounded-lg bg-slate-100" />
-        <div className="h-28 animate-pulse rounded-xl bg-slate-100" />
-        <div className="h-72 animate-pulse rounded-xl bg-slate-100" />
+        <div className="h-36 animate-pulse rounded-xl bg-slate-100" />
+        <div className="h-20 animate-pulse rounded-xl bg-slate-100" />
       </main>
     );
   }
@@ -320,7 +350,7 @@ export function DeliveryNoteDetailPage() {
       : { total: 0, page: 1, limit: 50, totalPages: 1 };
 
   return (
-    <main className="w-full space-y-6 px-4 py-5 sm:px-6 lg:px-8">
+    <main className="mx-auto w-full max-w-6xl space-y-5 px-4 py-5 sm:px-6 lg:px-8">
       {/* Header */}
       <div className="screen-only">
         <PageHeader
@@ -353,658 +383,529 @@ export function DeliveryNoteDetailPage() {
         />
       </div>
 
-      {/* Metadata Strip */}
-      <Card className="border-slate-200/90 shadow-sm">
-        <CardContent className="grid gap-4 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex items-start gap-2.5">
-            <User className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Customer
-              </p>
-              <p className="mt-0.5 font-semibold text-slate-900">
-                {note.order?.customer?.companyName ?? '—'}
-              </p>
-              {note.order?.customer?.customerCode && (
-                <p className="font-mono text-xs text-slate-400">
-                  {note.order.customer.customerCode}
+      {/* 1. Clean Delivery Note Summary */}
+      <Card className="overflow-hidden border-slate-200/90 shadow-sm">
+        <CardContent className="p-0">
+          <div className="grid gap-4 p-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            <div className="flex items-start gap-2.5">
+              <Hash className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Delivery Note
                 </p>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2.5">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Delivery Address
-              </p>
-              <p className="mt-0.5 text-slate-800">{note.deliveryAddress}</p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2.5">
-            <Truck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Delivery Person
-              </p>
-              <p className="mt-0.5 font-medium text-slate-900">{note.deliveryPerson}</p>
-              {(note.deliveryPersonContact || note.vehicleNumber) && (
-                <p className="text-xs text-slate-500">
-                  {[note.deliveryPersonContact, note.vehicleNumber].filter(Boolean).join(' · ')}
+                <p className="mt-0.5 font-mono font-semibold text-slate-900">
+                  {note.deliveryNoteNumber}
                 </p>
-              )}
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5">
+              <FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Sales Order
+                </p>
+                {note.orderId && note.order?.orderNumber ? (
+                  <Link
+                    to={`/orders/${note.orderId}`}
+                    className="mt-0.5 inline-block font-mono font-semibold text-indigo-600 hover:underline"
+                  >
+                    {note.order.orderNumber}
+                  </Link>
+                ) : (
+                  <p className="mt-0.5 font-mono font-semibold text-slate-900">—</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5">
+              <User className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Customer
+                </p>
+                <p className="mt-0.5 font-semibold text-slate-900">
+                  {note.order?.customer?.companyName ?? '—'}
+                </p>
+                {note.order?.customer?.customerCode && (
+                  <p className="font-mono text-xs text-slate-400">
+                    {note.order.customer.customerCode}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5">
+              <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Dispatch Date
+                </p>
+                <p className="mt-0.5 font-medium text-slate-900">
+                  {note.dispatchedAt ? formatDate(note.dispatchedAt) : formatDate(note.createdAt)}
+                </p>
+                {note.deliveredAt && (
+                  <p className="text-xs text-emerald-700">
+                    Delivered {formatDate(note.deliveredAt)}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5">
+              <Truck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Delivery Person / Driver
+                </p>
+                <p className="mt-0.5 font-medium text-slate-900">{note.deliveryPerson}</p>
+                {(note.deliveryPersonContact || note.vehicleNumber) && (
+                  <p className="text-xs text-slate-500">
+                    {[note.deliveryPersonContact, note.vehicleNumber].filter(Boolean).join(' · ')}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Delivery Address
+                </p>
+                <p className="mt-0.5 text-slate-800">{note.deliveryAddress}</p>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-start gap-2.5">
-            <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          {/* Compact Unit Status Tally Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-3 text-xs">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <Package className="h-3.5 w-3.5 text-slate-400" />
+                <span className="font-mono font-bold text-slate-900">{totalUnits}</span> Total
                 Dispatched
-              </p>
-              <p className="mt-0.5 font-medium text-slate-900">
-                {note.dispatchedAt ? formatDate(note.dispatchedAt) : formatDate(note.createdAt)}
-              </p>
-              {note.deliveredAt && (
-                <p className="text-xs text-emerald-700">Delivered {formatDate(note.deliveredAt)}</p>
+              </span>
+              {pending > 0 && (
+                <span className="inline-flex items-center gap-1.5 font-medium text-blue-700">
+                  <span className="h-2 w-2 rounded-full bg-blue-500" />
+                  <span className="font-mono font-bold">{pending}</span> Pending
+                </span>
+              )}
+              {delivered > 0 && (
+                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <span className="font-mono font-bold">{delivered}</span> Delivered
+                </span>
+              )}
+              {returned > 0 && (
+                <span className="inline-flex items-center gap-1.5 font-medium text-amber-800">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" />
+                  <span className="font-mono font-bold">{returned}</span> Returned / Rejected
+                </span>
               )}
             </div>
+
+            {note.dispatchNote && (
+              <p className="text-xs text-slate-600">
+                <span className="font-semibold text-slate-500">Note:</span> {note.dispatchNote}
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
 
-      {/* Delivery Outcome KPI Tiles */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="flex items-center justify-between rounded-xl border border-blue-200/80 bg-blue-50/60 p-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">
-              Pending Delivery
-            </p>
-            <p className="mt-1 text-3xl font-bold tabular-nums text-blue-950">{pending}</p>
-            <p className="mt-0.5 text-xs text-blue-700/80">
-              {totalUnits > 0 ? `${Math.round((pending / totalUnits) * 100)}% of dispatched` : '—'}
-            </p>
+      {/* 2. Highlighted Main Action: Record Delivery Outcome */}
+      {canRecord && pending > 0 && (
+        <div className="screen-only flex flex-col gap-4 rounded-2xl border border-indigo-200/90 bg-gradient-to-r from-indigo-50/80 via-white to-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+              <ClipboardCheck className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                {note.status === 'REJECTION_DECLINED'
+                  ? 'Resubmit Delivery Outcome'
+                  : 'Confirm Delivery Outcome'}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {pending} dispatched unit{pending === 1 ? '' : 's'} pending confirmation. Mark all
+                as delivered or scan any rejected barcodes.
+              </p>
+            </div>
           </div>
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-            <Clock className="h-5 w-5" />
-          </span>
+
+          <Button
+            type="button"
+            size="lg"
+            onClick={() => setOutcomeModalOpen(true)}
+            className="shrink-0 bg-indigo-600 px-5 font-semibold text-white shadow-sm hover:bg-indigo-700"
+          >
+            <CheckCircle2 className="mr-2 h-4 w-4" />
+            Record Delivery Outcome
+          </Button>
         </div>
+      )}
 
-        <div className="flex items-center justify-between rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-              Delivered
-            </p>
-            <p className="mt-1 text-3xl font-bold tabular-nums text-emerald-950">{delivered}</p>
-            <p className="mt-0.5 text-xs text-emerald-700/80">
-              {totalUnits > 0
-                ? `${Math.round((delivered / totalUnits) * 100)}% accepted`
-                : '—'}
-            </p>
-          </div>
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-            <CheckCircle2 className="h-5 w-5" />
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between rounded-xl border border-amber-200/80 bg-amber-50/60 p-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
-              Returned / Rejected
-            </p>
-            <p className="mt-1 text-3xl font-bold tabular-nums text-amber-950">{returned}</p>
-            <p className="mt-0.5 text-xs text-amber-700/80">
-              {pendingReplacementCount > 0
-                ? `${pendingReplacementCount} awaiting replacement`
-                : reservedReplacementCount > 0
-                  ? `${reservedReplacementCount} replacement reserved`
-                  : 'No pending replacements'}
-            </p>
-          </div>
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-            <RotateCcw className="h-5 w-5" />
-          </span>
-        </div>
-      </div>
-
-      {/* Main Responsive Content Grid */}
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_350px]">
-        <div className="space-y-6">
-          {/* Minimal, Clean Replacement Reservation Panel */}
-          {pendingReplacementCount > 0 && (
-            <ReplacementReservationPanel
-              scopeKey={`dn:${note.id}`}
-              units={awaitingReplacementItems}
-              summary={{
-                required: totalReplacementRequired || pendingReplacementCount,
-                reserved: reservedReplacementCount,
-                awaiting: pendingReplacementCount,
-              }}
-              canReserve={canReserveReplacements}
-              canDefer={canReserveReplacements}
-              canClose={canCloseReplacements}
-              isLoading={pendingReplacementsQuery.isPending}
-            />
-          )}
-
-          {/* Barcode Inspection & Return Classification */}
-          <Card className="overflow-hidden border-slate-200/90 shadow-sm">
-            <CardHeader className="border-b border-slate-100 bg-slate-50/60 pb-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Eye className="h-4 w-4 text-indigo-600" />
-                  <div>
-                    <CardTitle className="text-base font-semibold text-slate-900">
-                      Barcode Inspection &amp; Unit Status
-                    </CardTitle>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {canRecord
-                        ? 'Mark returned units as Reusable or Damaged with a reason, then confirm delivered quantities below.'
-                        : 'Unit delivery statuses, return conditions, and reasons.'}
-                    </p>
-                  </div>
-                </div>
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                  {unitMeta.total} unit{unitMeta.total === 1 ? '' : 's'}
+      {/* Step 1: Sales Manager Rejection Approval Decision OR Read-Only Pending View */}
+      {note.status === 'REJECTION_PENDING_APPROVAL' && (
+        <Card className="screen-only overflow-hidden border-amber-300 shadow-sm">
+          <CardHeader className="border-b border-amber-200/70 bg-amber-50/70 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2 text-sm font-semibold text-amber-950">
+                <ShieldCheck className="h-4 w-4 text-amber-700" />
+                {canReview
+                  ? 'Step 1: Sales Manager Rejection Approval Decision'
+                  : 'Rejection Submitted — Awaiting Sales Manager Approval'}
+              </CardTitle>
+              <Badge className="bg-amber-100 text-amber-900 border-amber-300 text-[11px]">
+                Pending Sales Manager Review
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-700">
+              <span>
+                <strong className="text-slate-900">{returned}</strong> unit{returned === 1 ? '' : 's'} marked for rejection
+                {delivered > 0 && (
+                  <span className="ml-1.5 text-emerald-700">
+                    · <strong>{delivered}</strong> delivered unit{delivered === 1 ? '' : 's'} will remain delivered
+                  </span>
+                )}
+              </span>
+              {note.rejectionReviewRemarks && (
+                <span className="text-slate-600">
+                  Submission note: <em>"{note.rejectionReviewRemarks}"</em>
                 </span>
-              </div>
-            </CardHeader>
+              )}
+            </div>
 
-            <CardContent className="space-y-4 p-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="relative flex-1 sm:max-w-sm">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <Input
-                    placeholder="Search barcode..."
-                    value={search}
-                    onChange={(event) => {
-                      setSearch(event.target.value);
-                      setPage(1);
-                    }}
-                    className="h-9 pl-9"
-                  />
-                </div>
-
-                <div
-                  role="group"
-                  aria-label="Filter units by status"
-                  className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-100/80 p-1"
-                >
-                  {(
-                    [
-                      { value: '', label: 'All' },
-                      { value: 'DISPATCHED', label: `Pending (${pending})` },
-                      { value: 'DELIVERED', label: `Delivered (${delivered})` },
-                      { value: 'REJECTED', label: `Returned (${returned})` },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.value || 'ALL'}
-                      type="button"
-                      onClick={() => {
-                        setStatusFilter(opt.value);
-                        setPage(1);
-                      }}
-                      className={cn(
-                        'rounded-md px-2.5 py-1 text-xs font-medium transition-all',
-                        statusFilter === opt.value
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900',
-                      )}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {unitsQuery.isPending ? (
-                <div className="space-y-2">
-                  {[1, 2, 3].map((i) => (
-                    <div key={i} className="h-14 animate-pulse rounded-lg bg-slate-100" />
-                  ))}
-                </div>
-              ) : rows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-sm text-slate-500">
-                  No units match the current filter.
-                </div>
-              ) : (
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                      <tr>
-                        <th className="px-4 py-2.5">Barcode &amp; Product</th>
-                        <th className="px-4 py-2.5">Status / Condition</th>
-                        {canRecord && <th className="px-4 py-2.5">Classify Unit</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {rows.map((row) => {
-                        const pendingReturn = returns[row.unitId];
-                        const group = row.orderProductId ?? row.unit.product.id;
-
-                        return (
-                          <tr
-                            key={row.id}
+            {rejectedSummaryRows.length > 0 && (
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th className="px-3 py-2">Product</th>
+                      <th className="px-3 py-2">Original Batch</th>
+                      <th className="px-3 py-2">Condition</th>
+                      <th className="px-3 py-2 text-right">Rejected Qty</th>
+                      <th className="px-3 py-2">Rejection Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 bg-white">
+                    {rejectedSummaryRows.map((row) => (
+                      <tr key={row.key}>
+                        <td className="px-3 py-2">
+                          <div className="font-semibold text-slate-900">{row.productName}</div>
+                          {row.sku && <div className="font-mono text-[11px] text-slate-500">{row.sku}</div>}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-slate-700">{row.batchNumber}</td>
+                        <td className="px-3 py-2">
+                          <Badge
                             className={cn(
-                              'align-top transition-colors',
-                              pendingReturn?.condition === 'DAMAGED' && 'bg-rose-50/40',
-                              pendingReturn?.condition === 'REUSABLE' && 'bg-amber-50/40',
+                              'text-[10px]',
+                              row.condition === 'REUSABLE'
+                                ? 'bg-sky-100 text-sky-800 border-sky-200'
+                                : 'bg-rose-100 text-rose-800 border-rose-200',
                             )}
                           >
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-2">
-                                <Barcode className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                                <span className="font-mono text-xs font-semibold text-slate-900">
-                                  {row.unit.barcode}
-                                </span>
-                              </div>
-                              <p className="mt-1 text-xs font-medium text-slate-800">
-                                {row.unit.product.name}
-                              </p>
-                              <p className="font-mono text-[11px] text-slate-500">
-                                {row.unit.product.sku}
-                              </p>
-                            </td>
-
-                            <td className="px-4 py-3">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <Badge
-                                  variant={
-                                    row.replacementStatus === 'AWAITING_RESERVATION'
-                                      ? 'warning'
-                                      : row.replacementStatus === 'RESERVED'
-                                        ? 'info'
-                                        : row.status === 'DELIVERED'
-                                          ? 'success'
-                                          : row.status === 'REJECTED'
-                                            ? 'destructive'
-                                            : 'info'
-                                  }
-                                >
-                                  {row.replacementStatus === 'AWAITING_RESERVATION'
-                                    ? 'Replacement Pending'
-                                    : row.replacementStatus === 'RESERVED'
-                                      ? 'Replacement Reserved'
-                                      : row.replacementStatus === 'CLOSED_UNFULFILLED'
-                                        ? 'Closed Unfulfilled'
-                                        : row.status === 'DISPATCHED'
-                                          ? 'Pending Delivery'
-                                          : formatStatusLabel(row.status)}
-                                </Badge>
-
-                                {row.returnCondition && (
-                                  <Badge
-                                    variant={
-                                      row.returnCondition === 'DAMAGED' ? 'destructive' : 'warning'
-                                    }
-                                  >
-                                    {row.returnCondition === 'DAMAGED' ? 'Damaged' : 'Reusable'}
-                                  </Badge>
-                                )}
-                              </div>
-
-                              <p className="mt-1 text-[11px] text-slate-500">
-                                Stock stage:{' '}
-                                <span className="font-medium text-slate-700">
-                                  {formatStatusLabel(row.unit.status)}
-                                </span>
-                              </p>
-
-                              {row.rejectionReason && (
-                                <p className="mt-1 rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">
-                                  <span className="font-medium text-slate-500">Reason:</span>{' '}
-                                  {row.rejectionReason}
-                                </p>
-                              )}
-                            </td>
-
-                            {canRecord && (
-                              <td className="px-4 py-3">
-                                {row.status === 'DISPATCHED' ? (
-                                  <div className="space-y-2">
-                                    <select
-                                      aria-label={`Return condition for ${row.unit.barcode}`}
-                                      value={pendingReturn?.condition ?? ''}
-                                      onChange={(event) => {
-                                        const condition = event.target.value as
-                                          | UnitReturnCondition
-                                          | '';
-                                        setAccepted((current) => ({ ...current, [group]: false }));
-                                        setReturns((current) => {
-                                          const next = { ...current };
-                                          if (condition) {
-                                            next[row.unitId] = {
-                                              group,
-                                              condition,
-                                              reason: current[row.unitId]?.reason ?? '',
-                                            };
-                                          } else {
-                                            delete next[row.unitId];
-                                          }
-                                          return next;
-                                        });
-                                      }}
-                                      className={cn(
-                                        'h-9 w-full min-w-[175px] rounded-md border px-2.5 text-xs font-medium',
-                                        pendingReturn?.condition === 'DAMAGED'
-                                          ? 'border-rose-300 bg-rose-50 text-rose-900'
-                                          : pendingReturn?.condition === 'REUSABLE'
-                                            ? 'border-amber-300 bg-amber-50 text-amber-900'
-                                            : 'border-slate-200 bg-white text-slate-800',
-                                      )}
-                                    >
-                                      <option value="">Delivered (No return)</option>
-                                      <option value="REUSABLE">Return — Reusable</option>
-                                      <option value="DAMAGED">Return — Damaged</option>
-                                    </select>
-
-                                    {pendingReturn && (
-                                      <div className="space-y-1.5">
-                                        <Input
-                                          value={pendingReturn.reason}
-                                          onChange={(event) => {
-                                            const reason = event.target.value;
-                                            setReturns((current) => ({
-                                              ...current,
-                                              [row.unitId]: {
-                                                ...current[row.unitId],
-                                                reason,
-                                              },
-                                            }));
-                                          }}
-                                          placeholder="Return reason (optional)..."
-                                          aria-label={`Return reason for ${row.unit.barcode}`}
-                                          className="h-8 bg-white text-xs"
-                                        />
-                                        <div className="flex flex-wrap gap-1">
-                                          {RETURN_REASON_PRESETS.map((preset) => (
-                                            <button
-                                              key={preset}
-                                              type="button"
-                                              onClick={() =>
-                                                setReturns((current) => ({
-                                                  ...current,
-                                                  [row.unitId]: {
-                                                    ...current[row.unitId],
-                                                    reason: preset,
-                                                  },
-                                                }))
-                                              }
-                                              className={cn(
-                                                'rounded border px-1.5 py-0.5 text-[10px] transition-colors',
-                                                pendingReturn.reason === preset
-                                                  ? 'border-indigo-400 bg-indigo-50 text-indigo-800'
-                                                  : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50',
-                                              )}
-                                            >
-                                              {preset}
-                                            </button>
-                                          ))}
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-                                ) : (
-                                  <span className="text-xs text-slate-400">Recorded</span>
-                                )}
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {unitMeta.total > 0 && (
-                <div className="flex items-center justify-between text-xs text-slate-500">
-                  <span>
-                    {unitMeta.total} unit{unitMeta.total === 1 ? '' : 's'} · Page {unitMeta.page} of{' '}
-                    {Math.max(1, unitMeta.totalPages)}
-                  </span>
-                  <div className="flex gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page <= 1}
-                      onClick={() => setPage((value) => Math.max(1, value - 1))}
-                      aria-label="Previous units page"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page >= unitMeta.totalPages}
-                      onClick={() => setPage((value) => value + 1)}
-                      aria-label="Next units page"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Confirm Accepted Deliveries by Order Line */}
-          {canRecord && products.length > 0 && (
-            <Card className="overflow-hidden border-slate-200/90 shadow-sm">
-              <CardHeader className="border-b border-slate-100 bg-slate-50/60 pb-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-base font-semibold text-slate-900">
-                      Confirm Accepted Deliveries
-                    </CardTitle>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      Confirm remaining non-returned units for each line before submitting.
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={confirmAllRemainingDelivered}
-                  >
-                    <Check className="mr-1.5 h-3.5 w-3.5" />
-                    Confirm All Remaining
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="p-5">
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                      <tr>
-                        <th className="px-4 py-2.5">Product / Batch</th>
-                        <th className="px-4 py-2.5 text-right">Pending</th>
-                        <th className="px-4 py-2.5 text-right">Returned</th>
-                        <th className="px-4 py-2.5">Accepted Delivery</th>
+                            {row.condition}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono font-bold text-slate-900">
+                          {row.quantity}
+                        </td>
+                        <td className="px-3 py-2 text-slate-600">{row.reason}</td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {products.map((product) => {
-                        const returnedCount = returnedByGroup.get(product.key) ?? 0;
-                        const remaining = Math.max(0, product.pending - returnedCount);
-                        return (
-                          <tr key={product.key}>
-                            <td className="px-4 py-3">
-                              <p className="font-medium text-slate-900">{product.name}</p>
-                              <p className="font-mono text-xs text-slate-500">
-                                {[product.sku, product.batch].filter(Boolean).join(' · ')}
-                              </p>
-                            </td>
-                            <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-700">
-                              {product.pending}
-                            </td>
-                            <td className="px-4 py-3 text-right font-mono tabular-nums text-amber-700">
-                              {returnedCount}
-                            </td>
-                            <td className="px-4 py-3">
-                              {remaining === 0 ? (
-                                <Badge variant="warning">All {product.pending} marked returned</Badge>
-                              ) : (
-                                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
-                                  <input
-                                    type="checkbox"
-                                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                                    checked={Boolean(accepted[product.key])}
-                                    onChange={(event) =>
-                                      setAccepted((current) => ({
-                                        ...current,
-                                        [product.key]: event.target.checked,
-                                      }))
-                                    }
-                                  />
-                                  <span>
-                                    Deliver remaining{' '}
-                                    <span className="font-mono font-bold">{remaining}</span>
-                                  </span>
-                                </label>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-        </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
-        {/* Right Sticky Action Sidebar */}
-        <aside className="space-y-5 screen-only xl:sticky xl:top-6">
-          {canRecord && (
-            <Card className="overflow-hidden border-slate-200/90 shadow-sm">
-              <CardHeader className="border-b border-slate-100 bg-slate-50/60 pb-3.5">
-                <CardTitle className="text-base font-semibold text-slate-900">
-                  Submit Delivery Outcome
-                </CardTitle>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Allocated <span className="font-mono font-semibold">{assigned}</span> of{' '}
-                  <span className="font-mono font-semibold">{pending}</span> pending.
-                </p>
-              </CardHeader>
-              <CardContent className="space-y-4 p-5">
-                <div className="space-y-2 rounded-lg border border-slate-100 bg-slate-50/70 p-3 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Confirmed delivered</span>
-                    <span className="font-mono font-semibold text-emerald-700">
-                      {markedDeliverCount}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Reusable returns</span>
-                    <span className="font-mono font-semibold text-amber-700">
-                      {markedReusableCount}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Damaged returns</span>
-                    <span className="font-mono font-semibold text-rose-700">
-                      {markedDamagedCount}
-                    </span>
-                  </div>
-                </div>
-
-                <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
-                  <span>Handover remarks (optional)</span>
-                  <Textarea
-                    rows={3}
-                    value={remarks}
-                    onChange={(event) => setRemarks(event.target.value)}
-                    placeholder="Optional handover notes..."
-                    className="text-sm"
-                  />
-                </label>
-
-                {role === 'STOCK_KEEPER' &&
-                  (Object.keys(returns).length > 0 || note.status === 'REJECTION_DECLINED') && (
-                    <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                      <span>
-                        Outcomes with returns will wait for Stock Manager review before stock
-                        updates.
-                      </span>
-                    </div>
-                  )}
-
-                <Button
-                  className="w-full"
-                  disabled={!complete || submit.isPending}
-                  onClick={() => void submitOutcome()}
-                >
-                  <Truck className="mr-2 h-4 w-4" />
-                  {submit.isPending ? 'Submitting...' : 'Submit Delivery Outcome'}
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-
-          {canReview && (
-            <Card className="overflow-hidden border-amber-300 shadow-sm">
-              <CardHeader className="border-b border-amber-200/70 bg-amber-50/70 pb-3.5">
-                <CardTitle className="flex items-center gap-2 text-base font-semibold text-amber-950">
-                  <ShieldCheck className="h-4 w-4 text-amber-700" />
-                  Stock Manager Review
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 p-5">
+            {canReview ? (
+              <>
                 <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
                   <span>
                     Review remarks <span className="text-rose-600">*</span>
                   </span>
                   <Textarea
-                    rows={3}
+                    rows={2}
                     value={reviewRemarks}
                     onChange={(event) => setReviewRemarks(event.target.value)}
-                    placeholder="Enter review remarks (min 3 chars)..."
+                    placeholder="Enter approval or decline remarks (min 3 chars)..."
                     className="text-sm"
                   />
                 </label>
-                <div className="flex gap-2">
-                  <Button
-                    className="flex-1"
-                    disabled={reviewRemarks.trim().length < 3 || review.isPending}
-                    onClick={() => void doReview('approve')}
-                  >
-                    <Check className="mr-1.5 h-4 w-4" />
-                    Approve
-                  </Button>
+                <div className="flex flex-wrap justify-end gap-2">
                   <Button
                     variant="destructive"
-                    className="flex-1"
+                    size="sm"
                     disabled={reviewRemarks.trim().length < 3 || review.isPending}
                     onClick={() => void doReview('decline')}
                   >
                     <X className="mr-1.5 h-4 w-4" />
-                    Decline
+                    Reject Request (Return to Dispatch)
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={reviewRemarks.trim().length < 3 || review.isPending}
+                    onClick={() => void doReview('approve')}
+                  >
+                    <Check className="mr-1.5 h-4 w-4" />
+                    Approve Rejection
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
-          )}
+              </>
+            ) : (
+              <p className="text-xs text-amber-900">
+                This rejection request is awaiting Sales Manager approval. Replacement batch reservations cannot be modified until it is approved.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
-          {note.dispatchNote && (
-            <Card className="border-slate-200/90 shadow-sm">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Dispatch Note
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="whitespace-pre-wrap text-sm text-slate-700">{note.dispatchNote}</p>
-              </CardContent>
-            </Card>
-          )}
-        </aside>
-      </div>
+      {/* Step 2: Replacement Reservation (Only after approval) */}
+      {note.status !== 'REJECTION_PENDING_APPROVAL' &&
+        (pendingReplacementCount > 0 || reservedReplacementBatches.length > 0) && (
+          <ReplacementReservationPanel
+            scopeKey={`dn:${note.id}`}
+            units={awaitingReplacementItems}
+            reservedBatches={reservedReplacementBatches}
+            summary={{
+              required: totalReplacementRequired || pendingReplacementCount,
+              reserved: reservedReplacementCount,
+              awaiting: pendingReplacementCount,
+            }}
+            canReserve={canReserveReplacements}
+            canDefer={canReserveReplacements}
+            canClose={canCloseReplacements}
+            isLoading={pendingReplacementsQuery.isPending}
+          />
+        )}
+
+      {/* 3. Collapsible Dispatched Units Section (Collapsed by Default) */}
+      <Card className="overflow-hidden border-slate-200/90 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setUnitsExpanded((prev) => !prev)}
+          aria-expanded={unitsExpanded}
+          className="flex w-full items-center justify-between gap-3 bg-slate-50/60 px-5 py-3.5 text-left transition-colors hover:bg-slate-100/70 cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Barcode className="h-4 w-4 shrink-0 text-slate-500" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-slate-900">Dispatched Units</span>
+                <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                  {totalUnits} unit{totalUnits === 1 ? '' : 's'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                View all dispatched barcodes, products, and batch numbers.
+              </p>
+            </div>
+          </div>
+
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-600">
+            {unitsExpanded ? 'Hide units' : 'Show units'}
+            {unitsExpanded ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronDown className="h-4 w-4" />
+            )}
+          </span>
+        </button>
+
+        {unitsExpanded && (
+          <CardContent className="space-y-3 border-t border-slate-100 p-4">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1 sm:max-w-xs">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <Input
+                  placeholder="Search barcode..."
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(1);
+                  }}
+                  className="h-8 pl-8 text-xs"
+                />
+              </div>
+
+              <div
+                role="group"
+                aria-label="Filter units by status"
+                className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-100/80 p-0.5"
+              >
+                {(
+                  [
+                    { value: '', label: `All (${totalUnits})` },
+                    { value: 'DISPATCHED', label: `Pending (${pending})` },
+                    { value: 'DELIVERED', label: `Delivered (${delivered})` },
+                    { value: 'REJECTED', label: `Returned (${returned})` },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value || 'ALL'}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(opt.value);
+                      setPage(1);
+                    }}
+                    className={cn(
+                      'rounded-md px-2.5 py-1 text-[11px] font-medium transition-all cursor-pointer',
+                      statusFilter === opt.value
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900',
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {unitsQuery.isPending ? (
+              <div className="space-y-1.5">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-10 animate-pulse rounded-lg bg-slate-100" />
+                ))}
+              </div>
+            ) : rows.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500">
+                No units match the current filter.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-3.5 py-2">Barcode</th>
+                      <th className="px-3.5 py-2">Product</th>
+                      <th className="px-3.5 py-2">Batch Number</th>
+                      <th className="px-3.5 py-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {rows.map((row) => {
+                      const batchNumber = resolveBatchNumber(row);
+                      return (
+                        <tr key={row.id} className="hover:bg-slate-50/70">
+                          <td className="px-3.5 py-2 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                            {row.unit.barcode}
+                          </td>
+                          <td className="px-3.5 py-2">
+                            <span className="font-medium text-slate-800">
+                              {row.unit.product.name}
+                            </span>
+                            <span className="ml-1.5 font-mono text-[10.5px] text-slate-400">
+                              {row.unit.product.sku}
+                            </span>
+                          </td>
+                          <td className="px-3.5 py-2 font-mono text-slate-600 whitespace-nowrap">
+                            {batchNumber ?? '—'}
+                          </td>
+                          <td className="px-3.5 py-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge
+                                variant={
+                                  row.replacementStatus === 'AWAITING_RESERVATION'
+                                    ? 'warning'
+                                    : row.replacementStatus === 'RESERVED'
+                                      ? 'info'
+                                      : row.status === 'DELIVERED'
+                                        ? 'success'
+                                        : row.status === 'REJECTED'
+                                          ? 'destructive'
+                                          : 'info'
+                                }
+                                className="px-1.5 py-0 text-[10px]"
+                              >
+                                {row.replacementStatus === 'AWAITING_RESERVATION'
+                                  ? 'Replacement Pending'
+                                  : row.replacementStatus === 'RESERVED'
+                                    ? 'Replacement Reserved'
+                                    : row.replacementStatus === 'CLOSED_UNFULFILLED'
+                                      ? 'Closed Unfulfilled'
+                                      : row.status === 'DISPATCHED'
+                                        ? 'Dispatched'
+                                        : formatStatusLabel(row.status)}
+                              </Badge>
+
+                              {row.returnCondition && (
+                                <Badge
+                                  variant={
+                                    row.returnCondition === 'DAMAGED' ? 'destructive' : 'warning'
+                                  }
+                                  className="px-1.5 py-0 text-[10px]"
+                                >
+                                  {row.returnCondition === 'DAMAGED' ? 'Damaged' : 'Reusable'}
+                                </Badge>
+                              )}
+
+                              {row.rejectionReason && (
+                                <span className="text-[11px] text-slate-500">
+                                  · {row.rejectionReason}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {unitMeta.total > 0 && (
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>
+                  {unitMeta.total} unit{unitMeta.total === 1 ? '' : 's'} · Page {unitMeta.page} of{' '}
+                  {Math.max(1, unitMeta.totalPages)}
+                </span>
+                <div className="flex gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page <= 1}
+                    onClick={() => setPage((value) => Math.max(1, value - 1))}
+                    aria-label="Previous units page"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page >= unitMeta.totalPages}
+                    onClick={() => setPage((value) => value + 1)}
+                    aria-label="Next units page"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Scanning-First Delivery Outcome Modal */}
+      {canRecord && pending > 0 && (
+        <DeliveryOutcomeModal
+          open={outcomeModalOpen}
+          onOpenChange={setOutcomeModalOpen}
+          note={note}
+          products={products}
+          totalPending={pending}
+          role={role}
+          isSubmitting={submit.isPending}
+          onSubmitOutcome={handleSubmitOutcome}
+          resolveBatchNumber={resolveBatchNumber}
+        />
+      )}
 
       <PrintableDeliveryNote note={note} open={printOpen} onOpenChange={setPrintOpen} />
       <style>

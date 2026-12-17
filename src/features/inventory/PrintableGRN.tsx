@@ -8,8 +8,6 @@ import type { CostedPriceItemInfo } from '../../services/PdfService';
 import { DOCUMENT_COMPANY } from '../../constants/documentCompany';
 import { printInvoiceDocument } from '../invoices/InvoicePrintDocument';
 import { getGrnCostingExpenses, getGrnReceivingRemarks } from './utils/grnDocumentNotes';
-import '../purchasing/purchasing-document.css';
-import '../invoices/invoice-document.css';
 import { Printer, X, ShieldCheck } from 'lucide-react';
 
 export type { CostedPriceItemInfo };

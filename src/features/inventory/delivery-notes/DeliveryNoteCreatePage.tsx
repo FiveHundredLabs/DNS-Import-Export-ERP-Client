@@ -545,7 +545,7 @@ export function DeliveryNoteCreatePage() {
   ];
 
   return (
-    <main ref={pageTopRef} className="w-full space-y-5 px-4 py-5 sm:px-6 lg:px-8">
+    <main ref={pageTopRef} className="w-full space-y-3.5 px-4 py-4 sm:px-6 lg:px-8">
       <PageHeader
         title="Create Delivery Note"
         subtitle="Select an order, scan physical units, optionally print barcodes, enter dispatch details, and dispatch."
@@ -556,7 +556,7 @@ export function DeliveryNoteCreatePage() {
       {/* 5-Step Progress Bar */}
       <nav
         aria-label="Delivery Note creation steps"
-        className="grid gap-2 rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-sm sm:grid-cols-2 lg:grid-cols-5"
+        className="grid gap-1.5 rounded-xl border border-slate-200/90 bg-white p-2 shadow-sm sm:grid-cols-2 lg:grid-cols-5"
       >
         {stepsMeta.map((item) => {
           const isCurrent = step === item.num;
@@ -607,29 +607,29 @@ export function DeliveryNoteCreatePage() {
         })}
       </nav>
 
-      <form onSubmit={submit} className="space-y-5">
+      <form onSubmit={submit} className="space-y-4">
         {/* STEP 1: SELECT SALES ORDER */}
         {step === 1 && (
           <Card className="overflow-hidden border-slate-200/90 shadow-sm">
-            <CardHeader className="border-b border-slate-100 bg-slate-50/60 pb-4">
+            <CardHeader className="border-b border-slate-100 bg-slate-50/60 px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-base font-semibold text-slate-900">
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <CardTitle className="text-sm font-semibold text-slate-900">
                     Select Eligible Sales Order
                   </CardTitle>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Orders with reserved quantities ready for dispatch are shown below.
+                  <p className="text-xs text-slate-500">
+                    Orders with reserved quantities ready for dispatch.
                   </p>
                 </div>
                 {ordersQuery.data && (
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
                     {ordersQuery.data.meta.total} eligible
                   </span>
                 )}
               </div>
             </CardHeader>
 
-            <CardContent className="space-y-4 p-5">
+            <CardContent className="space-y-2.5 p-3.5">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
@@ -640,7 +640,7 @@ export function DeliveryNoteCreatePage() {
                   }}
                   placeholder="Search order number, customer, or PO..."
                   aria-label="Search eligible orders"
-                  className="h-10 pl-9 pr-8"
+                  className="h-9 pl-9 pr-8 text-sm"
                 />
                 {search && (
                   <button
@@ -671,18 +671,18 @@ export function DeliveryNoteCreatePage() {
                   </Button>
                 </div>
               ) : ordersQuery.isPending ? (
-                <div className="space-y-2.5">
-                  {[1, 2, 3].map((i) => (
-                    <div key={i} className="h-20 animate-pulse rounded-xl bg-slate-100" />
+                <div className="space-y-1.5">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className="h-12 animate-pulse rounded-lg bg-slate-100" />
                   ))}
                 </div>
               ) : orderRows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 py-10 text-center">
-                  <Package className="mx-auto mb-2 h-8 w-8 text-slate-300" />
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 py-8 text-center">
+                  <Package className="mx-auto mb-2 h-7 w-7 text-slate-300" />
                   <p className="text-sm font-medium text-slate-700">No eligible orders found</p>
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="space-y-1.5">
                   {orderRows.map((row) => {
                     const isSelected = selectedOrder?.order.id === row.order.id;
                     const isReplacementFlow =
@@ -712,92 +712,98 @@ export function DeliveryNoteCreatePage() {
                         onClick={() => chooseOrder(row)}
                         aria-pressed={isSelected}
                         className={cn(
-                          'group w-full rounded-xl border p-4 text-left transition-all',
+                          'group w-full rounded-lg border px-3 py-2 text-left transition-all',
                           isSelected
-                            ? 'border-indigo-600 bg-indigo-50/40 shadow-sm ring-2 ring-indigo-600/15'
-                            : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60',
+                            ? 'border-indigo-600 bg-indigo-50/45 shadow-xs ring-2 ring-indigo-600/15'
+                            : 'border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/60',
                         )}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1.5 lg:grid-cols-[minmax(250px,1.05fr)_minmax(0,1.75fr)_auto] lg:items-center lg:gap-x-3 lg:gap-y-0">
+                          {/* Order Identity + Customer */}
+                          <div className="col-start-1 row-start-1 flex items-start gap-2 min-w-0">
                             <span
                               className={cn(
-                                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
+                                'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
                                 isSelected
                                   ? 'border-indigo-600 bg-indigo-600 text-white'
                                   : 'border-slate-300 bg-white group-hover:border-slate-400',
                               )}
                             >
-                              {isSelected && <Check className="h-3 w-3" />}
+                              {isSelected && <Check className="h-2.5 w-2.5" />}
                             </span>
-                            <span className="font-mono text-sm font-semibold text-slate-900">
-                              {row.order.orderNumber}
-                            </span>
-                            <Badge variant={statusVariant}>{statusLabel}</Badge>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 leading-tight">
+                                <span className="font-mono text-[13px] font-semibold text-slate-900 whitespace-nowrap">
+                                  {row.order.orderNumber}
+                                </span>
+                                <Badge variant={statusVariant} className="px-1.5 py-0 text-[10px] leading-4">
+                                  {statusLabel}
+                                </Badge>
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-xs leading-tight">
+                                <span className="font-medium text-slate-800">
+                                  {row.order.customer.companyName}
+                                </span>
+                                <span className="font-mono text-[11px] text-slate-400">
+                                  {row.order.customer.customerCode}
+                                </span>
+                              </div>
+                            </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-indigo-700">
-                              <Package className="h-3 w-3" />
-                              {row.totalRemainingQty} ready
-                            </span>
+                          {/* Compact Inline Products & Batches (No Truncation) */}
+                          {openItems.length > 0 && (
+                            <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-1.5 pl-6 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:pl-0">
+                              {openItems.map((item) => {
+                                const activeBatchLabels = (item.reservations ?? [])
+                                  .filter((r) => r.quantity > 0 && r.stockBatch?.batchNumber)
+                                  .map((r) => `${r.stockBatch!.batchNumber} (${r.quantity})`)
+                                  .join(', ');
+                                return (
+                                  <div
+                                    key={item.id}
+                                    className={cn(
+                                      'inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md border px-2 py-1 text-[11.5px] leading-tight',
+                                      isSelected
+                                        ? 'border-indigo-200/80 bg-white/95'
+                                        : 'border-slate-200/75 bg-slate-50/85',
+                                    )}
+                                  >
+                                    <span className="font-semibold text-slate-800">
+                                      {item.productName}
+                                    </span>
+                                    <span className="font-mono text-[10.5px] text-slate-500 break-all">
+                                      {activeBatchLabels || item.batchNumber || item.productCode}
+                                    </span>
+                                    <span className="shrink-0 rounded bg-slate-200/75 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums text-slate-700">
+                                      {item.remainingQuantity} left
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* Single Responsive Ready & Pending Replacement Badges */}
+                          <div className="col-start-2 row-start-1 flex shrink-0 flex-wrap items-center justify-end gap-1 lg:col-start-3 lg:row-start-1 lg:gap-1.5">
                             {awaitingCount > 0 && (
-                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200">
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 ring-1 ring-amber-200 whitespace-nowrap">
                                 {awaitingCount} pending replacement
                               </span>
                             )}
+                            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-indigo-700 whitespace-nowrap lg:px-2.5 lg:text-[11.5px]">
+                              <Package className="h-3 w-3" />
+                              {row.totalRemainingQty} ready
+                            </span>
                           </div>
                         </div>
-
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 pl-7 text-sm">
-                          <span className="font-medium text-slate-800">
-                            {row.order.customer.companyName}
-                          </span>
-                          <span className="font-mono text-xs text-slate-400">
-                            {row.order.customer.customerCode}
-                          </span>
-                        </div>
-
-                        {openItems.length > 0 && (
-                          <div className="mt-2.5 grid gap-1.5 pl-7 sm:grid-cols-2 lg:grid-cols-3">
-                            {openItems.map((item) => {
-                              const activeBatchLabels = (item.reservations ?? [])
-                                .filter((r) => r.quantity > 0 && r.stockBatch?.batchNumber)
-                                .map((r) => `${r.stockBatch!.batchNumber} (${r.quantity})`)
-                                .join(', ');
-                              return (
-                                <div
-                                  key={item.id}
-                                  className={cn(
-                                    'flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs',
-                                    isSelected
-                                      ? 'border-indigo-100 bg-white/90'
-                                      : 'border-slate-100 bg-slate-50/80',
-                                  )}
-                                >
-                                  <div className="min-w-0">
-                                    <p className="truncate font-medium text-slate-800">
-                                      {item.productName}
-                                    </p>
-                                    <p className="truncate font-mono text-[11px] text-slate-500">
-                                      {activeBatchLabels || item.batchNumber || item.productCode}
-                                    </p>
-                                  </div>
-                                  <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
-                                    {item.remainingQuantity} left
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
                       </button>
                     );
                   })}
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-3">
                 {ordersQuery.data && ordersQuery.data.meta.total > 0 ? (
                   <div className="flex items-center gap-2 text-xs text-slate-500">
                     <Button
