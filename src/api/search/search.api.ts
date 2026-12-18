@@ -16,7 +16,7 @@ export const searchApi = {
     if (params.types?.length) {
       queryParams.types = params.types.join(',');
     }
-    return apiGet<GlobalSearchResponse>('/search/global', {
+    return apiGet<GlobalSearchResponse>('/search', {
       params: queryParams,
       signal,
     });
