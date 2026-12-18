@@ -302,7 +302,7 @@ export function DocumentLineItemsTable(props: DocumentLineItemsTableProps) {
             <Package className="h-7 w-7 text-slate-300 mx-auto mb-2" />
             <p className="font-medium text-slate-600">{emptyMessage}</p>
             <p className="mt-1 text-[11px] text-slate-400">
-              Press <kbd className="rounded border border-slate-300 bg-slate-50 px-1 py-0.5 font-mono text-[10px] text-slate-600">Alt + A</kbd> anytime to search and add a product.
+              Press <kbd className="rounded-[3px] border border-slate-200 bg-slate-50 px-1 py-[1px] font-mono text-[9px] font-normal text-slate-500">Alt + A</kbd> anytime to search and add a product.
             </p>
           </div>
         ) : (

@@ -168,6 +168,82 @@ export function PurchaseOrderCreateEditPage() {
     return { subtotal, totalDiscount, grandTotal: subtotal - totalDiscount };
   }, [lines]);
 
+  const poShortcutList = useMemo(
+    () => [
+      { keys: ['Alt', 'A'], description: 'Add a new product line' },
+      { keys: ['Ctrl', 'Enter'], description: 'Submit Purchase Order' },
+      { keys: ['Alt', 'S'], description: 'Save Purchase Order as Draft' },
+    ],
+    [],
+  );
+
+  const poLineRows: PurchaseDocumentLineRow[] = useMemo(() => {
+    return lines.map((line) => {
+      const parsedPrice = Number.parseFloat(line.unitPrice);
+      const safePrice = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0;
+      const gross = line.quantity * safePrice;
+      const discount =
+        line.discountType === 'PERCENTAGE'
+          ? (gross * line.discountValue) / 100
+          : line.discountValue;
+      const isMissingPrice =
+        Boolean(line.productId) &&
+        (!line.unitPrice.trim() || !Number.isFinite(parsedPrice) || parsedPrice <= 0);
+      return {
+        id: line.id,
+        productId: line.productId,
+        productCode: line.productCode,
+        productName: line.productName,
+        notes: line.notes,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        discountType: line.discountType,
+        discountValue: line.discountValue,
+        lineTotal: Math.max(0, gross - discount),
+        isMissingPrice,
+      };
+    });
+  }, [lines]);
+
+  const canRenderForm =
+    canManageOrders &&
+    !((isEdit && poLoading) || supplierQuery.isLoading) &&
+    !(isEdit && poError) &&
+    !(isEdit && !poLoading && !existing) &&
+    !(isEdit && existing && !['DRAFT', 'REJECTED'].includes(existing.status)) &&
+    !supplierQuery.isError &&
+    suppliers.length > 0;
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'a',
+        alt: true,
+        keys: ['Alt', 'A'],
+        description: 'Add a new product line',
+        disabled: isNewSupplierModalOpen,
+        handler: () => setLines((current) => [...current, makeLine()]),
+      },
+      {
+        key: 'Enter',
+        ctrlOrMeta: true,
+        keys: ['Ctrl', 'Enter'],
+        description: 'Submit Purchase Order',
+        disabled: submitting || isNewSupplierModalOpen,
+        handler: () => void handleSaveOrder(true),
+      },
+      {
+        key: 's',
+        alt: true,
+        keys: ['Alt', 'S'],
+        description: 'Save Purchase Order as Draft',
+        disabled: submitting || isNewSupplierModalOpen,
+        handler: () => void handleSaveOrder(false),
+      },
+    ],
+    canRenderForm,
+  );
+
   if (!canManageOrders) {
     return <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-900">Your role is not authorized to create or edit purchase orders.</div>;
   }
@@ -335,73 +411,6 @@ export function PurchaseOrderCreateEditPage() {
       </div>
     );
   }
-
-  const poShortcutList = useMemo(
-    () => [
-      { keys: ['Alt', 'A'], description: 'Add a new product line' },
-      { keys: ['Ctrl', 'Enter'], description: 'Submit Purchase Order' },
-      { keys: ['Alt', 'S'], description: 'Save Purchase Order as Draft' },
-    ],
-    [],
-  );
-
-  useKeyboardShortcuts(
-    [
-      {
-        key: 'a',
-        alt: true,
-        keys: ['Alt', 'A'],
-        description: 'Add a new product line',
-        disabled: isNewSupplierModalOpen,
-        handler: () => setLines((current) => [...current, makeLine()]),
-      },
-      {
-        key: 'Enter',
-        ctrlOrMeta: true,
-        keys: ['Ctrl', 'Enter'],
-        description: 'Submit Purchase Order',
-        disabled: submitting || isNewSupplierModalOpen,
-        handler: () => void handleSaveOrder(true),
-      },
-      {
-        key: 's',
-        alt: true,
-        keys: ['Alt', 'S'],
-        description: 'Save Purchase Order as Draft',
-        disabled: submitting || isNewSupplierModalOpen,
-        handler: () => void handleSaveOrder(false),
-      },
-    ],
-    true,
-  );
-
-  const poLineRows: PurchaseDocumentLineRow[] = useMemo(() => {
-    return lines.map((line) => {
-      const parsedPrice = Number.parseFloat(line.unitPrice);
-      const safePrice = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0;
-      const gross = line.quantity * safePrice;
-      const discount =
-        line.discountType === 'PERCENTAGE'
-          ? (gross * line.discountValue) / 100
-          : line.discountValue;
-      const isMissingPrice =
-        Boolean(line.productId) &&
-        (!line.unitPrice.trim() || !Number.isFinite(parsedPrice) || parsedPrice <= 0);
-      return {
-        id: line.id,
-        productId: line.productId,
-        productCode: line.productCode,
-        productName: line.productName,
-        notes: line.notes,
-        quantity: line.quantity,
-        unitPrice: line.unitPrice,
-        discountType: line.discountType,
-        discountValue: line.discountValue,
-        lineTotal: Math.max(0, gross - discount),
-        isMissingPrice,
-      };
-    });
-  }, [lines]);
 
   return (
     <div className="space-y-6 pb-12">

@@ -40,9 +40,8 @@ export function SalesRepWarrantyPage({
   const { role, currentUser } = useAuth();
   const isSalesRep = role === 'SALES_REP';
   const isAreaManager = role === 'AREA_MANAGER';
-  const isDirector = role === 'DIRECTOR';
   const canLaunchRegister =
-    !isSalesRep && !isAreaManager && !isDirector && Boolean(onRegisterBarcode);
+    !isSalesRep && !isAreaManager && Boolean(onRegisterBarcode);
 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
