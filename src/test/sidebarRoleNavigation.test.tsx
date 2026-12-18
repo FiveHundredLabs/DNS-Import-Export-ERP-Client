@@ -112,7 +112,7 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       }
     });
 
-    it('DIRECTOR sees all categories including Administration', () => {
+    it('DIRECTOR sees all categories including Settings', () => {
       setupSidebarForRole('DIRECTOR');
 
       expect(screen.getByTitle('Director Dashboard')).toBeInTheDocument();
@@ -121,8 +121,22 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.getByRole('button', { name: /^Inventory Hub$/i })).toBeInTheDocument();
       expect(screen.getByTitle('Approval Hub')).toBeInTheDocument();
       expect(screen.getByTitle('Reports')).toBeInTheDocument();
-      expect(screen.getByTitle('Administration')).toBeInTheDocument();
+      expect(screen.getByTitle('Settings')).toBeInTheDocument();
     });
+
+    it.each(['DIRECTOR', 'MANAGER'] as const)(
+      '%s can open Barcode Printer Configuration from Settings',
+      (role) => {
+        setupSidebarForRole(role);
+
+        fireEvent.click(screen.getByTitle('Settings'));
+
+        expect(screen.getByRole('link', { name: 'Barcode Printer Configuration' })).toHaveAttribute(
+          'href',
+          '/settings/barcode-printer',
+        );
+      },
+    );
   });
 
   describe('2. Direct URL Access & ProtectedRoute Enforcement', () => {

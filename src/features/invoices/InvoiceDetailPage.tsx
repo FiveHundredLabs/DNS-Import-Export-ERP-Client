@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertCircle, AlertTriangle, Check, Clock3, FileText, Lock, Printer, Save, ShieldAlert, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Check, Clock3, FileText, Printer, Save, ShieldAlert, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -169,15 +169,9 @@ export function InvoiceDetailPage() {
             <CardHeader><CardTitle>Edit Draft Terms</CardTitle><p className="text-xs text-slate-500">Approved line prices, discounts, and credit days cannot be changed here.</p></CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="invoice-detail-credit-days" className="text-sm font-medium text-slate-700">
-                    Credit days
-                  </label>
-                  <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                    <Lock className="h-3 w-3" />
-                    Read-only
-                  </span>
-                </div>
+                <label htmlFor="invoice-detail-credit-days" className="block text-sm font-medium text-slate-700">
+                  Credit days
+                </label>
                 <Input
                   id="invoice-detail-credit-days"
                   type="text"

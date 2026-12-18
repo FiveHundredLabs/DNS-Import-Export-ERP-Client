@@ -90,7 +90,7 @@ export function PaymentListPage() {
   const isDirector = role === 'DIRECTOR';
   const financeView = role === 'FINANCE_MANAGER' || role === 'FINANCE_OFFICER';
   const isSalesRep = role === 'SALES_REP';
-  const canCollectOrHandover = ['SALES_REP', 'AREA_MANAGER', 'SALES_MANAGER', 'MANAGER'].includes(
+  const canCollectOrHandover = ['SALES_REP', 'AREA_MANAGER', 'SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(
     role ?? '',
   );
   const canViewTeamWallet = !isSalesRep && [
@@ -223,7 +223,7 @@ export function PaymentListPage() {
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             {isDirector
-              ? 'Consolidated cash and payment balances currently held by Managers, Sales Managers, Area Managers, and Sales Reps.'
+              ? 'Manage your collections and review consolidated cash and payment balances across the organization.'
               : isSalesRep
                 ? 'Your current cash in hand, associated invoice collections, and end-of-day handovers to Finance.'
                 : financeView
@@ -265,13 +265,12 @@ export function PaymentListPage() {
         <div className="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-900 flex items-center gap-2">
           <ShieldAlert className="h-4 w-4 text-sky-600 shrink-0" />
           <span>
-            <strong>Director View:</strong> Directors do not hold personal cash. Inspect team
-            wallets from Managers down to Sales Reps and view consolidated invoices below.
+            <strong>Director access:</strong> You can record collections, submit your own handovers to Finance, and review organization-wide collection balances.
           </span>
         </div>
       )}
 
-      {/* Role-Based Tabs: My Cash in Hand (hidden for Director) & Team Cash in Hand (hidden for Sales Rep) */}
+      {/* Role-based tabs: own collection wallet and permitted team wallet scope. */}
       {(canCollectOrHandover || canViewTeamWallet) && (
         <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
           {canCollectOrHandover && (

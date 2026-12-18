@@ -25,15 +25,15 @@ export function ShortcutKbd({
   return (
     <span
       className={cn(
-        'hidden sm:inline-flex items-center gap-0.5 font-mono text-[10px] font-medium opacity-75',
+        'hidden sm:inline-flex items-center gap-0.5 font-mono text-[9px] font-normal tracking-tight opacity-55',
         className,
       )}
       aria-hidden="true"
     >
       {keys.map((k, idx) => (
         <span key={`${k}-${idx}`} className="inline-flex items-center">
-          {idx > 0 && <span className="mx-0.5 opacity-60">+</span>}
-          <kbd className="rounded border border-current/25 bg-black/[0.04] px-1 py-0.25 leading-none">
+          {idx > 0 && <span className="mx-[1px] text-[8px] opacity-50">+</span>}
+          <kbd className="rounded-[3px] border border-current/20 bg-current/[0.06] px-1 py-[1px] text-[9px] font-normal leading-none">
             {formatShortcutKey(k)}
           </kbd>
         </span>

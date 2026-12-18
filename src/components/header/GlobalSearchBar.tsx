@@ -281,7 +281,7 @@ export function GlobalSearchBar() {
             <X className="h-3.5 w-3.5" />
           </button>
         ) : (
-          <kbd className="hidden lg:inline-flex items-center rounded border border-primary-foreground/25 bg-primary-foreground/10 px-1.5 py-0.5 text-[10px] font-mono text-primary-foreground/75">
+          <kbd className="hidden lg:inline-flex items-center rounded-[3px] border border-primary-foreground/20 bg-primary-foreground/[0.08] px-1 py-[1px] text-[9px] font-mono font-normal leading-none text-primary-foreground/60">
             Ctrl K
           </kbd>
         )}

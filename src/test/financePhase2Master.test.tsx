@@ -2,12 +2,15 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Decimal from 'decimal.js';
 
 import { financeRepository } from '../features/finance/api';
 import { apService, VendorBillLineItem } from '../features/finance/services/apService';
 import { GRNCreateEditPage } from '../features/inventory/GRNCreateEditPage';
 import { GRNDetailPage } from '../features/inventory/GRNDetailPage';
+import { grnsApi } from '../api/grns/grns.api';
+import { MOCK_GRNS } from '../mock/mockInventory';
 import { SupplierAdvancePaymentsPage } from '../features/finance/pages/ap/SupplierAdvancePaymentsPage';
 import { SupplierDebitNotesPage } from '../features/finance/pages/ap/SupplierDebitNotesPage';
 import { VendorBillCostingPage } from '../features/finance/pages/ap/VendorBillCostingPage';
@@ -158,6 +161,38 @@ describe('Phase 2 Master Test Suite: AP, Procurement & Supplier Management', () 
         expect(screen.getByRole('button', { name: /return damaged stock/i })).toBeDefined();
       });
     });
+
+    it.each(['MANAGER', 'DIRECTOR'] as const)(
+      'GRNDetailPage exposes commercial actions for %s',
+      async (role) => {
+        mockCurrentUser = {
+          id: `usr-${role.toLowerCase()}`,
+          username: role.toLowerCase(),
+          role,
+          name: role,
+        };
+        vi.spyOn(grnsApi, 'getById').mockResolvedValue(MOCK_GRNS[0]);
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+        render(
+          <QueryClientProvider client={queryClient}>
+            <MemoryRouter initialEntries={['/inventory/grn/GRN-2025-001']}>
+              <Routes>
+                <Route path="/inventory/grn/:id" element={<GRNDetailPage />} />
+              </Routes>
+            </MemoryRouter>
+          </QueryClientProvider>,
+        );
+
+        await waitFor(() => {
+          expect(screen.getByRole('button', { name: /cost in finance/i })).toBeDefined();
+          expect(screen.getByRole('button', { name: /reject grn/i })).toBeDefined();
+        });
+
+        queryClient.clear();
+      },
+    );
+
   });
 
   describe('2. Historical Purchase Price Auto-Pull & Variance Tracking', () => {

@@ -55,8 +55,8 @@ function getClaimStatusBadge(claim: WarrantyClaimRecord) {
 export function WarrantyClaimHistoryView() {
   const { role } = useAuth();
   const queryClient = useQueryClient();
-  const isDirector = role === 'DIRECTOR';
-  const canManageClaims = role === 'MANAGER' || role === 'SALES_MANAGER';
+  const canManageClaims =
+    role === 'DIRECTOR' || role === 'MANAGER' || role === 'SALES_MANAGER';
 
   const [page, setPage] = useState(1);
   const [issuanceFilter, setIssuanceTab] = useState<IssuanceTab>('ALL');
@@ -315,7 +315,7 @@ export function WarrantyClaimHistoryView() {
                   >
                     <Eye className="h-3.5 w-3.5" /> Details
                   </Button>
-                  {canManageClaims && !isDirector && claim.status === 'APPROVED' && (
+                  {canManageClaims && claim.status === 'APPROVED' && (
                     <Button
                       type="button"
                       variant="outline"
@@ -334,7 +334,7 @@ export function WarrantyClaimHistoryView() {
                         Switch batch
                       </Button>
                     )}
-                  {canManageClaims && !isDirector && claim.status === 'EXPIRED' && (
+                  {canManageClaims && claim.status === 'EXPIRED' && (
                     <Button
                       type="button"
                       variant="outline"
