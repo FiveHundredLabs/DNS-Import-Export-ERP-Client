@@ -7,7 +7,12 @@ import { coaKeys } from '../finance/coa/coa.hooks';
 import { journalKeys } from '../finance/journals/journals.hooks';
 import { invoicesApi } from './invoices.api';
 import type { ApprovalActionPayload } from '../approvals/approvals.types';
-import type { CreateInvoiceRequest, InvoiceQuery, UpdateDraftInvoiceRequest } from './invoices.types';
+import type {
+  CreateInvoiceRequest,
+  InvoiceQuery,
+  IssueInvoiceRequest,
+  UpdateDraftInvoiceRequest,
+} from './invoices.types';
 
 export const invoiceQueryKeys = {
   all: ['invoices'] as const,
@@ -93,7 +98,7 @@ export function useUpdateInvoiceDraft(id: string) {
 export function useIssueInvoice(id: string) {
   const invalidate = useInvalidateInvoices();
   return useMutation({
-    mutationFn: () => invoicesApi.issue(id),
+    mutationFn: (payload?: IssueInvoiceRequest) => invoicesApi.issue(id, payload),
     onSuccess: (result) => invalidate(id, result.status === 'ISSUED', result.status === 'ISSUED'),
   });
 }

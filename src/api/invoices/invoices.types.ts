@@ -129,6 +129,21 @@ export interface UpdateDraftInvoiceRequest {
   notes?: string;
 }
 
+export interface IssueInvoiceRequest {
+  confirmCreditLimitOverride?: boolean;
+}
+
+export interface CreditLimitCheckDetails {
+  exceedsCreditLimit: boolean;
+  customerName: string;
+  creditLimit: number | null;
+  currentOutstanding: number;
+  invoiceAmount: number;
+  projectedExposure: number;
+  availableCredit: number | null;
+  exceededBy: number;
+}
+
 export interface PaginatedInvoicesResponse {
   data: InvoiceApi[];
   meta: { total: number; page: number; limit: number; totalPages: number };
