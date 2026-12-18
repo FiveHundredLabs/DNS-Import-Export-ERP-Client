@@ -7,6 +7,10 @@ import { ProductSelector } from '../selectors/ProductSelector';
 import { ShortcutKbd } from './ShortcutHints';
 import { formatCurrency } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
+import {
+  parseQuantityInput,
+  type QuantityInputValue,
+} from '../../utils/quantityValidation';
 import type { Product } from '../../types/product';
 
 export interface SalesLineBatchOption {
@@ -29,7 +33,8 @@ export interface SalesDocumentLineRow {
   totalEligibleAvailable: number;
   eligibleBatches: SalesLineBatchOption[];
   unitPrice: number;
-  quantity: number;
+  quantity: QuantityInputValue;
+  quantityError?: string | null;
   discountPercentage: number;
   discountAmount: number;
   lineTotal: number;
@@ -52,7 +57,7 @@ export interface SalesDocumentLineItemsProps {
   rows: SalesDocumentLineRow[];
   onAddProduct: (product: Product) => void;
   onSelectBatch: (index: number, batchId: string) => void;
-  onQuantityChange: (index: number, nextQuantity: number) => void;
+  onQuantityChange: (index: number, nextQuantity: QuantityInputValue) => void;
   onDiscountChange: (index: number, nextDiscount: number) => void;
   onRemoveLine: (index: number) => void;
   footer?: ReactNode;
@@ -64,7 +69,8 @@ export interface PurchaseDocumentLineRow {
   productCode: string;
   productName: string;
   notes: string;
-  quantity: number;
+  quantity: QuantityInputValue;
+  quantityError?: string | null;
   unitPrice: string;
   discountType: 'PERCENTAGE' | 'FIXED_AMOUNT';
   discountValue: number;
@@ -83,7 +89,7 @@ export interface PurchaseDocumentLineItemsProps {
     lineId: string,
     patch: Partial<{
       notes: string;
-      quantity: number;
+      quantity: QuantityInputValue;
       unitPrice: string;
       discountType: 'PERCENTAGE' | 'FIXED_AMOUNT';
       discountValue: number;
@@ -143,7 +149,7 @@ export function DocumentLineItemsTable(props: DocumentLineItemsTableProps) {
                 <tr>
                   <th className="py-2.5 px-3 text-center w-10">#</th>
                   <th className="py-2.5 px-3 text-left font-semibold">Product &amp; Notes</th>
-                  <th className="py-2.5 px-3 text-right font-semibold w-24">Qty</th>
+                  <th className="py-2.5 px-3 text-right font-semibold w-28">Qty *</th>
                   <th className="py-2.5 px-3 text-right font-semibold w-40">Unit Price (LKR) *</th>
                   <th className="py-2.5 px-3 text-left font-semibold w-40">Discount</th>
                   <th className="py-2.5 px-4 text-right font-semibold w-36">Line Total (LKR)</th>
@@ -181,14 +187,26 @@ export function DocumentLineItemsTable(props: DocumentLineItemsTableProps) {
                         type="number"
                         min={1}
                         step={1}
+                        placeholder="Qty"
                         value={line.quantity}
+                        aria-label={`Quantity for ${line.productName || `line ${idx + 1}`}`}
+                        aria-invalid={Boolean(line.quantityError)}
                         onChange={(event) =>
                           onUpdateLine(line.id, {
-                            quantity: Math.max(1, Number.parseInt(event.target.value, 10) || 1),
+                            quantity: parseQuantityInput(event.target.value),
                           })
                         }
-                        className="h-9 text-right font-mono text-xs"
+                        className={cn(
+                          'h-9 text-right font-mono text-xs',
+                          line.quantityError &&
+                            'border-rose-500 bg-rose-50/70 text-rose-900 focus-visible:ring-rose-400',
+                        )}
                       />
+                      {line.quantityError && (
+                        <p role="alert" className="mt-1 text-[10.5px] font-medium text-rose-600 leading-tight text-right">
+                          {line.quantityError}
+                        </p>
+                      )}
                     </td>
                     <td className="py-3 px-3 align-top">
                       <Input
@@ -314,7 +332,7 @@ export function DocumentLineItemsTable(props: DocumentLineItemsTableProps) {
                   <th className="py-2.5 px-4 text-left font-semibold">Product</th>
                   <th className="py-2.5 px-3 text-left font-semibold min-w-[210px]">Batch &amp; Availability</th>
                   <th className="py-2.5 px-3 text-right font-semibold w-[120px]">Unit Price</th>
-                  <th className="py-2.5 px-3 text-center font-semibold w-[108px]">Qty</th>
+                  <th className="py-2.5 px-3 text-center font-semibold w-[116px]">Qty *</th>
                   <th className="py-2.5 px-3 text-center font-semibold min-w-[140px]">Discount</th>
                   <th className="py-2.5 px-4 text-right font-semibold w-[130px]">Line Total</th>
                   <th className="py-2.5 px-2 text-center w-[40px]" />
@@ -325,8 +343,9 @@ export function DocumentLineItemsTable(props: DocumentLineItemsTableProps) {
                   const batchCap = row.selectedBatchId ? row.selectedBatchAvailable : 0;
                   const maxAllowedQty =
                     row.enforceBatchStockCap !== false && batchCap > 0 ? batchCap : undefined;
+                  const numericQty = typeof row.quantity === 'number' ? row.quantity : 0;
                   const isExceeding =
-                    row.enforceBatchStockCap !== false && batchCap > 0 && row.quantity > batchCap;
+                    row.enforceBatchStockCap !== false && batchCap > 0 && numericQty > batchCap;
 
                   return (
                     <tr
@@ -417,40 +436,54 @@ export function DocumentLineItemsTable(props: DocumentLineItemsTableProps) {
                         )}
                       </td>
 
-                      {/* Quantity (Strictly capped at selected batch available stock) */}
+                      {/* Quantity (Empty by default; strictly capped at selected batch available stock) */}
                       <td className="py-3 px-3 text-center align-top">
                         <Input
                           type="number"
                           min={1}
+                          step={1}
                           max={maxAllowedQty}
+                          placeholder="Qty"
                           value={row.quantity}
+                          aria-invalid={Boolean(row.quantityError || isExceeding)}
                           onChange={(e) => {
-                            const raw = Number.parseInt(e.target.value, 10);
-                            const safeMin = Number.isFinite(raw) ? Math.max(1, raw) : 1;
-                            const clamped =
-                              maxAllowedQty !== undefined
-                                ? Math.min(safeMin, maxAllowedQty)
-                                : safeMin;
-                            onQuantityChange(idx, clamped);
+                            const parsed = parseQuantityInput(e.target.value);
+                            if (
+                              parsed !== '' &&
+                              Number.isInteger(parsed) &&
+                              parsed > 0 &&
+                              maxAllowedQty !== undefined &&
+                              parsed > maxAllowedQty
+                            ) {
+                              onQuantityChange(idx, maxAllowedQty);
+                              return;
+                            }
+                            onQuantityChange(idx, parsed);
                           }}
                           aria-label={`Quantity for ${row.productName}`}
                           className={cn(
                             'w-20 h-8 text-xs text-center mx-auto tabular-nums font-mono',
-                            isExceeding &&
-                              'border-rose-500 bg-rose-50 text-rose-800 font-bold focus:ring-rose-500',
+                            (row.quantityError || isExceeding) &&
+                              'border-rose-500 bg-rose-50 text-rose-800 font-bold focus-visible:ring-rose-500',
                           )}
                         />
-                        {row.selectedBatchId && (
-                          <span
-                            className={cn(
-                              'text-[10px] block mt-1 font-mono whitespace-nowrap',
-                              isExceeding ? 'text-rose-600 font-bold' : 'text-slate-400',
-                            )}
-                          >
-                            {isExceeding
-                              ? `Max ${batchCap}`
-                              : `Batch max: ${batchCap}`}
-                          </span>
+                        {row.quantityError ? (
+                          <p role="alert" className="mt-1 text-[10.5px] font-medium text-rose-600 leading-tight">
+                            {row.quantityError}
+                          </p>
+                        ) : (
+                          row.selectedBatchId && (
+                            <span
+                              className={cn(
+                                'text-[10px] block mt-1 font-mono whitespace-nowrap',
+                                isExceeding ? 'text-rose-600 font-bold' : 'text-slate-400',
+                              )}
+                            >
+                              {isExceeding
+                                ? `Max ${batchCap}`
+                                : `Batch max: ${batchCap}`}
+                            </span>
+                          )
                         )}
                       </td>
 
