@@ -17,6 +17,12 @@ import { usePurchaseOrder, usePurchaseOrderActions } from '../../hooks/usePurcha
 import { useAuth } from '../../hooks/useAuth';
 import type { CreatePurchaseOrderPayload } from '../../api/purchase-orders/purchase-orders.types';
 import { formatCurrency } from '../../utils/formatters';
+import {
+  getVisibleQuantityError,
+  toSafeCalculationQuantity,
+  validateLineQuantity,
+  type QuantityInputValue,
+} from '../../utils/quantityValidation';
 import { AlertCircle, ArrowLeft, Building2, Plus, Save, Send, UserPlus } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { ConfirmButton } from '../../components/ui/confirm-button';
@@ -34,7 +40,7 @@ interface LineFormState {
   productId: string;
   productCode: string;
   productName: string;
-  quantity: number;
+  quantity: QuantityInputValue;
   unitPrice: string;
   discountType: DiscountType;
   discountValue: number;
@@ -80,7 +86,7 @@ function makeLine(): LineFormState {
     productId: '',
     productCode: '',
     productName: '',
-    quantity: 1,
+    quantity: '',
     unitPrice: '',
     discountType: 'PERCENTAGE',
     discountValue: 0,
@@ -122,6 +128,7 @@ export function PurchaseOrderCreateEditPage() {
   const [lines, setLines] = useState<LineFormState[]>([makeLine()]);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
 
   useEffect(() => {
     if (!existing || !isEdit) return;
@@ -136,7 +143,7 @@ export function PurchaseOrderCreateEditPage() {
       productId: item.productId,
       productCode: item.productCode,
       productName: item.productName,
-      quantity: item.quantity,
+      quantity: item.quantity > 0 ? item.quantity : '',
       unitPrice: item.unitPrice !== undefined && item.unitPrice !== null ? String(item.unitPrice) : '',
       discountType: item.discountType ?? (item.discountPercent > 0 ? 'PERCENTAGE' : 'FIXED_AMOUNT'),
       discountValue: item.discountValue ?? (item.discountPercent > 0 ? item.discountPercent : item.discountAmount),
@@ -157,7 +164,8 @@ export function PurchaseOrderCreateEditPage() {
     const rows = lines.filter((line) => line.productId).map((line) => {
       const price = Number.parseFloat(line.unitPrice);
       const safePrice = Number.isFinite(price) && price > 0 ? price : 0;
-      const gross = line.quantity * safePrice;
+      const safeQty = toSafeCalculationQuantity(line.quantity);
+      const gross = safeQty * safePrice;
       const discount = line.discountType === 'PERCENTAGE'
         ? gross * line.discountValue / 100
         : line.discountValue;
@@ -181,7 +189,8 @@ export function PurchaseOrderCreateEditPage() {
     return lines.map((line) => {
       const parsedPrice = Number.parseFloat(line.unitPrice);
       const safePrice = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0;
-      const gross = line.quantity * safePrice;
+      const safeQty = toSafeCalculationQuantity(line.quantity);
+      const gross = safeQty * safePrice;
       const discount =
         line.discountType === 'PERCENTAGE'
           ? (gross * line.discountValue) / 100
@@ -196,6 +205,7 @@ export function PurchaseOrderCreateEditPage() {
         productName: line.productName,
         notes: line.notes,
         quantity: line.quantity,
+        quantityError: getVisibleQuantityError(line.quantity, showValidationErrors),
         unitPrice: line.unitPrice,
         discountType: line.discountType,
         discountValue: line.discountValue,
@@ -203,7 +213,7 @@ export function PurchaseOrderCreateEditPage() {
         isMissingPrice,
       };
     });
-  }, [lines]);
+  }, [lines, showValidationErrors]);
 
   const canRenderForm =
     canManageOrders &&
@@ -262,13 +272,22 @@ export function PurchaseOrderCreateEditPage() {
     });
   };
 
-  const handleSaveOrder = async (submitForApproval: boolean) => {
+  const validateOrderForm = () => {
     setFormError(null);
+    setShowValidationErrors(true);
+
     for (const line of lines) {
       if (!line.productId) {
-        setFormError('Select a product for every product line.');
-        toast.error('Select a product for every product line.');
-        return;
+        const msg = 'Select a product for every product line.';
+        setFormError(msg);
+        toast.error(msg);
+        return null;
+      }
+      const quantityError = validateLineQuantity(line.quantity);
+      if (quantityError) {
+        setFormError(quantityError);
+        toast.error(quantityError);
+        return null;
       }
       const trimmedPrice = line.unitPrice.trim();
       const parsedPrice = Number(trimmedPrice);
@@ -276,7 +295,7 @@ export function PurchaseOrderCreateEditPage() {
         const msg = `Unit price is required for "${line.productName || line.productCode || 'selected product'}". Please enter the agreed supplier price greater than zero.`;
         setFormError(msg);
         toast.error(msg);
-        return;
+        return null;
       }
     }
 
@@ -298,11 +317,24 @@ export function PurchaseOrderCreateEditPage() {
     };
     const parsed = purchaseOrderFormSchema.safeParse(form);
     if (!parsed.success) {
-      setFormError(parsed.error.issues[0]?.message || 'Review the highlighted purchase order details.');
-      return;
+      const msg = parsed.error.issues[0]?.message || 'Review the highlighted purchase order details.';
+      setFormError(msg);
+      toast.error(msg);
+      return null;
     }
     if (!selectedSupplier || (selectedSupplier.status && selectedSupplier.status !== 'ACTIVE')) {
-      setFormError('Select an active supplier.');
+      const msg = 'Select an active supplier.';
+      setFormError(msg);
+      toast.error(msg);
+      return null;
+    }
+
+    return parsed.data;
+  };
+
+  const handleSaveOrder = async (submitForApproval: boolean) => {
+    const validatedData = validateOrderForm();
+    if (!validatedData || !selectedSupplier) {
       return;
     }
 
@@ -313,7 +345,7 @@ export function PurchaseOrderCreateEditPage() {
       paymentTerms: paymentTerms.trim() || undefined,
       deliveryInstructions: deliveryInstructions.trim() || undefined,
       note: note.trim() || undefined,
-      items: parsed.data.items.map((line) => ({
+      items: validatedData.items.map((line) => ({
         productId: line.productId,
         qty: line.quantity,
         unitPrice: line.unitPrice,
@@ -515,7 +547,7 @@ export function PurchaseOrderCreateEditPage() {
         summary={<span>Estimated total: <strong className="ml-1 font-mono">{formatCurrency(calculation.grandTotal, 'LKR')}</strong></span>}
         leftActions={<Button variant="ghost" onClick={() => navigate('/purchasing/orders')}><ArrowLeft className="mr-2 h-4 w-4" />Cancel</Button>}
         rightActions={<>
-          <ConfirmButton variant="outline" confirmTitle="Save Draft Purchase Order" confirmMessage="Save the current purchase order as a draft?" confirmText="Save Draft" disabled={submitting} onConfirm={() => void handleSaveOrder(false)} className="gap-1.5"><Save className="h-4 w-4" /><span>Save Draft</span><ShortcutKbd keys={['Alt', 'S']} /></ConfirmButton>
+          <ConfirmButton variant="outline" confirmTitle="Save Draft Purchase Order" confirmMessage="Save the current purchase order as a draft?" confirmText="Save Draft" disabled={submitting} beforeOpen={() => Boolean(validateOrderForm())} onConfirm={() => void handleSaveOrder(false)} className="gap-1.5"><Save className="h-4 w-4" /><span>Save Draft</span><ShortcutKbd keys={['Alt', 'S']} /></ConfirmButton>
           <ConfirmButton
             variant="default"
             confirmTitle={
@@ -540,6 +572,7 @@ export function PurchaseOrderCreateEditPage() {
                   : 'Submit for Review'
             }
             disabled={submitting}
+            beforeOpen={() => Boolean(validateOrderForm())}
             onConfirm={() => void handleSaveOrder(true)}
           >
             <Send className="mr-1.5 h-4 w-4" />

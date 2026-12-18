@@ -140,11 +140,14 @@ export function DeliveryNoteDetailPage() {
   const role = rawUser?.role;
   const canViewSalesOrder = !['STOCK_KEEPER', 'STOCK_MANAGER'].includes(role ?? '');
   const canRecord =
-    ['STOCK_KEEPER', 'STOCK_MANAGER'].includes(role ?? '') &&
+    ['STOCK_KEEPER', 'STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '') &&
     ['DISPATCHED', 'REJECTION_DECLINED'].includes(note?.status ?? '');
   const canReview =
-    ['SALES_MANAGER', 'DIRECTOR'].includes(role ?? '') &&
+    ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '') &&
     note?.status === 'REJECTION_PENDING_APPROVAL';
+  const isSelfSubmittedRejection = Boolean(
+    note?.rejectionSubmittedBy && rawUser?.id && note.rejectionSubmittedBy === rawUser.id,
+  );
   const canReserveReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
   const canCloseReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
 
@@ -645,6 +648,11 @@ export function DeliveryNoteDetailPage() {
                     className="text-sm"
                   />
                 </label>
+                {isSelfSubmittedRejection && (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    You submitted this rejection outcome. Another authorized reviewer (Sales Manager, Manager, or Director) must approve it.
+                  </p>
+                )}
                 <div className="flex flex-wrap justify-end gap-2">
                   <ConfirmButton
                     variant="destructive"
@@ -661,7 +669,7 @@ export function DeliveryNoteDetailPage() {
                   </ConfirmButton>
                   <ConfirmButton
                     size="sm"
-                    disabled={reviewRemarks.trim().length < 3 || review.isPending}
+                    disabled={reviewRemarks.trim().length < 3 || review.isPending || isSelfSubmittedRejection}
                     confirmTitle="Approve Delivery Rejection?"
                     confirmMessage={`Confirm approval of ${returned} rejected unit(s) on ${note.deliveryNoteNumber}${delivered > 0 ? ` (${delivered} delivered unit(s) will remain delivered)` : ''}? Approved returns will be processed and queued for Step 2 replacement reservation.`}
                     confirmText="Yes, Approve Rejection"
