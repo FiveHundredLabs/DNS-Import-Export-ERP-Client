@@ -44,7 +44,6 @@ import {
   MessageSquare,
   Phone,
   Printer,
-  ShieldAlert,
   Sparkles,
   UserCheck,
 } from 'lucide-react';
@@ -117,10 +116,9 @@ export function CustomerPaymentDetailPage() {
   const [searchParams] = useSearchParams();
   const { currentUser, role } = useAuth();
 
-  const isDirector = role === 'DIRECTOR';
   const financeView = role === 'FINANCE_MANAGER' || role === 'FINANCE_OFFICER';
   const [financeInvoicePage, setFinanceInvoicePage] = useState(1);
-  const canCollect = ['SALES_REP', 'AREA_MANAGER', 'SALES_MANAGER', 'MANAGER'].includes(role ?? '');
+  const canCollect = ['SALES_REP', 'AREA_MANAGER', 'SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
 
   const { data: customer, isLoading: customerLoading } = useCustomer(effectiveCustomerId);
   const { data: financials } = useCustomerFinancials(effectiveCustomerId);
@@ -138,7 +136,7 @@ export function CustomerPaymentDetailPage() {
   const bulkMutation = useRecordBulkInvoicePayment();
 
   const [activeTab, setActiveTab] = useState<'collect' | 'history'>(
-    isDirector ? 'history' : 'collect',
+    'collect',
   );
   const [historyStatusFilter, setHistoryStatusFilter] = useState<
     'ALL' | 'PENDING' | 'APPROVED' | 'OTHER'
@@ -654,12 +652,6 @@ export function CustomerPaymentDetailPage() {
           </FinanceLink>
         )}
 
-        {isDirector && (
-          <Badge variant="info" className="gap-1.5 py-1 px-2.5 text-xs">
-            <ShieldAlert className="h-3.5 w-3.5" />
-            Director Read-Only View
-          </Badge>
-        )}
       </div>
 
       {/* Financial Overview Cards */}
@@ -723,7 +715,7 @@ export function CustomerPaymentDetailPage() {
         >
           Collection History ({financeView ? (paymentsRes?.meta.total ?? 0) : totalHistoryCount})
         </button>
-        {(isDirector || financeView) && (
+        {financeView && (
           <button
             type="button"
             onClick={() => setActiveTab('collect')}

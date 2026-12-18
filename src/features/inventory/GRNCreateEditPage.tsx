@@ -169,17 +169,6 @@ export function GRNCreateEditPage() {
   const isFinanceRole =
     activeUser?.role === 'FINANCE_OFFICER' || activeUser?.role === 'FINANCE_MANAGER';
 
-  React.useEffect(() => {
-    if (activeUser?.role === 'DIRECTOR') {
-      toast.info('Director role has Read-Only access to GRNs. Inward physical intake is managed by Stock Keepers.');
-      if (id) {
-        navigate(`/inventory/grn/${id}`, { replace: true });
-      } else {
-        navigate('/inventory/grn', { replace: true });
-      }
-    }
-  }, [activeUser?.role, id, navigate]);
-
   // Load existing DRAFT GRN for editing
   React.useEffect(() => {
     if (!id) return;
@@ -2201,7 +2190,7 @@ export function GRNCreateEditPage() {
                                   title={
                                     isFinanceRole
                                       ? 'Unit cost'
-                                      : 'Purchasing cost cannot be edited here. Only Finance can modify pricing during the Finance pricing stage.'
+                                      : 'Supplier cost follows the purchase order during intake. Authorized Finance, Manager, or Director users can update it during GRN costing.'
                                   }
                                   onChange={(e) => {
                                     if (!isFinanceRole) return;

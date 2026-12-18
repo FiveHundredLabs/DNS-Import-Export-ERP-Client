@@ -102,6 +102,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'inventory:damaged_recover',
     'invoices:view',
     'payments:view',
+    'payments:create',
+    'payments:approve',
     'pos:operate',
     'pos:override_discount',
     'finance:expenses',
@@ -282,6 +284,7 @@ export function hasPermission(role: UserRole, permission: Permission): boolean {
 }
 
 export function canAccessRoute(role: UserRole, path: string): boolean {
+  if (role === 'DIRECTOR' || role === 'MANAGER') return true;
   if (path.toLowerCase().replace(/\/+$/, '') === '/settings/barcode-printer') return role === 'STOCK_KEEPER' || role === 'STOCK_MANAGER';
   if (role === 'SALES_MANAGER' && (path.startsWith('/inventory/grn') || path.startsWith('/purchasing/grn'))) {
     return false;
@@ -300,8 +303,6 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   if (path === '/inventory/grn/new' || path === '/purchasing/grn/new' || /^\/inventory\/grn\/[^/]+\/edit(\/|$)/.test(path)) {
     return hasPermission(role, 'inventory:grn_create');
   }
-
-  if (role === 'DIRECTOR') return true;
 
   if (
     path === '/' ||
