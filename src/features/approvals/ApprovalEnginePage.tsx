@@ -25,6 +25,7 @@ import { cn } from '../../utils/cn';
 import {
   ShieldAlert,
   ShieldCheck,
+  Award,
   CheckCircle,
   Clock,
   AlertTriangle,
@@ -223,6 +224,8 @@ export function ApprovalEnginePage() {
         return <ShoppingCart className="h-4 w-4 text-blue-600" />;
       case 'GRN':
         return <Boxes className="h-4 w-4 text-amber-600" />;
+      case 'COMMISSION_PERIOD':
+        return <Award className="h-4 w-4 text-purple-600" />;
       default:
         return <FileText className="h-4 w-4 text-slate-600" />;
     }
@@ -236,6 +239,8 @@ export function ApprovalEnginePage() {
         return `/purchasing/orders/${item.id}`;
       case 'GRN':
         return `/inventory/grn/${item.id}`;
+      case 'COMMISSION_PERIOD':
+        return `/finance/commissions?periodId=${encodeURIComponent(item.id)}`;
       default:
         return '#';
     }
@@ -540,7 +545,7 @@ export function ApprovalEnginePage() {
 
             {/* Entity Filter Tabs */}
             <div className="flex flex-wrap items-center bg-slate-100 p-0.5 rounded-lg text-xs font-medium text-slate-600">
-              {['ALL', 'CUSTOMER', 'PURCHASE_ORDER', 'GRN'].map((tab) => (
+              {['ALL', 'CUSTOMER', 'PURCHASE_ORDER', 'GRN', 'COMMISSION_PERIOD'].map((tab) => (
                 <button
                   key={tab}
                   onClick={() => {
@@ -554,7 +559,11 @@ export function ApprovalEnginePage() {
                       : 'hover:text-slate-900 text-slate-500',
                   )}
                 >
-                  {tab === 'ALL' ? 'All Pipelines' : tab.replace('_', ' ')}
+                  {tab === 'ALL'
+                    ? 'All Pipelines'
+                    : tab === 'COMMISSION_PERIOD'
+                      ? 'Commissions'
+                      : tab.replace('_', ' ')}
                 </button>
               ))}
             </div>
@@ -727,15 +736,17 @@ export function ApprovalEnginePage() {
                               <Check className="h-3.5 w-3.5" />
                               Admin Approve
                             </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleOpenAction(item, 'REJECT')}
-                              className="h-8 px-3 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                              Reject
-                            </Button>
+                            {(!item.allowedActions || item.allowedActions.includes('REJECT')) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleOpenAction(item, 'REJECT')}
+                                className="h-8 px-3 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                Reject
+                              </Button>
+                            )}
                           </>
                         )}
                       </div>
@@ -904,15 +915,17 @@ export function ApprovalEnginePage() {
                                   <Check className="h-3 w-3" />
                                   Approve
                                 </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => handleOpenAction(item, 'REJECT')}
-                                  className="h-7 px-2.5 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
-                                >
-                                  <X className="h-3 w-3" />
-                                  Reject
-                                </Button>
+                                {(!item.allowedActions || item.allowedActions.includes('REJECT')) && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => handleOpenAction(item, 'REJECT')}
+                                    className="h-7 px-2.5 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
+                                  >
+                                    <X className="h-3 w-3" />
+                                    Reject
+                                  </Button>
+                                )}
                               </>
                             )}
                           </div>

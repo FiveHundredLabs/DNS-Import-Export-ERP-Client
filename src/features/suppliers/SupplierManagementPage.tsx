@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ArrowUpDown,
   Building2,
@@ -45,6 +46,8 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { PageHeader } from '../../components/common/PageHeader';
 import { PaginationControls } from '../../components/common/PaginationControls';
+import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
+import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
 import { Input } from '../../components/ui/input';
 import { SupplierFormDialog } from './SupplierFormDialog';
 
@@ -92,10 +95,20 @@ export function SupplierManagementPage({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(24);
   const [formOpen, setFormOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [supplierToEdit, setSupplierToEdit] = useState<Supplier | null>(null);
   const [supplierToEditId, setSupplierToEditId] = useState<string | undefined>();
-  const [supplierToInspectId, setSupplierToInspectId] = useState<string | undefined>();
+  const [supplierToInspectId, setSupplierToInspectId] = useState<string | undefined>(
+    () => searchParams.get('supplierId') || undefined,
+  );
   const [supplierToDelete, setSupplierToDelete] = useState<Supplier | null>(null);
+
+  useEffect(() => {
+    const paramSupplierId = searchParams.get('supplierId');
+    if (paramSupplierId && paramSupplierId !== supplierToInspectId) {
+      setSupplierToInspectId(paramSupplierId);
+    }
+  }, [searchParams, supplierToInspectId]);
 
   const debouncedSearch = useDebounce(searchInput, 350);
   const params: SupplierListParams = {
@@ -210,6 +223,28 @@ export function SupplierManagementPage({
     ? extractErrorMessage(supplierQuery.error, 'Could not load suppliers.')
     : null;
 
+  const supplierShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      { keys: ['Alt', 'A'], description: 'Open New Supplier dialog' },
+      { keys: ['Ctrl', 'Enter'], description: 'Submit supplier form when dialog is open' },
+      { keys: ['Esc'], description: 'Close open dialog' },
+    ],
+    [],
+  );
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'a',
+        alt: true,
+        allowInInputs: true,
+        enabled: canManage && !formOpen && !supplierToDelete && !supplierToInspectId,
+        handler: openCreate,
+      },
+    ],
+    canManage,
+  );
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -219,10 +254,14 @@ export function SupplierManagementPage({
         badge={<Badge variant="outline">Shared supplier master</Badge>}
         actions={
           canManage ? (
-            <Button onClick={openCreate} className="gap-2">
-              <Plus className="h-4 w-4" />
-              New supplier
-            </Button>
+            <div className="flex items-center gap-2">
+              <ShortcutsHelpButton shortcuts={supplierShortcuts} title="Supplier Creation Shortcuts" />
+              <Button onClick={openCreate} aria-keyshortcuts="Alt+A" className="gap-1.5">
+                <Plus className="h-4 w-4" />
+                <span>New supplier</span>
+                <ShortcutKbd keys={['Alt', 'A']} className="border-white/25 bg-white/15 text-white" />
+              </Button>
+            </div>
           ) : null
         }
       />
@@ -470,7 +509,20 @@ export function SupplierManagementPage({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(supplierToInspectId)} onOpenChange={(open) => !open && setSupplierToInspectId(undefined)} size="2xl">
+      <Dialog
+        open={Boolean(supplierToInspectId)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSupplierToInspectId(undefined);
+            if (searchParams.has('supplierId')) {
+              const next = new URLSearchParams(searchParams);
+              next.delete('supplierId');
+              setSearchParams(next, { replace: true });
+            }
+          }
+        }}
+        size="2xl"
+      >
         <DialogContent>
           <DialogHeader>
             <div className="flex flex-wrap items-center gap-2">

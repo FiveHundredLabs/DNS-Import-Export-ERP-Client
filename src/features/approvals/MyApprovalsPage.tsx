@@ -27,6 +27,7 @@ import {
   Search,
   ShoppingCart,
   FileText,
+  Award,
   Boxes,
   Landmark,
   ArrowRight,
@@ -154,6 +155,8 @@ export function MyApprovalsPage() {
         return <ShoppingCart className="h-4 w-4 text-blue-600" />;
       case 'GRN':
         return <Boxes className="h-4 w-4 text-amber-600" />;
+      case 'COMMISSION_PERIOD':
+        return <Award className="h-4 w-4 text-purple-600" />;
       default:
         return <FileText className="h-4 w-4 text-slate-600" />;
     }
@@ -177,6 +180,8 @@ export function MyApprovalsPage() {
         return `/inventory/delivery-notes/${item.id}`;
       case 'POS_VARIANCE':
         return `/pos`;
+      case 'COMMISSION_PERIOD':
+        return `/finance/commissions?periodId=${encodeURIComponent(item.id)}`;
       default:
         return '#';
     }

@@ -1,23 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertCircle, Check, Clock3, FileText, Printer, Save, ShieldAlert, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Check, Clock3, FileText, Lock, Printer, Save, ShieldAlert, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 import { Textarea } from '../../components/ui/textarea';
 import { useAuth } from '../../hooks/useAuth';
 import { useInvoice, useInvoiceApprovalAction, useInvoicePdfData, useIssueInvoice, useUpdateInvoiceDraft } from '../../api/invoices/invoices.hooks';
-import type { InvoicePdfData, InvoiceStatus } from '../../api/invoices/invoices.types';
+import type { CreditLimitCheckDetails, InvoicePdfData, InvoiceStatus } from '../../api/invoices/invoices.types';
 import { InvoicePrintDocument, printInvoiceDocument } from './InvoicePrintDocument';
 import { InvoiceStatusBadge } from './InvoiceStatusBadge';
 import { extractErrorMessage } from '../../api/client';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import { ConfirmButton } from '../../components/ui/confirm-button';
 
 function statusVariant(status: InvoiceStatus): 'success' | 'warning' | 'destructive' | 'info' | 'outline' {
   if (status === 'ISSUED' || status === 'PAID') return 'success';
@@ -35,10 +42,10 @@ export function InvoiceDetailPage() {
   const invoice = query.data;
   const [vatEnabled, setVatEnabled] = useState(false);
   const [vatRate, setVatRate] = useState('');
-  const [creditDays, setCreditDays] = useState('');
   const [notes, setNotes] = useState('');
   const [approvalComment, setApprovalComment] = useState('');
   const [issueReasons, setIssueReasons] = useState<string[]>([]);
+  const [creditLimitWarning, setCreditLimitWarning] = useState<CreditLimitCheckDetails | null>(null);
   const [printData, setPrintData] = useState<InvoicePdfData | null>(null);
   const updateDraft = useUpdateInvoiceDraft(id ?? '');
   const issueInvoice = useIssueInvoice(id ?? '');
@@ -49,7 +56,6 @@ export function InvoiceDetailPage() {
     if (!invoice) return;
     setVatEnabled(invoice.vatEnabled);
     setVatRate(String(invoice.vatRate));
-    setCreditDays(String(invoice.creditDays));
     setNotes(invoice.notes ?? '');
   }, [invoice?.id, invoice?.updatedAt]);
 
@@ -69,21 +75,20 @@ export function InvoiceDetailPage() {
   const save = async () => {
     if (!invoice || !canEdit) return;
     const parsedRate = vatEnabled ? Number(vatRate) : 0;
-    const parsedDays = Number(creditDays);
     if (!Number.isFinite(parsedRate) || parsedRate < 0) return toast.error('Enter a valid VAT rate.');
-    if (!Number.isInteger(parsedDays) || parsedDays < 0) return toast.error('Credit days must be a non-negative whole number.');
     try {
-      await updateDraft.mutateAsync({ vatEnabled, vatRate: parsedRate, creditDays: parsedDays, notes: notes.trim() });
+      await updateDraft.mutateAsync({ vatEnabled, vatRate: parsedRate, notes: notes.trim() });
       toast.success('Invoice draft updated.');
     } catch (error) {
       toast.error(extractErrorMessage(error, 'Invoice draft could not be updated.'));
     }
   };
 
-  const issue = async () => {
-    if (!invoice || !canIssue) return;
+  const issue = async (confirmCreditLimitOverride = false) => {
+    if (!invoice || !canIssue || issueInvoice.isPending) return;
     try {
-      const result = await issueInvoice.mutateAsync();
+      const result = await issueInvoice.mutateAsync({ confirmCreditLimitOverride });
+      setCreditLimitWarning(null);
       const reasons = result.approvalReasons ?? [];
       setIssueReasons(reasons);
       if (result.status === 'PENDING_APPROVAL' || result.approvalRequired) {
@@ -91,7 +96,17 @@ export function InvoiceDetailPage() {
       } else {
         toast.success(`${result.invoiceNumber} issued. Delivered units have been assigned and marked Sold.`);
       }
-    } catch (error) {
+    } catch (error: unknown) {
+      const responseData = (error as { response?: { data?: { code?: string; details?: CreditLimitCheckDetails } } })
+        ?.response?.data;
+      if (
+        !confirmCreditLimitOverride &&
+        responseData?.code === 'CREDIT_LIMIT_EXCEEDED' &&
+        responseData.details
+      ) {
+        setCreditLimitWarning(responseData.details);
+        return;
+      }
       toast.error(extractErrorMessage(error, 'Invoice could not be issued.'));
     }
   };
@@ -151,12 +166,48 @@ export function InvoiceDetailPage() {
         </div>
         <aside className="space-y-5 screen-only">
           {canEdit && <Card>
-            <CardHeader><CardTitle>Edit Draft Terms</CardTitle><p className="text-xs text-slate-500">Approved line prices and discounts cannot be changed here.</p></CardHeader>
-            <CardContent className="space-y-4"><label className="block space-y-1 text-sm font-medium text-slate-700">Credit days<Input type="number" min="0" step="1" value={creditDays} onChange={(event) => setCreditDays(event.target.value)} /></label><label className="block space-y-1 text-sm font-medium text-slate-700">Notes<Textarea maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} /></label><Button className="w-full" disabled={updateDraft.isPending} onClick={() => void save()}><Save className="mr-2 h-4 w-4" />{updateDraft.isPending ? 'Saving…' : 'Save Draft Changes'}</Button></CardContent>
+            <CardHeader><CardTitle>Edit Draft Terms</CardTitle><p className="text-xs text-slate-500">Approved line prices, discounts, and credit days cannot be changed here.</p></CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="invoice-detail-credit-days" className="text-sm font-medium text-slate-700">
+                    Credit days
+                  </label>
+                  <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                    <Lock className="h-3 w-3" />
+                    Read-only
+                  </span>
+                </div>
+                <Input
+                  id="invoice-detail-credit-days"
+                  type="text"
+                  readOnly
+                  disabled
+                  value={`${invoice.creditDays} days`}
+                  className="cursor-not-allowed bg-slate-50 font-mono text-slate-700"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Inherited from approved Sales Order {invoice.order?.orderNumber ?? ''}.
+                </p>
+              </div>
+              <label className="block space-y-1 text-sm font-medium text-slate-700">Notes<Textarea maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+              <Button className="w-full" disabled={updateDraft.isPending} onClick={() => void save()}><Save className="mr-2 h-4 w-4" />{updateDraft.isPending ? 'Saving…' : 'Save Draft Changes'}</Button>
+            </CardContent>
           </Card>}
           {canIssue && <Card className="border-primary/20">
             <CardHeader><CardTitle>Issue Invoice</CardTitle><p className="text-xs text-slate-500">The backend revalidates eligible delivered units, approved prices, credit limit, and landed cost on issue.</p></CardHeader>
-            <CardContent><ConfirmButton className="w-full" disabled={issueInvoice.isPending} confirmTitle="Submit and Issue Invoice" confirmMessage="Issue this invoice now? If a price, discount, or credit limit exception is found, it will be sent for Manager or Director approval." confirmText="Submit and Issue" dialogVariant="warning" onConfirm={issue}><FileText className="mr-2 h-4 w-4" />{issueInvoice.isPending ? 'Processing…' : 'Submit and Issue'}</ConfirmButton><p className="mt-3 text-xs text-slate-500">Units are assigned to this invoice and marked Sold only after immediate issue or final approval.</p></CardContent>
+            <CardContent>
+              <Button
+                type="button"
+                className="w-full"
+                disabled={issueInvoice.isPending}
+                onClick={() => void issue(false)}
+              >
+                <FileText className="mr-2 h-4 w-4" />
+                {issueInvoice.isPending ? 'Processing…' : 'Submit and Issue'}
+              </Button>
+              <p className="mt-3 text-xs text-slate-500">Units are assigned to this invoice and marked Sold only after immediate issue or final approval.</p>
+            </CardContent>
           </Card>}
           {canReview && <Card className="border-amber-200">
             <CardHeader><CardTitle className="flex items-center gap-2"><Clock3 className="h-4 w-4 text-amber-700" />Approval Required</CardTitle><p className="text-xs text-slate-500">Review the exception. The invoice creator cannot approve their own invoice.</p></CardHeader>
@@ -166,6 +217,89 @@ export function InvoiceDetailPage() {
           {history.length > 0 && <Card><CardHeader><CardTitle>Invoice Activity</CardTitle></CardHeader><CardContent><ol className="space-y-4">{history.map((record) => <li key={record.id} className="relative border-l border-slate-200 pb-1 pl-4 last:border-transparent"><span className="absolute -left-[5px] top-1 h-2 w-2 rounded-full bg-primary" /><p className="text-sm font-medium text-slate-800">{record.actionType.replace(/_/g, ' ')}</p><p className="text-xs text-slate-500">{record.actor?.fullName || record.actorName || record.actorRole || 'System'} · {formatDate(record.createdAt)}</p>{record.remark && <p className="mt-1 text-xs text-slate-600">{record.remark}</p>}</li>)}</ol></CardContent></Card>}
         </aside>
       </div>
+      {/* Credit Limit Exceeded Confirmation Dialog */}
+      <Dialog
+        open={Boolean(creditLimitWarning)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !issueInvoice.isPending) {
+            setCreditLimitWarning(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md bg-white">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-semibold text-slate-900">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <AlertTriangle className="h-4 w-4" />
+              </span>
+              <span>Customer Credit Limit Exceeded</span>
+            </DialogTitle>
+            <DialogDescription className="pt-1 text-xs leading-relaxed text-slate-600">
+              Issuing <strong>{invoice.invoiceNumber}</strong> will cause{' '}
+              <strong>{creditLimitWarning?.customerName || invoice.customerName}</strong> to exceed
+              their approved credit limit. Review the live credit exposure below before deciding
+              whether to proceed.
+            </DialogDescription>
+          </DialogHeader>
+
+          {creditLimitWarning && (
+            <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 text-xs">
+              <div className="flex items-center justify-between text-slate-600">
+                <span>Approved Credit Limit</span>
+                <span className="font-mono font-semibold tabular-nums text-slate-900">
+                  {creditLimitWarning.creditLimit !== null
+                    ? formatCurrency(creditLimitWarning.creditLimit)
+                    : '—'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-slate-600">
+                <span>Current Outstanding Exposure</span>
+                <span className="font-mono font-medium tabular-nums text-slate-800">
+                  {formatCurrency(creditLimitWarning.currentOutstanding)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-slate-600">
+                <span>This Invoice Amount</span>
+                <span className="font-mono font-medium tabular-nums text-slate-800">
+                  + {formatCurrency(creditLimitWarning.invoiceAmount)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between border-t border-amber-200/80 pt-2 font-semibold text-slate-900">
+                <span>Projected Total Exposure</span>
+                <span className="font-mono tabular-nums text-slate-900">
+                  {formatCurrency(creditLimitWarning.projectedExposure)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between rounded-lg bg-rose-50 px-2.5 py-2 font-semibold text-rose-700 border border-rose-200/80">
+                <span>Exceeds Credit Limit By</span>
+                <span className="font-mono tabular-nums">
+                  {formatCurrency(creditLimitWarning.exceededBy)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={issueInvoice.isPending}
+              onClick={() => setCreditLimitWarning(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={issueInvoice.isPending}
+              onClick={() => void issue(true)}
+              className="bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+            >
+              {issueInvoice.isPending ? 'Issuing…' : 'Proceed'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {printData?.invoice.id === invoice.id && <InvoicePrintDocument data={printData} />}
     </main>
   );

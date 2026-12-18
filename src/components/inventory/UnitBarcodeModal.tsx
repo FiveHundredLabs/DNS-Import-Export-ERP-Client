@@ -173,7 +173,13 @@ export function UnitBarcodeModal({
       });
     });
 
-    return list;
+    const totalForScope = list.length;
+    return list.map((entry, idx) => ({
+      ...entry,
+      unitIndex: idx + 1,
+      totalUnitsForProduct: totalForScope,
+      record: { ...entry.record, unitIndex: idx + 1 },
+    }));
   }, [grnId, grnUnitsQuery.data, activeItems, selectedProductFilter, currentPage, pageSize]);
 
   // Subset of stickers for active print job (Bulk, Product-wise, or Individual Unit)

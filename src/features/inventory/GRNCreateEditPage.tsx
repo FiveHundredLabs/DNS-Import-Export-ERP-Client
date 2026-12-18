@@ -16,6 +16,8 @@ import { UnitBarcodeModal } from '../../components/inventory/UnitBarcodeModal';
 import { ConfirmDialog } from '../../components/ui/confirm-button';
 import { PrintableGRN } from './PrintableGRN';
 import { PaginationControls } from '../../components/common/PaginationControls';
+import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
+import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
 import { useGRN } from '../../hooks/useGRN';
 import { useAuth } from '../../hooks/useAuth';
 import { useProducts } from '../../hooks/useProducts';
@@ -863,6 +865,13 @@ export function GRNCreateEditPage() {
   // Flattened stickers list for Step 4 preview
   const allStickers = useMemo(() => {
     if (activeGrnId && grnUnitsQuery.data?.data) {
+      const combinedReceived = items.reduce((sum, i) => sum + Number(i.receivedQuantity || 0), 0);
+      const totalForScope =
+        selectedProductFilter === 'ALL'
+          ? (grnUnitsQuery.data.meta?.total ?? combinedReceived)
+          : (grnUnitsQuery.data.meta?.total ??
+              items.find((i) => i.productId === selectedProductFilter)?.receivedQuantity ??
+              grnUnitsQuery.data.data.length);
       return grnUnitsQuery.data.data.map((u, idx) => {
         const itemMatch = items.find((i) => i.productId === u.productId);
         const uIdx = (barcodePage - 1) * barcodePageSize + idx + 1;
@@ -872,7 +881,7 @@ export function GRNCreateEditPage() {
           sku: u.product?.sku || itemMatch?.skuSnapshot || '',
           unitIndex: uIdx,
           unitId: undefined,
-          totalUnitsForProduct: itemMatch?.receivedQuantity ?? grnUnitsQuery.data!.meta.total,
+          totalUnitsForProduct: totalForScope,
           record: {
             id: u.id,
             unitIndex: uIdx,
@@ -904,7 +913,7 @@ export function GRNCreateEditPage() {
       records.forEach((r: UnitBarcodeRecord, rIdx: number) => {
         if (conditionFilter === 'DAMAGED' && !r.isDamaged) return;
         if (conditionFilter === 'GOOD' && r.isDamaged) return;
-        const uIdx = r.unitIndex || rIdx + 1;
+        const uIdx = list.length + 1;
         const uId = r.unitId || (r.unitSeq ? `UNIT${String(r.unitSeq).padStart(6, '0')}` : undefined);
         const bCode = r.unitBarcode || r.barcode || '';
         list.push({
@@ -924,7 +933,13 @@ export function GRNCreateEditPage() {
       });
     });
 
-    return list;
+    const totalForScope = list.length;
+    return list.map((entry, idx) => ({
+      ...entry,
+      unitIndex: idx + 1,
+      totalUnitsForProduct: totalForScope,
+      record: { ...entry.record, unitIndex: idx + 1 },
+    }));
   }, [activeGrnId, grnUnitsQuery.data, items, selectedProductFilter, conditionFilter, barcodePage, barcodePageSize]);
 
   // Paginated barcode stickers for Step 4
@@ -975,6 +990,10 @@ export function GRNCreateEditPage() {
         productId: productId && productId !== 'ALL' ? productId : undefined,
         isDamaged,
       });
+      const isAllProducts = !productId || productId === 'ALL';
+      const totalForPrintScope = isAllProducts
+        ? res.meta.total
+        : (res.meta.total ?? items.find((i) => i.productId === productId)?.receivedQuantity ?? res.data.length);
       res.data.forEach((u, idx) => {
         const itemMatch = items.find((i) => i.productId === u.productId);
         const uIdx = (page - 1) * 200 + idx + 1;
@@ -984,7 +1003,7 @@ export function GRNCreateEditPage() {
           sku: u.product?.sku || itemMatch?.skuSnapshot || '',
           unitIndex: uIdx,
           unitId: undefined,
-          totalUnitsForProduct: itemMatch?.receivedQuantity ?? res.meta.total,
+          totalUnitsForProduct: totalForPrintScope,
           record: {
             id: u.id,
             unitIndex: uIdx,
@@ -1552,6 +1571,73 @@ export function GRNCreateEditPage() {
     },
   ];
 
+  const grnShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      { keys: ['Alt', 'N'], description: 'Proceed to next GRN wizard step' },
+      { keys: ['Alt', 'B'], description: 'Go back to previous step' },
+      { keys: ['Ctrl', 'Enter'], description: 'Submit GRN on Step 5 (after verification)' },
+      { keys: ['Esc'], description: 'Close open preview or modal' },
+    ],
+    [],
+  );
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'b',
+        alt: true,
+        allowInInputs: true,
+        enabled: !submitting && currentStep > 1 && !submitConfirmOpen && !isPrintPreviewOpen,
+        handler: () => setCurrentStep((prev) => (prev - 1) as 1 | 2 | 3 | 4 | 5),
+      },
+      {
+        key: 'n',
+        alt: true,
+        allowInInputs: true,
+        enabled: !submitting && currentStep < 5 && !submitConfirmOpen && !isPrintPreviewOpen,
+        handler: () => {
+          if (currentStep === 1) {
+            if (!supplierName.trim()) {
+              toast.error('Supplier name is required before continuing');
+              return;
+            }
+            setCurrentStep(2);
+          } else if (currentStep === 2) {
+            if (items.length === 0) {
+              toast.error('Please add at least one received product line');
+              return;
+            }
+            setCurrentStep(3);
+          } else if (currentStep === 3) {
+            if (isSerialStepComplete && !serialDuplicateStats.hasAnyDuplicate) {
+              void handleProceedFromStep3();
+            } else {
+              toast.error('Complete required serial numbers without duplicates before proceeding');
+            }
+          } else if (currentStep === 4) {
+            setCurrentStep(5);
+          }
+        },
+      },
+      {
+        key: 'Enter',
+        ctrlOrMeta: true,
+        allowInInputs: true,
+        enabled: !submitting && currentStep === 5 && !submitConfirmOpen && !isPrintPreviewOpen,
+        handler: () => {
+          void handleSave('SUBMITTED');
+        },
+      },
+      {
+        key: 'Escape',
+        allowInInputs: true,
+        enabled: isPrintPreviewOpen,
+        handler: () => setIsPrintPreviewOpen(false),
+      },
+    ],
+    true,
+  );
+
   return (
     <div className="w-full space-y-6">
       {/* ── Page Header ── */}
@@ -1573,6 +1659,7 @@ export function GRNCreateEditPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <ShortcutsHelpButton shortcuts={grnShortcuts} title="GRN Creation Shortcuts" />
           <Button
             variant="outline"
             size="sm"
@@ -3131,11 +3218,13 @@ export function GRNCreateEditPage() {
               variant="outline"
               size="sm"
               disabled={submitting}
+              aria-keyshortcuts="Alt+B"
               onClick={() => setCurrentStep((prev) => (prev - 1) as any)}
               className="h-8.5 text-xs gap-1.5"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back
+              <ShortcutKbd keys={['Alt', 'B']} />
             </Button>
           )}
 
@@ -3161,6 +3250,7 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting}
+              aria-keyshortcuts="Alt+N"
               onClick={() => {
                 if (!supplierName.trim()) {
                   toast.error('Supplier name is required before continuing');
@@ -3172,6 +3262,7 @@ export function GRNCreateEditPage() {
             >
               Next Step: Continue to Products
               <ArrowRight className="h-3.5 w-3.5" />
+              <ShortcutKbd keys={['Alt', 'N']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           )}
 
@@ -3225,6 +3316,7 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting || !isConfirmedForSubmit}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
               onClick={() => handleSave('SUBMITTED')}
               className={cn(
                 'h-8.5 text-xs font-semibold shadow-xs gap-1.5 transition-all',
@@ -3246,6 +3338,10 @@ export function GRNCreateEditPage() {
                 : isStockKeeper
                   ? 'Submit for Manager Approval'
                   : 'Submit to Finance'}
+              <ShortcutKbd
+                keys={['Ctrl', 'Enter']}
+                className={isConfirmedForSubmit ? 'border-white/25 bg-white/15 text-white' : undefined}
+              />
             </Button>
           )}
         </div>

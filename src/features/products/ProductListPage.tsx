@@ -32,6 +32,8 @@ import {
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
+import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
+import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
 import {
   Plus,
   Search,
@@ -129,6 +131,32 @@ export function ProductListPage() {
   const canCreate = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:create');
   const canEdit = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:edit');
 
+  const productShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      ...(canCreate
+        ? [
+            { keys: ['Alt', 'A'], description: 'Open Add Product dialog' },
+            { keys: ['Ctrl', 'Enter'], description: 'Submit product form when modal is open' },
+          ]
+        : []),
+      { keys: ['Esc'], description: 'Close open dialog' },
+    ],
+    [canCreate],
+  );
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'a',
+        alt: true,
+        allowInInputs: true,
+        enabled: activeTab === 'products' && canCreate && !createModalOpen,
+        handler: () => setCreateModalOpen(true),
+      },
+    ],
+    activeTab === 'products' && canCreate,
+  );
+
   return (
     <div className="space-y-5">
       {/* Page Header */}
@@ -142,6 +170,9 @@ export function ProductListPage() {
         <div className="flex items-center gap-2">
           {activeTab === 'products' && (
             <>
+              {canCreate && (
+                <ShortcutsHelpButton shortcuts={productShortcuts} title="Product Creation Shortcuts" />
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -152,8 +183,15 @@ export function ProductListPage() {
                 <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Refresh
               </Button>
               {canCreate && (
-                <Button size="sm" onClick={() => setCreateModalOpen(true)} className="gap-1.5">
-                  <Plus className="h-4 w-4" /> Add Product
+                <Button
+                  size="sm"
+                  onClick={() => setCreateModalOpen(true)}
+                  aria-keyshortcuts="Alt+A"
+                  className="gap-1.5"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add Product</span>
+                  <ShortcutKbd keys={['Alt', 'A']} className="border-white/25 bg-white/15 text-white" />
                 </Button>
               )}
             </>
