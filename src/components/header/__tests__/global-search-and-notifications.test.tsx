@@ -150,7 +150,7 @@ describe('Phase 5: Global Search, Finance Officer Read-Only Suppliers & Notifica
       expect(mockListNotifications).not.toHaveBeenCalled();
     });
 
-    it('shows unread count badge, fetches list lazily on open, and calls markAllAsRead', async () => {
+    it('shows unread count badge, automatically marks unread as read on open, and omits All/Unread tabs and Mark all read button', async () => {
       mockRole = 'FINANCE_MANAGER';
       mockGetUnreadCount.mockResolvedValue({ unreadCount: 2 });
       mockListNotifications.mockResolvedValue({
@@ -188,7 +188,13 @@ describe('Phase 5: Global Search, Finance Officer Read-Only Suppliers & Notifica
         expect(screen.getByText('Commission Period Pending Approval')).toBeTruthy();
       });
 
-      fireEvent.click(screen.getByRole('button', { name: /Mark all read/i }));
+      // Badge beside heading, no All/Unread tabs, no Mark all read button
+      expect(screen.getByText('2 new')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /^All$/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Unread$/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Mark all read/i })).toBeNull();
+
+      // Automatically marks unread notifications as read upon opening
       await waitFor(() => {
         expect(mockMarkAllAsRead).toHaveBeenCalledTimes(1);
       });

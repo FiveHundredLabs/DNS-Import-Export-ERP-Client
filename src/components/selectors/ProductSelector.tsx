@@ -36,13 +36,13 @@ export function ProductSelector({
   const debouncedSearch = useDebounce(searchTerm.trim(), 300);
   const [page, setPage] = useState(1);
   const [isOpen, setIsOpen] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setPage(1);
-    setHighlightedIndex(-1);
+    setHighlightedIndex(0);
   }, [debouncedSearch]);
 
   const { data, isLoading, isFetching } = useApiProducts({
@@ -57,6 +57,15 @@ export function ProductSelector({
   const products = (data?.data ?? []) as unknown as Product[];
   const total = data?.meta?.total ?? products.length;
   const totalPages = Math.max(1, data?.meta?.totalPages ?? Math.ceil(total / 20));
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setHighlightedIndex((prev) => {
+      if (products.length === 0) return -1;
+      if (prev < 0 || prev >= products.length) return 0;
+      return prev;
+    });
+  }, [isOpen, products.length, page, debouncedSearch]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -108,7 +117,10 @@ export function ProductSelector({
             role="combobox"
             aria-expanded={isOpen}
             aria-autocomplete="list"
-            onFocus={() => setIsOpen(true)}
+            onFocus={() => {
+              setIsOpen(true);
+              setHighlightedIndex(products.length > 0 ? 0 : -1);
+            }}
             onChange={(e) => {
               setSearchTerm(e.target.value);
               setIsOpen(true);
@@ -128,13 +140,16 @@ export function ProductSelector({
                   setIsOpen(true);
                   setHighlightedIndex(products.length > 0 ? 0 : -1);
                 } else if (products.length > 0) {
-                  setHighlightedIndex((prev) => (prev + 1) % products.length);
+                  setHighlightedIndex((prev) => (prev < 0 ? 0 : (prev + 1) % products.length));
                 }
                 return;
               }
               if (e.key === 'ArrowUp') {
                 e.preventDefault();
-                if (isOpen && products.length > 0) {
+                if (!isOpen) {
+                  setIsOpen(true);
+                  setHighlightedIndex(products.length > 0 ? products.length - 1 : -1);
+                } else if (products.length > 0) {
                   setHighlightedIndex((prev) => (prev <= 0 ? products.length - 1 : prev - 1));
                 }
                 return;
@@ -201,11 +216,13 @@ export function ProductSelector({
                     onClick={() => handleSelect(p)}
                     className={cn(
                       'w-full text-left flex items-center justify-between gap-2 p-2.5 text-xs cursor-pointer transition-colors',
-                      isSelected
-                        ? 'bg-primary/10 border-l-2 border-primary'
-                        : isHighlighted
-                          ? 'bg-slate-100'
-                          : 'hover:bg-slate-50',
+                      isSelected && isHighlighted
+                        ? 'bg-slate-200/80 border-l-2 border-primary'
+                        : isSelected
+                          ? 'bg-primary/10 border-l-2 border-primary hover:bg-slate-100'
+                          : isHighlighted
+                            ? 'bg-slate-100 ring-1 ring-inset ring-slate-200/70'
+                            : 'bg-white hover:bg-slate-100',
                     )}
                   >
                     <div className="min-w-0 flex-1">

@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Award,
   Bell,
-  Check,
-  CheckCheck,
   CheckCircle2,
   Loader2,
   Package,
@@ -19,6 +18,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../../hooks/useAuth';
 import { canAccessRoute } from '../../rules/permissions';
 import {
+  notificationKeys,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
   useNotificationsInfiniteList,
@@ -77,10 +77,12 @@ function getCategoryIcon(category: NotificationCategory) {
 
 export function NotificationsPopover({ className }: NotificationsPopoverProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { role } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [sessionUnreadCount, setSessionUnreadCount] = useState(0);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const autoMarkedForSessionRef = useRef(false);
 
   const isNotificationsEnabled = Boolean(role && role !== 'SALES_REP');
 
@@ -90,23 +92,61 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
 
   const listQuery = useNotificationsInfiniteList({
     enabled: isOpen && isNotificationsEnabled,
-    unreadOnly,
+    unreadOnly: false,
     limit: 15,
   });
 
   const markReadMutation = useMarkNotificationRead();
-  const markAllReadMutation = useMarkAllNotificationsRead();
+  // Do not invalidate the open list immediately so newly opened unread items keep
+  // their light-grey highlight during this session; invalidate when closing.
+  const markAllReadMutation = useMarkAllNotificationsRead({ invalidateList: false });
+
+  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
+
+  const closePopover = () => {
+    setIsOpen(false);
+    setSessionUnreadCount(0);
+    if (autoMarkedForSessionRef.current) {
+      autoMarkedForSessionRef.current = false;
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.list(false) });
+    }
+  };
+
+  // Automatically mark unread notifications as read once the panel opens and list loads
+  useEffect(() => {
+    if (!isOpen || !isNotificationsEnabled) return;
+    if (autoMarkedForSessionRef.current) return;
+    if (!listQuery.isSuccess) return;
+
+    const loadedUnread =
+      listQuery.data?.pages.flatMap((p) => p.items).filter((i) => !i.readAt).length ?? 0;
+    const effectiveUnread = Math.max(unreadCount, sessionUnreadCount, loadedUnread);
+
+    if (effectiveUnread > 0) {
+      autoMarkedForSessionRef.current = true;
+      setSessionUnreadCount(effectiveUnread);
+      markAllReadMutation.mutate();
+    }
+  }, [
+    isOpen,
+    isNotificationsEnabled,
+    listQuery.isSuccess,
+    listQuery.data,
+    unreadCount,
+    sessionUnreadCount,
+    markAllReadMutation,
+  ]);
 
   // Close on outside click or Escape
   useEffect(() => {
     function handlePointerDown(e: MouseEvent) {
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
+        closePopover();
       }
     }
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape' && isOpen) {
-        setIsOpen(false);
+        closePopover();
       }
     }
     if (isOpen) {
@@ -123,14 +163,22 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
     return listQuery.data?.pages.flatMap((page) => page.items) ?? [];
   }, [listQuery.data]);
 
-  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
-
   if (!isNotificationsEnabled) {
     return null;
   }
 
+  const handleToggle = () => {
+    if (isOpen) {
+      closePopover();
+    } else {
+      autoMarkedForSessionRef.current = false;
+      setSessionUnreadCount(unreadCount);
+      setIsOpen(true);
+    }
+  };
+
   const handleOpenNotification = (item: NotificationItemDto) => {
-    if (!item.readAt) {
+    if (!item.readAt && !autoMarkedForSessionRef.current) {
       markReadMutation.mutate(item.id);
     }
     if (item.actionUrl) {
@@ -139,17 +187,19 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
         toast.error('You no longer have access to view this record.');
         return;
       }
-      setIsOpen(false);
+      closePopover();
       navigate(item.actionUrl);
     }
   };
+
+  const headerBadgeCount = Math.max(unreadCount, sessionUnreadCount);
 
   return (
     <div className={cn('relative', className)} ref={popoverRef}>
       {/* Header Toolbar Trigger Button */}
       <button
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={handleToggle}
         className={cn(
           'relative flex h-9 w-9 items-center justify-center rounded-lg text-primary-foreground/80 hover:bg-primary-foreground/15 hover:text-primary-foreground transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-primary-foreground shrink-0 cursor-pointer',
           isOpen && 'bg-primary-foreground/20 text-primary-foreground',
@@ -174,7 +224,7 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
         <>
           <div
             className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 md:hidden"
-            onClick={() => setIsOpen(false)}
+            onClick={closePopover}
             aria-hidden="true"
           />
           <div className="fixed inset-x-3 sm:inset-x-6 top-16 max-w-sm mx-auto md:mx-0 md:absolute md:inset-x-auto md:top-auto md:right-0 md:mt-2.5 md:w-96 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-2xl shadow-slate-900/20 z-50 animate-in fade-in zoom-in-95 duration-150 text-slate-900">
@@ -184,55 +234,16 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
                 <h3 className="text-xs font-bold text-slate-900 tracking-tight">
                   ERP Activity & Alerts
                 </h3>
-                {unreadCount > 0 && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 font-mono">
-                    {unreadCount} new
+                {headerBadgeCount > 0 && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-mono">
+                    {headerBadgeCount > 99 ? '99+' : headerBadgeCount} new
                   </span>
                 )}
               </div>
-              {unreadCount > 0 && (
-                <button
-                  type="button"
-                  disabled={markAllReadMutation.isPending}
-                  onClick={() => markAllReadMutation.mutate()}
-                  className="text-[11px] font-medium text-slate-500 hover:text-slate-800 flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <CheckCheck className="h-3.5 w-3.5" />
-                  <span>Mark all read</span>
-                </button>
-              )}
             </div>
 
-            {/* Filter Toggle */}
-            <div className="mt-2 flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium">
-              <button
-                type="button"
-                onClick={() => setUnreadOnly(false)}
-                className={cn(
-                  'flex-1 rounded-md py-1 transition-colors cursor-pointer',
-                  !unreadOnly
-                    ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-700',
-                )}
-              >
-                All
-              </button>
-              <button
-                type="button"
-                onClick={() => setUnreadOnly(true)}
-                className={cn(
-                  'flex-1 rounded-md py-1 transition-colors cursor-pointer',
-                  unreadOnly
-                    ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-700',
-                )}
-              >
-                Unread
-              </button>
-            </div>
-
-            {/* Notifications List */}
-            <div className="mt-2 divide-y divide-slate-100 max-h-84 overflow-y-auto">
+            {/* Single Notifications List */}
+            <div className="mt-2 space-y-1.5 max-h-84 overflow-y-auto">
               {listQuery.isLoading ? (
                 <div className="flex items-center justify-center py-8 text-xs text-slate-500 gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -244,9 +255,7 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
                 </div>
               ) : notifications.length === 0 ? (
                 <div className="py-8 text-center text-xs text-slate-500">
-                  {unreadOnly
-                    ? 'You are all caught up! No unread notifications.'
-                    : 'No notifications yet.'}
+                  No notifications yet.
                 </div>
               ) : (
                 notifications.map((item) => {
@@ -256,20 +265,20 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
                       key={item.id}
                       onClick={() => handleOpenNotification(item)}
                       className={cn(
-                        'py-2.5 px-2 rounded-lg transition-colors flex items-start gap-2.5 cursor-pointer group',
+                        'p-2.5 rounded-xl transition-colors flex items-start gap-2.5 cursor-pointer',
                         isUnread
-                          ? 'bg-primary/5 hover:bg-primary/10'
-                          : 'hover:bg-slate-50 opacity-85',
+                          ? 'bg-slate-100/80 hover:bg-slate-200/60'
+                          : 'bg-white hover:bg-slate-50',
                       )}
                     >
-                      <div className="mt-0.5 p-1.5 rounded-md bg-white border border-slate-200/80 shrink-0 shadow-2xs">
+                      <div className="mt-0.5 p-1.5 rounded-lg bg-white border border-slate-200/80 shrink-0 shadow-2xs">
                         {getCategoryIcon(item.category)}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
                           <p
                             className={cn(
-                              'text-[12px] leading-snug',
+                              'text-[12px] truncate',
                               isUnread
                                 ? 'font-semibold text-slate-900'
                                 : 'font-medium text-slate-700',
@@ -277,35 +286,13 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
                           >
                             {item.title}
                           </p>
-                          <span className="text-[10px] font-mono text-slate-400 shrink-0 mt-0.5">
+                          <span className="text-[10px] font-mono text-slate-400 shrink-0">
                             {formatRelativeTime(item.createdAt)}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 line-clamp-2 mt-0.5 leading-relaxed">
                           {item.message}
                         </p>
-                        <div className="mt-1 flex items-center justify-between gap-2">
-                          {item.referenceNumber ? (
-                            <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-slate-600">
-                              {item.referenceNumber}
-                            </span>
-                          ) : (
-                            <span />
-                          )}
-                          {isUnread && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                markReadMutation.mutate(item.id);
-                              }}
-                              className="inline-flex items-center gap-0.5 text-[10px] font-medium text-primary hover:underline cursor-pointer"
-                            >
-                              <Check className="h-3 w-3" />
-                              Mark read
-                            </button>
-                          )}
-                        </div>
                       </div>
                     </div>
                   );
@@ -314,7 +301,7 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
             </div>
 
             {listQuery.hasNextPage && (
-              <div className="pt-2 mt-1 border-t border-slate-100">
+              <div className="pt-2 mt-2 border-t border-slate-100">
                 <button
                   type="button"
                   disabled={listQuery.isFetchingNextPage}

@@ -90,7 +90,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const isDirector = currentUser.role === 'DIRECTOR';
+  const isExecutive = currentUser.role === 'DIRECTOR' || currentUser.role === 'MANAGER';
 
   const [activeCategory, setActiveCategory] = useState<RailCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -104,30 +104,11 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   // Automatically activate category when navigating within modules (respecting preserved returnTo context)
   useEffect(() => {
     const p = effectivePath || location.pathname;
-    if (p.startsWith('/finance/') && !isDirector) {
-      if (p === '/finance/my-approvals' || p === '/finance/commissions') {
-        setActiveCategory('approvals');
-        return;
-      }
-      if (p === '/finance/reports' || p.startsWith('/finance/reports/')) {
-        setActiveCategory('reports');
-        return;
-      }
-      if (['/finance/notes', '/finance/ar/credit-notes', '/finance/ap/debit-notes'].includes(p)) {
-        setActiveCategory('finance');
-        return;
-      }
-      if (p.startsWith('/finance/ap/') || ['/finance/expense', '/finance/suppliers'].includes(p)) {
-        setActiveCategory('purchasing');
-        return;
-      }
-      if (p.startsWith('/finance/ar/') || p.startsWith('/finance/collections') ||
-          ['/finance/income', '/finance/receipts/new'].includes(p)) {
-        setActiveCategory('sales');
-        return;
-      }
+    if (p.startsWith('/finance/')) {
+      setActiveCategory('finance');
+      return;
     }
-    if (isDirector) {
+    if (isExecutive) {
       if (
         p.startsWith('/purchasing/orders') ||
         p.startsWith('/purchasing/grn') ||
@@ -151,8 +132,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         setActiveCategory('users');
       } else if (p.startsWith('/inventory') || p.startsWith('/products')) {
         setActiveCategory('inventory');
-      } else if (p === '/finance/reports' || p.startsWith('/finance/reports/')) {
-        setActiveCategory('reports');
       } else if (p.startsWith('/finance')) {
         setActiveCategory('finance');
       } else if (
@@ -199,7 +178,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         setActiveCategory('all');
       }
     }
-  }, [effectivePath, effectiveSearch, location.pathname, canAccessRoute, isDirector]);
+  }, [effectivePath, effectiveSearch, location.pathname, canAccessRoute, isExecutive]);
 
   // =========================================================================
   // DIRECTOR SPECIFICATION: 9 DEDICATED SECTIONS (Strict role isolation)
@@ -238,12 +217,35 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'damaged-stock', name: 'Damaged Stock & RMA', path: '/inventory/damaged-stock', icon: ShieldAlert, category: 'inventory', allowedRoles: ['STOCK_MANAGER', 'MANAGER', 'DIRECTOR'] },
   ];
 
-  const directorFinanceItems: SidebarItem[] = [];
+  const directorFinanceItems: SidebarItem[] = [
+    { id: 'finance-dashboard', name: 'Finance Dashboard', path: '/finance', icon: Landmark, category: 'finance', exact: true },
+    { id: 'finance-accounts', name: 'Chart of Accounts', path: '/finance/accounts', icon: BookOpen, category: 'finance' },
+    { id: 'finance-categories', name: 'Categories Registry', path: '/finance/categories', icon: FolderTree, category: 'finance' },
+    { id: 'finance-income', name: 'Income & Collections', path: '/finance/income', icon: Banknote, category: 'finance' },
+    { id: 'finance-receipts', name: 'New Receipt', path: '/finance/receipts/new', icon: Banknote, category: 'finance' },
+    { id: 'finance-ar-allocation', name: 'AR Collection Allocation', path: '/finance/ar/allocate', icon: CreditCard, category: 'finance' },
+    { id: 'finance-credit-notes', name: 'Customer Credit Notes', path: '/finance/ar/credit-notes', icon: FileText, category: 'finance' },
+    { id: 'finance-expenses', name: 'Expenses & Payables', path: '/finance/expense', icon: CreditCard, category: 'finance' },
+    { id: 'finance-ap-bills', name: 'Vendor Bill Costing', path: '/finance/ap/bills', icon: Receipt, category: 'finance' },
+    { id: 'finance-ap-advances', name: 'Supplier Advances', path: '/finance/ap/advances', icon: CreditCard, category: 'finance' },
+    { id: 'finance-ap-payment', name: 'New Supplier Payment', path: '/finance/ap/payments/new', icon: CreditCard, category: 'finance' },
+    { id: 'finance-ap-debit-notes', name: 'Supplier Debit Notes', path: '/finance/ap/debit-notes', icon: FileText, category: 'finance' },
+    { id: 'finance-suppliers', name: 'Supplier Accounts', path: '/finance/suppliers', icon: Store, category: 'finance' },
+    { id: 'finance-cash-book', name: 'Cash Book & Vouchers', path: '/finance/cash-book', icon: Wallet, category: 'finance' },
+    { id: 'finance-notes', name: 'Commercial Notes', path: '/finance/notes', icon: FileText, category: 'finance' },
+    { id: 'finance-journal', name: 'Journal Entry Voucher', path: '/finance/journal/new', icon: Zap, category: 'finance' },
+    { id: 'finance-pdc', name: 'PDC Vault', path: '/finance/ar/pdc-vault', icon: Clock, category: 'finance' },
+    { id: 'finance-reconciliation', name: 'Bank Reconciliation', path: '/finance/reconciliation', icon: Landmark, category: 'finance' },
+    { id: 'finance-period-closing', name: 'Financial Period Closing', path: '/finance/settings/closing', icon: Lock, category: 'finance' },
+    { id: 'finance-reports', name: 'Finance Reports', path: '/finance/reports', icon: BarChart3, category: 'finance' },
+    { id: 'finance-commissions', name: 'Commission Approvals', path: '/finance/commissions', icon: Award, category: 'finance' },
+    { id: 'finance-approvals', name: 'Finance Approvals', path: '/finance/my-approvals', icon: CheckSquare, category: 'finance' },
+  ];
 
   const directorApprovalItems: SidebarItem[] = [
     { id: 'approvals-engine', name: 'Approval Engine', path: '/admin/approval-engine', icon: ShieldCheck, category: 'approvals', allowedRoles: ['DIRECTOR', 'MANAGER'] },
     { id: 'my-approvals', name: 'My Approvals', path: '/approvals/my-approvals', icon: CheckSquare, category: 'approvals', badge: 'Assigned' },
-    { id: 'audit-logs', name: 'Audit Log', path: '/approvals/audit-logs', icon: FileText, category: 'approvals', allowedRoles: ['DIRECTOR'] },
+    { id: 'audit-logs', name: 'Audit Log', path: '/approvals/audit-logs', icon: FileText, category: 'approvals' },
     { id: 'warranty', name: 'Warranty Hub', path: '/warranty', icon: ShieldCheck, category: 'approvals' },
   ];
 
@@ -252,13 +254,13 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'sales-reports', name: 'Sales Reports', path: '/reports/sales', icon: BarChart3, category: 'reports' },
     { id: 'sales-collection-report', name: 'Sales Collection Tracking', path: '/reports/sales/collections', icon: Banknote, category: 'reports' },
     { id: 'inventory-reports', name: 'Inventory Reports', path: '/reports/inventory', icon: Boxes, category: 'reports' },
-    { id: 'finance-reports', name: 'Finance Reports', path: '/reports/finance', icon: Landmark, category: 'reports' },
   ];
 
   const directorAdminItems: SidebarItem[] = [
     { id: 'credit-terms-settings', name: 'Default Credit Terms', path: '/?tab=settings&section=credit-terms', icon: CreditCard, category: 'admin' },
     { id: 'theme', name: 'Theme & Appearance', path: '/?tab=settings&section=appearance', icon: Settings, category: 'admin' },
     { id: 'commissions-config', name: 'Commission Configuration', path: '/commissions', icon: Award, category: 'admin' },
+    { id: 'barcode-printer', name: 'Barcode Printer Configuration', path: '/settings/barcode-printer', icon: Settings, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER'] },
   ];
 
   const directorAllRawItems: SidebarItem[] = [
@@ -273,14 +275,14 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   ];
 
   const directorRailItems = [
-    { id: 'all' as RailCategory, label: 'Director Dashboard', icon: LayoutDashboard },
+    { id: 'all' as RailCategory, label: 'Dashboard', icon: LayoutDashboard },
     { id: 'purchasing' as RailCategory, label: 'Purchasing & Procurement', icon: ShoppingCart },
     { id: 'sales' as RailCategory, label: 'Sales & Orders', icon: ShoppingBag },
     { id: 'users' as RailCategory, label: 'User Management', icon: Users },
     { id: 'inventory' as RailCategory, label: 'Inventory Hub', icon: Boxes },
     { id: 'approvals' as RailCategory, label: 'Approval Hub', icon: ShieldCheck },
     { id: 'reports' as RailCategory, label: 'Reports', icon: BarChart3 },
-    { id: 'admin' as RailCategory, label: 'Administration', icon: Settings },
+    { id: 'admin' as RailCategory, label: 'Settings', icon: Settings },
   ];
 
   // =========================================================================
@@ -408,7 +410,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   // Filter items by role permission and director exclusivity
   const authorizedItems = useMemo(() => {
-    if (isDirector) {
+    if (isExecutive) {
       return directorAllRawItems;
     }
     return allRawItems.filter((item) => {
@@ -436,7 +438,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       }
       return canAccessRoute(item.path.split('?')[0]);
     });
-  }, [isDirector, directorAllRawItems, allRawItems, canAccessRoute, currentUser.role]);
+  }, [isExecutive, directorAllRawItems, allRawItems, canAccessRoute, currentUser.role]);
 
   // Authorized favorite items
   const authorizedFavoriteItems = useMemo(() => {
@@ -469,23 +471,23 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'sales' as RailCategory, label: 'Sales & Orders', icon: ShoppingBag },
     { id: 'customers' as RailCategory, label: 'Customers & CRM', icon: Users2 },
     { id: 'inventory' as RailCategory, label: 'Inventory & Products', icon: Boxes },
-    { id: 'finance' as RailCategory, label: 'Finance & Payments', icon: CreditCard },
+    { id: 'finance' as RailCategory, label: 'Finance', icon: CreditCard },
     { id: 'approvals' as RailCategory, label: 'Approvals & Warranty', icon: ShieldCheck },
     { id: 'reports' as RailCategory, label: currentUser.role === 'SALES_MANAGER' ? 'Sales Reports' : currentUser.role === 'SHOWROOM_MANAGER' ? 'Analytics & Reports' : 'Enterprise Reports', icon: BarChart3 },
-    { id: 'admin' as RailCategory, label: 'Administration', icon: Settings },
+    { id: 'admin' as RailCategory, label: 'Settings', icon: Settings },
   ];
 
   // Filter rail categories: 'all' is always visible (Dashboard);
   // other parent categories are only visible if the user's role has permission to access at least 1 child item
   const authorizedRailItems = useMemo(() => {
-    if (isDirector) {
+    if (isExecutive) {
       return directorRailItems;
     }
     return railItems.filter((rail) => {
       if (rail.id === 'all') return true;
       return authorizedItems.some((item) => item.category === rail.id);
     });
-  }, [isDirector, directorRailItems, railItems, authorizedItems]);
+  }, [isExecutive, directorRailItems, railItems, authorizedItems]);
 
   // Automatically reset to 'all' if the currently active category is unauthorized for this role
   useEffect(() => {
@@ -506,7 +508,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   // Determine panel title
   const panelTitle = useMemo(() => {
-    if (isDirector) {
+    if (isExecutive) {
       switch (activeCategory) {
         case 'purchasing':
           return 'Purchasing & Procurement';
@@ -523,9 +525,9 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         case 'reports':
           return 'Reports';
         case 'admin':
-          return 'Administration';
+          return 'Settings';
         default:
-          return 'Director Dashboard';
+          return 'Dashboard';
       }
     }
     switch (activeCategory) {
@@ -548,7 +550,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       default:
         return 'Dashboard';
     }
-  }, [isDirector, activeCategory]);
+  }, [isExecutive, activeCategory]);
 
   const isDashboardActive = effectivePath === '/' && !effectiveSearch.includes('tab=settings');
 
@@ -834,12 +836,12 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                         : 'bg-slate-100/80 text-slate-700 hover:bg-slate-200/70 hover:text-slate-900'
                     )}
                   >
-                    {isDirector ? (
+                    {isExecutive ? (
                       <LayoutDashboard className="h-4 w-4 shrink-0 text-slate-700" />
                     ) : (
                       <LayoutGrid className="h-4 w-4 shrink-0 text-slate-700" />
                     )}
-                    <span className="truncate">{isDirector ? 'Director Dashboard' : 'Dashboard'}</span>
+                    <span className="truncate">Dashboard</span>
                   </NavLink>
 
                   {/* Favorites section (ONLY list rendered in dashboard submenu) */}

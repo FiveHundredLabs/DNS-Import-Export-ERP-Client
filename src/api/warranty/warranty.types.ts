@@ -214,6 +214,8 @@ export interface WarrantyClaimLookupResponse {
     barcode: string;
     serialNumber: string | null;
     status: string;
+    stockBatchId?: string | null;
+    batchNumber?: string | null;
   };
   product?: {
     id: string;
