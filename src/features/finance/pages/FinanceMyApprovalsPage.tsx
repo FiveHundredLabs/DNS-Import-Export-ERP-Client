@@ -233,7 +233,7 @@ function useOpeningBalanceApprovals(enabled: boolean): ApprovalQueueData {
 
 export function FinanceMyApprovalsPage() {
   const { role } = useAuth();
-  const canPost = role === 'FINANCE_MANAGER';
+  const canPost = role === 'FINANCE_MANAGER' || role === 'DIRECTOR' || role === 'MANAGER';
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const requestedQueue = params.get('queue');
