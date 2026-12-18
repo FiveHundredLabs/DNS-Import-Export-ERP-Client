@@ -104,7 +104,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   // Automatically activate category when navigating within modules (respecting preserved returnTo context)
   useEffect(() => {
     const p = effectivePath || location.pathname;
-    if (p.startsWith('/finance/')) {
+    if (p === '/finance' || p.startsWith('/finance/')) {
       setActiveCategory('finance');
       return;
     }
@@ -143,7 +143,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         setActiveCategory('approvals');
       } else if (p.startsWith('/reports')) {
         setActiveCategory('reports');
-      } else if (p.startsWith('/commissions') || effectiveSearch.includes('tab=settings')) {
+      } else if (p.startsWith('/commissions') || p.startsWith('/settings') || effectiveSearch.includes('tab=settings')) {
         setActiveCategory('admin');
       } else if (p === '/' && !effectiveSearch.includes('tab=settings')) {
         setActiveCategory('all');
@@ -187,7 +187,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'purchasing-orders', name: 'Purchase Orders', path: '/purchasing/orders', icon: ShoppingCart, category: 'purchasing' },
     { id: 'purchasing-approvals', name: 'PO Approvals', path: '/purchasing/approvals', icon: ShieldCheck, category: 'purchasing', allowedRoles: ['PURCHASING_MANAGER', 'MANAGER', 'DIRECTOR'] },
     { id: 'purchasing-payments', name: 'Supplier Payments (View Only)', path: '/purchasing/payments', icon: CreditCard, category: 'purchasing' },
-    { id: 'purchasing-grn', name: 'Goods Received Notes (View Only)', path: '/purchasing/grn', icon: Boxes, category: 'purchasing' },
     { id: 'purchasing-returns', name: 'Supplier Returns & RMA', path: '/purchasing/returns', icon: RotateCcw, category: 'purchasing' },
   ];
 
@@ -212,7 +211,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const directorInventoryItems: SidebarItem[] = [
     { id: 'inventory', name: 'Inventory Hub', path: '/inventory', icon: Boxes, category: 'inventory', exact: true },
     { id: 'delivery-notes', name: 'Delivery Notes (Read Only)', path: '/inventory/delivery-notes', icon: Truck, category: 'inventory' },
-    { id: 'grn', name: 'GRN (Read Only)', path: '/inventory/grn', icon: Receipt, category: 'inventory' },
+    { id: 'grn', name: 'GRN', path: '/inventory/grn', icon: Receipt, category: 'inventory' },
     { id: 'products', name: 'Product Master', path: '/products', icon: Package, category: 'inventory' },
     { id: 'damaged-stock', name: 'Damaged Stock & RMA', path: '/inventory/damaged-stock', icon: ShieldAlert, category: 'inventory', allowedRoles: ['STOCK_MANAGER', 'MANAGER', 'DIRECTOR'] },
   ];
@@ -225,6 +224,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'finance-receipts', name: 'New Receipt', path: '/finance/receipts/new', icon: Banknote, category: 'finance' },
     { id: 'finance-ar-allocation', name: 'AR Collection Allocation', path: '/finance/ar/allocate', icon: CreditCard, category: 'finance' },
     { id: 'finance-credit-notes', name: 'Customer Credit Notes', path: '/finance/ar/credit-notes', icon: FileText, category: 'finance' },
+    { id: 'finance-bad-debt-write-offs', name: 'Bad Debt Write-Offs', path: '/finance/ar/bad-debt-write-offs', icon: FileText, category: 'finance' },
+    { id: 'finance-collections', name: 'Sales Collection Tracking', path: '/finance/collections', icon: Banknote, category: 'finance' },
     { id: 'finance-expenses', name: 'Expenses & Payables', path: '/finance/expense', icon: CreditCard, category: 'finance' },
     { id: 'finance-ap-bills', name: 'Vendor Bill Costing', path: '/finance/ap/bills', icon: Receipt, category: 'finance' },
     { id: 'finance-ap-advances', name: 'Supplier Advances', path: '/finance/ap/advances', icon: CreditCard, category: 'finance' },
@@ -280,6 +281,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'sales' as RailCategory, label: 'Sales & Orders', icon: ShoppingBag },
     { id: 'users' as RailCategory, label: 'User Management', icon: Users },
     { id: 'inventory' as RailCategory, label: 'Inventory Hub', icon: Boxes },
+    { id: 'finance' as RailCategory, label: 'Finance', icon: CreditCard },
     { id: 'approvals' as RailCategory, label: 'Approval Hub', icon: ShieldCheck },
     { id: 'reports' as RailCategory, label: 'Reports', icon: BarChart3 },
     { id: 'admin' as RailCategory, label: 'Settings', icon: Settings },
@@ -556,10 +558,14 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   // Check if a sidebar item's route is currently active (respecting preserved returnTo context)
   const isItemActive = (item: SidebarItem) => {
-    if (item.path === '/finance/income' && ['/finance/receipts/new', '/finance/ar/allocate', '/finance/ar/bad-debt-write-offs'].includes(effectivePath)) {
+    if (
+      !isExecutive &&
+      item.path === '/finance/income' &&
+      ['/finance/receipts/new', '/finance/ar/allocate', '/finance/ar/bad-debt-write-offs'].includes(effectivePath)
+    ) {
       return true;
     }
-    if (item.path === '/finance/expense' && ['/finance/ap/payments/new', '/finance/ap/advances'].includes(effectivePath)) {
+    if (!isExecutive && item.path === '/finance/expense' && ['/finance/ap/payments/new', '/finance/ap/advances'].includes(effectivePath)) {
       return true;
     }
     if (item.path.includes('?')) {
