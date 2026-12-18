@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeliveryNoteCreatePage } from '../features/inventory/delivery-notes/DeliveryNoteCreatePage';
 import * as apiClient from '../api/client';
 import { DeliveryNoteDetailPage } from '../features/inventory/delivery-notes/DeliveryNoteDetailPage';
+import { DeliveryNoteListPage } from '../features/inventory/delivery-notes/DeliveryNoteListPage';
 
 const mockNavigate = vi.fn();
 const mockUseAuth = vi.fn();
@@ -38,6 +39,11 @@ vi.mock('../api/delivery-notes/delivery-notes.hooks', () => ({
   },
   useEligibleDispatchOrders: (params: unknown) => mockUseEligibleDispatchOrders(params),
   useCreateDeliveryNote: () => ({ mutateAsync: mockCreateMutateAsync, isPending: false }),
+  useDeliveryNotes: () => ({
+    data: { data: [], meta: { total: 0, page: 1, limit: 20, totalPages: 1 } },
+    isPending: false,
+    isError: false,
+  }),
   useDeliveryNote: (id?: string) => mockUseDeliveryNote(id),
   useDeliveryNoteUnits: (id?: string, params?: unknown) => mockUseDeliveryNoteUnits(id, params),
   useSubmitDeliveryOutcome: () => ({ mutateAsync: mockSubmitOutcomeMutateAsync, isPending: false }),
@@ -682,4 +688,95 @@ describe('Delivery Note 5-Step Workflow & Replacement Reservation', () => {
       });
     });
   });
+
+  it.each(['DIRECTOR', 'MANAGER'] as const)(
+    'grants %s full Delivery Notes access (create button, dispatch screen, record outcome, and review rejection)',
+    (role) => {
+      mockUseAuth.mockReturnValue({ rawUser: { id: 'exec-1', role } });
+      mockUseEligibleDispatchOrders.mockReturnValue({
+        data: { data: [], meta: { total: 0, page: 1, limit: 20, totalPages: 1 } },
+        isPending: false,
+        isError: false,
+      });
+
+      const listView = renderWithQuery(<DeliveryNoteListPage />, '/inventory/delivery-notes');
+      expect(screen.getAllByRole('button', { name: /Create Delivery Note/i }).length).toBeGreaterThan(0);
+      listView.unmount();
+
+      const createView = renderWithQuery(<DeliveryNoteCreatePage />, '/inventory/delivery-notes/new');
+      expect(screen.queryByText(/Your role cannot dispatch Delivery Notes/i)).toBeNull();
+      createView.unmount();
+
+      mockUseDeliveryNote.mockReturnValue({
+        data: {
+          id: 'dn-exec',
+          deliveryNoteNumber: 'DN-20261218-00001',
+          orderId: 'order-exec',
+          status: 'DISPATCHED',
+          deliveryPerson: 'Ruwan Silva',
+          deliveryAddress: 'Colombo',
+          createdAt: '2026-12-18T08:00:00Z',
+          order: { id: 'order-exec', orderNumber: 'ORD-001', status: 'DISPATCHED', items: [] },
+        },
+        isPending: false,
+        isError: false,
+        refetch: vi.fn(),
+      });
+      mockUseDeliveryNoteUnits.mockReturnValue({
+        data: {
+          data: [],
+          meta: { total: 1, page: 1, limit: 50, totalPages: 1 },
+          summary: { DISPATCHED: 1, DELIVERED: 0, REJECTED: 0 },
+          unitSummary: [],
+          replacementSummary: {},
+        },
+        isPending: false,
+      });
+
+      const dispatchedDetail = renderWithQuery(
+        <Routes>
+          <Route path="/inventory/delivery-notes/:id" element={<DeliveryNoteDetailPage />} />
+        </Routes>,
+        '/inventory/delivery-notes/dn-exec',
+      );
+      expect(screen.getByRole('button', { name: /Record Delivery Outcome/i })).toBeTruthy();
+      dispatchedDetail.unmount();
+
+      mockUseDeliveryNote.mockReturnValue({
+        data: {
+          id: 'dn-exec-rej',
+          deliveryNoteNumber: 'DN-20261218-00002',
+          orderId: 'order-exec',
+          status: 'REJECTION_PENDING_APPROVAL',
+          rejectionSubmittedBy: 'sk-other',
+          deliveryPerson: 'Ruwan Silva',
+          deliveryAddress: 'Colombo',
+          createdAt: '2026-12-18T08:00:00Z',
+          order: { id: 'order-exec', orderNumber: 'ORD-001', status: 'DISPATCHED', items: [] },
+        },
+        isPending: false,
+        isError: false,
+        refetch: vi.fn(),
+      });
+      mockUseDeliveryNoteUnits.mockReturnValue({
+        data: {
+          data: [],
+          meta: { total: 1, page: 1, limit: 50, totalPages: 1 },
+          summary: { DISPATCHED: 0, DELIVERED: 0, REJECTED: 1 },
+          unitSummary: [],
+          replacementSummary: {},
+        },
+        isPending: false,
+      });
+
+      renderWithQuery(
+        <Routes>
+          <Route path="/inventory/delivery-notes/:id" element={<DeliveryNoteDetailPage />} />
+        </Routes>,
+        '/inventory/delivery-notes/dn-exec-rej',
+      );
+      expect(screen.getByRole('button', { name: /Approve Rejection/i })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /Reject Request/i })).toBeTruthy();
+    },
+  );
 });

@@ -29,7 +29,7 @@ describe('Sidebar Finance tab visibility for Director and Manager', () => {
   });
 
   it.each<UserRole>(['DIRECTOR', 'MANAGER'])(
-    'shows the Finance rail tab and Finance navigation items for %s',
+    'shows the Finance rail tab and Finance navigation items without Finance Dashboard for %s',
     (role) => {
       mockRole = role;
       render(
@@ -43,7 +43,7 @@ describe('Sidebar Finance tab visibility for Director and Manager', () => {
 
       fireEvent.click(financeRailBtn);
 
-      expect(screen.getByText('Finance Dashboard')).toBeTruthy();
+      expect(screen.queryByText('Finance Dashboard')).toBeNull();
       expect(screen.getByText('Chart of Accounts')).toBeTruthy();
       expect(screen.getByText('Income & Collections')).toBeTruthy();
       expect(screen.getByText('Expenses & Payables')).toBeTruthy();
@@ -52,7 +52,7 @@ describe('Sidebar Finance tab visibility for Director and Manager', () => {
     },
   );
 
-  it('activates the Finance rail when navigating directly to /finance for Director and Manager', () => {
+  it('activates the Finance rail when navigating directly to /finance for Director and Manager while keeping Finance Dashboard hidden from the menu', () => {
     mockRole = 'MANAGER';
     render(
       <MemoryRouter initialEntries={['/finance']}>
@@ -60,12 +60,12 @@ describe('Sidebar Finance tab visibility for Director and Manager', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('Finance Dashboard')).toBeTruthy();
+    expect(screen.queryByText('Finance Dashboard')).toBeNull();
     expect(screen.getByText('Chart of Accounts')).toBeTruthy();
   });
 
   it.each<UserRole>(['DIRECTOR', 'MANAGER'])(
-    'omits GRN from Purchasing & Procurement and displays GRN without Read Only under Inventory Hub for %s',
+    'omits GRN from Purchasing & Procurement and displays GRN and Delivery Notes without Read Only under Inventory Hub for %s',
     (role) => {
       mockRole = role;
       render(
@@ -80,6 +80,8 @@ describe('Sidebar Finance tab visibility for Director and Manager', () => {
       fireEvent.click(screen.getByTitle('Inventory Hub'));
       expect(screen.getByText('GRN')).toBeTruthy();
       expect(screen.queryByText(/GRN \(Read Only\)/i)).toBeNull();
+      expect(screen.getByText('Delivery Notes')).toBeTruthy();
+      expect(screen.queryByText(/Delivery Notes \(Read Only\)/i)).toBeNull();
     },
   );
 });

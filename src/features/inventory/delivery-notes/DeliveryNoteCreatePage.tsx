@@ -494,7 +494,7 @@ export function DeliveryNoteCreatePage() {
     }
   };
 
-  const canDispatchRole = ['STOCK_KEEPER', 'STOCK_MANAGER'].includes(rawUser?.role ?? '');
+  const canDispatchRole = ['STOCK_KEEPER', 'STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(rawUser?.role ?? '');
   const dispatchDetailsValid = Boolean(deliveryPerson.trim() && address.trim());
 
   const canJumpToStep = (target: WizardStep) => {

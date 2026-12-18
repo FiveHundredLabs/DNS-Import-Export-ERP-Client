@@ -93,7 +93,7 @@ export function DeliveryOutcomeModal({
   note,
   products,
   totalPending,
-  role,
+  role: _role,
   isSubmitting,
   onSubmitOutcome,
   resolveBatchNumber,
@@ -392,8 +392,7 @@ export function DeliveryOutcomeModal({
   };
 
   const needsStockManagerApproval =
-    role === 'STOCK_KEEPER' &&
-    (rejectedUnits.length > 0 || note.status === 'REJECTION_DECLINED');
+    rejectedUnits.length > 0 || note.status === 'REJECTION_DECLINED';
 
   return (
     <Dialog
