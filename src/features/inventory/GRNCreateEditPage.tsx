@@ -16,6 +16,8 @@ import { UnitBarcodeModal } from '../../components/inventory/UnitBarcodeModal';
 import { ConfirmDialog } from '../../components/ui/confirm-button';
 import { PrintableGRN } from './PrintableGRN';
 import { PaginationControls } from '../../components/common/PaginationControls';
+import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
+import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
 import { useGRN } from '../../hooks/useGRN';
 import { useAuth } from '../../hooks/useAuth';
 import { useProducts } from '../../hooks/useProducts';
@@ -1568,6 +1570,73 @@ export function GRNCreateEditPage() {
     },
   ];
 
+  const grnShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      { keys: ['Alt', 'N'], description: 'Proceed to next GRN wizard step' },
+      { keys: ['Alt', 'B'], description: 'Go back to previous step' },
+      { keys: ['Ctrl', 'Enter'], description: 'Submit GRN on Step 5 (after verification)' },
+      { keys: ['Esc'], description: 'Close open preview or modal' },
+    ],
+    [],
+  );
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'b',
+        alt: true,
+        allowInInputs: true,
+        enabled: !submitting && currentStep > 1 && !submitConfirmOpen && !isPrintPreviewOpen,
+        handler: () => setCurrentStep((prev) => (prev - 1) as 1 | 2 | 3 | 4 | 5),
+      },
+      {
+        key: 'n',
+        alt: true,
+        allowInInputs: true,
+        enabled: !submitting && currentStep < 5 && !submitConfirmOpen && !isPrintPreviewOpen,
+        handler: () => {
+          if (currentStep === 1) {
+            if (!supplierName.trim()) {
+              toast.error('Supplier name is required before continuing');
+              return;
+            }
+            setCurrentStep(2);
+          } else if (currentStep === 2) {
+            if (items.length === 0) {
+              toast.error('Please add at least one received product line');
+              return;
+            }
+            setCurrentStep(3);
+          } else if (currentStep === 3) {
+            if (isSerialStepComplete && !serialDuplicateStats.hasAnyDuplicate) {
+              void handleProceedFromStep3();
+            } else {
+              toast.error('Complete required serial numbers without duplicates before proceeding');
+            }
+          } else if (currentStep === 4) {
+            setCurrentStep(5);
+          }
+        },
+      },
+      {
+        key: 'Enter',
+        ctrlOrMeta: true,
+        allowInInputs: true,
+        enabled: !submitting && currentStep === 5 && !submitConfirmOpen && !isPrintPreviewOpen,
+        handler: () => {
+          void handleSave('SUBMITTED');
+        },
+      },
+      {
+        key: 'Escape',
+        allowInInputs: true,
+        enabled: isPrintPreviewOpen,
+        handler: () => setIsPrintPreviewOpen(false),
+      },
+    ],
+    true,
+  );
+
   return (
     <div className="w-full space-y-6">
       {/* ── Page Header ── */}
@@ -1589,6 +1658,7 @@ export function GRNCreateEditPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <ShortcutsHelpButton shortcuts={grnShortcuts} title="GRN Creation Shortcuts" />
           <Button
             variant="outline"
             size="sm"
@@ -3147,11 +3217,13 @@ export function GRNCreateEditPage() {
               variant="outline"
               size="sm"
               disabled={submitting}
+              aria-keyshortcuts="Alt+B"
               onClick={() => setCurrentStep((prev) => (prev - 1) as any)}
               className="h-8.5 text-xs gap-1.5"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back
+              <ShortcutKbd keys={['Alt', 'B']} />
             </Button>
           )}
 
@@ -3177,6 +3249,7 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting}
+              aria-keyshortcuts="Alt+N"
               onClick={() => {
                 if (!supplierName.trim()) {
                   toast.error('Supplier name is required before continuing');
@@ -3188,6 +3261,7 @@ export function GRNCreateEditPage() {
             >
               Next Step: Continue to Products
               <ArrowRight className="h-3.5 w-3.5" />
+              <ShortcutKbd keys={['Alt', 'N']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           )}
 
@@ -3241,6 +3315,7 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting || !isConfirmedForSubmit}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
               onClick={() => handleSave('SUBMITTED')}
               className={cn(
                 'h-8.5 text-xs font-semibold shadow-xs gap-1.5 transition-all',
@@ -3262,6 +3337,10 @@ export function GRNCreateEditPage() {
                 : isStockKeeper
                   ? 'Submit for Manager Approval'
                   : 'Submit to Finance'}
+              <ShortcutKbd
+                keys={['Ctrl', 'Enter']}
+                className={isConfirmedForSubmit ? 'border-white/25 bg-white/15 text-white' : undefined}
+              />
             </Button>
           )}
         </div>

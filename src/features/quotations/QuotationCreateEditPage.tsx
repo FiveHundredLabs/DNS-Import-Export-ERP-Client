@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
@@ -9,12 +9,18 @@ import { customerService } from '../../services/CustomerService';
 import { productService } from '../../services/ProductService';
 import { productsApi } from '../../api/products/products.api';
 import { useCreditTermsConfig } from '../../api/credit-terms/credit-terms.hooks';
+import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
+import { toast } from 'sonner';
 import { Customer } from '../../types/customer';
 import { Product } from '../../types/product';
 import { StockBatch } from '../../types/inventory';
 import { CustomerSelector } from '../../components/selectors/CustomerSelector';
 import { CustomerSummaryCard } from '../../components/selectors/CustomerSummaryCard';
-import { ProductSelector } from '../../components/selectors/ProductSelector';
+import {
+  DocumentLineItemsTable,
+  type SalesDocumentLineRow,
+} from '../../components/common/DocumentLineItemsTable';
+import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
 import { PageHeader } from '../../components/common/PageHeader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { FormSection } from '../../components/common/FormSection';
@@ -25,12 +31,6 @@ import { Button } from '../../components/ui/button';
 import { ConfirmButton } from '../../components/ui/confirm-button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '../../components/ui/dialog';
 import { formatCurrency } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import {
@@ -41,18 +41,13 @@ import {
   normalizeCustomerLoyaltyLevel,
 } from '../../rules/discountRules';
 import {
-  FileSpreadsheet,
-  Plus,
-  Trash2,
   AlertTriangle,
   CheckCircle,
   Building2,
-  Package,
   Calendar,
   Save,
   Send,
   ShieldAlert,
-  Boxes,
   FileText,
 } from 'lucide-react';
 
@@ -77,8 +72,9 @@ export function QuotationCreateEditPage() {
     }
   }, [currentUser?.id, currentUser?.role, refreshCurrentUser]);
   const { createQuotation, updateQuotation } = useQuotations();
-  const { taxEnabled, taxRate, taxName } = useTax();
+  const { taxEnabled, taxRate } = useTax();
   const { data: creditConfig } = useCreditTermsConfig();
+  const productSearchRef = useRef<HTMLInputElement | null>(null);
 
   const isEdit = Boolean(id);
   const { goBack, goBackToParent, getParentReturnState } = useNavigationContext(
@@ -120,8 +116,14 @@ export function QuotationCreateEditPage() {
           unitCost: b.unitCost,
           sellingPrice: b.sellingPrice,
           minFloorPricePercentage: b.minFloorPricePercentage,
-          status: 'ACTIVE',
-        }));
+          status: 'ACTIVE' as const,
+        }))
+        .sort((a, b) => {
+          const timeA = a.receivedDate ? new Date(a.receivedDate).getTime() : Number.MAX_SAFE_INTEGER;
+          const timeB = b.receivedDate ? new Date(b.receivedDate).getTime() : Number.MAX_SAFE_INTEGER;
+          if (timeA !== timeB) return timeA - timeB;
+          return (a.batchNumber || '').localeCompare(b.batchNumber || '');
+        });
       setLiveBatchesByProduct((prev) => ({ ...prev, [product.id]: activeOnly }));
       return activeOnly;
     } catch {
@@ -245,6 +247,8 @@ export function QuotationCreateEditPage() {
 
   const handleAddProduct = async (product: Product) => {
     const activeBatches = await loadActiveBatchesForProduct(product);
+    const oldestAvailableBatch =
+      activeBatches.find((b) => (b.availableQuantity ?? 0) > 0) ?? activeBatches[0];
     setItems([
       ...items,
       {
@@ -252,8 +256,8 @@ export function QuotationCreateEditPage() {
         product,
         quantity: 1,
         discountPercentage: 0,
-        selectedBatchId: undefined,
-        selectedBatchNumber: undefined,
+        selectedBatchId: oldestAvailableBatch?.id,
+        selectedBatchNumber: oldestAvailableBatch?.batchNumber,
       },
     ]);
   };
@@ -271,8 +275,18 @@ export function QuotationCreateEditPage() {
       const productBatches = liveBatchesByProduct[item.product.id] ?? [];
       const batch = productBatches.find((b) => b.id === batchId);
       if (batch) {
+        const clampedQty =
+          batch.availableQuantity > 0 && item.quantity > batch.availableQuantity
+            ? batch.availableQuantity
+            : item.quantity;
+        if (clampedQty !== item.quantity) {
+          toast.info(
+            `Quantity adjusted to ${clampedQty} ${item.product.uomCode || 'units'} to match selected batch ${batch.batchNumber} stock.`
+          );
+        }
         updated[index] = {
           ...item,
+          quantity: clampedQty,
           selectedBatchId: batch.id,
           selectedBatchNumber: batch.batchNumber,
         };
@@ -283,7 +297,23 @@ export function QuotationCreateEditPage() {
 
   const handleUpdateItem = (index: number, field: 'quantity' | 'discountPercentage', value: number) => {
     const updated = [...items];
-    updated[index] = { ...updated[index], [field]: value };
+    const item = updated[index];
+    let safeValue = value;
+    if (field === 'quantity') {
+      safeValue = Math.max(1, Number.isFinite(value) ? Math.floor(value) : 1);
+      const productBatches = liveBatchesByProduct[item.product.id] ?? [];
+      const selectedBatch = item.selectedBatchId
+        ? productBatches.find((b) => b.id === item.selectedBatchId) ?? null
+        : null;
+      const maxAllowed = selectedBatch?.availableQuantity ?? 0;
+      if (maxAllowed > 0 && safeValue > maxAllowed) {
+        safeValue = maxAllowed;
+        toast.warning(
+          `Quantity capped at ${maxAllowed} ${item.product.uomCode || 'units'} (available in selected batch).`
+        );
+      }
+    }
+    updated[index] = { ...updated[index], [field]: safeValue };
     setItems(updated);
   };
 
@@ -439,6 +469,100 @@ export function QuotationCreateEditPage() {
     }
   };
 
+  const lineItemRows: SalesDocumentLineRow[] = useMemo(() => {
+    const loyaltyLabel = normalizeCustomerLoyaltyLevel(selectedCustomer);
+    return calculatedItems.map((it) => {
+      const eligibleBatches = it.productBatches.filter(
+        (b) => b.status === 'ACTIVE' && b.availableQuantity > 0,
+      );
+      const selectedBatch = it.selectedBatchId
+        ? eligibleBatches.find((b) => b.id === it.selectedBatchId) ?? null
+        : null;
+      const selectedBatchAvailable = selectedBatch?.availableQuantity ?? 0;
+      const totalEligibleAvailable = eligibleBatches.reduce(
+        (sum, b) => sum + Math.max(0, b.availableQuantity),
+        0,
+      );
+
+      return {
+        id: it.id,
+        productName: it.product.name,
+        sku: it.product.sku,
+        uomCode: it.product.uomCode || 'PCS',
+        selectedBatchId: it.selectedBatchId,
+        selectedBatchNumber: it.selectedBatchNumber,
+        selectedBatchAvailable,
+        totalEligibleAvailable,
+        eligibleBatches: eligibleBatches.map((b) => ({
+          id: b.id,
+          batchNumber: b.batchNumber,
+          availableQuantity: b.availableQuantity,
+          sellingPrice: b.sellingPrice,
+        })),
+        unitPrice: it.unitPrice,
+        quantity: it.quantity,
+        discountPercentage: it.discountPercentage,
+        discountAmount: it.discountAmount,
+        lineTotal: it.total,
+        configuredDiscountLevels: it.configuredLevels,
+        allowedDiscountLevels: it.availableLevels,
+        isExcessDiscount: it.evalResult.requiresSpecialApproval,
+        discountTooltip: `Permitted for ${loyaltyLabel}`,
+        enforceBatchStockCap: true,
+      };
+    });
+  }, [calculatedItems, selectedCustomer]);
+
+  const quotationShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      { keys: ['Alt', 'A'], description: 'Focus product search to add an item' },
+      { keys: ['Alt', 'S'], description: 'Save quotation as draft' },
+      { keys: ['Ctrl', 'Enter'], description: 'Generate / submit quotation' },
+      { keys: ['↑', '↓', 'Enter'], description: 'Navigate and select from product dropdown' },
+      { keys: ['Esc'], description: 'Close open dropdown or selector' },
+    ],
+    [],
+  );
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'a',
+        alt: true,
+        allowInInputs: true,
+        handler: () => {
+          productSearchRef.current?.focus();
+          productSearchRef.current?.select();
+        },
+      },
+      {
+        key: 's',
+        alt: true,
+        allowInInputs: true,
+        enabled: !isSubmitting && Boolean(selectedCustomer) && items.length > 0,
+        handler: () => {
+          void handleSubmit(true);
+        },
+      },
+      {
+        key: 'Enter',
+        ctrlOrMeta: true,
+        allowInInputs: true,
+        enabled: !isSubmitting && Boolean(selectedCustomer) && items.length > 0,
+        handler: () => {
+          void handleSubmit(false);
+        },
+      },
+      {
+        key: 'Escape',
+        allowInInputs: true,
+        enabled: isCustomerSelectorOpen,
+        handler: () => setIsCustomerSelectorOpen(false),
+      },
+    ],
+    !pageLoading,
+  );
+
   if (pageLoading) {
     return <div className="p-8 text-center text-xs text-slate-500">Loading quotation editor...</div>;
   }
@@ -457,6 +581,12 @@ export function QuotationCreateEditPage() {
           <StatusBadge
             status={isEdit ? 'DRAFT' : 'NEW'}
             label={isEdit ? 'Draft' : 'New'}
+          />
+        }
+        actions={
+          <ShortcutsHelpButton
+            shortcuts={quotationShortcuts}
+            title="Quotation Shortcuts"
           />
         }
       />
@@ -556,229 +686,19 @@ export function QuotationCreateEditPage() {
       </div>
 
       {/* Full-Width Product Line Items Section */}
-      <FormSection
-        title={`Product Line Items (${items.length})`}
-        icon={Package}
-        noPadding
-        overflowVisible
-        actions={
-          <div className="w-full sm:w-80">
-            <ProductSelector
-              onSelect={handleAddProduct}
-              placeholder="Search & add product by name, SKU, or barcode..."
-            />
-          </div>
-        }
-      >
-        {items.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-400">
-            <Package className="h-8 w-8 text-slate-300 mx-auto mb-2" />
-            <p className="font-medium text-slate-600">No product line items added yet.</p>
-            <p className="text-[11px] text-slate-400 mt-1">
-              Search by product name, SKU, or barcode above to add items from the central catalog.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs tabular-nums">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                <tr>
-                  <th className="py-2.5 px-3 text-center w-10">#</th>
-                  <th className="py-2.5 px-4 text-left font-semibold">Product & SKU</th>
-                  <th className="py-2.5 px-3 text-left font-semibold min-w-[190px]">Stock / Batch</th>
-                  <th className="py-2.5 px-3 text-right font-semibold w-[120px]">List Price</th>
-                  <th className="py-2.5 px-3 text-center font-semibold w-[90px]">Qty</th>
-                  <th className="py-2.5 px-3 text-center font-semibold min-w-[150px]">Disc %</th>
-                  <th className="py-2.5 px-3 text-right font-semibold w-[100px]">
-                    {effectiveTaxEnabled ? `${taxName || 'VAT'} (${effectiveTaxRate}%)` : 'Tax (0%)'}
-                  </th>
-                  <th className="py-2.5 px-4 text-right font-semibold w-[120px]">Line Total</th>
-                  <th className="py-2.5 px-2 text-center w-[44px]"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {calculatedItems.map((it, idx) => {
-                  const isExcessDiscount = it.evalResult.requiresSpecialApproval;
-
-                  return (
-                    <tr
-                      key={it.id || idx}
-                      className={cn(
-                        'hover:bg-slate-50/70 transition-colors',
-                        isExcessDiscount && 'bg-amber-50/30'
-                      )}
-                    >
-                      <td className="py-3 px-3 text-center text-slate-400 font-mono">
-                        {idx + 1}
-                      </td>
-
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900">{it.product.name}</div>
-                        <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                          {it.product.sku} • {it.product.uomCode}
-                        </div>
-                      </td>
-
-                      {/* Stock / Batch Column */}
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-1.5 text-slate-700">
-                          <span className="font-medium">Stock:</span>
-                          <span className="font-mono font-semibold">{it.availableStock} {it.product.uomCode}</span>
-                        </div>
-
-                        {it.productBatches.length > 0 ? (
-                          <div className="mt-1 flex items-center gap-1">
-                            <Boxes className="h-3 w-3 text-primary shrink-0" />
-                            <select
-                              value={it.selectedBatchId || ''}
-                              onChange={(e) => handleSelectBatch(idx, e.target.value)}
-                              className="text-[11px] h-6 px-1 py-0 bg-white border border-slate-200 rounded font-mono text-slate-800 focus:ring-1 focus:ring-primary max-w-[200px]"
-                              title="Select stock batch lot"
-                            >
-                              {!it.selectedBatchId && <option value="" disabled>Select batch</option>}
-                              {it.productBatches.map((b) => (
-                                <option key={b.id} value={b.id}>
-                                  {b.batchNumber} ({b.availableQuantity} avail)
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 font-mono mt-0.5 block">
-                            No eligible batch is currently available.
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Unit Price */}
-                      <td className="py-3 px-3 text-right font-mono text-slate-800">
-                        {formatCurrency(it.unitPrice)}
-                      </td>
-
-                      {/* Quantity */}
-                      <td className="py-3 px-3 text-center align-top">
-                        <Input
-                          type="number"
-                          min="1"
-                          value={it.quantity}
-                          onChange={(e) => handleUpdateItem(idx, 'quantity', parseInt(e.target.value) || 1)}
-                          className="w-18 h-7 text-xs text-center mx-auto tabular-nums font-mono"
-                        />
-                      </td>
-
-                      {/* Discount % Control */}
-                      <td className="py-3 px-3 text-center align-top">
-                        <div className="flex items-center justify-center gap-1">
-                          <Input
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.5"
-                            value={it.discountPercentage}
-                            onChange={(e) =>
-                              handleUpdateItem(idx, 'discountPercentage', parseFloat(e.target.value) || 0)
-                            }
-                            className={cn(
-                              'w-16 h-7 text-xs text-center tabular-nums font-mono',
-                              isExcessDiscount && 'border-amber-400 bg-amber-50 text-amber-900 font-semibold focus:ring-amber-500'
-                            )}
-                          />
-                          <span className="text-slate-400 font-medium">%</span>
-                        </div>
-
-                        {/* Quick Authorized Discount Levels */}
-                        {it.configuredLevels.length > 0 ? (
-                          <div className="flex flex-wrap justify-center gap-1 mt-1 max-w-[140px] mx-auto">
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateItem(idx, 'discountPercentage', 0)}
-                              className={cn(
-                                'px-1 py-0.5 text-[9.5px] rounded font-medium transition-colors cursor-pointer',
-                                it.discountPercentage === 0
-                                  ? 'bg-slate-700 text-white'
-                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                              )}
-                            >
-                              0%
-                            </button>
-                            {it.availableLevels.map((lvl) => (
-                              <button
-                                key={lvl}
-                                type="button"
-                                onClick={() => handleUpdateItem(idx, 'discountPercentage', lvl)}
-                                className={cn(
-                                  'px-1 py-0.5 text-[9.5px] rounded font-medium transition-colors cursor-pointer',
-                                  it.discountPercentage === lvl
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                                )}
-                                title={`Permitted for ${normalizeCustomerLoyaltyLevel(selectedCustomer)}`}
-                              >
-                                {lvl}%
-                              </button>
-                            ))}
-                            {it.configuredLevels
-                              .filter((lvl) => !it.availableLevels.includes(lvl))
-                              .map((lvl) => (
-                                <button
-                                  key={lvl}
-                                  type="button"
-                                  onClick={() => handleUpdateItem(idx, 'discountPercentage', lvl)}
-                                  className={cn(
-                                    'px-1 py-0.5 text-[9.5px] rounded font-medium transition-colors cursor-pointer',
-                                    it.discountPercentage === lvl
-                                      ? 'bg-amber-600 text-white'
-                                      : 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
-                                  )}
-                                  title="Requires Management Approval"
-                                >
-                                  {lvl}%*
-                                </button>
-                              ))}
-                          </div>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 block mt-0.5">
-                            Standard
-                          </span>
-                        )}
-
-                        {isExcessDiscount && (
-                          <span className="text-[9.5px] text-amber-700 font-semibold block mt-1 leading-tight">
-                            ⚠️ Approval Req.
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Tax */}
-                      <td className="py-3 px-3 text-right font-mono text-slate-600">
-                        {effectiveTaxEnabled ? formatCurrency(it.taxAmount) : formatCurrency(0)}
-                      </td>
-
-                      {/* Line Total */}
-                      <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
-                        {formatCurrency(it.total)}
-                      </td>
-
-                      {/* Remove */}
-                      <td className="py-3 px-2 text-center">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleRemoveItem(idx)}
-                          className="h-7 w-7 p-0 text-slate-400 hover:text-rose-600 cursor-pointer"
-                          title="Remove item"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </FormSection>
+      <DocumentLineItemsTable
+        mode="sales"
+        title="Product Line Items"
+        emptyMessage="No product line items added yet. Search by product name, SKU, or barcode above to add items from the central catalog."
+        searchPlaceholder="Search & add product by name, SKU, or barcode..."
+        searchInputRef={productSearchRef}
+        rows={lineItemRows}
+        onAddProduct={handleAddProduct}
+        onSelectBatch={handleSelectBatch}
+        onQuantityChange={(idx, qty) => handleUpdateItem(idx, 'quantity', qty)}
+        onDiscountChange={(idx, discPct) => handleUpdateItem(idx, 'discountPercentage', discPct)}
+        onRemoveLine={handleRemoveItem}
+      />
 
       {/* Bottom Remarks & Financial Summary Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -879,10 +799,12 @@ export function QuotationCreateEditPage() {
               confirmText="Save Draft"
               onConfirm={() => handleSubmit(true)}
               disabled={isSubmitting || !selectedCustomer || items.length === 0}
+              aria-keyshortcuts="Alt+S"
               className="gap-1.5 font-medium cursor-pointer"
             >
               <Save className="h-3.5 w-3.5" />
               <span>Save as Draft</span>
+              <ShortcutKbd keys={['Alt', 'S']} />
             </ConfirmButton>
             <ConfirmButton
               type="button"
@@ -896,6 +818,7 @@ export function QuotationCreateEditPage() {
               confirmText={totals.anyRequiresApproval ? 'Submit for Approval' : 'Issue Quotation'}
               onConfirm={() => handleSubmit(false)}
               disabled={isSubmitting || !selectedCustomer || items.length === 0}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
               className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 font-semibold cursor-pointer shadow-xs"
             >
               <Send className="h-3.5 w-3.5" />
@@ -906,6 +829,7 @@ export function QuotationCreateEditPage() {
                   ? 'Submit for Approval'
                   : 'Generate Quotation'}
               </span>
+              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
             </ConfirmButton>
           </>
         }

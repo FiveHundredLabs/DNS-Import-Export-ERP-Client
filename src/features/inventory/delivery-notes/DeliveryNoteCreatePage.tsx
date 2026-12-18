@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '../../../components/common/PageHeader';
+import { ShortcutKbd, ShortcutsHelpButton } from '../../../components/common/ShortcutHints';
+import { useKeyboardShortcuts, type ShortcutItem } from '../../../hooks/useKeyboardShortcuts';
 import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
@@ -483,7 +485,73 @@ export function DeliveryNoteCreatePage() {
     }
   };
 
-  if (!['STOCK_KEEPER', 'STOCK_MANAGER'].includes(rawUser?.role ?? '')) {
+  const canDispatchRole = ['STOCK_KEEPER', 'STOCK_MANAGER'].includes(rawUser?.role ?? '');
+  const dispatchDetailsValid = Boolean(deliveryPerson.trim() && address.trim());
+
+  const canJumpToStep = (target: WizardStep) => {
+    if (target === 1) return true;
+    if (target === 2) return Boolean(selectedOrder);
+    if (target === 3 || target === 4) return Boolean(selectedOrder && units.length > 0);
+    if (target === 5) return Boolean(selectedOrder && units.length > 0 && dispatchDetailsValid);
+    return false;
+  };
+
+  const deliveryNoteShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      { keys: ['Alt', 'N'], description: 'Proceed to next wizard step' },
+      { keys: ['Alt', 'B'], description: 'Go back to previous step' },
+      { keys: ['Alt', 'F'], description: 'Focus barcode scanner input (Step 2)' },
+      { keys: ['Ctrl', 'Enter'], description: 'Confirm & dispatch Delivery Note (Step 5)' },
+      { keys: ['Esc'], description: 'Close confirmation dialog' },
+    ],
+    [],
+  );
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'b',
+        alt: true,
+        allowInInputs: true,
+        enabled: step > 1 && !create.isPending,
+        handler: () => setStep((prev) => Math.max(1, prev - 1) as WizardStep),
+      },
+      {
+        key: 'n',
+        alt: true,
+        allowInInputs: true,
+        enabled: step < 5 && !create.isPending,
+        handler: () => {
+          const nextStep = (step + 1) as WizardStep;
+          if (canJumpToStep(nextStep)) {
+            setStep(nextStep);
+          }
+        },
+      },
+      {
+        key: 'f',
+        alt: true,
+        allowInInputs: true,
+        enabled: step === 2,
+        handler: () => {
+          scannerInputRef.current?.focus();
+          scannerInputRef.current?.select();
+        },
+      },
+      {
+        key: 'Enter',
+        ctrlOrMeta: true,
+        allowInInputs: true,
+        enabled: step === 5 && Boolean(selectedOrder && units.length > 0) && !create.isPending,
+        handler: () => {
+          document.getElementById('dn-dispatch-submit-btn')?.click();
+        },
+      },
+    ],
+    canDispatchRole,
+  );
+
+  if (!canDispatchRole) {
     return (
       <main className="w-full space-y-4 px-4 py-5 sm:px-6 lg:px-8">
         <PageHeader
@@ -502,15 +570,6 @@ export function DeliveryNoteCreatePage() {
   const totalRemaining = selectedOrder?.totalRemainingQty ?? 0;
   const totalScanned = units.length;
   const scanPct = totalRemaining > 0 ? Math.min(100, Math.round((totalScanned / totalRemaining) * 100)) : 0;
-  const dispatchDetailsValid = Boolean(deliveryPerson.trim() && address.trim());
-
-  const canJumpToStep = (target: WizardStep) => {
-    if (target === 1) return true;
-    if (target === 2) return Boolean(selectedOrder);
-    if (target === 3 || target === 4) return Boolean(selectedOrder && units.length > 0);
-    if (target === 5) return Boolean(selectedOrder && units.length > 0 && dispatchDetailsValid);
-    return false;
-  };
 
   const stepsMeta: Array<{ num: WizardStep; title: string; subtitle: string; done: boolean }> = [
     {
@@ -552,6 +611,12 @@ export function DeliveryNoteCreatePage() {
         subtitle="Select an order, scan physical units, optionally print barcodes, enter dispatch details, and dispatch."
         backUrl="/inventory/delivery-notes"
         backLabel="Delivery Notes"
+        actions={
+          <ShortcutsHelpButton
+            shortcuts={deliveryNoteShortcuts}
+            title="Delivery Note Shortcuts"
+          />
+        }
       />
 
       {/* 5-Step Progress Bar */}
@@ -1910,8 +1975,10 @@ export function DeliveryNoteCreatePage() {
                       Cancel
                     </Button>
                     <ConfirmButton
+                      id="dn-dispatch-submit-btn"
                       type="button"
                       disabled={!selectedOrder || units.length === 0 || create.isPending}
+                      aria-keyshortcuts="Control+Enter Meta+Enter"
                       confirmTitle="Confirm Delivery Note Dispatch?"
                       confirmMessage={`Create and dispatch a Delivery Note for Order ${selectedOrder?.order.orderNumber ?? ''} with ${units.length} scanned unit(s) via ${deliveryPerson.trim() || 'assigned driver'}? Physical units will immediately move to DISPATCH status.`}
                       confirmText="Yes, Create & Dispatch"
@@ -1919,16 +1986,18 @@ export function DeliveryNoteCreatePage() {
                         const form = document.querySelector('form');
                         if (form) form.requestSubmit();
                       }}
+                      className="gap-1.5"
                     >
                       {create.isPending ? (
                         <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          <Loader2 className="mr-1 h-4 w-4 animate-spin" />
                           Dispatching...
                         </>
                       ) : (
                         <>
-                          <Truck className="mr-2 h-4 w-4" />
-                          Create &amp; Dispatch Delivery Note
+                          <Truck className="h-4 w-4" />
+                          <span>Create &amp; Dispatch Delivery Note</span>
+                          <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
                         </>
                       )}
                     </ConfirmButton>

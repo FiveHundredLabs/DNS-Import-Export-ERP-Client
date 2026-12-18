@@ -16,6 +16,8 @@ import { useBrands, useCreateBrand } from '../../api/brands/brands.hooks';
 import { useCategories, useCreateCategory } from '../../api/categories/categories.hooks';
 import { productsApi } from '../../api/products/products.api';
 import { useDebounce } from '../../hooks/useDebounce';
+import { submitFormOnCtrlEnter } from '../../hooks/useKeyboardShortcuts';
+import { ShortcutKbd } from '../../components/common/ShortcutHints';
 
 interface ProductCreateModalProps {
   open: boolean;
@@ -267,7 +269,11 @@ export function ProductCreateModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+        <form
+          onSubmit={handleSubmit}
+          onKeyDown={submitFormOnCtrlEnter}
+          className="space-y-4 max-h-[75vh] overflow-y-auto pr-1"
+        >
           {errors.form && (
             <div className="flex items-center gap-2 p-2.5 rounded-lg bg-rose-50 text-rose-700 text-xs">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -286,6 +292,7 @@ export function ProductCreateModal({
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Schneider Acti9 32A Double Pole MCB"
                 error={errors.name}
+                autoFocus
               />
             </div>
 
@@ -635,8 +642,15 @@ export function ProductCreateModal({
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={submitting}>
-              {submitting ? 'Creating Product...' : 'Create Product Master Item'}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={submitting}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              className="gap-1.5"
+            >
+              <span>{submitting ? 'Creating Product...' : 'Create Product Master Item'}</span>
+              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           </DialogFooter>
         </form>
@@ -650,7 +664,7 @@ export function ProductCreateModal({
             Add a new brand without leaving the product creation form.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleCreateQuickBrand} className="space-y-3 pt-2">
+        <form onSubmit={handleCreateQuickBrand} onKeyDown={submitFormOnCtrlEnter} className="space-y-3 pt-2">
           {brandModalError && (
             <div className="p-2 rounded bg-rose-50 text-rose-700 text-xs">
               {brandModalError}
@@ -676,8 +690,15 @@ export function ProductCreateModal({
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={createBrandMutation.isPending}>
-              {createBrandMutation.isPending ? 'Saving...' : 'Save Brand'}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={createBrandMutation.isPending}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              className="gap-1.5"
+            >
+              <span>{createBrandMutation.isPending ? 'Saving...' : 'Save Brand'}</span>
+              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           </DialogFooter>
         </form>
@@ -691,7 +712,7 @@ export function ProductCreateModal({
             Add a new classification category for organizing products.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleCreateQuickCategory} className="space-y-3 pt-2">
+        <form onSubmit={handleCreateQuickCategory} onKeyDown={submitFormOnCtrlEnter} className="space-y-3 pt-2">
           {catModalError && (
             <div className="p-2 rounded bg-rose-50 text-rose-700 text-xs">
               {catModalError}
@@ -732,8 +753,15 @@ export function ProductCreateModal({
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={createCategoryMutation.isPending}>
-              {createCategoryMutation.isPending ? 'Saving...' : 'Save Category'}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={createCategoryMutation.isPending}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              className="gap-1.5"
+            >
+              <span>{createCategoryMutation.isPending ? 'Saving...' : 'Save Category'}</span>
+              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           </DialogFooter>
         </form>

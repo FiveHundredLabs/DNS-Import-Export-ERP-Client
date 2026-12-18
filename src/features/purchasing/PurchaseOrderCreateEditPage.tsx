@@ -5,20 +5,25 @@ import { z } from 'zod';
 import { useSuppliers, useSupplierLookup, useCreateSupplier } from '../../api/suppliers/suppliers.hooks';
 import type { Supplier, CreateSupplierPayload } from '../../api/suppliers/suppliers.types';
 import { SupplierFormDialog } from '../suppliers/SupplierFormDialog';
-import { ProductSelector } from '../../components/selectors/ProductSelector';
+import { PageHeader, FormSection, FormField, DocumentActionBar } from '../../components';
+import {
+  DocumentLineItemsTable,
+  type PurchaseDocumentLineRow,
+} from '../../components/common/DocumentLineItemsTable';
+import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
+import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import type { Product as UiProduct } from '../../types/product';
 import { usePurchaseOrder, usePurchaseOrderActions } from '../../hooks/usePurchaseOrders';
 import { useAuth } from '../../hooks/useAuth';
 import type { CreatePurchaseOrderPayload } from '../../api/purchase-orders/purchase-orders.types';
 import { formatCurrency } from '../../utils/formatters';
-import { AlertCircle, ArrowLeft, Building2, Package, Plus, Save, Send, Trash2, UserPlus } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Building2, Plus, Save, Send, UserPlus } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { ConfirmButton } from '../../components/ui/confirm-button';
 import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
-import { PageHeader, FormSection, FormField, DocumentActionBar } from '../../components';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { toast } from 'sonner';
 
@@ -331,6 +336,73 @@ export function PurchaseOrderCreateEditPage() {
     );
   }
 
+  const poShortcutList = useMemo(
+    () => [
+      { keys: ['Alt', 'A'], description: 'Add a new product line' },
+      { keys: ['Ctrl', 'Enter'], description: 'Submit Purchase Order' },
+      { keys: ['Alt', 'S'], description: 'Save Purchase Order as Draft' },
+    ],
+    [],
+  );
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'a',
+        alt: true,
+        keys: ['Alt', 'A'],
+        description: 'Add a new product line',
+        disabled: isNewSupplierModalOpen,
+        handler: () => setLines((current) => [...current, makeLine()]),
+      },
+      {
+        key: 'Enter',
+        ctrlOrMeta: true,
+        keys: ['Ctrl', 'Enter'],
+        description: 'Submit Purchase Order',
+        disabled: submitting || isNewSupplierModalOpen,
+        handler: () => void handleSaveOrder(true),
+      },
+      {
+        key: 's',
+        alt: true,
+        keys: ['Alt', 'S'],
+        description: 'Save Purchase Order as Draft',
+        disabled: submitting || isNewSupplierModalOpen,
+        handler: () => void handleSaveOrder(false),
+      },
+    ],
+    true,
+  );
+
+  const poLineRows: PurchaseDocumentLineRow[] = useMemo(() => {
+    return lines.map((line) => {
+      const parsedPrice = Number.parseFloat(line.unitPrice);
+      const safePrice = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0;
+      const gross = line.quantity * safePrice;
+      const discount =
+        line.discountType === 'PERCENTAGE'
+          ? (gross * line.discountValue) / 100
+          : line.discountValue;
+      const isMissingPrice =
+        Boolean(line.productId) &&
+        (!line.unitPrice.trim() || !Number.isFinite(parsedPrice) || parsedPrice <= 0);
+      return {
+        id: line.id,
+        productId: line.productId,
+        productCode: line.productCode,
+        productName: line.productName,
+        notes: line.notes,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        discountType: line.discountType,
+        discountValue: line.discountValue,
+        lineTotal: Math.max(0, gross - discount),
+        isMissingPrice,
+      };
+    });
+  }, [lines]);
+
   return (
     <div className="space-y-6 pb-12">
       <PageHeader
@@ -340,7 +412,21 @@ export function PurchaseOrderCreateEditPage() {
         backLabel={isEdit ? 'Purchase Order' : getReturnLabel('Orders')}
         onBack={() => (isEdit && id ? goBackToParent(`/purchasing/orders/${id}`) : goBack())}
         badge={<Badge variant="outline">{isEdit ? existing?.status : 'DRAFT'}</Badge>}
-        actions={<div className="flex gap-2"><Button variant="outline" disabled={submitting} onClick={() => void handleSaveOrder(false)}><Save className="mr-2 h-4 w-4" />Save Draft</Button><Button disabled={submitting} onClick={() => void handleSaveOrder(true)}><Send className="mr-2 h-4 w-4" />Submit for Review</Button></div>}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ShortcutsHelpButton shortcuts={poShortcutList} title="Purchase Order Shortcuts" />
+            <Button variant="outline" size="sm" disabled={submitting} onClick={() => void handleSaveOrder(false)} aria-keyshortcuts="Alt+S" className="gap-1.5">
+              <Save className="h-4 w-4" />
+              <span>Save Draft</span>
+              <ShortcutKbd keys={['Alt', 'S']} />
+            </Button>
+            <Button size="sm" disabled={submitting} onClick={() => void handleSaveOrder(true)} aria-keyshortcuts="Control+Enter Meta+Enter" className="gap-1.5">
+              <Send className="h-4 w-4" />
+              <span>Submit for Review</span>
+              <ShortcutKbd keys={['Ctrl', 'Enter']} className="opacity-90" />
+            </Button>
+          </div>
+        }
       />
 
       {supplierQuery.error && (
@@ -386,57 +472,18 @@ export function PurchaseOrderCreateEditPage() {
         </div>
       </FormSection>
 
-      <FormSection icon={Package} title="Product Lines" description="Enter quantities, agreed supplier unit prices, and any line discount." overflowVisible>
-        <div className="mb-3 flex justify-end"><Button type="button" size="sm" variant="outline" onClick={() => setLines((current) => [...current, makeLine()])}><Plus className="mr-2 h-4 w-4" />Add Product</Button></div>
-        <div className="overflow-x-auto md:overflow-visible rounded-lg border border-slate-200">
-          <table className="w-full min-w-[850px] text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr>
-              <th className="p-3">Product</th><th className="w-24 p-3 text-right">Qty</th><th className="w-40 p-3 text-right">Unit Price (LKR) *</th><th className="w-36 p-3">Discount</th><th className="w-36 p-3 text-right">Line Total (LKR)</th><th className="w-10 p-3" />
-            </tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {lines.map((line) => {
-                const parsedPrice = Number.parseFloat(line.unitPrice);
-                const safePrice = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0;
-                const gross = line.quantity * safePrice;
-                const discount = line.discountType === 'PERCENTAGE' ? gross * line.discountValue / 100 : line.discountValue;
-                const isMissingPrice = Boolean(line.productId) && (!line.unitPrice.trim() || !Number.isFinite(parsedPrice) || parsedPrice <= 0);
-                return <tr key={line.id}>
-                  <td className="space-y-1 p-3">
-                    <ProductSelector
-                      mode="row"
-                      hidePrice
-                      hideStock
-                      selectedProductId={line.productId}
-                      selectedProductLabel={line.productId ? `${line.productCode} · ${line.productName}` : undefined}
-                      onSelect={(product) => chooseProduct(line.id, product)}
-                      placeholder="Search product by name, SKU, or barcode..."
-                    />
-                    <Input maxLength={2000} placeholder="Optional line notes" value={line.notes} onChange={(event) => updateLine(line.id, { notes: event.target.value })} />
-                  </td>
-                  <td className="p-3"><Input type="number" min="1" step="1" value={line.quantity} onChange={(event) => updateLine(line.id, { quantity: Math.max(1, Number.parseInt(event.target.value, 10) || 1) })} className="text-right" /></td>
-                  <td className="p-3">
-                    <Input
-                      type="number"
-                      min="0.01"
-                      step="0.0001"
-                      placeholder="Enter price"
-                      value={line.unitPrice}
-                      onChange={(event) => updateLine(line.id, { unitPrice: event.target.value })}
-                      className={`text-right ${isMissingPrice ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
-                    />
-                  </td>
-                  <td className="p-3"><div className="flex gap-1">
-                    <select value={line.discountType} onChange={(event) => updateLine(line.id, { discountType: event.target.value as DiscountType })} className="h-9 rounded-md border border-slate-300 bg-white px-1 text-xs"><option value="PERCENTAGE">%</option><option value="FIXED_AMOUNT">LKR</option></select>
-                    <Input type="number" min="0" step="0.0001" max={line.discountType === 'PERCENTAGE' ? 100 : undefined} value={line.discountValue} onChange={(event) => updateLine(line.id, { discountValue: Math.max(0, Number.parseFloat(event.target.value) || 0) })} aria-label="Line discount" />
-                  </div></td>
-                  <td className="p-3 text-right font-mono font-semibold">{formatCurrency(Math.max(0, gross - discount), 'LKR')}</td>
-                  <td className="p-3"><Button type="button" variant="ghost" size="icon-sm" aria-label="Remove product line" disabled={lines.length === 1} onClick={() => setLines((current) => current.filter((candidate) => candidate.id !== line.id))}><Trash2 className="h-4 w-4 text-rose-600" /></Button></td>
-                </tr>;
-              })}
-            </tbody>
-          </table>
-        </div>
-      </FormSection>
+      <DocumentLineItemsTable
+        mode="purchase"
+        title="Product Lines"
+        description="Enter quantities, agreed supplier unit prices, and any line discount."
+        rows={poLineRows}
+        onAddEmptyLine={() => setLines((current) => [...current, makeLine()])}
+        onChooseProduct={chooseProduct}
+        onUpdateLine={updateLine}
+        onRemoveLine={(lineId) =>
+          setLines((current) => current.filter((candidate) => candidate.id !== lineId))
+        }
+      />
 
       <div className="grid gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-7">
@@ -459,7 +506,7 @@ export function PurchaseOrderCreateEditPage() {
         summary={<span>Estimated total: <strong className="ml-1 font-mono">{formatCurrency(calculation.grandTotal, 'LKR')}</strong></span>}
         leftActions={<Button variant="ghost" onClick={() => navigate('/purchasing/orders')}><ArrowLeft className="mr-2 h-4 w-4" />Cancel</Button>}
         rightActions={<>
-          <ConfirmButton variant="outline" confirmTitle="Save Draft Purchase Order" confirmMessage="Save the current purchase order as a draft?" confirmText="Save Draft" disabled={submitting} onConfirm={() => void handleSaveOrder(false)}><Save className="mr-2 h-4 w-4" />Save Draft</ConfirmButton>
+          <ConfirmButton variant="outline" confirmTitle="Save Draft Purchase Order" confirmMessage="Save the current purchase order as a draft?" confirmText="Save Draft" disabled={submitting} onConfirm={() => void handleSaveOrder(false)} className="gap-1.5"><Save className="h-4 w-4" /><span>Save Draft</span><ShortcutKbd keys={['Alt', 'S']} /></ConfirmButton>
           <ConfirmButton
             variant="default"
             confirmTitle={
@@ -486,12 +533,15 @@ export function PurchaseOrderCreateEditPage() {
             disabled={submitting}
             onConfirm={() => void handleSaveOrder(true)}
           >
-            <Send className="mr-2 h-4 w-4" />
-            {role === 'DIRECTOR' || role === 'MANAGER'
-              ? 'Approve & Create PO'
-              : role === 'PURCHASING_MANAGER'
-                ? 'Submit for Approval'
-                : 'Submit for Review'}
+            <Send className="mr-1.5 h-4 w-4" />
+            <span>
+              {role === 'DIRECTOR' || role === 'MANAGER'
+                ? 'Approve & Create PO'
+                : role === 'PURCHASING_MANAGER'
+                  ? 'Submit for Approval'
+                  : 'Submit for Review'}
+            </span>
+            <ShortcutKbd keys={['Ctrl', 'Enter']} className="ml-1.5 opacity-90" />
           </ConfirmButton>
         </>}
       />

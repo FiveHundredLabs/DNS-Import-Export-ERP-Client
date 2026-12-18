@@ -13,6 +13,8 @@ import {
 } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
+import { ShortcutKbd } from '../../components/common/ShortcutHints';
+import { submitFormOnCtrlEnter } from '../../hooks/useKeyboardShortcuts';
 import type { CreateSupplierPayload, Supplier } from '../../api/suppliers/suppliers.types';
 import { extractErrorMessage } from '../../api/client';
 
@@ -184,7 +186,7 @@ export function SupplierFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={submit} className="space-y-5">
+        <form onSubmit={submit} onKeyDown={submitFormOnCtrlEnter} className="space-y-5">
           {serverError && (
             <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">
               {serverError}
@@ -265,8 +267,14 @@ export function SupplierFormDialog({
             <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Saving…' : supplier ? 'Save changes' : 'Create supplier'}
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              className="gap-1.5"
+            >
+              <span>{isSubmitting ? 'Saving…' : supplier ? 'Save changes' : 'Create supplier'}</span>
+              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           </DialogFooter>
         </form>
