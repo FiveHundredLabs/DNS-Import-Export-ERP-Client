@@ -5,6 +5,7 @@ import type {
   InvoiceApi,
   InvoicePdfData,
   InvoiceQuery,
+  IssueInvoiceRequest,
   PaginatedInvoicesResponse,
   UpdateDraftInvoiceRequest,
 } from './invoices.types';
@@ -79,8 +80,10 @@ export const invoicesApi = {
   updateDraft: (id: string, payload: UpdateDraftInvoiceRequest) =>
     apiPatch<InvoiceApi>(`/invoices/${encodeURIComponent(id)}`, payload, { suppressErrorToast: true }),
 
-  issue: (id: string) =>
-    apiPost<InvoiceApi>(`/invoices/${encodeURIComponent(id)}/issue`, undefined, { suppressErrorToast: true }),
+  issue: (id: string, payload?: IssueInvoiceRequest) =>
+    apiPost<InvoiceApi>(`/invoices/${encodeURIComponent(id)}/issue`, payload ?? {}, {
+      suppressErrorToast: true,
+    }),
 
   getPdfData: async (id: string, signal?: AbortSignal) => {
     const data = await apiGet<InvoicePdfData>(`/invoices/${encodeURIComponent(id)}/pdf`, { signal, suppressErrorToast: true });

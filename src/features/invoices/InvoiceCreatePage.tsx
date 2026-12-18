@@ -11,6 +11,7 @@ import {
   FilePlus2,
   Info,
   Loader2,
+  Lock,
   Package,
   ReceiptText,
   Search,
@@ -783,11 +784,40 @@ export function InvoiceCreatePage() {
                   Invoice Terms &amp; Notes
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3 p-5">
-                <p className="text-xs leading-relaxed text-slate-500">
-                  Credit days are automatically inherited from the approved Sales Order and
-                  customer credit profile.
-                </p>
+              <CardContent className="space-y-4 p-5">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="invoice-create-credit-days"
+                      className="text-xs font-semibold text-slate-700"
+                    >
+                      Credit Days
+                    </label>
+                    <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                      <Lock className="h-3 w-3" />
+                      Read-only
+                    </span>
+                  </div>
+                  <Input
+                    id="invoice-create-credit-days"
+                    type="text"
+                    readOnly
+                    disabled
+                    value={
+                      selectedOrder &&
+                      typeof (
+                        selectedOrder.requestedCreditDays ??
+                        selectedOrder.customerCreditDaysSnapshot
+                      ) === 'number'
+                        ? `${selectedOrder.requestedCreditDays ?? selectedOrder.customerCreditDaysSnapshot} days`
+                        : 'Select a Sales Order'
+                    }
+                    className="h-9 cursor-not-allowed bg-slate-50 font-mono text-sm font-medium text-slate-700"
+                  />
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    Automatically inherited from the approved Sales Order and cannot be modified.
+                  </p>
+                </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label

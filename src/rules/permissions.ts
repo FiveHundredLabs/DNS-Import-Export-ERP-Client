@@ -174,6 +174,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'reports:all',
   ],
   FINANCE_OFFICER: [
+    'purchasing:suppliers_view',
     'view:finance_dashboard',
     'customers:view',
     'invoices:view',
@@ -385,7 +386,7 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
     return [
       '/finance', '/finance/dashboard', '/finance/income', '/finance/receipts/new',
       '/finance/income/receipts/new', '/finance/income/new-receipt', '/finance/ar/approvals',
-      '/finance/payment-approvals', '/finance/ap/bills',
+      '/finance/payment-approvals', '/finance/ap/bills', '/finance/suppliers',
     ].includes(path);
   }
   if (path.startsWith('/finance')) {
