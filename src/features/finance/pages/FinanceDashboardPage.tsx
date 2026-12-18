@@ -437,8 +437,8 @@ function FinanceWorkQueues({ queues, paymentMix, firstPageOnly, canPost }: {
 export function FinanceOverview() {
   const { role } = useAuth();
   const navigate = useNavigate();
-  const canPost = role === 'FINANCE_MANAGER';
-  const hasLedgerAccess = canPost || role === 'DIRECTOR';
+  const canPost = role === 'FINANCE_MANAGER' || role === 'DIRECTOR' || role === 'MANAGER';
+  const hasLedgerAccess = canPost;
   const costing = useGrnQueue('COSTING');
   const posting = useGrnQueue('COSTED', canPost);
   const journals = useJournalQueue(canPost);
