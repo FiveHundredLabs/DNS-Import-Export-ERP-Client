@@ -47,9 +47,7 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
       payment.invoice?.customerName ||
       'Customer';
     return {
-      receiptNumber: financeDetail
-        ? payment.paymentNumber || payment.batchReceiptNumber || payment.id
-        : payment.batchReceiptNumber || payment.paymentNumber || payment.id,
+      receiptNumber: payment.paymentNumber || payment.receiptNumber || payment.id,
       collectionDate: payment.collectionDate || payment.createdAt,
       customerName,
       customerCode: payment.invoice?.customer?.customerCode ?? null,
@@ -75,7 +73,7 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
         },
       ],
     };
-  }, [payment, financeDetail]);
+  }, [payment]);
 
   if (isLoading) {
     return (

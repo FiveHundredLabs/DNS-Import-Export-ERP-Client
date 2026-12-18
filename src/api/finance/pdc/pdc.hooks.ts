@@ -9,6 +9,7 @@ import {
 import { pdcApi } from './pdc.api';
 import { coaKeys } from '../coa/coa.hooks';
 import { journalKeys } from '../journals/journals.hooks';
+import { customerQueryKeys } from '../../customers/customers.hooks';
 import type {
   BouncePdcPayload,
   ClearPdcPayload,
@@ -75,6 +76,7 @@ export function useClearPdcCheque() {
         queryClient.invalidateQueries({ queryKey: journalKeys.all });
         queryClient.invalidateQueries({ queryKey: ['invoice-payments'] });
         queryClient.invalidateQueries({ queryKey: ['invoices'] });
+        queryClient.invalidateQueries({ queryKey: ['finance', 'reports'] });
       },
     },
     queryClient,
@@ -94,6 +96,8 @@ export function useBouncePdcCheque() {
         queryClient.invalidateQueries({ queryKey: journalKeys.all });
         queryClient.invalidateQueries({ queryKey: ['invoice-payments'] });
         queryClient.invalidateQueries({ queryKey: ['invoices'] });
+        queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
+        queryClient.invalidateQueries({ queryKey: ['finance', 'reports'] });
       },
     },
     queryClient,

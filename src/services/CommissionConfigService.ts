@@ -103,8 +103,8 @@ export const DEFAULT_ROLE_COMMISSION_CONFIGS: Record<CommissionRole, RoleCommiss
     updatedAt: new Date().toISOString(),
     updatedBy: 'System Default',
   },
-  CASHIER: {
-    role: 'CASHIER',
+  SHOWROOM_CASHIER: {
+    role: 'SHOWROOM_CASHIER',
     activeScenario: 'COLLECTION_BASED',
     collectionConfig: {
       commissionPercentage: 0.75,
@@ -380,8 +380,8 @@ export class CommissionConfigService {
       paymentService.getPayments({ page: 1, pageSize: 100 }),
     ]);
 
-    const allInvoices = (invoicesPage && Array.isArray((invoicesPage as any).data)) ? (invoicesPage as any).data : (Array.isArray(invoicesPage) ? invoicesPage : []);
-    const payments = (paymentsPage && Array.isArray((paymentsPage as any).data)) ? (paymentsPage as any).data : (Array.isArray(paymentsPage) ? paymentsPage : []);
+    const allInvoices = invoicesPage.data;
+    const payments = paymentsPage.data;
 
     // Filter actual transactions occurring in the selected month
     const monthOrders = allOrders.filter((o) => (o.createdAt || '').startsWith(monthStr));
@@ -394,7 +394,7 @@ export class CommissionConfigService {
       AREA_MANAGER: { sales: 1450000, collections: 1200000 },
       SALES_MANAGER: { sales: 2600000, collections: 2350000 },
       SHOWROOM_MANAGER: { sales: 480000, collections: 460000 },
-      CASHIER: { sales: 320000, collections: 310000 },
+      SHOWROOM_CASHIER: { sales: 320000, collections: 310000 },
     };
 
     const items: UserCommissionReportItem[] = eligibleUsers.map((user, idx) => {

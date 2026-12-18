@@ -322,7 +322,7 @@ export function QuotationListPage() {
       <Card className="shadow-xs overflow-hidden">
         <CardContent className="p-0">
           {loading ? (
-            <TableLoadingSkeleton columns={6} rows={5} />
+            <TableLoadingSkeleton cols={6} rows={5} />
           ) : error ? (
             <div className="p-8 text-center text-xs text-rose-600">{error}</div>
           ) : quotations.length === 0 ? (

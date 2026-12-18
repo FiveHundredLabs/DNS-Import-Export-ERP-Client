@@ -503,7 +503,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               size="sm"
               onClick={() => {
                 if (grn.backendManaged) {
-                  setSelectedProductForModal(undefined);
+                  setSelectedProductForModal('ALL');
                   setIsBarcodeModalOpen(true);
                   return;
                 }

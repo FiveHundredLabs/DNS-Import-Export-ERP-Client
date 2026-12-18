@@ -1,3 +1,4 @@
+import { isBankAccount } from '../../cashBankAccounts';
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { extractErrorMessage } from '../../../../api/client';
@@ -8,6 +9,7 @@ import {
   useStartReconciliationSession,
   useCompleteReconciliation,
   useAddBankAdjustment,
+  useReverseBankAdjustment,
   useToggleClearance,
   useReconciliationHistory,
   useReconciliationWorkspace,
@@ -71,17 +73,11 @@ export function BankReconciliationPage() {
     error: accountsError,
   } = useFinanceLedger();
 
-  // Filter bank accounts (1010/1015/Bank)
-  const bankAccounts = useMemo(() => {
-    return accounts.filter(
-      (a) =>
-        a.accountClass === 'ASSET' &&
-        (a.code.startsWith('1010') ||
-          a.code.startsWith('1015') ||
-          a.code.startsWith('1018') ||
-          a.name.toLowerCase().includes('bank')),
-    );
-  }, [accounts]);
+  const bankAccounts = useMemo(() => accounts.filter((account) => account.isActive && !account.protectedPostingWorkflow && isBankAccount({
+    code: account.code,
+    name: account.name,
+    category: { rootClass: account.accountClass, name: account.accountSubType },
+  })), [accounts]);
 
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [statementEndingDate, setStatementEndingDate] = useState('');
@@ -111,11 +107,17 @@ export function BankReconciliationPage() {
   const [offsetAccountId, setOffsetAccountId] = useState('');
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState('');
+  const [adjustmentToReverse, setAdjustmentToReverse] = useState<{
+    journalEntryId: string;
+    reference: string;
+  } | null>(null);
+  const [reversalReason, setReversalReason] = useState('');
   const isWorkspaceActive = Boolean(activeSessionId);
   const startSessionMutation = useStartReconciliationSession();
   const completeReconciliationMutation =
     useCompleteReconciliation(activeSessionId);
   const addAdjustmentMutation = useAddBankAdjustment(activeSessionId);
+  const reverseAdjustmentMutation = useReverseBankAdjustment(activeSessionId);
   const toggleClearanceMutation = useToggleClearance(activeSessionId);
   const workspace = useReconciliationWorkspace(activeSessionId);
   const selectedBankAccount = bankAccounts.find(
@@ -143,12 +145,15 @@ export function BankReconciliationPage() {
   const busy =
     toggleClearanceMutation.isPending ||
     addAdjustmentMutation.isPending ||
+    reverseAdjustmentMutation.isPending ||
     completeReconciliationMutation.isPending;
   const submittingAdjustment = addAdjustmentMutation.isPending;
   const systemTransactions = useMemo(
     () =>
       (workspace.data?.transactions ?? []).map((line) => ({
         id: line.journalLineId,
+        journalEntryId: line.journalEntryId,
+        canReverseAdjustment: line.canReverseAdjustment,
         date: line.transactionDate,
         reference: line.entryNumber,
         description: line.description ?? '',
@@ -212,61 +217,20 @@ export function BankReconciliationPage() {
     if (row) void setClearance([id], !row.isCleared);
   };
 
-  // Header Status Bar & Reconciliation Audit Calculations with decimal.js
-  const {
-    clearedDeposits,
-    clearedPayments,
-    clearedBalance,
-    difference,
-    differenceAbs,
-    unclearedDeposits,
-    unclearedPayments,
-    unclearedDepositCount,
-    unclearedPaymentCount,
-    reconciledBookBalance,
-  } = useMemo(() => {
-    let dep = new Decimal(0);
-    let pay = new Decimal(0);
-    let unDep = new Decimal(0);
-    let unPay = new Decimal(0);
-    let unDepCount = 0;
-    let unPayCount = 0;
-
-    for (const t of systemTransactions) {
-      if (t.isCleared) {
-        if (t.debit > 0) dep = dep.plus(new Decimal(t.debit));
-        if (t.credit > 0) pay = pay.plus(new Decimal(t.credit));
-      } else {
-        if (t.debit > 0) {
-          unDep = unDep.plus(new Decimal(t.debit));
-          unDepCount++;
-        }
-        if (t.credit > 0) {
-          unPay = unPay.plus(new Decimal(t.credit));
-          unPayCount++;
-        }
-      }
-    }
-
-    const beg = new Decimal(beginningBalance || 0);
-    const clearedBal = beg.plus(dep).minus(pay);
-    const targetBal = new Decimal(targetStatementBalance || 0);
-    const diff = targetBal.minus(clearedBal);
-    const recBookBal = targetBal.plus(unDep).minus(unPay);
-
-    return {
-      clearedDeposits: dep.toNumber(),
-      clearedPayments: pay.toNumber(),
-      clearedBalance: clearedBal.toNumber(),
-      difference: diff.toNumber(),
-      differenceAbs: diff.abs().toNumber(),
-      unclearedDeposits: unDep.toNumber(),
-      unclearedPayments: unPay.toNumber(),
-      unclearedDepositCount: unDepCount,
-      unclearedPaymentCount: unPayCount,
-      reconciledBookBalance: recBookBal.toNumber(),
-    };
-  }, [systemTransactions, beginningBalance, targetStatementBalance]);
+  const metrics = workspace.data?.metrics;
+  const clearedDeposits = Number(metrics?.clearedDeposits ?? 0);
+  const clearedPayments = Number(metrics?.clearedPayments ?? 0);
+  const clearedBalance = Number(metrics?.clearedBalance ?? 0);
+  const statementBalance = new Decimal(metrics?.statementEndingBalance ?? targetStatementBalance ?? 0);
+  const difference = new Decimal(metrics?.difference ?? 0);
+  const unclearedDeposits = Number(metrics?.unrealizedDepositsTotal ?? 0);
+  const unclearedPayments = Number(metrics?.unpresentedChequesTotal ?? 0);
+  const adjustedStatementBalance = statementBalance
+    .plus(metrics?.unrealizedDepositsTotal ?? 0)
+    .minus(metrics?.unpresentedChequesTotal ?? 0);
+  const displayDifference = difference.decimalPlaces() > 2
+    ? `${difference.isNegative() ? '-' : '+'}LKR ${difference.abs().toFixed(4)}`
+    : `${difference.isPositive() ? '+' : ''}${formatCurrency(difference.toNumber())}`;
 
   const isReconciled =
     workspace.data?.metrics.isBalanced === true &&
@@ -286,7 +250,7 @@ export function BankReconciliationPage() {
   };
 
   const offsetAccounts = accounts.filter((account) =>
-    account.isActive && account.id !== selectedAccountId &&
+    account.isActive && !account.protectedPostingWorkflow && account.id !== selectedAccountId &&
     (adjustmentDirection === 'PAYMENT'
       ? account.accountClass === 'EXPENSE' || account.accountClass === 'LIABILITY'
       : account.accountClass === 'INCOME' || account.accountClass === 'ASSET'),
@@ -325,6 +289,22 @@ export function BankReconciliationPage() {
       setIsAdjustmentModalOpen(false);
       setAdjustmentAmount(0);
       setAdjustmentDescription('');
+      void fetchAccounts();
+    } catch (error) {
+      toast.error(extractErrorMessage(error));
+    }
+  };
+
+  const handleReverseAdjustment = async () => {
+    const reason = reversalReason.trim();
+    if (!adjustmentToReverse || reason.length < 5 || busy) return;
+    try {
+      await reverseAdjustmentMutation.mutateAsync({
+        journalEntryId: adjustmentToReverse.journalEntryId,
+        reversalReason: reason,
+      });
+      setAdjustmentToReverse(null);
+      setReversalReason('');
       void fetchAccounts();
     } catch (error) {
       toast.error(extractErrorMessage(error));
@@ -702,11 +682,20 @@ export function BankReconciliationPage() {
           {/* Header Status Bar */}
           <Card className="p-4 border-slate-200 bg-slate-50 shadow-xs">
             <div className="finance-metrics gap-3 text-xs">
+              <div>
+                <span className="text-slate-400 block text-[10.5px] font-semibold uppercase">
+                  Statement closing balance
+                </span>
+                <span className="text-sm font-bold font-mono text-slate-900 tabular-nums">
+                  {formatCurrency(statementBalance.toNumber())}
+                </span>
+                <span className="block text-slate-500">Cut-off {formatDate(statementEndingDate)}</span>
+              </div>
               {/* Beginning Balance */}
               <div>
                 <span className="text-slate-400 block text-[10.5px] font-semibold uppercase flex items-center gap-1">
                   <Lock className="h-3 w-3 text-amber-600" />
-                  Beginning Balance
+                  Beginning statement balance
                 </span>
                 <span className="text-sm font-bold font-mono text-slate-800 tabular-nums">
                   {formatCurrency(beginningBalance)}
@@ -736,30 +725,38 @@ export function BankReconciliationPage() {
               {/* Cleared Balance */}
               <div>
                 <span className="text-slate-400 block text-[10.5px] font-semibold uppercase">
-                  Cleared Balance
+                  Calculated cleared balance
                 </span>
                 <span className="text-sm font-bold font-mono text-slate-900 tabular-nums">
-                  {formatCurrency(clearedBalance)}
+                  {metrics ? formatCurrency(clearedBalance) : '—'}
                 </span>
+                <span className="block text-slate-500">Beginning balance + checked deposits − checked payments</span>
               </div>
 
               {/* Highly Visible Difference */}
               <div className="border-l border-slate-200 pl-4">
                 <span className="text-slate-400 block text-[10.5px] font-semibold uppercase">
-                  Statement Difference
+                  Statement difference
                 </span>
                 <div className="flex items-center gap-1.5 mt-0.5">
-                  {isReconciled ? (
+                  {!metrics ? '—' : metrics.isBalanced ? (
                     <span className="inline-flex items-center gap-1 text-emerald-600 font-bold text-sm">
                       <CheckCircle2 className="h-4 w-4" /> 0.00 (Balanced)
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-rose-600 font-bold font-mono text-sm tabular-nums">
                       <AlertTriangle className="h-4 w-4" />{' '}
-                      {formatCurrency(differenceAbs)}
+                      {displayDifference}
                     </span>
                   )}
                 </div>
+                {metrics && !metrics.isBalanced && (
+                  <span className="block text-slate-500">
+                    {difference.isNegative()
+                      ? 'Cleared ERP balance is above the statement'
+                      : 'Cleared ERP balance is below the statement'}
+                  </span>
+                )}
               </div>
             </div>
           </Card>
@@ -786,29 +783,11 @@ export function BankReconciliationPage() {
                   className="gap-1.5 text-xs text-emerald-800 bg-emerald-50 border-emerald-300 hover:bg-emerald-100 h-8 font-semibold shadow-2xs"
                 >
                   <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>+ Deposit / Money In (DEBIT)</span>
+                  <span>Record missing bank deposit</span>
                 </Button>
 
                 {/* 2. Payment / Outflow (CREDIT Bank) */}
                 <div className="flex items-center gap-1">
-                  <DoubleEntryHoverBadge
-                    lines={[
-                      {
-                        accountCode: '6030',
-                        accountName: 'Bank Service Charges & Fees',
-                        type: 'DEBIT',
-                        amount: 500,
-                      },
-                      {
-                        accountCode: selectedBankAccount?.code || '1010',
-                        accountName:
-                          selectedBankAccount?.name || 'Bank Account',
-                        type: 'CREDIT',
-                        amount: 500,
-                      },
-                    ]}
-                    title="Fee Adjustment Preview: Dr 6030 / Cr 1010"
-                  />
                   <Button
                     size="sm"
                     variant="outline"
@@ -823,30 +802,13 @@ export function BankReconciliationPage() {
                     className="gap-1.5 text-xs text-amber-900 bg-amber-50 border-amber-300 hover:bg-amber-100 h-8 font-semibold shadow-2xs"
                   >
                     <ArrowUpRight className="h-3.5 w-3.5 text-amber-600" />
-                    <span>+ Add Adjustment: Payment / Outflow (CREDIT)</span>
+                    <span>Record missing bank payment</span>
                   </Button>
                 </div>
               </div>
 
               {/* Completion Action Button: Strictly disabled unless Difference === 0.00 */}
               <div className="flex flex-wrap items-center gap-1.5">
-                <DoubleEntryHoverBadge
-                  lines={[
-                    {
-                      accountCode: selectedBankAccount?.code || '1010',
-                      accountName: `${selectedBankAccount?.name || 'Bank Account'} (Closing Target)`,
-                      type: 'DEBIT',
-                      amount: targetStatementBalance ?? 0,
-                    },
-                    {
-                      accountCode: '1010',
-                      accountName: 'Reconciled Ledger Balance',
-                      type: 'CREDIT',
-                      amount: clearedBalance,
-                    },
-                  ]}
-                  title="Reconciliation Audit Period Lock"
-                />
                 <ConfirmButton
                   size="sm"
                   confirmTitle="Finalize Bank Reconciliation?"
@@ -874,28 +836,14 @@ export function BankReconciliationPage() {
                   <FileText className="h-4 w-4" />
                 </div>
                 <div className="text-xs space-y-1">
-                  <span className="font-bold text-sky-950 block">
-                    Two Core Reconciliation Categories:
-                  </span>
                   <div className="text-sky-800 text-[11.5px] leading-relaxed flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-1">
                     <span>
-                      1.{' '}
-                      <strong>Unrealized by Bank (In ERP, not in Bank):</strong>{' '}
-                      Unpresented cheques & in-transit deposits.{' '}
-                      <em>
-                        Leave unchecked; they automatically carry forward.
-                      </em>
+                      <strong>Outstanding in the ERP?</strong>{' '}
+                      Leave unpresented cheques and deposits in transit unchecked so they carry forward.
                     </span>
                     <span>
-                      2.{' '}
-                      <strong>
-                        Unrecognized in ERP (On Bank Statement, not in ERP):
-                      </strong>{' '}
-                      Bank fees, interest, direct deposits.{' '}
-                      <em>
-                        Use the &quot;+ Add Adjustment&quot; button above to
-                        post into ERP.
-                      </em>
+                      <strong>Statement entry missing from the ERP?</strong>{' '}
+                      Record the specific bank payment or deposit to post it and mark it on the statement.
                     </span>
                   </div>
                 </div>
@@ -918,8 +866,7 @@ export function BankReconciliationPage() {
                   </Badge>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Click any transaction row or checkbox to verify. Difference
-                  continuously calculates to 0.00.
+                  Check each transaction that appears on the statement.
                 </p>
               </div>
 
@@ -1160,10 +1107,27 @@ export function BankReconciliationPage() {
                                 variant="outline"
                                 className="bg-amber-50 text-amber-800 border-amber-300 text-[11px] font-semibold px-2.5 py-0.5"
                               >
-                                <span>OUTSTANDING (In-Transit)</span>
+                                <span>Outstanding</span>
                               </Badge>
                             )}
                           </div>
+                          {tx.canReverseAdjustment && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={busy}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setReversalReason('');
+                                setAdjustmentToReverse({
+                                  journalEntryId: tx.journalEntryId,
+                                  reference: tx.reference,
+                                });
+                              }}
+                            >
+                              Reverse adjustment
+                            </Button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1184,10 +1148,10 @@ export function BankReconciliationPage() {
             <div className="finance-metrics gap-4 p-4 bg-slate-50 border-t border-slate-200 text-xs">
               <div>
                 <span className="text-slate-400 block text-[10px] font-semibold uppercase">
-                  Bank Statement Ending Target
+                  Statement closing balance
                 </span>
                 <span className="text-sm font-bold font-mono text-slate-900">
-                  {formatCurrency(targetStatementBalance ?? 0)}
+                  {formatCurrency(statementBalance.toNumber())}
                 </span>
                 <span className="text-[10px] text-slate-500 block mt-0.5">
                   From bank document
@@ -1195,7 +1159,7 @@ export function BankReconciliationPage() {
               </div>
               <div>
                 <span className="text-slate-400 block text-[10px] font-semibold uppercase">
-                  + Deposits in Transit ({unclearedDepositCount})
+                  + Deposits in transit ({metrics?.unrealizedDepositsCount ?? 0})
                 </span>
                 <span className="text-sm font-bold font-mono text-primary">
                   +{formatCurrency(unclearedDeposits)}
@@ -1206,7 +1170,7 @@ export function BankReconciliationPage() {
               </div>
               <div>
                 <span className="text-slate-400 block text-[10px] font-semibold uppercase">
-                  - Outstanding Cheques ({unclearedPaymentCount})
+                  − Outstanding payments ({metrics?.unpresentedChequesCount ?? 0})
                 </span>
                 <span className="text-sm font-bold font-mono text-emerald-700">
                   -{formatCurrency(unclearedPayments)}
@@ -1217,13 +1181,21 @@ export function BankReconciliationPage() {
               </div>
               <div className="border-l border-slate-200 pl-4">
                 <span className="text-slate-400 block text-[10px] font-semibold uppercase">
-                  = Reconciled Book Balance
+                  Statement balance adjusted for outstanding items
                 </span>
                 <span className="text-sm font-bold font-mono text-slate-900">
-                  {formatCurrency(reconciledBookBalance)}
+                  {metrics ? formatCurrency(adjustedStatementBalance.toNumber()) : '—'}
                 </span>
-                <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5">
-                  Live ERP General Ledger Position
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] font-semibold uppercase">
+                  ERP cash-book balance at cut-off
+                </span>
+                <span className="text-sm font-bold font-mono text-slate-900">
+                  {metrics ? formatCurrency(Number(metrics.glBookBalance)) : '—'}
+                </span>
+                <span className="text-[10px] text-slate-500 block mt-0.5">
+                  All posted ledger entries through the statement date
                 </span>
               </div>
             </div>
@@ -1444,7 +1416,7 @@ export function BankReconciliationPage() {
             Cancel
           </Button>
           <div className="flex flex-wrap items-center gap-2">
-            <DoubleEntryHoverBadge
+            {validOffset && <DoubleEntryHoverBadge
               lines={
                 adjustmentType === 'FEE' || adjustmentType === 'DIRECT_PAYMENT'
                   ? [
@@ -1487,7 +1459,7 @@ export function BankReconciliationPage() {
                     ]
               }
               title="Adjustment Double-Entry GL Impact"
-            />
+            />}
             <Button
               size="sm"
               onClick={handleSaveAdjustment}
@@ -1502,9 +1474,40 @@ export function BankReconciliationPage() {
             >
               {submittingAdjustment
                 ? 'Posting...'
-                : 'Save & Cleared to Reconciliation'}
+                : 'Post and mark on statement'}
             </Button>
           </div>
+        </DialogFooter>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(adjustmentToReverse)}
+        onOpenChange={(open) => {
+          if (!open && !reverseAdjustmentMutation.isPending) setAdjustmentToReverse(null);
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Reverse bank adjustment {adjustmentToReverse?.reference}?</DialogTitle>
+          <DialogDescription>
+            This posts a linked reversal on the original journal date and removes the adjustment from statement matching.
+          </DialogDescription>
+        </DialogHeader>
+        <label className="grid gap-2 text-sm font-medium">
+          Reason for reversal
+          <Input
+            value={reversalReason}
+            onChange={(event) => setReversalReason(event.target.value)}
+            maxLength={255}
+            disabled={busy}
+          />
+        </label>
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={() => setAdjustmentToReverse(null)}>
+            Cancel
+          </Button>
+          <Button variant="destructive" disabled={busy || reversalReason.trim().length < 5} onClick={handleReverseAdjustment}>
+            {reverseAdjustmentMutation.isPending ? 'Reversing…' : 'Confirm reversal'}
+          </Button>
         </DialogFooter>
       </Dialog>
 

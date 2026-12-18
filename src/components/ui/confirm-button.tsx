@@ -336,12 +336,10 @@ export const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonPr
           confirmVariant={confirmVariant}
           dialogVariant={resolvedDialogVariant}
           onConfirm={async (e) => {
-            const action = onConfirm || onClick;
-            if (action) {
-              const res = action(e);
-              if (res && typeof (res as Promise<unknown>).then === 'function') {
-                await res;
-              }
+            if (onConfirm) {
+              await onConfirm(e);
+            } else if (onClick && e) {
+              onClick(e);
             } else if (type === 'submit' && internalRef.current?.form) {
               const form = internalRef.current.form;
               if (typeof form.requestSubmit === 'function') {

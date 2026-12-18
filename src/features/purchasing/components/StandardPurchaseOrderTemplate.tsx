@@ -148,7 +148,6 @@ function POFirstPageHeader({ purchaseOrder: po }: { purchaseOrder: PurchaseOrder
         <div className="invoice-info-card">
           <h2>Deliver To</h2>
           <strong>{DOCUMENT_COMPANY.name}</strong>
-          {po.warehouseId && <p>Warehouse: {po.warehouseId}</p>}
           <p>Currency: {po.currency || 'LKR'}</p>
           {po.paymentTerms && <p>Payment terms: {po.paymentTerms}</p>}
         </div>

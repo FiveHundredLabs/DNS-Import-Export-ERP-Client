@@ -1,3 +1,4 @@
+import { CalendarDays, FileText, Info, Wallet } from 'lucide-react';
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { PaymentMethodChoices } from '../../components/PaymentMethodChoices';
 import { useAuth } from '../../../../hooks/useAuth';
@@ -13,9 +14,22 @@ import { PageHeader } from '../../../../components/common/PageHeader';
 import { PaginationControls } from '../../../../components/common/PaginationControls';
 import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
-import { formatCurrency } from '../../../../utils/formatters';
+import { formatCurrency, formatDate } from '../../../../utils/formatters';
+import type { InvoiceApi } from '../../../../api/invoices/invoices.types';
 import { FinanceLink } from '../../components/FinanceLink';
 import { getOriginalReturnTo, getReturnLabel } from '../../../../utils/navigationContext';
+
+const methods: Record<ApiPaymentMethod, string> = { CASH: 'Cash', BANK_TRANSFER: 'Bank transfer', CHEQUE: 'Cheque' };
+const paymentAmount = new Intl.NumberFormat('en-LK', {
+  style: 'currency', currency: 'LKR', minimumFractionDigits: 2, maximumFractionDigits: 4,
+});
+
+function invoiceAmounts(invoice: InvoiceApi) {
+  const outstanding = Number(invoice.balanceAmount ?? 0);
+  const pending = Number(invoice.pendingPaymentAmount ?? Math.max(0, outstanding - Number(invoice.uncollectedAmount ?? outstanding)));
+  const available = Number(invoice.uncollectedAmount ?? Math.max(0, outstanding - pending));
+  return { outstanding, pending, available };
+}
 
 export function FinanceInvoiceReceiptPage() {
   const [params] = useSearchParams();
@@ -39,9 +53,21 @@ export function InvoiceReceiptForm({ initialCustomerId = '', initialMethod = 'CA
     queryFn: ({ signal }) => invoicesApi.list({ customerId, collectibleOnly: true, page, limit: 10 }, signal),
     enabled: Boolean(customerId),
   });
-  const record = useRecordBulkInvoicePayment();
+  const record = useRecordBulkInvoicePayment('finance');
+  const customerInvoices = invoices.data?.data.filter((invoice) => invoice.customerId === customerId) ?? [];
   const selected = Object.entries(allocations).filter(([, line]) => Number(line.value) > 0);
-  const invalidAllocation = selected.some(([, line]) => Number(line.value) > line.available);
+  const invalidAllocation = Object.entries(allocations).some(([id, line]) => {
+    const displayed = customerInvoices.find((invoice) => invoice.id === id);
+    const limit = displayed ? invoiceAmounts(displayed).available : line.available;
+    return line.value !== '' && (!Number.isFinite(Number(line.value)) || Number(line.value) < 0 || Number(line.value) > limit);
+  });
+
+  function setAllocation(invoice: InvoiceApi, value: string) {
+    setAllocations((previous) => ({
+      ...previous,
+      [invoice.id]: { number: invoice.invoiceNumber, value, available: invoiceAmounts(invoice).available },
+    }));
+  }
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Colombo' }).format(new Date());
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -87,16 +113,17 @@ export function InvoiceReceiptForm({ initialCustomerId = '', initialMethod = 'CA
       {receipt ? (
         <section className="space-y-3 rounded-lg border bg-card p-4" role="status">
           <p>Receipt <strong>{receipt.batchReceiptNumber}</strong> recorded for {formatCurrency(receipt.totalCollected)}.</p>
-          <p className="text-sm text-muted-foreground">Recorded as pending. A different authorized Finance user can open the payment in Customer invoice payments to approve it.</p>
+          <p className="text-sm text-muted-foreground">Approved and posted. Invoice balances have been updated.</p>
           <FinanceLink to={`/finance/income?${new URLSearchParams({ tab: 'receipts', receiptSearch: receipt.batchReceiptNumber })}`}>Find this payment</FinanceLink>
         </section>
       ) : (
-        <form className="finance-entry-layout" onSubmit={(event) => void submit(event)}>
+        <form className="finance-entry-layout !max-w-none" onSubmit={(event) => void submit(event)}>
           <div className="min-w-0 space-y-4">
           <section className="finance-entry-panel finance-entry-fields">
             <div className="col-span-full">
-              <h2 className="font-semibold">Customer payment details</h2>
-              {!customerId && <p className="text-sm text-muted-foreground">Choose the customer who made the payment to load their collectible invoices.</p>}
+              <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+                <Wallet aria-hidden className="size-4 text-primary" /> Customer payment details
+              </h2>
             </div>
             <CustomerPartyPicker label="Customer" id={customerId} onChange={(id) => {
               if (id === customerId) return;
@@ -105,7 +132,7 @@ export function InvoiceReceiptForm({ initialCustomerId = '', initialMethod = 'CA
               setPage(1);
               record.reset();
             }} />
-            <label className="grid gap-1 text-sm">Collection date<Input name="collectionDate" type="date" defaultValue={today} required /></label>
+            <label className="grid gap-1.5 text-sm font-medium">Collection date<Input name="collectionDate" type="date" defaultValue={today} required /></label>
             <div className="col-span-full">
               <PaymentMethodChoices value={method} onChange={setMethod} />
             </div>
@@ -115,51 +142,102 @@ export function InvoiceReceiptForm({ initialCustomerId = '', initialMethod = 'CA
             {method === 'CHEQUE' && (
               <><label className="grid gap-1 text-sm">Cheque number<Input name="chequeNumber" required /></label><label className="grid gap-1 text-sm">Cheque date<Input name="chequeDate" type="date" required /></label><label className="grid gap-1 text-sm">Drawer bank<Input name="bankName" required /></label></>
             )}
-            <label className="grid gap-1 text-sm">Notes<Input name="notes" /></label>
+            <label className="col-span-full grid gap-1.5 text-sm font-medium">Notes <span className="sr-only">(optional)</span><Input name="notes" placeholder="Add a note (optional)" /></label>
           </section>
-          {customerId && (
-            <section className="space-y-3 rounded-lg border bg-card p-4">
-              <div>
-                <h2 className="font-semibold">Allocate to invoices</h2>
-                <p className="text-sm text-muted-foreground">Includes unpaid and partially paid invoices. Amounts awaiting Finance approval are already deducted.</p>
-              </div>
-              {invoices.isPending && <p role="status" className="text-sm text-muted-foreground">Loading invoices…</p>}
+          <section className="overflow-hidden rounded-xl border bg-card" aria-labelledby="payment-invoice-list">
+            <div className="border-b bg-primary/5 px-4 py-3 sm:px-5">
+              <h2 id="payment-invoice-list" className="flex items-center gap-2 font-semibold text-slate-900">
+                <FileText aria-hidden className="size-4 text-primary" /> Allocate to invoices
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">Enter the payment amount for each invoice, or use its full available balance.</p>
+            </div>
+            <div className="space-y-3 p-4 sm:p-5">
+              {!customerId && <p className="text-sm text-slate-600">Select a customer to see their open invoices.</p>}
+              {customerId && invoices.isPending && <p role="status" className="text-sm text-muted-foreground">Loading invoices…</p>}
               {invoices.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(invoices.error)} <Button type="button" variant="outline" onClick={() => void invoices.refetch()}>Retry</Button></p>}
-              {invoices.data?.data.length === 0 && <FinanceEmptyState title="No collectible invoices">This customer has no balance available for a new collection. Check their payment history or choose another customer.</FinanceEmptyState>}
-              {invoices.data?.data.map((invoice) => {
-                const available = Number(invoice.uncollectedAmount ?? invoice.balanceAmount ?? 0);
+              {invoices.isSuccess && customerInvoices.length === 0 && (
+                <FinanceEmptyState title="No collectible invoices">This customer has no balance available for a new collection. Check their payment history or choose another customer.</FinanceEmptyState>
+              )}
+              {customerInvoices.map((invoice) => {
+                const { outstanding, pending, available } = invoiceAmounts(invoice);
+                const value = allocations[invoice.id]?.value ?? '';
+                const invalid = value !== '' && (Number(value) < 0 || Number(value) > available);
+                const amountId = `allocation-${invoice.id}`;
                 return (
-                  <label key={invoice.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm">
-                    <span><strong>{invoice.invoiceNumber}</strong><span className="block text-muted-foreground">{formatCurrency(available)} available</span></span>
-                    <Input aria-label={`Allocation for ${invoice.invoiceNumber}`} type="number" min={0} max={available} step="0.01" disabled={available <= 0} className="w-36" value={allocations[invoice.id]?.value ?? ''} onChange={(event) => {
-                      const value = event.target.value;
-                      setAllocations((previous) => ({ ...previous, [invoice.id]: { number: invoice.invoiceNumber, value, available } }));
-                    }} />
-                  </label>
+                  <article key={invoice.id} aria-label={invoice.invoiceNumber}
+                    className={`space-y-3 rounded-lg border p-3 sm:p-4 ${Number(value) > 0 ? 'border-primary/30 bg-primary/5' : 'bg-white'}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <h3 className="text-sm font-semibold text-slate-900">{invoice.invoiceNumber}</h3>
+                      {invoice.dueDate && <p className="flex items-center gap-1.5 text-xs text-slate-600">
+                        <CalendarDays aria-hidden className="size-3.5" /> Due {formatDate(invoice.dueDate)}
+                      </p>}
+                    </div>
+                    <dl className="grid gap-2 sm:grid-cols-3">
+                      <div className="rounded-md bg-slate-50 px-3 py-2">
+                        <dt className="text-xs font-medium text-slate-600">Outstanding</dt>
+                        <dd className="mt-0.5 font-semibold tabular-nums">{paymentAmount.format(outstanding)}</dd>
+                      </div>
+                      <div className={`rounded-md px-3 py-2 ${pending > 0 ? 'bg-amber-50 text-amber-900' : 'bg-slate-50 text-slate-600'}`}>
+                        <dt className="text-xs font-medium">Pending approval</dt>
+                        <dd className="mt-0.5 font-semibold tabular-nums">{paymentAmount.format(pending)}</dd>
+                      </div>
+                      <div className="rounded-md bg-emerald-50 px-3 py-2 text-emerald-900">
+                        <dt className="text-xs font-medium">Available to collect</dt>
+                        <dd className="mt-0.5 font-semibold tabular-nums">{paymentAmount.format(available)}</dd>
+                      </div>
+                    </dl>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="min-w-40 flex-1 space-y-1.5 text-sm font-medium" htmlFor={amountId}>
+                        <span>Apply this payment (LKR)</span>
+                        <Input id={amountId} aria-label={`Allocation for ${invoice.invoiceNumber}`} type="number" min={0} max={available}
+                          step="0.0001" disabled={available <= 0} placeholder="0.00" value={value}
+                          aria-invalid={invalid} aria-describedby={invalid ? `${amountId}-error` : undefined}
+                          onChange={(event) => setAllocation(invoice, event.target.value)} />
+                      </label>
+                      <Button type="button" variant="outline" disabled={available <= 0 || Number(value) === available}
+                        className="border-primary/20 text-primary hover:bg-primary/5"
+                        aria-label={`Use available balance for ${invoice.invoiceNumber}`}
+                        onClick={() => setAllocation(invoice, String(available))}>Use available balance</Button>
+                    </div>
+                    {invalid && <p id={`${amountId}-error`} role="alert" className="text-sm text-destructive">Enter an amount between zero and {paymentAmount.format(available)}.</p>}
+                  </article>
                 );
               })}
               {invoices.data && <PaginationControls currentPage={page} totalItems={invoices.data.meta.total} pageSize={10} onPageChange={setPage} label="invoices" />}
-            </section>
-          )}
+            </div>
+          </section>
           </div>
           <aside className="finance-collection-summary min-w-0 space-y-3">
-            <section className="finance-entry-preview space-y-3" aria-labelledby="invoice-payment-total">
-              <h2 id="invoice-payment-total" className="text-sm font-semibold">Payment summary</h2>
-              <p className="text-2xl font-semibold tabular-nums">{formatCurrency(selected.reduce((total, [, line]) => total + Number(line.value), 0))}</p>
-              <p className="text-sm text-muted-foreground">{selected.length} {selected.length === 1 ? 'invoice' : 'invoices'} selected</p>
-          {selected.length > 0 && (
-            <ul className="space-y-1 text-sm">
-              {selected.map(([id, line]) => <li key={id} className="flex items-center gap-2">{line.number} · {formatCurrency(Number(line.value))}<Button type="button" variant="ghost" size="sm" onClick={() => {
-                setAllocations((previous) => { const updated = { ...previous }; delete updated[id]; return updated; });
-              }}>Remove</Button></li>)}
-            </ul>
-          )}
+            <section className="overflow-hidden rounded-xl border bg-card" aria-labelledby="invoice-payment-total">
+              <div className="border-b bg-primary/5 p-4">
+                <h2 id="invoice-payment-total" className="text-sm font-semibold text-primary">Payment summary</h2>
+                <p className="mt-2 text-2xl font-semibold tabular-nums text-primary" aria-live="polite">{paymentAmount.format(selected.reduce((total, [, line]) => total + Number(line.value), 0))}</p>
+              </div>
+              <div className="space-y-3 p-4">
+                <dl className="grid grid-cols-2 gap-2 text-sm">
+                  <div><dt className="text-slate-600">Payment method</dt><dd className="font-semibold">{methods[method]}</dd></div>
+                  <div><dt className="text-slate-600">Invoices allocated</dt><dd className="font-semibold">{selected.length}</dd></div>
+                </dl>
+                {selected.length > 0 ? (
+                  <ul aria-label="Selected invoice allocations" className="divide-y border-t text-sm">
+                    {selected.map(([id, line]) => <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <div><span className="block font-medium">{line.number}</span><span className="tabular-nums text-slate-600">{paymentAmount.format(Number(line.value))}</span></div>
+                      <Button type="button" variant="ghost" size="sm" aria-label={`Remove allocation for ${line.number}`} onClick={() => {
+                        setAllocations((previous) => { const updated = { ...previous }; delete updated[id]; return updated; });
+                      }}>Remove</Button>
+                    </li>)}
+                  </ul>
+                ) : (
+                  <p className="flex items-start gap-2 rounded-md bg-slate-50 p-3 text-sm text-slate-600">
+                    <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+                    {customerId ? 'Enter an amount against at least one invoice.' : 'Choose a customer to get started.'}
+                  </p>
+                )}
+              </div>
             </section>
-          {!!selected.length && <p className="text-xs text-muted-foreground">Check the amount and method before recording the payment.</p>}
-          {invalidAllocation && <p role="alert" className="text-sm text-destructive">An allocation exceeds the available invoice balance.</p>}
-          {record.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(record.error) || 'Could not record the collection.'}</p>}
-          <Button className="w-full" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!selected.length || invalidAllocation || record.isPending}>{record.isPending ? 'Recording…' : 'Record customer payment'}</Button>
-            <p className="text-xs text-muted-foreground">Submit with <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></p>
+            {invalidAllocation && <p role="alert" className="text-sm text-destructive">Check the amounts entered before recording the payment.</p>}
+            {record.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(record.error) || 'Could not record the collection.'}</p>}
+            <Button className="w-full" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!selected.length || invalidAllocation || record.isPending}>{record.isPending ? 'Recording…' : 'Record customer payment'}</Button>
           </aside>
         </form>
       )}

@@ -41,6 +41,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/finance/ar/pdc-vault': 'PDC Vault',
   '/finance/notes': 'Customer Credit Notes',
   '/finance/ar/credit-notes': 'Customer Credit Notes',
+  '/finance/ar/bad-debt-write-offs': 'Bad Debt Write-Offs',
   '/finance/ar/allocate': 'Allocate Existing Receipt',
   '/finance/ap/debit-notes': 'Supplier Debit Notes',
   '/finance/ap/advances': 'Supplier Advances',

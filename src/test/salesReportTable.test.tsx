@@ -26,7 +26,7 @@ function renderReport(periodSelector = false) {
           subtitle="Read-only Sales report"
           endpoint="/reports/sales/summary"
           periodSelector={periodSelector}
-          columns={[salesText('Period', 'period'), salesAmount('Net revenue', 'netRevenue')]}
+          columns={[{ ...salesText('Period', 'period'), sortKey: 'period' }, salesAmount('Net revenue', 'netRevenue')]}
         />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -58,6 +58,13 @@ describe('Sales report shared frontend integration', () => {
     await waitFor(() => expect(apiGet).toHaveBeenLastCalledWith(
       expect.stringContaining('search=2026-12'),
       expect.objectContaining({ signal: expect.anything() }),
+    ));
+    expect(await screen.findByText('2026-12')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Period' }));
+    await waitFor(() => expect(apiGet).toHaveBeenLastCalledWith(
+      expect.stringContaining('sortBy=period&sortOrder=desc'),
+      expect.anything(),
     ));
     expect(await screen.findByText('2026-12')).toBeInTheDocument();
 

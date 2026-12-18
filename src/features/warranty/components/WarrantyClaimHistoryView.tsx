@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   useCancelWarrantyClaim,
   useReissueWarrantyClaim,
@@ -7,9 +7,10 @@ import {
   useWarrantyClaims,
 } from '../../../api/warranty/warranty.hooks';
 import type { WarrantyClaimRecord } from '../../../api/warranty/warranty.types';
-import { extractErrorMessage } from '../../../api/client';
+import { apiPost, extractErrorMessage } from '../../../api/client';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebounce } from '../../../hooks/useDebounce';
+import { BatchSwitchDialog } from '../../../components/inventory/BatchSwitchDialog';
 import { Card } from '../../../components/ui/card';
 import { Button } from '../../../components/ui/button';
 import { Badge } from '../../../components/ui/badge';
@@ -53,6 +54,7 @@ function getClaimStatusBadge(claim: WarrantyClaimRecord) {
 
 export function WarrantyClaimHistoryView() {
   const { role } = useAuth();
+  const queryClient = useQueryClient();
   const canManageClaims =
     role === 'DIRECTOR' || role === 'MANAGER' || role === 'SALES_MANAGER';
 
@@ -63,6 +65,7 @@ export function WarrantyClaimHistoryView() {
   const [selectedClaimId, setSelectedClaimId] = useState<string>('');
   const [reissueClaim, setReissueClaim] = useState<WarrantyClaimRecord | null>(null);
   const [reissueBatchId, setReissueBatchId] = useState('');
+  const [switchClaim, setSwitchClaim] = useState<WarrantyClaimRecord | null>(null);
 
   const { data, isLoading, isFetching, refetch } = useWarrantyClaims({
     page,
@@ -324,6 +327,13 @@ export function WarrantyClaimHistoryView() {
                       <Ban className="h-3.5 w-3.5" /> Cancel
                     </Button>
                   )}
+                  {canManageClaims && claim.status === 'APPROVED' && claim.isStockReserved &&
+                    claim.replacementBatchId && claim.replacementProductId &&
+                    new Date(claim.referenceCodeExpiresAt).getTime() > Date.now() && (
+                      <Button type="button" size="sm" variant="outline" onClick={() => setSwitchClaim(claim)}>
+                        Switch batch
+                      </Button>
+                    )}
                   {canManageClaims && claim.status === 'EXPIRED' && (
                     <Button
                       type="button"
@@ -474,6 +484,24 @@ export function WarrantyClaimHistoryView() {
             )}
           </Card>
         </div>
+      )}
+      {switchClaim?.replacementBatchId && switchClaim.replacementProductId && (
+        <BatchSwitchDialog
+          fromBatchId={switchClaim.replacementBatchId}
+          productId={switchClaim.replacementProductId}
+          maxQuantity={1}
+          description={`Reserve a replacement from another batch for ${switchClaim.claimNumber}. The claim keeps its current reference code.`}
+          onClose={() => setSwitchClaim(null)}
+          onSwitch={async ({ toBatchId, reason }) => {
+            await apiPost(`/warranty/claims/${switchClaim.id}/switch-batch`, {
+              fromBatchId: switchClaim.replacementBatchId, toBatchId, reason,
+            });
+            void queryClient.invalidateQueries({ queryKey: ['warranty'] });
+            void queryClient.invalidateQueries({ queryKey: ['batch-switch-choices'] });
+            void queryClient.invalidateQueries({ queryKey: ['orderable-batches'] });
+            toast.success('Warranty reservation switched.');
+          }}
+        />
       )}
       <Dialog open={Boolean(reissueClaim)} onOpenChange={(open) => { if (!open) { setReissueClaim(null); setReissueBatchId(''); } }}>
         <DialogContent>

@@ -190,7 +190,7 @@ export function SalesReportTable({
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600"><tr>{columns.map(column => <th key={column.label} className="whitespace-nowrap px-3 py-3">
             {!unsorted && column.sortKey ? <button type="button" onClick={() => {
               if (sortBy === column.sortKey) setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
-              else { setSortBy(column.sortKey!); setSortOrder('asc'); }
+              else { setSortBy(column.sortKey!); setSortOrder(/date$|^period$/i.test(column.sortKey!) ? 'desc' : 'asc'); }
               setPage(1);
             }} aria-sort={sortBy === column.sortKey ? sortOrder === 'asc' ? 'ascending' : 'descending' : 'none'}>{column.label}{sortBy === column.sortKey ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}</button> : column.label}
           </th>)}</tr></thead>

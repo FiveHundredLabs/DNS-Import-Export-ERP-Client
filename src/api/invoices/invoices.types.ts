@@ -67,6 +67,7 @@ export interface InvoiceApi {
   totalAmount: DecimalValue;
   paidAmount?: DecimalValue;
   balanceAmount?: DecimalValue;
+  badDebtWrittenOffAmount?: DecimalValue;
   pendingPaymentAmount?: DecimalValue;
   uncollectedAmount?: DecimalValue;
   collectionStatus?: InvoiceCollectionStatus | null;

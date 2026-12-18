@@ -1,5 +1,5 @@
 export type POSSessionStatus = 'OPEN' | 'CLOSED';
-export type CashMovementType = 'CASH_IN' | 'CASH_OUT';
+export type CashMovementType = 'CASH_IN' | 'CASH_OUT' | 'HANDOVER';
 export type POSPaymentMethod = 'CASH' | 'CHEQUE' | 'CARD' | 'SPLIT' | 'BANK_TRANSFER';
 export type POSTransactionStatus = 'COMPLETED' | 'REFUNDED' | 'VOIDED';
 

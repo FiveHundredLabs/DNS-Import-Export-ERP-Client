@@ -14,7 +14,7 @@ import {
 } from '../../api/customers/customers.hooks';
 import { CreateCustomerStep1Payload, CompleteCustomerStep2Payload } from '../../api/customers/customers.types';
 import { creditTermsConfigService } from '../../services/CreditTermsConfigService';
-import { determineCustomerApprovalRoute, canApproveCustomerStage } from '../../rules/approvalRules';
+import { canApproveCustomerStage } from '../../rules/approvalRules';
 import { Customer, CustomerType, CustomerLoyaltyLevel, CustomerApprovalStage } from '../../types/customer';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -89,39 +89,31 @@ const LOYALTY_LEVELS: { value: CustomerLoyaltyLevel; label: string }[] = [
   { value: 'PLATINUM', label: 'Platinum (Level 3)' },
 ];
 
-export const LOYALTY_TIER_DEFAULTS: Record<
+const LOYALTY_TIER_DETAILS: Record<
   CustomerLoyaltyLevel,
   {
     label: string;
-    creditDays: number;
-    creditLimit: number;
-    defaultDiscount: number;
-    maxDiscount: number;
+
+
     description: string;
   }
 > = {
   NEW: {
     label: 'New (Level 1)',
-    creditDays: 30,
-    creditLimit: 500000,
-    defaultDiscount: 5,
-    maxDiscount: 10,
+
+
     description: 'Eligible for Discount Level 1 on configured products',
   },
   PREMIUM: {
     label: 'Premium (Level 2)',
-    creditDays: 45,
-    creditLimit: 1500000,
-    defaultDiscount: 7.5,
-    maxDiscount: 15,
+
+
     description: 'Eligible for Discount Levels 1 & 2 on configured products',
   },
   PLATINUM: {
     label: 'Platinum (Level 3)',
-    creditDays: 60,
-    creditLimit: 3000000,
-    defaultDiscount: 10,
-    maxDiscount: 20,
+
+
     description: 'Eligible for Discount Levels 1, 2 & 3 on configured products',
   },
 };
@@ -158,7 +150,7 @@ function getStageBadge(stage: CustomerApprovalStage) {
         classes: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
         dot: 'bg-emerald-500',
       };
-    case 'REJECTED':
+    case 'REJECT':
       return {
         label: 'Rejected',
         classes: 'bg-red-50 text-red-700 border-red-200/80',
@@ -285,8 +277,6 @@ export function CustomerOnboardingPage() {
   const defaultConfig = {
     defaultCreditDays,
     defaultCreditLimit,
-    requireDirectorApprovalAboveDays: 60,
-    requireDirectorApprovalAboveLimit: 1000000,
     defaultDiscountPercentage: 5,
     maxDiscountPercentage: 10,
   };
@@ -294,9 +284,6 @@ export function CustomerOnboardingPage() {
   const createStep1Mutation = useCreateCustomerStep1();
   const completeStep2Mutation = useCompleteCustomerStep2();
   const rejectCustomerMutation = useRejectCustomer();
-
-  const approvalRoute = determineCustomerApprovalRoute(creditDays, creditLimit, defaultCreditDays, defaultCreditLimit, role, loyaltyLevel);
-  const isSpecialApproval = approvalRoute.isExceptional;
 
   // Rejection modal state
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
@@ -350,7 +337,7 @@ export function CustomerOnboardingPage() {
 
   const handleLoyaltyTierChange = (tier: CustomerLoyaltyLevel) => {
     setLoyaltyLevel(tier);
-    const tierConfig = LOYALTY_TIER_DEFAULTS[tier];
+    const tierConfig = LOYALTY_TIER_DETAILS[tier];
     if (tierConfig) {
       toast.info(`${tierConfig.label} selected — ${tierConfig.description}.`);
     }
@@ -398,12 +385,8 @@ export function CustomerOnboardingPage() {
     setCreditLimit(Number(c.creditLimit ?? c.commercialTerms?.creditLimit ?? defaultCreditLimit));
     setPaymentTermNotes(c.paymentTermNotes || c.commercialTerms?.paymentTermNotes || '');
 
-    if (c.salesRepId || c.assignedRepId) {
-      setSalesRepId(c.salesRepId || c.assignedRepId || '');
-    }
-    if (c.areaManagerId) {
-      setAreaManagerId(c.areaManagerId);
-    }
+    setSalesRepId(c.salesRepId || c.assignedRepId || '');
+    setAreaManagerId(c.areaManagerId || '');
 
     // If customer has moved beyond DRAFT or is in review, allow view/edit of Step 2
     if (c.approvalStage !== 'DRAFT') {
@@ -476,6 +459,9 @@ export function CustomerOnboardingPage() {
 
   function validateStep2(): boolean {
     const errs: Record<string, string> = {};
+    if (!areaManagerId) {
+      errs.areaManagerId = 'Select an Area Manager to submit commercial terms.';
+    }
     if (creditDays < 1 || creditDays > 365) {
       errs.creditDays = 'Credit days must be between 1 and 365.';
     }
@@ -571,9 +557,11 @@ export function CustomerOnboardingPage() {
         toast.success(
           `Customer onboarding routed for Special Approval (${creditDays} days, LKR ${creditLimit.toLocaleString()}).`
         );
+      } else if (completed.approvalStage === 'PENDING_SALES_REVIEW') {
+        toast.success(`Customer "${displayName}" saved for Sales Manager review.`);
       } else {
         toast.success(
-          `Customer "${displayName}" onboarding completed successfully! Generated code: ${completed.customerCode || completed.code}`
+          `Customer "${displayName}" onboarding completed successfully! Generated code: ${completed.customerCode ?? 'pending'}`
         );
       }
 
@@ -664,10 +652,10 @@ export function CustomerOnboardingPage() {
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold font-mono text-rose-600">{specialPending.length}</span>
-              <span className="text-[11px] text-rose-600 font-medium">&gt; 30d or &gt; 1M LKR</span>
             </div>
           </div>
 
+          {backendCreditConfig && <>
           <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
             <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
               <span className="font-medium">Default Credit Period</span>
@@ -690,6 +678,7 @@ export function CustomerOnboardingPage() {
               </span>
             </div>
           </div>
+          </>}
         </div>
       )}
 
@@ -804,9 +793,8 @@ export function CustomerOnboardingPage() {
                   displayedQueue.map((c) => {
                     const isSelected = selectedCustomer?.id === c.id;
                     const stageBadge = getStageBadge(c.approvalStage);
-                    const isHighTerms =
-                      (c.commercialTerms?.creditDays || 0) > defaultConfig.requireDirectorApprovalAboveDays ||
-                      (c.commercialTerms?.creditLimit || 0) > defaultConfig.requireDirectorApprovalAboveLimit;
+                    const isHighTerms = c.approvalStage === 'PENDING_MANAGER_APPROVAL' ||
+                      c.approvalStage === 'PENDING_DIRECTOR_APPROVAL';
 
                     return (
                       <div
@@ -1334,46 +1322,11 @@ export function CustomerOnboardingPage() {
                   </div>
                 )}
                 
-                {/* Real-time Policy Evaluation Card */}
-                {isSpecialApproval ? (
-                  <div className="p-4 rounded-2xl bg-rose-50/90 border border-rose-200 text-rose-950 flex items-start gap-3 shadow-2xs">
-                    <ShieldAlert className="w-5 h-5 text-rose-600 mt-0.5 shrink-0" />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs uppercase tracking-wide text-rose-900">
-                          {approvalRoute.targetRole === 'DIRECTOR'
-                            ? 'Special Director Approval Required'
-                            : 'Special Manager Approval Required'}
-                        </span>
-                        <Badge className="bg-rose-100 text-rose-800 text-[10px] font-bold border-rose-200">
-                          Exceeds Defaults
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-rose-800 mt-1 leading-relaxed">
-                        {approvalRoute.reason} Upon submission, this customer setup will be routed to the{' '}
-                        {approvalRoute.targetRole === 'DIRECTOR' ? "Director's" : "Manager's"} approval engine before commercial activation.
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-4 rounded-2xl bg-emerald-50/90 border border-emerald-200 text-emerald-950 flex items-start gap-3 shadow-2xs">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs uppercase tracking-wide text-emerald-900">
-                          Standard Policy Terms Applied
-                        </span>
-                        <Badge className="bg-emerald-100 text-emerald-800 text-[10px] font-bold border-emerald-200">
-                          Normal Approval
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-emerald-800 mt-0.5 leading-relaxed">
-                        Terms are within standard operational limits (≤ {defaultCreditDays} days, ≤ LKR {defaultCreditLimit.toLocaleString()}).
-                        Manager review &amp; sign-off sufficient for immediate activation.
-                      </p>
-                    </div>
-                  </div>
-                )}
+                <p className="text-sm text-slate-600">
+                  {canViewCreditTermsConfig
+                    ? 'You can authorize the entered credit terms.'
+                    : 'The server checks the current credit policy and assigns the approval stage when you submit.'}
+                </p>
 
                 {/* Assigned Operating Territory Card */}
                 {(() => {
@@ -1461,21 +1414,25 @@ export function CustomerOnboardingPage() {
                       <div>
                         <label className="text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
                           <span>Area Manager</span>
-                          <span className="text-[10.5px] text-slate-400 font-normal">Optional</span>
+                          <span className="text-[10.5px] text-slate-400 font-normal">Required</span>
                         </label>
                         <Select
                           disabled={!canEditStep2}
                           value={areaManagerId}
-                          onChange={(e) => canEditStep2 && setAreaManagerId(e.target.value)}
+                          onChange={(e) => {
+                            setAreaManagerId(e.target.value);
+                            setErrors(previous => ({ ...previous, areaManagerId: '' }));
+                          }}
                           className="text-xs"
                         >
-                          <option value="">Auto-detected / Not Assigned</option>
+                          <option value="">Select an Area Manager</option>
                           {areaManagers.map((m) => (
                             <option key={m.id} value={m.id}>
                               {m.name}
                             </option>
                           ))}
                         </Select>
+                        {errors.areaManagerId && <p role="alert" className="text-[11px] text-rose-600">{errors.areaManagerId}</p>}
                       </div>
 
                       {/* Sales Representative Assignment */}
@@ -1519,7 +1476,7 @@ export function CustomerOnboardingPage() {
                       </div>
                     </div>
 
-                    {canEditStep2 && (
+                    {canEditStep2 && backendCreditConfig && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1543,9 +1500,9 @@ export function CustomerOnboardingPage() {
                       <div className="space-y-2">
                         <label className="text-xs font-semibold text-slate-700 flex items-center justify-between">
                           <span>Allowed Credit Days</span>
-                          <span className="text-[10.5px] text-slate-400 font-mono">
+                          {backendCreditConfig && (<span className="text-[10.5px] text-slate-400 font-mono">
                             Policy Default: {defaultCreditDays}d
-                          </span>
+                          </span>)}
                         </label>
                         <Input
                           type="number"
@@ -1559,7 +1516,7 @@ export function CustomerOnboardingPage() {
                             setErrors((p) => ({ ...p, creditDays: '' }));
                           }}
                           className={`font-mono text-xs font-bold ${
-                            creditDays > defaultCreditDays
+                            backendCreditConfig && creditDays > defaultCreditDays
                               ? 'border-rose-400 text-rose-700 bg-rose-50/30'
                               : ''
                           } ${!canEditStep2 ? 'bg-slate-50 cursor-not-allowed' : ''}`}
@@ -1591,9 +1548,9 @@ export function CustomerOnboardingPage() {
                       <div className="space-y-2">
                         <label className="text-xs font-semibold text-slate-700 flex items-center justify-between">
                           <span>Credit Exposure Limit (LKR)</span>
-                          <span className="text-[10.5px] text-slate-400 font-mono">
+                          {backendCreditConfig && (<span className="text-[10.5px] text-slate-400 font-mono">
                             Max Std: {formatCurrency(defaultCreditLimit)}
-                          </span>
+                          </span>)}
                         </label>
                         <Input
                           type="number"
@@ -1607,7 +1564,7 @@ export function CustomerOnboardingPage() {
                             setErrors((p) => ({ ...p, creditLimit: '' }));
                           }}
                           className={`font-mono text-xs font-bold ${
-                            creditLimit > defaultCreditLimit
+                            backendCreditConfig && creditLimit > defaultCreditLimit
                               ? 'border-rose-400 text-rose-700 bg-rose-50/30'
                               : ''
                           } ${!canEditStep2 ? 'bg-slate-50 cursor-not-allowed' : ''}`}
@@ -1701,37 +1658,10 @@ export function CustomerOnboardingPage() {
                         onClick={handleSubmitStep2}
                         disabled={submitting}
                         size="sm"
-                        className={`gap-2 text-xs font-bold px-6 h-9 shadow-xs text-white ${
-                          isSpecialApproval
-                            ? 'bg-rose-600 hover:bg-rose-700'
-                            : 'bg-emerald-600 hover:bg-emerald-700'
-                        }`}
+                        className="gap-2 text-xs font-bold px-6 h-9 shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white"
                       >
-                        {submitting ? (
-                          'Processing...'
-                        ) : selectedCustomer ? (
-                          isSpecialApproval ? (
-                            <>
-                              <ShieldAlert className="w-4 h-4" />
-                              Submit for Special Approval
-                            </>
-                          ) : (
-                            <>
-                              <Check className="w-4 h-4" />
-                              Approve &amp; Activate Customer
-                            </>
-                          )
-                        ) : isSpecialApproval ? (
-                          <>
-                            <ShieldAlert className="w-4 h-4" />
-                            Submit for Special Approval
-                          </>
-                        ) : (
-                          <>
-                            <Check className="w-4 h-4" />
-                            Confirm &amp; Approve Customer
-                          </>
-                        )}
+                        <Check className="w-4 h-4" />
+                        {submitting ? 'Processing...' : canViewCreditTermsConfig ? 'Approve Customer' : 'Submit Commercial Terms'}
                       </Button>
                     </div>
                   ) : (

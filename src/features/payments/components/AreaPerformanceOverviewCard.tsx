@@ -143,7 +143,7 @@ export function AreaPerformanceOverviewCard({
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div className="flex items-center gap-1.5">
                     <MapPin className={`h-4 w-4 shrink-0 ${isSelected ? 'text-primary' : 'text-slate-400'}`} />
-                    <span className="font-bold text-slate-900 text-sm tracking-tight">{item.area.name}</span>
+                    <span className="font-bold text-slate-900 text-sm tracking-tight">{item.area.areaName}</span>
                   </div>
 
                   {item.riskLevel === 'HIGH' ? (
@@ -164,7 +164,7 @@ export function AreaPerformanceOverviewCard({
                 {/* Subtitle / Region info */}
                 <div className="text-[11px] text-slate-500 mb-3 truncate flex items-center gap-1">
                   <UserCheck className="h-3 w-3 text-slate-400" />
-                  <span>AM: {item.area.areaManagerName || 'Nimal Bandara'}</span>
+                  <span>AM: {item.area.users?.find((user) => user.role.code === 'AREA_MANAGER')?.fullName || 'Unassigned'}</span>
                 </div>
 
                 {/* Financials: Receivables & Overdue */}

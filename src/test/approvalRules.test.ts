@@ -6,23 +6,20 @@ import {
 } from '../rules/approvalRules';
 
 describe('Approval Hierarchy Rules', () => {
-  it('routes standard customer terms (<= 30 days, <= 1M) to Manager', () => {
-    const route = determineCustomerApprovalRoute(30, 800000);
-    expect(route.targetRole).toBe('MANAGER');
-    expect(route.isExceptional).toBe(false);
+  it('keeps terms at the configured thresholds in the Sales Manager stage', () => {
+    expect(determineCustomerApprovalRoute(24, 425000, 24, 425000, 'SALES_MANAGER'))
+      .toMatchObject({ targetRole: 'SALES_MANAGER', isExceptional: false });
   });
 
-  it('routes exceptional customer terms (> 30 days) to Director', () => {
-    const route = determineCustomerApprovalRoute(45, 800000);
-    expect(route.targetRole).toBe('DIRECTOR');
-    expect(route.isExceptional).toBe(true);
+  it('routes a Sales Manager’s elevated terms to Manager at or below twice the configured limit', () => {
+    const route = determineCustomerApprovalRoute(25, 850000, 24, 425000, 'SALES_MANAGER');
+    expect(route).toMatchObject({ targetRole: 'MANAGER', isExceptional: true });
     expect(route.reason).toContain('Credit days');
   });
 
-  it('routes high credit limit (> 1,000,000) to Director', () => {
-    const route = determineCustomerApprovalRoute(30, 2500000);
-    expect(route.targetRole).toBe('DIRECTOR');
-    expect(route.isExceptional).toBe(true);
+  it('routes a Sales Manager’s limit above twice the configured limit to Director', () => {
+    expect(determineCustomerApprovalRoute(24, 850001, 24, 425000, 'SALES_MANAGER'))
+      .toMatchObject({ targetRole: 'DIRECTOR', isExceptional: true });
   });
 
   it('mandates Director approval if proposed price margin is below 15%', () => {

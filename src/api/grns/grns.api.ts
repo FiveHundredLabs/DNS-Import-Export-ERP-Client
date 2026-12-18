@@ -141,6 +141,8 @@ function queryString(params: GrnListQueryParams = {}) {
   return query.toString();
 }
 
+export type { IntakeUnitsPayload, CreateGrnPayload } from './grns.types';
+
 export const grnsApi = {
   list: async (params: GrnListQueryParams = {}, signal?: AbortSignal) => {
     const qs = queryString(params);

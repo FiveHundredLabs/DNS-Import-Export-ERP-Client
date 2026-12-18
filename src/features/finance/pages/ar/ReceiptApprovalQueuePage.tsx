@@ -229,6 +229,9 @@ export function ReceiptApprovalQueuePage() {
     bankName: r.bankName,
     chequeNumber: r.chequeNumber,
     notes: r.rejectionReason,
+    createdAt: r.collectedAt,
+    updatedAt: r.collectedAt,
+    invoiceAllocations: [],
   });
 
   return (
@@ -628,11 +631,10 @@ export function ReceiptApprovalQueuePage() {
                               {inv.invoiceNumber}
                             </td>
                             <td className="py-2.5 px-3 text-muted-foreground text-[11px]">
-                              <div>{formatDate(inv.issueDate)}</div>
-                              <div className="text-[10px] text-slate-400">Due {formatDate(inv.dueDate)}</div>
+                              <div>{formatDate(inv.date)}</div>
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono text-foreground">
-                              {formatCurrency(inv.totalAmount)}
+                              {formatCurrency(inv.originalAmount)}
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-600">
                               {formatCurrency(inv.balanceDue)}
@@ -642,7 +644,7 @@ export function ReceiptApprovalQueuePage() {
                                 variant="outline"
                                 className="text-[10px] font-mono border-amber-300 text-amber-800 bg-amber-50 py-0"
                               >
-                                {inv.balanceDue < inv.totalAmount ? 'PARTIAL' : 'UNPAID'}
+                                {inv.balanceDue < inv.originalAmount ? 'PARTIAL' : 'UNPAID'}
                               </Badge>
                             </td>
                           </tr>
@@ -1041,7 +1043,7 @@ export function ReceiptApprovalQueuePage() {
                     ) : (
                       customerOpenInvoices.map((inv) => {
                         const allocated = customAllocations[inv.id] || 0;
-                        const remaining = Math.max(0, inv.balance - allocated);
+                        const remaining = Math.max(0, inv.balanceDue - allocated);
 
                         return (
                           <tr key={inv.id} className="hover:bg-slate-50/60">
@@ -1050,19 +1052,19 @@ export function ReceiptApprovalQueuePage() {
                             </td>
                             <td className="py-2.5 px-3 text-slate-500">{inv.date}</td>
                             <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-700">
-                              {formatCurrency(inv.balance)}
+                              {formatCurrency(inv.balanceDue)}
                             </td>
                             <td className="py-2.5 px-3 text-right">
                               <input
                                 type="number"
                                 min="0"
-                                max={inv.balance}
+                                max={inv.balanceDue}
                                 value={allocated || ''}
                                 onChange={(e) => {
                                   const val = parseFloat(e.target.value) || 0;
                                   setCustomAllocations((prev) => ({
                                     ...prev,
-                                    [inv.id]: Math.min(val, inv.balance),
+                                    [inv.id]: Math.min(val, inv.balanceDue),
                                   }));
                                   setAutoFIFO(false);
                                 }}

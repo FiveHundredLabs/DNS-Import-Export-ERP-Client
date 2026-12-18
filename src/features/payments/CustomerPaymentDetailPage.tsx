@@ -5,7 +5,7 @@ import { PaginationControls } from '../../components/common/PaginationControls';
 import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
 import { useCustomer, useCustomerFinancials } from '../../api/customers/customers.hooks';
-import { useInvoices } from '../../api/invoices/invoices.hooks';
+import { useInvoice, useInvoices } from '../../api/invoices/invoices.hooks';
 import type { InvoiceApi } from '../../api/invoices/invoices.types';
 import {
   useInvoicePayments,
@@ -114,6 +114,8 @@ export function CustomerPaymentDetailPage() {
   const effectiveCustomerId = customerId || id || '';
   const { goBack } = useNavigationContext('/payments/collect');
   const [searchParams] = useSearchParams();
+  const targetInvoiceId = searchParams.get('invoiceId');
+  const requestedAmount = Number(searchParams.get('amount'));
   const { currentUser, role } = useAuth();
 
   const financeView = role === 'FINANCE_MANAGER' || role === 'FINANCE_OFFICER';
@@ -128,6 +130,13 @@ export function CustomerPaymentDetailPage() {
       ? { collectibleOnly: true, page: financeInvoicePage, limit: 10 }
       : { limit: 100 }),
   });
+  const targetInList = invoicesRes?.data.some((invoice) =>
+    invoice.customerId === effectiveCustomerId &&
+    (invoice.id === targetInvoiceId || invoice.invoiceNumber === targetInvoiceId));
+  const targetLookupId = !financeView && !invoicesLoading && !targetInList &&
+    targetInvoiceId && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(targetInvoiceId)
+    ? targetInvoiceId : undefined;
+  const { data: targetInvoice, isLoading: targetLoading } = useInvoice(targetLookupId);
   const { data: paymentsRes, isLoading: paymentsLoading, isError: paymentsError, refetch: refetchPayments } = useInvoicePayments({
     limit: 100,
     ...(financeView && effectiveCustomerId ? { customerId: effectiveCustomerId } : {}),
@@ -161,15 +170,15 @@ export function CustomerPaymentDetailPage() {
   const [notes, setNotes] = useState('');
 
   const issuedInvoices = useMemo(() => {
-    const list = invoicesRes?.data ?? [];
+    const list = targetInvoice ? [...(invoicesRes?.data ?? []), targetInvoice] : invoicesRes?.data ?? [];
     return list
-      .filter((inv) => ['ISSUED', 'PARTIALLY_PAID', 'PAID'].includes(inv.status))
+      .filter((inv) => inv.customerId === effectiveCustomerId && ['ISSUED', 'PARTIALLY_PAID', 'PAID'].includes(inv.status))
       .sort((a, b) => {
         const dueDiff = new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
         if (dueDiff !== 0) return dueDiff;
         return new Date(a.invoiceDate).getTime() - new Date(b.invoiceDate).getTime();
       });
-  }, [invoicesRes]);
+  }, [invoicesRes, effectiveCustomerId, targetInvoice]);
 
   const collectibleInvoices = useMemo(
     () =>
@@ -187,13 +196,12 @@ export function CustomerPaymentDetailPage() {
     setTotalCollectionInput('');
     setManualAllocations({});
     setIsManualMode(false);
-  }, [effectiveCustomerId]);
+  }, [effectiveCustomerId, targetInvoiceId, requestedAmount]);
 
   // Default selection: ALL outstanding invoices selected (or targeted ?invoiceId= when present)
   useEffect(() => {
-    if (initializedSelection || collectibleInvoices.length === 0) return;
+    if (initializedSelection || invoicesLoading || targetLoading || collectibleInvoices.length === 0) return;
 
-    const targetInvoiceId = searchParams.get('invoiceId');
     if (targetInvoiceId) {
       const target = collectibleInvoices.find(
         (i) => i.id === targetInvoiceId || i.invoiceNumber === targetInvoiceId,
@@ -201,16 +209,29 @@ export function CustomerPaymentDetailPage() {
       if (target) {
         const uncollected = Number(target.uncollectedAmount ?? target.balanceAmount ?? 0);
         setSelectedInvoiceIds(new Set([target.id]));
-        setTotalCollectionInput(uncollected > 0 ? String(roundMoney(uncollected)) : '');
+        setTotalCollectionInput(String(roundMoney(
+          Number.isFinite(requestedAmount) && requestedAmount > 0 ? requestedAmount : uncollected,
+        )));
         setIsManualMode(false);
+        setInitializedSelection(true);
+        return;
+      } else {
+        setSelectedInvoiceIds(new Set());
+        setTotalCollectionInput('');
         setInitializedSelection(true);
         return;
       }
     }
 
     setSelectedInvoiceIds(new Set(collectibleInvoices.map((i) => i.id)));
+    if (Number.isFinite(requestedAmount) && requestedAmount > 0) {
+      setTotalCollectionInput(String(roundMoney(requestedAmount)));
+    }
     setInitializedSelection(true);
-  }, [initializedSelection, collectibleInvoices, searchParams]);
+  }, [initializedSelection, collectibleInvoices, targetInvoiceId, requestedAmount, invoicesLoading, targetLoading]);
+
+  const targetUnavailable = Boolean(targetInvoiceId) && !invoicesLoading && !targetLoading &&
+    !collectibleInvoices.some((invoice) => invoice.id === targetInvoiceId || invoice.invoiceNumber === targetInvoiceId);
 
   // Keep selectedInvoiceIds pruned to valid collectible invoices after mutations
   useEffect(() => {
@@ -474,6 +495,10 @@ export function CustomerPaymentDetailPage() {
       toast.error('Total allocated amount cannot exceed the entered collection amount.');
       return;
     }
+    if (allocationSummary.unallocatedRemainder > 0) {
+      toast.error('Allocate the full collection amount before submitting.');
+      return;
+    }
     if (enteredTotalAmount > selectedCollectibleTotal + 0.01) {
       toast.error(
         `Collection amount (${formatCurrency(enteredTotalAmount)}) exceeds selected invoices' collectible balance (${formatCurrency(selectedCollectibleTotal)}).`,
@@ -492,10 +517,6 @@ export function CustomerPaymentDetailPage() {
       }
     }
     if (paymentMethod === 'CHEQUE') {
-      if (Math.abs(allocationSummary.totalAllocated - enteredTotalAmount) > 0.001) {
-        toast.error('Allocate the full cheque amount to the selected invoices.');
-        return;
-      }
       if (!chequeNumber.trim()) {
         toast.error('Cheque Number is mandatory for Cheque.');
         return;
@@ -734,6 +755,11 @@ export function CustomerPaymentDetailPage() {
       {/* TAB 1: Invoice Selection & FIFO / Manual Payment Allocation */}
       {activeTab === 'collect' && (
         <div className="space-y-4">
+          {canCollect && targetUnavailable && !activeReceipt && (
+            <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              The linked invoice is unavailable for collection. Choose an invoice explicitly to record a different payment.
+            </p>
+          )}
           {(canCollect ? collectibleInvoices : issuedInvoices).length === 0 ? (
             <Card className="p-8 text-center space-y-2">
               <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto" />
@@ -766,11 +792,12 @@ export function CustomerPaymentDetailPage() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1.5">
+                      <label htmlFor="collection-amount" className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600 mb-1.5">
                         Collected Amount (LKR) *
                       </label>
                       <div className="flex gap-2">
                         <input
+                          id="collection-amount"
                           type="number"
                           min="0"
                           step="0.01"
@@ -1050,6 +1077,7 @@ export function CustomerPaymentDetailPage() {
                               Allocated (LKR):
                             </span>
                             <input
+                              aria-label={`Allocation for ${inv.invoiceNumber}`}
                               type="number"
                               min="0"
                               max={uncollected}
@@ -1298,6 +1326,7 @@ export function CustomerPaymentDetailPage() {
                   bulkMutation.isPending ||
                   allocationSummary.allocatedLines.length === 0 ||
                   allocationSummary.overAllocated ||
+                  allocationSummary.unallocatedRemainder > 0 ||
                   enteredTotalAmount > selectedCollectibleTotal + 0.01
                 }
                 onClick={handleSubmitCollection}

@@ -119,8 +119,8 @@ export function SupplierModal({
     return null;
   }, [name, vatNumber, taxNumber, existingSuppliers, supplierToEdit]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!name.trim() || !contactPerson.trim() || !phone.trim()) {
       setError('Supplier Name, Contact Person, and Phone are required.');
       return;

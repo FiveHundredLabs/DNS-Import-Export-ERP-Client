@@ -374,7 +374,7 @@ export function SalesRepCashDetailModal({
                         </span>
                         <span className="flex items-center gap-1.5">
                           <Clock className="h-3.5 w-3.5 text-slate-400" />
-                          Policy Timer: <strong className={h24.isOverdue ? "text-rose-600 font-bold" : "text-amber-800 font-bold"}>{h24.label}</strong>
+                          Policy Timer: <strong className={h24.isOverdue ? "text-rose-600 font-bold" : "text-amber-800 font-bold"}>{h24.badgeLabel}</strong>
                         </span>
                         {payment.notes && (
                           <span className="italic text-slate-500 truncate max-w-md">
@@ -513,7 +513,7 @@ export function SalesRepCashDetailModal({
                             {formatCurrency(handover.totalAmount)}
                           </TableCell>
                           <TableCell>
-                            <div className="font-medium text-slate-800">{handover.recipientName || 'Nimal Perera'}</div>
+                            <div className="font-medium text-slate-800">{handover.recipientUserName || 'Nimal Perera'}</div>
                             <div className="text-[10px] text-slate-400">Finance Department</div>
                           </TableCell>
                           <TableCell className="text-center">
@@ -532,10 +532,10 @@ export function SalesRepCashDetailModal({
                             )}
                           </TableCell>
                           <TableCell>
-                            {handover.verifiedAt ? (
+                            {handover.approvedAt ? (
                               <div className="text-slate-600">
-                                <div>Verified: {formatDate(handover.verifiedAt)}</div>
-                                <div className="text-[10px] text-slate-400 font-mono">By {handover.verifiedByName || 'Finance'}</div>
+                                <div>Verified: {formatDate(handover.approvedAt)}</div>
+                                <div className="text-[10px] text-slate-400 font-mono">By {handover.approvedByName || 'Finance'}</div>
                               </div>
                             ) : (
                               <span className="italic text-slate-400 text-[11px]">Awaiting physical sign-off</span>
@@ -543,7 +543,7 @@ export function SalesRepCashDetailModal({
                           </TableCell>
                           <TableCell className="text-center font-mono">
                             <span className="bg-slate-100 px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-700">
-                              {(handover.paymentIds?.length ?? (handover as any).receiptCount ?? 1)} receipts
+                              {handover.items.length} receipts
                             </span>
                           </TableCell>
                           <TableCell className="text-right">

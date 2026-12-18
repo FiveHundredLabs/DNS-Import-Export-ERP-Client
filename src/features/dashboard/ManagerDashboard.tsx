@@ -61,25 +61,10 @@ export function ManagerDashboard() {
   const {
     data: dashboard,
     isPending,
-    isError,
     error,
     isFetching,
     refetch,
   } = useManagerDashboard(range);
-
-  if (isPending && !dashboard) {
-    return <DashboardLoadingSkeleton />;
-  }
-
-  if (isError || !dashboard) {
-    return (
-      <DashboardErrorState
-        error={error}
-        onRetry={() => void refetch()}
-        title="Unable to load Manager Dashboard"
-      />
-    );
-  }
 
   const tabParam = searchParams.get('tab');
   const activeTab =
@@ -122,6 +107,12 @@ export function ManagerDashboard() {
         <CustomerCreditTermsSettings />
       </div>
     );
+  }
+
+  if (!dashboard) {
+    return isPending
+      ? <DashboardLoadingSkeleton />
+      : <DashboardErrorState error={error} onRetry={handleRefresh} />;
   }
 
   const {

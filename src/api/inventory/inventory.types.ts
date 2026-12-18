@@ -267,6 +267,7 @@ export interface PendingSupplierReturn {
   product: { id: string; name: string; sku: string };
   quantity: number;
   totalEstimatedValue: string;
+  supplierCostAmount?: string | null;
   reason: string;
   financeStatus: 'PENDING_FINANCE_REVIEW' | 'POSTED';
   debitNote: SupplierReturnDebitNote | null;

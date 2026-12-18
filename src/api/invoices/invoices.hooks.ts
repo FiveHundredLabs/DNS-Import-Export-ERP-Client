@@ -5,6 +5,7 @@ import { inventoryQueryKeys } from '../inventory/inventory.hooks';
 import { orderQueryKeys } from '../orders/orders.hooks';
 import { coaKeys } from '../finance/coa/coa.hooks';
 import { journalKeys } from '../finance/journals/journals.hooks';
+import { customerQueryKeys } from '../customers/customers.hooks';
 import { invoicesApi } from './invoices.api';
 import type { ApprovalActionPayload } from '../approvals/approvals.types';
 import type {
@@ -70,6 +71,7 @@ function useInvalidateInvoices() {
     await queryClient.invalidateQueries({ queryKey: approvalQueryKeys.all });
     if (id) await queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(id) });
     if (invalidateInventory) {
+      await queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
       await queryClient.invalidateQueries({ queryKey: inventoryQueryKeys.all });
       await queryClient.invalidateQueries({ queryKey: coaKeys.all });
       await queryClient.invalidateQueries({ queryKey: journalKeys.all });

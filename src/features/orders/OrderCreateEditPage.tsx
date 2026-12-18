@@ -6,7 +6,6 @@ import { useOrders } from '../../hooks/useOrders';
 import { customerService } from '../../services/CustomerService';
 import { productService } from '../../services/ProductService';
 import { quotationsApi } from '../../api/quotations/quotations.api';
-import { invoiceService } from '../../services/InvoiceService';
 import { toast } from 'sonner';
 import { Customer } from '../../types/customer';
 import { Product } from '../../types/product';
@@ -610,22 +609,6 @@ export function OrderCreateEditPage() {
           quotationNumber,
         });
 
-        if (searchParams.get('createInvoice') === 'true') {
-          try {
-            const draftInvoice = await invoiceService.createInvoiceFromOrder(
-              created.id,
-              currentUser!,
-              { asDraft: true, allowUnapproved: true }
-            );
-            toast.success(`Sales Order ${created.orderNumber} created & converted to Draft Invoice!`);
-            navigate(`/invoices/${draftInvoice.id}`);
-            return;
-          } catch (invErr: any) {
-            console.error('Failed to create draft invoice:', invErr);
-            toast.error(invErr?.message || 'Failed to auto-create draft invoice');
-          }
-        }
-
         navigate(`/orders/${created.id}`);
       }
     } catch (err: unknown) {
@@ -805,13 +788,6 @@ export function OrderCreateEditPage() {
           />
         }
       />
-
-      {searchParams.get('createInvoice') === 'true' && (
-        <div className="text-xs text-emerald-800 font-medium flex items-center gap-2 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
-          <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
-          <span>Invoice Creation Mode: Saving will immediately convert this order into an editable draft invoice.</span>
-        </div>
-      )}
 
       {formError && (
         <div className="rounded-lg bg-rose-50 border border-rose-200 p-4 text-xs text-rose-800 flex items-start gap-3">

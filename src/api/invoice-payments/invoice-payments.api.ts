@@ -93,6 +93,11 @@ export const invoicePaymentsApi = {
     });
   },
 
+  recordFinancePayment: (payload: RecordBulkPaymentPayload): Promise<BulkPaymentResponse> =>
+    apiPost<BulkPaymentResponse>('/invoice-payments/finance-direct', payload, {
+      successMessage: 'Payment approved and posted',
+    }),
+
   getFinanceRecipients: async (signal?: AbortSignal): Promise<FinanceRecipient[]> => {
     return apiGet<FinanceRecipient[]>('/invoice-payments/finance-recipients', {
       signal,

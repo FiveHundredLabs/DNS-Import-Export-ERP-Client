@@ -30,6 +30,7 @@ vi.mock('../api/orders/orders.hooks', () => {
   return {
     useOrderQuery: vi.fn(),
     useSubmitOrder: mutation,
+    useConfirmCustomerPrice: mutation,
     useVerifyOrder: mutation,
     useApproveOrder: mutation,
     useRejectOrder: mutation,

@@ -20,6 +20,11 @@ import {
 import type { ApiOrderStatus, OrderListParams } from '../api/orders/orders.types';
 import { extractErrorMessage } from '../api/client';
 
+function requireBatchId(batchId: string | undefined) {
+  if (!batchId) throw new Error('Select a stock batch for each order line.');
+  return batchId;
+}
+
 export function useOrders(initialFilters?: OrderFilters) {
   const [filters, setFilters] = useState<OrderFilters>(
     initialFilters || { page: 1, pageSize: 20, status: 'ALL', sortByDate: 'desc' },
@@ -69,7 +74,7 @@ export function useOrders(initialFilters?: OrderFilters) {
         productId: item.productId,
         qty: item.orderedQuantity,
         discount: item.requestedDiscountPercentage ?? 0,
-        batchId: item.batchId,
+        batchId: requireBatchId(item.batchId),
         sourceQuotationItemId: item.sourceQuotationItemId,
       })),
     });
@@ -89,7 +94,7 @@ export function useOrders(initialFilters?: OrderFilters) {
         items: updates.items.map((item) => ({
           id: item.id,
           productId: item.productId,
-          batchId: item.batchId,
+          batchId: requireBatchId(item.batchId),
           qty: item.orderedQuantity,
           discount: item.requestedDiscountPercentage ?? 0,
         })),
@@ -141,7 +146,7 @@ export function useOrders(initialFilters?: OrderFilters) {
       notes?: string;
       saveAsDraft?: boolean;
       customerId?: string;
-      items?: Array<{ productId: string; qty: number; discount?: number }>;
+      items?: Array<{ productId: string; batchId: string; qty: number; discount?: number }>;
     },
   ): Promise<SalesOrder> => {
     if (!options?.customerId || !options?.items?.length) {

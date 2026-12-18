@@ -100,6 +100,7 @@ export function ShowroomPOSTerminal({ fullscreen: propFullscreen = false }: { fu
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [productSearch, setProductSearch] = useState<string>('');
   const { products, loading: productsLoading } = useProducts({
+    page: 1,
     search: productSearch,
     categoryId: selectedCategory === 'ALL' ? undefined : selectedCategory,
     status: 'ACTIVE',
@@ -1057,22 +1058,25 @@ export function ShowroomPOSTerminal({ fullscreen: propFullscreen = false }: { fu
       <OpenShiftModal
         isOpen={isOpenShiftModalOpen}
         onClose={() => setIsOpenShiftModalOpen(false)}
-        onOpenShift={openShift}
+        cashierName={currentUser.name}
+        onOpenShift={async (openingBalance, notes) => { await openShift(openingBalance, notes, terminalId, activeTerminalCode); }}
       />
 
-      <CloseShiftModal
-        isOpen={isCloseShiftModalOpen}
-        session={activeSession}
-        onClose={() => setIsCloseShiftModalOpen(false)}
-        onCloseShift={closeShift}
-      />
-
-      <CashMovementModal
-        isOpen={isCashMovementModalOpen}
-        session={activeSession}
-        onClose={() => setIsCashMovementModalOpen(false)}
-        onRecordMovement={recordCashMovement}
-      />
+      {activeSession && <>
+        <CloseShiftModal
+          isOpen={isCloseShiftModalOpen}
+          session={activeSession}
+          cashSalesTotal={sessionCashSales}
+          onClose={() => setIsCloseShiftModalOpen(false)}
+          onConfirmClose={async (counted, notes) => { await closeShift(activeSession.id, counted, notes); }}
+        />
+        <CashMovementModal
+          isOpen={isCashMovementModalOpen}
+          currentFloat={liveExpectedDrawerCash}
+          onClose={() => setIsCashMovementModalOpen(false)}
+          onRecord={async (type, amount, reason) => { await recordCashMovement(activeSession.id, type, amount, reason); }}
+        />
+      </>}
 
       <POSPaymentModal
         isOpen={isPaymentModalOpen}
@@ -1089,14 +1093,19 @@ export function ShowroomPOSTerminal({ fullscreen: propFullscreen = false }: { fu
         onClose={() => setIsReceiptModalOpen(false)}
       />
 
-      <CustomerSelector
-        isOpen={isCustomerModalOpen}
-        onClose={() => setIsCustomerModalOpen(false)}
-        onSelectCustomer={(c) => {
-          setSelectedCustomer(c);
-          setIsCustomerModalOpen(false);
-        }}
-      />
+      <Dialog open={isCustomerModalOpen} onOpenChange={setIsCustomerModalOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Select customer</DialogTitle></DialogHeader>
+          <CustomerSelector
+            isModalMode
+            selectedCustomerId={selectedCustomer?.id}
+            onSelect={(customer) => {
+              setSelectedCustomer(customer);
+              setIsCustomerModalOpen(false);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

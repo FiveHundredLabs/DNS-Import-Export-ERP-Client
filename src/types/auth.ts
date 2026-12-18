@@ -39,6 +39,7 @@ export interface User {
   lastEmailEventAt?: string | null;
   lastEmailError?: string | null;
   joinedDate?: string;
+  createdAt?: string;
   updatedAt?: string;
 }
 
@@ -69,6 +70,7 @@ export type Permission =
   | 'orders:approve_standard'
   | 'orders:approve_special'
   | 'orders:escalate'
+  | 'orders:close'
   | 'inventory:view'
   | 'inventory:grn_create'
   | 'inventory:grn_approve'

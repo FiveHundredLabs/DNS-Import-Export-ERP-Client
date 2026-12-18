@@ -654,7 +654,7 @@ export function DeliveryNoteDetailPage() {
                     confirmMessage={`Are you sure you want to reject this request for ${note.deliveryNoteNumber}? All affected units will return to DISPATCH status for warehouse re-inspection.`}
                     confirmText="Yes, Reject Request"
                     confirmVariant="destructive"
-                    onConfirm={() => doReview('decline')}
+                    onConfirm={async () => { await doReview('decline'); }}
                   >
                     <X className="mr-1.5 h-4 w-4" />
                     Reject Request (Return to Dispatch)
@@ -665,7 +665,7 @@ export function DeliveryNoteDetailPage() {
                     confirmTitle="Approve Delivery Rejection?"
                     confirmMessage={`Confirm approval of ${returned} rejected unit(s) on ${note.deliveryNoteNumber}${delivered > 0 ? ` (${delivered} delivered unit(s) will remain delivered)` : ''}? Approved returns will be processed and queued for Step 2 replacement reservation.`}
                     confirmText="Yes, Approve Rejection"
-                    onConfirm={() => doReview('approve')}
+                    onConfirm={async () => { await doReview('approve'); }}
                   >
                     <Check className="mr-1.5 h-4 w-4" />
                     Approve Rejection

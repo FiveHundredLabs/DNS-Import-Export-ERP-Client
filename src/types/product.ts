@@ -59,6 +59,7 @@ export interface Product extends BaseEntity {
   approvalStatus: ApprovalStatus;
   stockOnHand: number;
   damagedStock: number;
+  lowStockAlertLevel?: number;
   requiresSerialNumber?: boolean;
 }
 

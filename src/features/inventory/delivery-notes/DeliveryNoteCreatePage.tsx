@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   ArrowLeft,
@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { BatchSwitchDialog } from '../../../components/inventory/BatchSwitchDialog';
 import { PageHeader } from '../../../components/common/PageHeader';
 import { ShortcutKbd, ShortcutsHelpButton } from '../../../components/common/ShortcutHints';
 import { useKeyboardShortcuts, type ShortcutItem } from '../../../hooks/useKeyboardShortcuts';
@@ -45,7 +46,7 @@ import {
 import { useFindUnitByBarcode } from '../../../api/units/units.hooks';
 import type { EligibleDispatchOrder } from '../../../api/delivery-notes/delivery-notes.types';
 import type { InventoryUnitApi } from '../../../api/units/units.types';
-import { apiGet, extractErrorMessage } from '../../../api/client';
+import { apiGet, apiPost, extractErrorMessage } from '../../../api/client';
 import { printerService } from '../../../services/PrinterService';
 import { cn } from '../../../utils/cn';
 
@@ -78,6 +79,14 @@ export function DeliveryNoteCreatePage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { rawUser } = useAuth();
+  const queryClient = useQueryClient();
+  const canSwitchBatch = rawUser && ['STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(rawUser.role);
+  const [batchSwitch, setBatchSwitch] = useState<{
+    line: EligibleDispatchOrder['order']['items'][number];
+    fromBatchId: string;
+    expectedSourceQuantity: number;
+    maxQuantity: number;
+  } | null>(null);
 
   const [step, setStep] = useState<WizardStep>(1);
   const [search, setSearch] = useState('');
@@ -330,7 +339,7 @@ export function DeliveryNoteCreatePage() {
           ...unit,
           orderProductId: matchedLine.id,
           batchNumberLabel:
-            matchedReservationBatch ?? matchedLine.batchNumber ?? unit.batchNumber ?? null,
+            matchedReservationBatch ?? (unit.stockBatchId === matchedLine.batchId ? matchedLine.batchNumber : null),
         },
         ...current,
       ]);
@@ -1030,6 +1039,30 @@ export function DeliveryNoteCreatePage() {
                           ))}
                         </select>
                       </div>
+                    )}
+
+                    {canSwitchBatch && openOrderLines.some(item => item.reservations?.length) && (
+                      <details className="rounded-md border bg-white px-3 py-2 text-sm">
+                        <summary className="cursor-pointer font-medium">Reserved batch short?</summary>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {openOrderLines.flatMap(line => (line.reservations ?? []).map(reservation => {
+                            const alreadyScanned = units.filter(unit =>
+                              unit.orderProductId === line.id && unit.stockBatchId === reservation.stockBatchId,
+                            ).length;
+                            const maxQuantity = reservation.quantity - alreadyScanned;
+                            return (
+                              <Button key={`${line.id}:${reservation.stockBatchId}`} type="button" variant="outline" size="sm"
+                                disabled={maxQuantity < 1}
+                                onClick={() => setBatchSwitch({
+                                  line, fromBatchId: reservation.stockBatchId,
+                                  expectedSourceQuantity: reservation.quantity, maxQuantity,
+                                })}>
+                                Switch {line.productName} · {reservation.stockBatch?.batchNumber ?? line.batchNumber}
+                              </Button>
+                            );
+                          }))}
+                        </div>
+                      </details>
                     )}
 
                     {scanFeedback && (
@@ -2008,6 +2041,35 @@ export function DeliveryNoteCreatePage() {
           </div>
         )}
       </form>
+      {batchSwitch && selectedOrder && (
+        <BatchSwitchDialog
+          fromBatchId={batchSwitch.fromBatchId}
+          productId={batchSwitch.line.productId}
+          maxQuantity={batchSwitch.maxQuantity}
+          description={`Move outstanding ${batchSwitch.line.productName} units to another batch. The approved price and discount stay on the order.`}
+          onClose={() => setBatchSwitch(null)}
+          onSwitch={async payload => {
+            const orderId = selectedOrder.order.id;
+            const lineId = batchSwitch.line.id;
+            const result = await apiPost<{ reservations: EligibleDispatchOrder['order']['items'][number]['reservations'] }>(
+              `/delivery-notes/orders/${orderId}/lines/${lineId}/switch-batch`,
+              { ...payload, fromBatchId: batchSwitch.fromBatchId, expectedSourceQuantity: batchSwitch.expectedSourceQuantity },
+            );
+            setSelectedOrder(current => current?.order.id === orderId ? {
+              ...current,
+              order: {
+                ...current.order,
+                items: current.order.items.map(line => line.id === lineId ? { ...line, reservations: result.reservations } : line),
+              },
+            } : current);
+            setScanFeedback(null);
+            void queryClient.invalidateQueries({ queryKey: ['delivery-notes'] });
+            void queryClient.invalidateQueries({ queryKey: ['batch-switch-choices'] });
+            void queryClient.invalidateQueries({ queryKey: ['orderable-batches'] });
+            toast.success('Batch reservation switched.');
+          }}
+        />
+      )}
     </main>
   );
 }

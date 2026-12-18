@@ -100,9 +100,7 @@ export function SalesRepWarrantyPage({
                 ? 'Sales Rep (Read-Only)'
                 : isAreaManager
                   ? 'Area Manager (Read-Only)'
-                  : isDirector
-                    ? 'Director (Read-Only)'
-                    : 'All Customers'}
+                  : 'All Customers'}
             </Badge>
           }
         />
@@ -125,13 +123,7 @@ export function SalesRepWarrantyPage({
                 customers in your assigned area.
               </>
             )}
-            {isDirector && (
-              <>
-                <strong>Director Read-Only View:</strong> Viewing pending and registered warranty
-                statuses across all customers.
-              </>
-            )}
-            {!isSalesRep && !isAreaManager && !isDirector && (
+            {!isSalesRep && !isAreaManager && (
               <>
                 <strong>Manager Overview:</strong> Track pending warranty registrations across all
                 customers and launch barcode registration directly.

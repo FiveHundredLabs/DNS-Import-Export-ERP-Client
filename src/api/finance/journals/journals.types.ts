@@ -15,7 +15,8 @@ export type JournalSourceType =
   | 'POS_SALE'
   | 'POS_REFUND'
   | 'POS_SHIFT_VARIANCE'
-  | 'WARRANTY_REPLACEMENT';
+  | 'WARRANTY_REPLACEMENT'
+  | 'CUSTOMER_BAD_DEBT_WRITE_OFF';
 
 export interface JournalLineItem {
   id?: string;

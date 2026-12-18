@@ -199,7 +199,7 @@ export function UnitBarcodeModal({
   // Paginated subset of stickers for display
   const totalStickers = grnId ? (grnUnitsQuery.data?.meta?.total ?? allStickers.length) : allStickers.length;
   const totalPages = grnId
-    ? Math.max(1, grnUnitsQuery.data?.meta?.totalPages ?? Math.ceil(totalStickers / pageSize))
+    ? Math.max(1, Math.ceil(totalStickers / pageSize))
     : Math.max(1, Math.ceil(totalStickers / pageSize));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
   const startIndex = (safeCurrentPage - 1) * pageSize;
