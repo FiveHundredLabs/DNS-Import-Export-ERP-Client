@@ -210,14 +210,13 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   const directorInventoryItems: SidebarItem[] = [
     { id: 'inventory', name: 'Inventory Hub', path: '/inventory', icon: Boxes, category: 'inventory', exact: true },
-    { id: 'delivery-notes', name: 'Delivery Notes (Read Only)', path: '/inventory/delivery-notes', icon: Truck, category: 'inventory' },
+    { id: 'delivery-notes', name: 'Delivery Notes', path: '/inventory/delivery-notes', icon: Truck, category: 'inventory' },
     { id: 'grn', name: 'GRN', path: '/inventory/grn', icon: Receipt, category: 'inventory' },
     { id: 'products', name: 'Product Master', path: '/products', icon: Package, category: 'inventory' },
     { id: 'damaged-stock', name: 'Damaged Stock & RMA', path: '/inventory/damaged-stock', icon: ShieldAlert, category: 'inventory', allowedRoles: ['STOCK_MANAGER', 'MANAGER', 'DIRECTOR'] },
   ];
 
   const directorFinanceItems: SidebarItem[] = [
-    { id: 'finance-dashboard', name: 'Finance Dashboard', path: '/finance', icon: Landmark, category: 'finance', exact: true },
     { id: 'finance-accounts', name: 'Chart of Accounts', path: '/finance/accounts', icon: BookOpen, category: 'finance' },
     { id: 'finance-categories', name: 'Categories Registry', path: '/finance/categories', icon: FolderTree, category: 'finance' },
     { id: 'finance-income', name: 'Income & Collections', path: '/finance/income', icon: Banknote, category: 'finance' },

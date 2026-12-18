@@ -34,6 +34,12 @@ import { Badge } from '../../components/ui/badge';
 import { formatCurrency } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import {
+  getVisibleQuantityError,
+  toSafeCalculationQuantity,
+  validateLineQuantity,
+  type QuantityInputValue,
+} from '../../utils/quantityValidation';
+import {
   evaluateCustomerProductDiscount,
   getProductDiscountLevels,
   getAllowedDiscountLevels,
@@ -54,7 +60,7 @@ import {
 interface LocalItem {
   id: string;
   product: Product;
-  quantity: number;
+  quantity: QuantityInputValue;
   discountPercentage: number;
   selectedBatchId?: string;
   selectedBatchNumber?: string;
@@ -97,6 +103,7 @@ export function QuotationCreateEditPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
 
   const loadActiveBatchesForProduct = async (product: Product): Promise<StockBatch[]> => {
     try {
@@ -254,7 +261,7 @@ export function QuotationCreateEditPage() {
       {
         id: `tmp-${Date.now()}-${items.length}`,
         product,
-        quantity: 1,
+        quantity: '',
         discountPercentage: 0,
         selectedBatchId: oldestAvailableBatch?.id,
         selectedBatchNumber: oldestAvailableBatch?.batchNumber,
@@ -275,8 +282,10 @@ export function QuotationCreateEditPage() {
       const productBatches = liveBatchesByProduct[item.product.id] ?? [];
       const batch = productBatches.find((b) => b.id === batchId);
       if (batch) {
-        const clampedQty =
-          batch.availableQuantity > 0 && item.quantity > batch.availableQuantity
+        const clampedQty: QuantityInputValue =
+          typeof item.quantity === 'number' &&
+          batch.availableQuantity > 0 &&
+          item.quantity > batch.availableQuantity
             ? batch.availableQuantity
             : item.quantity;
         if (clampedQty !== item.quantity) {
@@ -295,25 +304,31 @@ export function QuotationCreateEditPage() {
     setItems(updated);
   };
 
-  const handleUpdateItem = (index: number, field: 'quantity' | 'discountPercentage', value: number) => {
+  const handleQuantityChange = (index: number, value: QuantityInputValue) => {
     const updated = [...items];
     const item = updated[index];
-    let safeValue = value;
-    if (field === 'quantity') {
-      safeValue = Math.max(1, Number.isFinite(value) ? Math.floor(value) : 1);
+    let safeValue: QuantityInputValue = value;
+    if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
       const productBatches = liveBatchesByProduct[item.product.id] ?? [];
       const selectedBatch = item.selectedBatchId
         ? productBatches.find((b) => b.id === item.selectedBatchId) ?? null
         : null;
       const maxAllowed = selectedBatch?.availableQuantity ?? 0;
-      if (maxAllowed > 0 && safeValue > maxAllowed) {
+      if (maxAllowed > 0 && value > maxAllowed) {
         safeValue = maxAllowed;
         toast.warning(
           `Quantity capped at ${maxAllowed} ${item.product.uomCode || 'units'} (available in selected batch).`
         );
       }
     }
-    updated[index] = { ...updated[index], [field]: safeValue };
+    updated[index] = { ...item, quantity: safeValue };
+    setItems(updated);
+    setFormError(null);
+  };
+
+  const handleDiscountChange = (index: number, value: number) => {
+    const updated = [...items];
+    updated[index] = { ...updated[index], discountPercentage: value };
     setItems(updated);
   };
 
@@ -334,7 +349,8 @@ export function QuotationCreateEditPage() {
         ? productBatches.find((b) => b.id === it.selectedBatchId) ?? null
         : null;
       const unitPrice = selectedBatch?.sellingPrice ?? 0;
-      const subtotal = unitPrice * it.quantity;
+      const safeQty = toSafeCalculationQuantity(it.quantity);
+      const subtotal = unitPrice * safeQty;
       const discountRate = Math.max(0, Math.min(100, it.discountPercentage || 0));
       const discountAmount = (subtotal * discountRate) / 100;
       const net = subtotal - discountAmount;
@@ -405,13 +421,63 @@ export function QuotationCreateEditPage() {
     };
   }, [calculatedItems, creditDaysExceeded]);
 
-  const handleSubmit = async (saveAsDraft: boolean) => {
+  const validateQuotationBeforeSubmit = (): boolean => {
+    setFormError(null);
+    setShowValidationErrors(true);
+
     if (!selectedCustomer) {
-      setFormError('Please select a customer for this quotation.');
-      return;
+      const msg = 'Please select a customer for this quotation.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
     }
     if (items.length === 0) {
-      setFormError('Please add at least one product line item.');
+      const msg = 'Please add at least one product line item.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
+    for (const it of items) {
+      const quantityError = validateLineQuantity(it.quantity);
+      if (quantityError) {
+        setFormError(quantityError);
+        toast.error(quantityError);
+        return false;
+      }
+    }
+    if (items.some((it) => !it.selectedBatchId)) {
+      const msg = 'Select an eligible stock batch for every product line.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
+    const lineKeys = items.map((it) => `${it.product.id}:${it.selectedBatchId}`);
+    if (new Set(lineKeys).size !== lineKeys.length) {
+      const msg = 'Each product and batch combination can appear once. Combine quantities on the same batch line or choose a different batch.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
+    for (const it of items) {
+      const productBatches = liveBatchesByProduct[it.product.id] ?? [];
+      const selectedBatch = it.selectedBatchId
+        ? productBatches.find((b) => b.id === it.selectedBatchId) ?? null
+        : null;
+      const maxAllowed = selectedBatch?.availableQuantity ?? 0;
+      const numericQty = Number(it.quantity);
+      if (maxAllowed > 0 && numericQty > maxAllowed) {
+        const msg = `Quantity for "${it.product.name}" (${numericQty}) cannot exceed available stock (${maxAllowed} ${it.product.uomCode || 'units'}).`;
+        setFormError(msg);
+        toast.error(msg);
+        return false;
+      }
+    }
+
+    return true;
+  };
+
+  const handleSubmit = async (saveAsDraft: boolean) => {
+    if (!validateQuotationBeforeSubmit() || !selectedCustomer) {
       return;
     }
 
@@ -422,21 +488,9 @@ export function QuotationCreateEditPage() {
       const itemsPayload = items.map((it) => ({
         productId: it.product.id,
         stockBatchId: it.selectedBatchId || '',
-        quantity: Math.max(1, it.quantity),
+        quantity: Number(it.quantity),
         requestedDiscountPercentage: Math.max(0, it.discountPercentage),
       }));
-
-      if (items.some((it) => !it.selectedBatchId)) {
-        setFormError('Select an eligible stock batch for every product line.');
-        setIsSubmitting(false);
-        return;
-      }
-      const lineKeys = items.map((it) => `${it.product.id}:${it.selectedBatchId}`);
-      if (new Set(lineKeys).size !== lineKeys.length) {
-        setFormError('Each product and batch combination can appear once. Combine quantities on the same batch line or choose a different batch.');
-        setIsSubmitting(false);
-        return;
-      }
 
       if (isEdit && id) {
         await updateQuotation(id, {
@@ -501,6 +555,7 @@ export function QuotationCreateEditPage() {
         })),
         unitPrice: it.unitPrice,
         quantity: it.quantity,
+        quantityError: getVisibleQuantityError(it.quantity, showValidationErrors),
         discountPercentage: it.discountPercentage,
         discountAmount: it.discountAmount,
         lineTotal: it.total,
@@ -511,7 +566,7 @@ export function QuotationCreateEditPage() {
         enforceBatchStockCap: true,
       };
     });
-  }, [calculatedItems, selectedCustomer]);
+  }, [calculatedItems, selectedCustomer, showValidationErrors]);
 
   const quotationShortcuts: ShortcutItem[] = useMemo(
     () => [
@@ -695,8 +750,8 @@ export function QuotationCreateEditPage() {
         rows={lineItemRows}
         onAddProduct={handleAddProduct}
         onSelectBatch={handleSelectBatch}
-        onQuantityChange={(idx, qty) => handleUpdateItem(idx, 'quantity', qty)}
-        onDiscountChange={(idx, discPct) => handleUpdateItem(idx, 'discountPercentage', discPct)}
+        onQuantityChange={handleQuantityChange}
+        onDiscountChange={handleDiscountChange}
         onRemoveLine={handleRemoveItem}
       />
 
@@ -797,6 +852,7 @@ export function QuotationCreateEditPage() {
               confirmTitle="Save Draft Quotation"
               confirmMessage="Save quotation as draft? You can return and modify pricing or line items later."
               confirmText="Save Draft"
+              beforeOpen={validateQuotationBeforeSubmit}
               onConfirm={() => handleSubmit(true)}
               disabled={isSubmitting || !selectedCustomer || items.length === 0}
               aria-keyshortcuts="Alt+S"
@@ -816,6 +872,7 @@ export function QuotationCreateEditPage() {
                   : `Issue official quotation totaling ${formatCurrency(totals.grandTotal)} directly without approval?`
               }
               confirmText={totals.anyRequiresApproval ? 'Submit for Approval' : 'Issue Quotation'}
+              beforeOpen={validateQuotationBeforeSubmit}
               onConfirm={() => handleSubmit(false)}
               disabled={isSubmitting || !selectedCustomer || items.length === 0}
               aria-keyshortcuts="Control+Enter Meta+Enter"

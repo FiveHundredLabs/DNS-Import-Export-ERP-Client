@@ -30,6 +30,12 @@ import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { formatCurrency } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
+import {
+  getVisibleQuantityError,
+  toSafeCalculationQuantity,
+  validateLineQuantity,
+  type QuantityInputValue,
+} from '../../utils/quantityValidation';
 import { evaluateOrderApproval, canApproveOrder } from '../../rules/orderRules';
 import { useCreditTermsConfig } from '../../api/credit-terms/credit-terms.hooks';
 import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
@@ -66,7 +72,7 @@ import { StockBatch } from '../../types/inventory';
 interface LocalItem {
   id: string;
   product: Product;
-  quantity: number;
+  quantity: QuantityInputValue;
   discountPercentage: number;
   selectedBatchId?: string;
   selectedBatchNumber?: string;
@@ -180,6 +186,7 @@ export function OrderCreateEditPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
 
   const { data: creditConfig } = useCreditTermsConfig();
 
@@ -337,7 +344,7 @@ export function OrderCreateEditPage() {
       {
         id: `line-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         product,
-        quantity: 1,
+        quantity: '',
         discountPercentage: 0,
         selectedBatchId: oldestAvailableBatch?.id,
         selectedBatchNumber: oldestAvailableBatch?.batchNumber,
@@ -360,8 +367,10 @@ export function OrderCreateEditPage() {
       const productBatches = liveBatchesByProduct[item.product.id] ?? [];
       const batch = productBatches.find((b) => b.id === batchId);
       if (batch) {
-        const clampedQty =
-          batch.availableQuantity > 0 && item.quantity > batch.availableQuantity
+        const clampedQty: QuantityInputValue =
+          typeof item.quantity === 'number' &&
+          batch.availableQuantity > 0 &&
+          item.quantity > batch.availableQuantity
             ? batch.availableQuantity
             : item.quantity;
         if (clampedQty !== item.quantity) {
@@ -381,19 +390,13 @@ export function OrderCreateEditPage() {
     setItems(next);
   };
 
-  const handleUpdateItem = (
-    index: number,
-    field: 'quantity' | 'discountPercentage',
-    val: number
-  ) => {
+  const handleQuantityChange = (index: number, val: QuantityInputValue) => {
     const next = [...items];
     const item = next[index];
-    let safeVal = val;
-    if (field === 'quantity') {
+    let safeVal: QuantityInputValue = val;
+    if (typeof val === 'number' && Number.isInteger(val) && val > 0) {
       const maxAllowed = getAvailableStockForItem(item);
-      safeVal = Math.max(1, Number.isFinite(val) ? Math.floor(val) : 1);
-
-      if (maxAllowed > 0 && safeVal > maxAllowed) {
+      if (maxAllowed > 0 && val > maxAllowed) {
         safeVal = maxAllowed;
         toast.warning(
           `Quantity capped at ${maxAllowed} ${item.product.uomCode || 'units'} (available in selected batch).`
@@ -401,8 +404,18 @@ export function OrderCreateEditPage() {
       }
     }
     next[index] = {
+      ...item,
+      quantity: safeVal,
+    };
+    setItems(next);
+    setFormError(null);
+  };
+
+  const handleDiscountChange = (index: number, val: number) => {
+    const next = [...items];
+    next[index] = {
       ...next[index],
-      [field]: safeVal,
+      discountPercentage: val,
     };
     setItems(next);
   };
@@ -423,7 +436,7 @@ export function OrderCreateEditPage() {
         productId: i.product.id,
         productNameSnapshot: i.product.name,
         unitPriceSnapshot: i.selectedUnitPrice ?? 0,
-        orderedQuantity: i.quantity,
+        orderedQuantity: toSafeCalculationQuantity(i.quantity),
         discountPercentage: i.discountPercentage,
         taxPercentage: 0,
         product: i.product,
@@ -501,52 +514,80 @@ export function OrderCreateEditPage() {
   }, [items, additionalDiscountPercentage, liveBatchesByProduct]);
 
 
-  const handleSubmit = async (saveAsDraft: boolean, remark?: string, shouldApprove?: boolean) => {
-    try {
-      setFormError(null);
-      if (!selectedCustomer) {
-        setFormError('Please select a customer.');
-        return;
-      }
+  const validateOrderBeforeSubmit = (): boolean => {
+    setFormError(null);
+    setShowValidationErrors(true);
 
-      if (items.length === 0) {
-        setFormError('Order must contain at least one product item.');
-        return;
-      }
+    if (!selectedCustomer) {
+      const msg = 'Please select a customer.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
 
-      if (!isEdit && items.some((item) => !item.selectedBatchId)) {
-        setFormError('Select an eligible stock batch for every order line.');
-        return;
-      }
-      const productBatchKeys = items.map((item) => `${item.product.id}:${item.selectedBatchId}`);
-      if (!isEdit && new Set(productBatchKeys).size !== productBatchKeys.length) {
-        setFormError('Each product and batch combination can appear once. Combine quantities on that line or choose another batch.');
-        return;
-      }
+    if (items.length === 0) {
+      const msg = 'Order must contain at least one product item.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
 
-      if (floorBreachedItems.length > 0) {
-        const first = floorBreachedItems[0];
-        const msg = `Minimum Floor Price violation on "${first.product.name}": Net unit price (${formatCurrency(first.netUnitPrice)}) is below Minimum Floor Price (${formatCurrency(first.floorPrice)}). No role can sell below Minimum Floor Price.`;
+    for (const item of items) {
+      const quantityError = validateLineQuantity(item.quantity);
+      if (quantityError) {
+        setFormError(quantityError);
+        toast.error(quantityError);
+        return false;
+      }
+    }
+
+    if (!isEdit && items.some((item) => !item.selectedBatchId)) {
+      const msg = 'Select an eligible stock batch for every order line.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
+    const productBatchKeys = items.map((item) => `${item.product.id}:${item.selectedBatchId}`);
+    if (!isEdit && new Set(productBatchKeys).size !== productBatchKeys.length) {
+      const msg = 'Each product and batch combination can appear once. Combine quantities on that line or choose another batch.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
+
+    if (floorBreachedItems.length > 0) {
+      const first = floorBreachedItems[0];
+      const msg = `Minimum Floor Price violation on "${first.product.name}": Net unit price (${formatCurrency(first.netUnitPrice)}) is below Minimum Floor Price (${formatCurrency(first.floorPrice)}). No role can sell below Minimum Floor Price.`;
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
+
+    // Restrict: quantity cannot exceed available stock
+    for (const i of items) {
+      const availableStock = getAvailableStockForItem(i);
+      const numericQty = Number(i.quantity);
+      if (availableStock > 0 && numericQty > availableStock) {
+        const msg = `Ordered quantity for "${i.product.name}" (${numericQty}) cannot exceed available stock (${availableStock} ${i.product.uomCode || 'units'}).`;
         setFormError(msg);
         toast.error(msg);
-        return;
+        return false;
       }
+    }
 
-      // Restrict: quantity cannot exceed available stock
-      for (const i of items) {
-        const availableStock = getAvailableStockForItem(i);
+    if (!deliveryAddress.trim()) {
+      const msg = 'Delivery address is required.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
 
-        if (availableStock > 0 && i.quantity > availableStock) {
-          setFormError(
-            `Ordered quantity for "${i.product.name}" (${i.quantity}) cannot exceed available stock (${availableStock} ${i.product.uomCode || 'units'}).`
-          );
-          setIsSubmitting(false);
-          return;
-        }
-      }
+    return true;
+  };
 
-      if (!deliveryAddress.trim()) {
-        setFormError('Delivery address is required.');
+  const handleSubmit = async (saveAsDraft: boolean, remark?: string, shouldApprove?: boolean) => {
+    try {
+      if (!validateOrderBeforeSubmit() || !selectedCustomer) {
         return;
       }
 
@@ -555,7 +596,7 @@ export function OrderCreateEditPage() {
       const itemsPayload = items.map((i) => ({
         id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(i.id) ? i.id : undefined,
         productId: i.product.id,
-        orderedQuantity: i.quantity,
+        orderedQuantity: Number(i.quantity),
         requestedDiscountPercentage: i.discountPercentage,
         batchId: i.selectedBatchId,
         sourceQuotationItemId: i.sourceQuotationItemId,
@@ -619,6 +660,9 @@ export function OrderCreateEditPage() {
   };
 
   const handleInitiatePendingSave = (action: 'save' | 'approve') => {
+    if (!validateOrderBeforeSubmit()) {
+      return;
+    }
     setPendingAction(action);
     setChangeRemarks('');
     setIsRemarkModalOpen(true);
@@ -628,7 +672,8 @@ export function OrderCreateEditPage() {
     const loyaltyLabel = normalizeCustomerLoyaltyLevel(selectedCustomer);
     return items.map((it) => {
       const price = it.selectedUnitPrice ?? 0;
-      const sub = price * it.quantity;
+      const safeQty = toSafeCalculationQuantity(it.quantity);
+      const sub = price * safeQty;
       const disc = (sub * it.discountPercentage) / 100;
       const lineTotal = sub - disc;
 
@@ -674,6 +719,7 @@ export function OrderCreateEditPage() {
         })),
         unitPrice: price,
         quantity: it.quantity,
+        quantityError: getVisibleQuantityError(it.quantity, showValidationErrors),
         discountPercentage: it.discountPercentage,
         discountAmount: disc,
         lineTotal,
@@ -686,7 +732,7 @@ export function OrderCreateEditPage() {
         enforceBatchStockCap: true,
       };
     });
-  }, [items, liveBatchesByProduct, selectedCustomer]);
+  }, [items, liveBatchesByProduct, selectedCustomer, showValidationErrors]);
 
   const salesOrderShortcuts: ShortcutItem[] = useMemo(
     () => [
@@ -1016,8 +1062,8 @@ export function OrderCreateEditPage() {
         rows={lineItemRows}
         onAddProduct={handleAddProduct}
         onSelectBatch={handleSelectBatch}
-        onQuantityChange={(idx, qty) => handleUpdateItem(idx, 'quantity', qty)}
-        onDiscountChange={(idx, discPct) => handleUpdateItem(idx, 'discountPercentage', discPct)}
+        onQuantityChange={handleQuantityChange}
+        onDiscountChange={handleDiscountChange}
         onRemoveLine={handleRemoveItem}
         footer={
           evaluation ? (
@@ -1109,6 +1155,7 @@ export function OrderCreateEditPage() {
                   confirmTitle="Save & Approve Order"
                   confirmMessage="Confirm changes and approve this sales order immediately?"
                   confirmText="Save & Approve"
+                  beforeOpen={validateOrderBeforeSubmit}
                   onConfirm={() => handleInitiatePendingSave('approve')}
                   disabled={isSubmitting}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 font-semibold cursor-pointer shadow-xs"
@@ -1127,6 +1174,7 @@ export function OrderCreateEditPage() {
                 confirmTitle="Save Order as Draft"
                 confirmMessage="Save changes as an unsubmitted draft? You can return to edit it later before submitting."
                 confirmText="Save as Draft"
+                beforeOpen={validateOrderBeforeSubmit}
                 onConfirm={() => handleSubmit(true)}
                 disabled={isSubmitting}
                 aria-keyshortcuts="Alt+S"
@@ -1143,6 +1191,7 @@ export function OrderCreateEditPage() {
                 confirmTitle="Submit Sales Order"
                 confirmMessage="Are you sure you want to submit this sales order? It will be entered into the approval queue and reserve available inventory."
                 confirmText="Submit Order"
+                beforeOpen={validateOrderBeforeSubmit}
                 onConfirm={() => handleSubmit(false)}
                 disabled={isSubmitting}
                 aria-keyshortcuts="Control+Enter Meta+Enter"
