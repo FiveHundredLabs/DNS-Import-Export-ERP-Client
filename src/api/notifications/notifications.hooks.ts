@@ -63,7 +63,7 @@ export function useMarkNotificationRead() {
   });
 }
 
-export function useMarkAllNotificationsRead() {
+export function useMarkAllNotificationsRead(options?: { invalidateList?: boolean }) {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -72,7 +72,9 @@ export function useMarkAllNotificationsRead() {
       queryClient.setQueryData<UnreadCountResponse>(notificationKeys.unreadCount(), {
         unreadCount: 0,
       });
-      void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+      if (options?.invalidateList !== false) {
+        void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+      }
     },
   });
 }
