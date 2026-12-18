@@ -382,6 +382,7 @@ export function CommissionConfigPage() {
                   {periodSchedule?.recurringDayOfMonth && (
                     <span className="text-xs text-slate-500 sm:ml-auto">
                       Current setting: day {periodSchedule.recurringDayOfMonth} each month
+                      {periodSchedule.isDefault ? ' (Default)' : ''} · Auto-submits at 9:30 AM (Asia/Colombo)
                     </span>
                   )}
                 </div>

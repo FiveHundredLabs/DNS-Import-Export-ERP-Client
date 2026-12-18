@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ArrowUpDown,
   Building2,
@@ -94,10 +95,20 @@ export function SupplierManagementPage({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(24);
   const [formOpen, setFormOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [supplierToEdit, setSupplierToEdit] = useState<Supplier | null>(null);
   const [supplierToEditId, setSupplierToEditId] = useState<string | undefined>();
-  const [supplierToInspectId, setSupplierToInspectId] = useState<string | undefined>();
+  const [supplierToInspectId, setSupplierToInspectId] = useState<string | undefined>(
+    () => searchParams.get('supplierId') || undefined,
+  );
   const [supplierToDelete, setSupplierToDelete] = useState<Supplier | null>(null);
+
+  useEffect(() => {
+    const paramSupplierId = searchParams.get('supplierId');
+    if (paramSupplierId && paramSupplierId !== supplierToInspectId) {
+      setSupplierToInspectId(paramSupplierId);
+    }
+  }, [searchParams, supplierToInspectId]);
 
   const debouncedSearch = useDebounce(searchInput, 350);
   const params: SupplierListParams = {
@@ -498,7 +509,20 @@ export function SupplierManagementPage({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(supplierToInspectId)} onOpenChange={(open) => !open && setSupplierToInspectId(undefined)} size="2xl">
+      <Dialog
+        open={Boolean(supplierToInspectId)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSupplierToInspectId(undefined);
+            if (searchParams.has('supplierId')) {
+              const next = new URLSearchParams(searchParams);
+              next.delete('supplierId');
+              setSearchParams(next, { replace: true });
+            }
+          }
+        }}
+        size="2xl"
+      >
         <DialogContent>
           <DialogHeader>
             <div className="flex flex-wrap items-center gap-2">
