@@ -251,14 +251,14 @@ export function FinanceMyApprovalsPage() {
   const journals = useJournalApprovals(pageFor('journals'), canPost);
   const balances = useOpeningBalanceApprovals(canPost);
   const queues = [
-    { id: 'handovers', label: 'Cash and payment handovers', icon: HandCoins, tone: 'border-t-emerald-500', accent: 'bg-emerald-50 text-emerald-800', data: handovers },
-    { id: 'costing', label: 'GRN Costing', icon: Truck, tone: 'border-t-amber-500', accent: 'bg-amber-50 text-amber-900', data: costing },
+    { id: 'handovers', label: 'Cash and payment handovers', icon: HandCoins, tone: 'border-l-emerald-500', accent: 'bg-emerald-50 text-emerald-800', data: handovers },
+    { id: 'costing', label: 'GRN Costing', icon: Truck, tone: 'border-l-amber-500', accent: 'bg-amber-50 text-amber-900', data: costing },
     ...(canPost ? [
-      { id: 'pricing', label: 'GRN Pricing', icon: Tags, tone: 'border-t-sky-500', accent: 'bg-sky-50 text-sky-800', data: pricing },
-      { id: 'commissions', label: 'Commission Approvals', icon: WalletCards, tone: 'border-t-violet-500', accent: 'bg-violet-50 text-violet-800', data: commissions },
-      { id: 'debits', label: 'Supplier debit notes', icon: ReceiptText, tone: 'border-t-rose-500', accent: 'bg-rose-50 text-rose-800', data: debits },
-      { id: 'journals', label: 'Manual journals', icon: BookOpen, tone: 'border-t-indigo-500', accent: 'bg-indigo-50 text-indigo-800', data: journals },
-      { id: 'balances', label: 'Opening balances', icon: Landmark, tone: 'border-t-teal-500', accent: 'bg-teal-50 text-teal-800', data: balances },
+      { id: 'pricing', label: 'GRN Pricing', icon: Tags, tone: 'border-l-sky-500', accent: 'bg-sky-50 text-sky-800', data: pricing },
+      { id: 'commissions', label: 'Commission Approvals', icon: WalletCards, tone: 'border-l-violet-500', accent: 'bg-violet-50 text-violet-800', data: commissions },
+      { id: 'debits', label: 'Supplier debit notes', icon: ReceiptText, tone: 'border-l-rose-500', accent: 'bg-rose-50 text-rose-800', data: debits },
+      { id: 'journals', label: 'Manual journals', icon: BookOpen, tone: 'border-l-indigo-500', accent: 'bg-indigo-50 text-indigo-800', data: journals },
+      { id: 'balances', label: 'Opening balances', icon: Landmark, tone: 'border-l-teal-500', accent: 'bg-teal-50 text-teal-800', data: balances },
     ] : []),
   ];
   const queue = queues.find(({ id }) => id === selected) ?? queues[0];
@@ -266,27 +266,29 @@ export function FinanceMyApprovalsPage() {
     <div className="space-y-4">
       <PageHeader title="My Approvals" subtitle="Choose a queue to review documents awaiting Finance action."
         breadcrumbs={[{ label: 'Finance', href: '/finance' }, { label: 'My Approvals' }]} />
-      <nav aria-label="Approval queues" className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]">
+      <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+      <nav aria-label="Approval queues" className="grid gap-1 rounded-xl border bg-card p-2 sm:grid-cols-2 lg:grid-cols-1">
         {queues.map(({ id, label, icon: Icon, tone, accent, data }) => {
           const unavailable = data.countUnavailable || Boolean(data.error);
           const count = unavailable ? undefined : data.count;
           const number = count === undefined ? '—' : count.toLocaleString('en-LK') + (data.hasMoreThanCount ? '+' : '');
-          const caption = unavailable ? 'Unavailable' : count === undefined ? 'Pending count' : 'Pending';
+          const caption = unavailable ? 'Unavailable' : count === undefined ? 'Loading' : count ? 'Pending' : 'Clear';
           return (
             <button type="button" key={id} onClick={() => setParams({ queue: id }, { state: location.state })}
               aria-pressed={id === queue.id} aria-label={label} aria-describedby={`approval-count-${id}`}
               className={cn(
-                'flex min-w-0 flex-col gap-2.5 rounded-xl border border-border border-t-[3px] bg-white px-3 py-3 text-left shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-x-primary aria-pressed:border-b-primary aria-pressed:bg-primary-light aria-pressed:ring-1 aria-pressed:ring-primary',
-                tone,
+                'flex min-w-0 items-center gap-3 rounded-lg border-l-[3px] px-3 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary',
+                id === queue.id ? 'bg-slate-100 ring-1 ring-inset ring-slate-200' : 'hover:bg-slate-50',
+                id === queue.id ? tone : 'border-transparent',
               )}>
-              <span className="flex w-full flex-wrap items-start justify-between gap-1.5" aria-hidden="true">
-                <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', accent)}><Icon className="size-4" /></span>
-                <span className="ml-auto text-right">
-                  <span className={cn('block text-2xl font-bold leading-none tabular-nums', count ? 'text-foreground' : 'text-muted-foreground')}>{number}</span>
-                  <span className="mt-1 block text-[11px] leading-none text-muted-foreground">{caption}</span>
-                </span>
+              <span aria-hidden className={cn('grid size-9 shrink-0 place-items-center rounded-lg', accent)}><Icon className="size-5" /></span>
+              <span className="flex-1 text-sm font-semibold leading-snug">{label}</span>
+              <span aria-hidden className={cn('min-w-12 rounded-md px-2 py-1 text-center',
+                unavailable ? 'bg-rose-50 text-rose-800' : count === undefined ? 'text-muted-foreground' :
+                  count ? 'bg-amber-100 text-amber-900' : 'bg-emerald-50 text-emerald-800')}>
+                <span className="block text-lg font-bold leading-5 tabular-nums">{number}</span>
+                <span className="block text-[11px] font-medium">{caption}</span>
               </span>
-              <span className="text-sm font-semibold leading-tight text-foreground">{label}</span>
               <span className="sr-only" id={`approval-count-${id}`}>
                 {unavailable ? 'Pending count unavailable' : count === undefined ? 'Loading pending count' : `${data.hasMoreThanCount ? 'More than ' : ''}${count} pending`}
               </span>
@@ -294,7 +296,8 @@ export function FinanceMyApprovalsPage() {
           );
         })}
       </nav>
-      <div key={queue.id}><ApprovalQueue {...queue.data} /></div>
+      <div className="min-w-0" key={queue.id}><ApprovalQueue {...queue.data} /></div>
+      </div>
     </div>
   );
 }

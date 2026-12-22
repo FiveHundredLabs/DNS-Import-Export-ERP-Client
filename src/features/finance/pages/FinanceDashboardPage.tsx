@@ -1,3 +1,4 @@
+import { UpcomingPdc } from '../components/UpcomingPdc';
 import { buildEntryNavigationState } from '../../../utils/navigationContext';
 import type { ReactNode } from 'react';
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -171,8 +172,8 @@ function LedgerOverview() {
           infoTooltip="Live general ledger balance for Trade Receivables (Account 1020) representing open customer balances."
         />
         <ModernKpiCard
-          title="Goods Received, Not Invoiced"
-          subtitle="GRNI · Account 2110"
+          title="Accounts Payable – Suppliers"
+          subtitle="Account 2110"
           valuePrefix={sheet ? 'LKR' : undefined}
           value={balanceAmount(grni?.netAmount)}
           icon={PackageCheck}
@@ -180,7 +181,7 @@ function LedgerOverview() {
           sparklineVariant="softArea"
           sparklineData={liabilitySparkline}
           secondaryCaption={balanceDate}
-          infoTooltip="General ledger accrued liability for Goods Received Not Invoiced (GRNI, Account 2110)."
+          infoTooltip="Goods payable after final pricing, less advances applied, payments and supplier credits (Account 2110)."
         />
         <ModernKpiCard
           title="Net Profit / Loss"
@@ -564,6 +565,8 @@ export function FinanceOverview() {
           </div>
         </>
       )}
+
+      <UpcomingPdc />
 
       <FinanceWorkQueues queues={queues} canPost={canPost}
         paymentMix={handoverQueue.error ? [] : paymentMix} firstPageOnly={Boolean(handovers.data?.hasNextPage)} />

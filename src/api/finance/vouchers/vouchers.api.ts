@@ -1,5 +1,5 @@
 import { apiGet, apiPost } from '../../client';
-import type { FinanceVoucher, CreateVoucherPayload, VoucherQueryParams } from './vouchers.types';
+import type { FreightBalance, FinanceVoucher, CreateVoucherPayload, VoucherQueryParams } from './vouchers.types';
 
 type VoucherResponse = Omit<FinanceVoucher, 'narration'> & { description: string };
 type VoucherPage = { items: VoucherResponse[]; meta: { total: number; page: number; limit: number } };
@@ -9,6 +9,10 @@ function fromApi({ description, ...voucher }: VoucherResponse): FinanceVoucher {
 }
 
 export const vouchersApi = {
+  freight(signal?: AbortSignal) {
+    return apiGet<FreightBalance[]>('/finance/vouchers/freight', { signal });
+  },
+
   async listPage(params?: VoucherQueryParams, signal?: AbortSignal) {
     const page = await apiGet<VoucherPage>('/finance/vouchers', { params, signal });
     return { items: page.items.map(fromApi), meta: page.meta };
