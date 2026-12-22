@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/button';
 import { Card, CardContent } from '../../components/ui/card';
 import { EmptyState } from '../../components/common/EmptyState';
 import { PageHeader } from '../../components/common/PageHeader';
+import { ShortcutKbd } from '../../components/common/ShortcutHints';
 import { useAuth } from '../../hooks/useAuth';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useInvoices } from '../../api/invoices/invoices.hooks';
@@ -61,7 +62,7 @@ export function InvoiceListPage() {
 
   return (
     <main className="w-full space-y-5 px-4 py-5 sm:px-6 lg:px-8">
-      <PageHeader title="Invoices" subtitle="Draft, issue, and review invoices generated from delivered Sales Order quantities." breadcrumbs={[{ label: 'Sales', href: '/sales' }, { label: 'Invoices' }]} actions={canCreate ? <Button onClick={() => navigate('/invoices/new')}><Plus className="mr-2 h-4 w-4" />Create Draft Invoice</Button> : undefined} />
+      <PageHeader title="Invoices" subtitle="Draft, issue, and review invoices generated from delivered Sales Order quantities." breadcrumbs={[{ label: 'Sales', href: '/sales' }, { label: 'Invoices' }]} actions={canCreate ? <Button onClick={() => navigate('/invoices/new')} aria-keyshortcuts="Alt+Shift+I" className="gap-2"><Plus className="h-4 w-4" /><span>Create Draft Invoice</span><ShortcutKbd keys={['Alt', 'Shift', 'I']} className="border-white/25 bg-white/15 text-white" /></Button> : undefined} />
       <Card>
         <CardContent className="pt-5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6 2xl:grid-cols-12">
