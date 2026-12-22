@@ -1045,4 +1045,101 @@ describe('Delivery Note 5-Step Workflow & Replacement Reservation', () => {
       });
     });
   });
+
+  it('recognizes and auto-selects original batch even when newer GRN raised product minimumSellingPrice above original batch price', async () => {
+    mockUseAuth.mockReturnValue({ rawUser: { id: 'dir-1', role: 'DIRECTOR' } });
+    mockUseDeliveryNote.mockReturnValue({
+      data: {
+        id: 'dn-rep-floor',
+        deliveryNoteNumber: 'DN-20261222-00009',
+        orderId: 'order-rep-floor',
+        status: 'PARTIALLY_REJECTED',
+        deliveryPerson: 'Ruwan Silva',
+        deliveryAddress: 'Colombo',
+        createdAt: '2026-12-22T08:00:00Z',
+        order: {
+          id: 'order-rep-floor',
+          orderNumber: 'ORD-009',
+          status: 'DISPATCHED',
+          items: [
+            {
+              id: 'line-floor',
+              productId: 'prod-floor',
+              stockBatchId: 'batch-orig-floor',
+              batchNumberSnapshot: 'BAT-20261216-D79A1B',
+              product: { id: 'prod-floor', name: 'ggggg', sku: 'DNS-WEL-GG-000001' },
+            },
+          ],
+        },
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    mockUseDeliveryNoteUnits.mockReturnValue({
+      data: {
+        data: [
+          {
+            id: 'dnu-f1',
+            unitId: 'u-f1',
+            orderProductId: 'line-floor',
+            status: 'REJECTED',
+            returnCondition: 'DAMAGED',
+            replacementStatus: 'AWAITING_RESERVATION',
+            unit: {
+              id: 'u-f1',
+              barcode: 'BC-F1',
+              status: 'DAMAGED',
+              stockBatchId: 'batch-orig-floor',
+              product: { id: 'prod-floor', name: 'ggggg', sku: 'DNS-WEL-GG-000001' },
+            },
+          },
+          {
+            id: 'dnu-f2',
+            unitId: 'u-f2',
+            orderProductId: 'line-floor',
+            status: 'REJECTED',
+            returnCondition: 'DAMAGED',
+            replacementStatus: 'AWAITING_RESERVATION',
+            unit: {
+              id: 'u-f2',
+              barcode: 'BC-F2',
+              status: 'DAMAGED',
+              stockBatchId: 'batch-orig-floor',
+              product: { id: 'prod-floor', name: 'ggggg', sku: 'DNS-WEL-GG-000001' },
+            },
+          },
+        ],
+        meta: { total: 2, page: 1, limit: 100, totalPages: 1 },
+        summary: { DISPATCHED: 0, DELIVERED: 0, REJECTED: 2 },
+        unitSummary: [],
+        replacementSummary: { AWAITING_RESERVATION: 2 },
+      },
+      isPending: false,
+    });
+    mockGetOrderableBatches.mockResolvedValue({
+      product: {
+        id: 'prod-floor',
+        sku: 'DNS-WEL-GG-000001',
+        name: 'ggggg',
+        minimumSellingPrice: 366,
+        totalAvailableQuantity: 7,
+      },
+      batches: [
+        { id: 'batch-orig-floor', batchNumber: 'BAT-20261216-D79A1B', availableQuantity: 2, sellingPrice: 100 },
+        { id: 'batch-alt-floor', batchNumber: 'BAT-20261222-AE2BC3', availableQuantity: 5, sellingPrice: 400 },
+      ],
+    });
+
+    renderWithQuery(
+      <Routes>
+        <Route path="/inventory/delivery-notes/:id" element={<DeliveryNoteDetailPage />} />
+      </Routes>,
+      '/inventory/delivery-notes/dn-rep-floor',
+    );
+
+    expect(await screen.findByText('Auto-selected')).toBeTruthy();
+    expect(screen.getByText(/2 avail \(sufficient\)/i)).toBeTruthy();
+    expect(screen.queryByLabelText(/Select replacement batch for ggggg/i)).toBeNull();
+  });
 });
