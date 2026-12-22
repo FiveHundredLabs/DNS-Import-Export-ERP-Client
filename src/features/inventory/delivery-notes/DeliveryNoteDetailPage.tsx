@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -31,6 +32,7 @@ import { PageHeader } from '../../../components/common/PageHeader';
 import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Textarea } from '../../../components/ui/textarea';
 import { useAuth } from '../../../hooks/useAuth';
+import { deliveryNotesApi } from '../../../api/delivery-notes/delivery-notes.api';
 import {
   useDeliveryNote,
   useDeliveryNoteUnits,
@@ -125,13 +127,37 @@ export function DeliveryNoteDetailPage() {
     (replacementSummaryRaw.CLOSED_UNFULFILLED ?? 0);
 
   // Dedicated query for pending rejection review AND Step 2 replacement reservation
-  const pendingReplacementsQuery = useDeliveryNoteUnits(
+  const shouldLoadRejected =
     note?.status === 'REJECTION_PENDING_APPROVAL' ||
-      pendingReplacementCount > 0 ||
-      reservedReplacementCount > 0
-      ? id
-      : undefined,
+    pendingReplacementCount > 0 ||
+    reservedReplacementCount > 0;
+  const pendingReplacementsQuery = useDeliveryNoteUnits(
+    shouldLoadRejected ? id : undefined,
     { page: 1, limit: 100, status: 'REJECTED' },
+  );
+
+  // If > 100 rejected units exist (e.g. 50+ products), fetch remaining pages automatically
+  const rejectedTotalPages = pendingReplacementsQuery.data?.meta?.totalPages ?? 1;
+  const extraRejectedPagesQuery = useQuery({
+    queryKey: ['delivery-notes', 'detail', id ?? '', 'units', 'rejected-extra', rejectedTotalPages],
+    enabled: Boolean(id && shouldLoadRejected && rejectedTotalPages > 1),
+    staleTime: 10_000,
+    queryFn: async ({ signal }) => {
+      const pages = await Promise.all(
+        Array.from({ length: rejectedTotalPages - 1 }, (_, i) =>
+          deliveryNotesApi.units(id!, { page: i + 2, limit: 100, status: 'REJECTED' }, signal),
+        ),
+      );
+      return pages.flatMap((p) => p.data);
+    },
+  });
+
+  const allRejectedRows = useMemo(
+    () => [
+      ...(pendingReplacementsQuery.data?.data ?? []),
+      ...(extraRejectedPagesQuery.data ?? []),
+    ],
+    [pendingReplacementsQuery.data?.data, extraRejectedPagesQuery.data],
   );
 
   const submit = useSubmitDeliveryOutcome(id ?? '');
@@ -223,7 +249,7 @@ export function DeliveryNoteDetailPage() {
   };
 
   const rejectedSummaryRows = useMemo(() => {
-    const rows = pendingReplacementsQuery.data?.data ?? [];
+    const rows = allRejectedRows;
     const map = new Map<
       string,
       {
@@ -258,11 +284,11 @@ export function DeliveryNoteDetailPage() {
       }
     }
     return [...map.values()];
-  }, [pendingReplacementsQuery.data?.data, resolveBatchNumber]);
+  }, [allRejectedRows, resolveBatchNumber]);
 
   const awaitingReplacementItems: AwaitingReplacementUnitItem[] = useMemo(() => {
     if (!id) return [];
-    const source = pendingReplacementsQuery.data?.data ?? unitsQuery.data?.data ?? [];
+    const source = allRejectedRows.length > 0 ? allRejectedRows : (unitsQuery.data?.data ?? []);
     return source
       .filter(
         (row) =>
@@ -291,11 +317,11 @@ export function DeliveryNoteDetailPage() {
           rejectionReason: row.rejectionReason ?? null,
         };
       });
-  }, [id, note, pendingReplacementsQuery.data?.data, unitsQuery.data?.data]);
+  }, [id, note, allRejectedRows, unitsQuery.data?.data]);
 
   const reservedReplacementBatches: ReservedReplacementBatchItem[] = useMemo(() => {
     if (!id) return [];
-    const source = pendingReplacementsQuery.data?.data ?? [];
+    const source = allRejectedRows;
     const map = new Map<string, ReservedReplacementBatchItem>();
     for (const row of source) {
       if (
