@@ -200,17 +200,16 @@ export function ReplacementReservationPanel({
         !batchData || totalProductAvailable <= 0
           ? []
           : batchData.batches
-              .filter(
-                (batch) =>
-                  batch.availableQuantity > 0 &&
-                  batch.sellingPrice >= batchData.product.minimumSellingPrice,
-              )
               .map((batch) => ({
                 ...batch,
                 usableQuantity: Math.min(batch.availableQuantity, totalProductAvailable),
                 isOriginal: Boolean(group.originalBatchId && batch.id === group.originalBatchId),
               }))
-              .filter((batch) => batch.usableQuantity > 0)
+              .filter(
+                (batch) =>
+                  batch.usableQuantity > 0 &&
+                  (batch.isOriginal || batch.sellingPrice >= batchData.product.minimumSellingPrice),
+              )
               .sort((a, b) => Number(b.isOriginal) - Number(a.isOriginal));
 
       const originalBatchOption = availableBatches.find((b) => b.isOriginal) ?? null;
