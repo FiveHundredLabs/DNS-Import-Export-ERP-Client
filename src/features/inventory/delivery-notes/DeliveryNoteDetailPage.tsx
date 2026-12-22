@@ -149,8 +149,7 @@ export function DeliveryNoteDetailPage() {
   const isSelfSubmittedRejection = Boolean(
     note?.rejectionSubmittedBy && rawUser?.id && note.rejectionSubmittedBy === rawUser.id,
   );
-  const canReserveReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
-  const canCloseReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
+  const canManageReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
 
   const resolveBatchNumber = useCallback(
     (row: DeliveryNoteUnitApi): string | null => {
@@ -707,9 +706,9 @@ export function DeliveryNoteDetailPage() {
               reserved: reservedReplacementCount,
               awaiting: pendingReplacementCount,
             }}
-            canReserve={canReserveReplacements}
-            canDefer={canReserveReplacements}
-            canClose={canCloseReplacements}
+            canReserve={canManageReplacements}
+            canDefer={canManageReplacements}
+            canClose={canManageReplacements}
             isLoading={pendingReplacementsQuery.isPending}
           />
         )}
