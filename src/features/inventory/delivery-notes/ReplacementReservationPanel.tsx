@@ -250,6 +250,7 @@ function BatchGroupCard({
   const queryClient = useQueryClient();
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [reserveQuantity, setReserveQuantity] = useState(group.pendingQuantity);
+  const [showAlternateBatches, setShowAlternateBatches] = useState(false);
   const [showOtherActions, setShowOtherActions] = useState(false);
   const [remarks, setRemarks] = useState('');
 
@@ -289,18 +290,9 @@ function BatchGroupCard({
     [availableBatches],
   );
 
-  // Determine which batches are selectable based on business rules:
-  // - REUSABLE: same batch only
-  // - DAMAGED: original batch FIRST if available; alternate batches only when original batch is exhausted
+  // Users can reserve replacement stock from either the original batch or any other eligible active batch of the same product
   const isReusable = group.returnCondition === 'REUSABLE';
-  const mustUseOriginalFirst = Boolean(originalBatchOption && originalBatchOption.usableQuantity > 0);
-  const selectableBatches = isReusable
-    ? originalBatchOption
-      ? [originalBatchOption]
-      : []
-    : mustUseOriginalFirst
-      ? [originalBatchOption!]
-      : alternateBatches;
+  const selectableBatches = availableBatches;
 
   useEffect(() => {
     if (selectableBatches.length === 0) {
@@ -310,8 +302,8 @@ function BatchGroupCard({
     if (selectedBatchId && selectableBatches.some((b) => b.id === selectedBatchId)) {
       return;
     }
-    setSelectedBatchId(selectableBatches[0].id);
-  }, [selectableBatches, selectedBatchId]);
+    setSelectedBatchId((originalBatchOption ?? selectableBatches[0]).id);
+  }, [selectableBatches, originalBatchOption, selectedBatchId]);
 
   const chosenBatch = useMemo(
     () => selectableBatches.find((b) => b.id === selectedBatchId) ?? null,
@@ -465,17 +457,181 @@ function BatchGroupCard({
             Retry
           </Button>
         </div>
-      ) : isReusable ? (
-        // Case A: Reusable Return — ask whether to reserve from the same batch
-        originalBatchOption ? (
-          <div className="space-y-3 rounded-lg border border-sky-200 bg-sky-50/50 p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs text-sky-950">
-                <p className="font-semibold">
-                  Reserve replacement stock from the same batch ({originalBatchOption.batchNumber})?
+      ) : availableBatches.length === 0 ? (
+        <div className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50/70 px-3.5 py-2.5 text-xs text-rose-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+          <div>
+            <p className="font-semibold">
+              No replacement units are currently available for {batchData?.product.name ?? group.productName}.
+            </p>
+            <p className="text-rose-700 mt-0.5">
+              These {group.pendingQuantity} unit(s) remain in Pending Reservation until stock is replenished or the order is closed.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {/* Original Batch — Highlighted First When Available */}
+          {originalBatchOption && (
+            <button
+              type="button"
+              onClick={() => setSelectedBatchId(originalBatchOption.id)}
+              className={cn(
+                'flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-all cursor-pointer',
+                selectedBatchId === originalBatchOption.id
+                  ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-600/15'
+                  : 'border-emerald-200 bg-emerald-50/30 hover:border-emerald-300',
+              )}
+            >
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={cn(
+                    'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
+                    selectedBatchId === originalBatchOption.id
+                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                      : 'border-slate-300 bg-white',
+                  )}
+                >
+                  {selectedBatchId === originalBatchOption.id && <Check className="h-3 w-3" />}
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-sm font-semibold text-slate-900">
+                      {originalBatchOption.batchNumber}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                      <Sparkles className="h-2.5 w-2.5" />
+                      Original batch
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {formatCurrency(originalBatchOption.sellingPrice)} per unit
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full bg-white px-2.5 py-1 font-mono text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                {originalBatchOption.usableQuantity} available
+              </span>
+            </button>
+          )}
+
+          {/* Other Eligible Batches of the Same Product:
+              - Shown in a quiet collapsible toggle when original batch has stock
+              - Shown directly when original batch has 0 stock */}
+          {alternateBatches.length > 0 &&
+            (originalBatchOption ? (
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/50">
+                <button
+                  type="button"
+                  onClick={() => setShowAlternateBatches((prev) => !prev)}
+                  className="flex w-full items-center justify-between px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  <span>Other eligible batches ({alternateBatches.length})</span>
+                  {showAlternateBatches ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+                {showAlternateBatches && (
+                  <div className="space-y-1.5 border-t border-slate-200/70 p-2.5">
+                    {alternateBatches.map((batch) => (
+                      <button
+                        key={batch.id}
+                        type="button"
+                        onClick={() => setSelectedBatchId(batch.id)}
+                        className={cn(
+                          'flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-all cursor-pointer',
+                          selectedBatchId === batch.id
+                            ? 'border-indigo-600 bg-indigo-50/50 ring-1 ring-indigo-600/20'
+                            : 'border-slate-200 bg-white hover:bg-slate-50',
+                        )}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={cn(
+                              'flex h-4 w-4 items-center justify-center rounded-full border',
+                              selectedBatchId === batch.id
+                                ? 'border-indigo-600 bg-indigo-600 text-white'
+                                : 'border-slate-300 bg-white',
+                            )}
+                          >
+                            {selectedBatchId === batch.id && <Check className="h-2.5 w-2.5" />}
+                          </span>
+                          <span className="font-mono font-semibold text-slate-900">
+                            {batch.batchNumber}
+                          </span>
+                          <span className="text-slate-500">
+                            {formatCurrency(batch.sellingPrice)}
+                          </span>
+                        </div>
+                        <span className="font-mono font-semibold text-slate-700">
+                          {batch.usableQuantity} available
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {group.originalBatchNumber && (
+                  <p className="text-xs text-slate-500">
+                    Original batch <span className="font-mono font-semibold text-slate-700">{group.originalBatchNumber}</span> has no available units. Select another eligible batch:
+                  </p>
+                )}
+                {alternateBatches.map((batch) => (
+                  <button
+                    key={batch.id}
+                    type="button"
+                    onClick={() => setSelectedBatchId(batch.id)}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-all cursor-pointer',
+                      selectedBatchId === batch.id
+                        ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-600/15'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60',
+                    )}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={cn(
+                          'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
+                          selectedBatchId === batch.id
+                            ? 'border-indigo-600 bg-indigo-600 text-white'
+                            : 'border-slate-300 bg-white',
+                        )}
+                      >
+                        {selectedBatchId === batch.id && <Check className="h-3 w-3" />}
+                      </span>
+                      <div>
+                        <span className="font-mono text-sm font-semibold text-slate-900">
+                          {batch.batchNumber}
+                        </span>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {formatCurrency(batch.sellingPrice)} per unit
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 font-mono text-xs font-semibold text-slate-700">
+                      {batch.usableQuantity} available
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ))}
+
+          {/* Quantity & Confirmation Bar */}
+          {chosenBatch && maxReservable > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 px-4 py-3">
+              <div className="text-xs">
+                <p className="font-semibold text-slate-900">
+                  Reserve {reserveQuantity} of {group.pendingQuantity} pending unit
+                  {group.pendingQuantity === 1 ? '' : 's'}
                 </p>
-                <p className="text-sky-800 mt-0.5">
-                  {originalBatchOption.usableQuantity} available · {formatCurrency(originalBatchOption.sellingPrice)}/unit
+                <p className="mt-0.5 text-slate-600">
+                  {group.pendingQuantity - reserveQuantity > 0
+                    ? `${group.pendingQuantity - reserveQuantity} unit${group.pendingQuantity - reserveQuantity === 1 ? '' : 's'} will remain pending.`
+                    : 'All pending replacement units will be reserved.'}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -487,148 +643,22 @@ function BatchGroupCard({
                 <ConfirmButton
                   size="sm"
                   disabled={mutation.isPending || reserveQuantity < 1}
-                  confirmTitle="Confirm Same-Batch Replacement Reservation?"
-                  confirmMessage={`Reserve ${reserveQuantity} replacement unit(s) of ${group.productName} from batch ${originalBatchOption.batchNumber}?`}
+                  confirmTitle="Confirm Replacement Reservation?"
+                  confirmMessage={`Reserve ${reserveQuantity} replacement unit(s) of ${group.productName} from batch ${chosenBatch.batchNumber}?`}
                   confirmText="Yes, Reserve Stock"
                   onConfirm={handleReserve}
-                  className="bg-sky-700 hover:bg-sky-800 text-white"
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white"
                 >
                   {mutation.isPending ? (
                     <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Check className="mr-1.5 h-3.5 w-3.5" />
                   )}
-                  Reserve {reserveQuantity} from Same Batch
+                  Reserve {reserveQuantity} from {chosenBatch.batchNumber}
                 </ConfirmButton>
               </div>
             </div>
-          </div>
-        ) : (
-          <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
-            Original batch <strong>{group.originalBatchNumber ?? 'N/A'}</strong> currently has 0 available units. This reusable replacement stays in Pending Reservation.
-          </div>
-        )
-      ) : mustUseOriginalFirst ? (
-        // Case B: Damaged Return — Original Batch has available stock (must reserve first)
-        <div className="space-y-2.5 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-emerald-950">
-              <div className="flex items-center gap-1.5 font-semibold">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-700" />
-                <span>Original Batch Priority: {originalBatchOption!.batchNumber}</span>
-              </div>
-              <p className="mt-0.5 text-emerald-800">
-                {originalBatchOption!.usableQuantity} available · {formatCurrency(originalBatchOption!.sellingPrice)}/unit
-                {originalBatchOption!.usableQuantity < group.pendingQuantity && (
-                  <span className="ml-1 font-medium">
-                    (Reserve these {originalBatchOption!.usableQuantity} unit(s) first; remaining{' '}
-                    {group.pendingQuantity - originalBatchOption!.usableQuantity} can then use another batch.)
-                  </span>
-                )}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <QuantityStepper
-                value={reserveQuantity}
-                max={maxReservable}
-                onChange={setReserveQuantity}
-              />
-              <ConfirmButton
-                size="sm"
-                disabled={mutation.isPending || reserveQuantity < 1}
-                confirmTitle="Confirm Original-Batch Replacement Reservation?"
-                confirmMessage={`Reserve ${reserveQuantity} replacement unit(s) of ${group.productName} from original batch ${originalBatchOption!.batchNumber}?`}
-                confirmText="Yes, Reserve Stock"
-                onConfirm={handleReserve}
-                className="bg-emerald-700 hover:bg-emerald-800 text-white"
-              >
-                {mutation.isPending ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Check className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                Reserve {reserveQuantity} from Original Batch
-              </ConfirmButton>
-            </div>
-          </div>
-        </div>
-      ) : alternateBatches.length > 0 ? (
-        // Case C: Damaged Return — Original Batch has 0 stock, offer other eligible batches
-        <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/40 p-3.5">
-          <div className="text-xs text-amber-950">
-            <p className="font-semibold">
-              Original batch {group.originalBatchNumber ?? ''} has 0 available units.
-            </p>
-            <p className="text-amber-800 mt-0.5">
-              Select another eligible batch to reserve all or part of the {group.pendingQuantity} pending unit(s):
-            </p>
-          </div>
-
-          <div className="grid gap-2 sm:grid-cols-2">
-            {alternateBatches.map((batch) => {
-              const active = selectedBatchId === batch.id;
-              return (
-                <button
-                  key={batch.id}
-                  type="button"
-                  onClick={() => setSelectedBatchId(batch.id)}
-                  className={cn(
-                    'flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-colors cursor-pointer',
-                    active
-                      ? 'border-indigo-500 bg-indigo-50/80 ring-1 ring-indigo-500/30'
-                      : 'border-slate-200 bg-white hover:border-slate-300',
-                  )}
-                >
-                  <div>
-                    <div className="font-mono font-semibold text-slate-900">{batch.batchNumber}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {formatCurrency(batch.sellingPrice)}/unit
-                    </div>
-                  </div>
-                  <Badge className="bg-slate-100 text-slate-800 border-slate-200 font-mono text-[11px]">
-                    {batch.usableQuantity} avail
-                  </Badge>
-                </button>
-              );
-            })}
-          </div>
-
-          {chosenBatch && (
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-              <QuantityStepper
-                value={reserveQuantity}
-                max={maxReservable}
-                onChange={setReserveQuantity}
-              />
-              <ConfirmButton
-                size="sm"
-                disabled={mutation.isPending || reserveQuantity < 1}
-                confirmTitle="Confirm Alternative-Batch Replacement Reservation?"
-                confirmMessage={`Reserve ${reserveQuantity} replacement unit(s) of ${group.productName} from batch ${chosenBatch.batchNumber}?`}
-                confirmText="Yes, Reserve Stock"
-                onConfirm={handleReserve}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white"
-              >
-                {mutation.isPending ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Check className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                Reserve {reserveQuantity} from {chosenBatch.batchNumber}
-              </ConfirmButton>
-            </div>
           )}
-        </div>
-      ) : (
-        // Case D: No available stock in any batch
-        <div className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50/70 px-3.5 py-2.5 text-xs text-rose-900">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-          <div>
-            <p className="font-semibold">No replacement stock is currently available in any batch.</p>
-            <p className="text-rose-700 mt-0.5">
-              These {group.pendingQuantity} unit(s) remain in Pending Reservation until stock is replenished or the order is closed.
-            </p>
-          </div>
         </div>
       )}
 
