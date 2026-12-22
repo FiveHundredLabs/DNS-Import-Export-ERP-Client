@@ -144,7 +144,7 @@ export function ReplacementReservationPanel({
               <p className="text-xs text-slate-500">
                 {canReserve
                   ? 'Reserve replacement stock batch-wise. Partial reservations are allowed; unreserved quantities remain pending.'
-                  : 'Read-only replacement reservation status. Authorized Sales Manager or Management users manage batch reservations.'}
+                  : 'Read-only replacement reservation status. Authorized Sales Manager, Manager, or Director users manage batch reservations.'}
               </p>
             </div>
           </div>
@@ -451,7 +451,7 @@ function BatchGroupCard({
 
       {!canReserve ? (
         <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
-          {group.pendingQuantity} replacement unit{group.pendingQuantity === 1 ? '' : 's'} awaiting batch reservation by Sales Manager / Management.
+          {group.pendingQuantity} replacement unit{group.pendingQuantity === 1 ? '' : 's'} awaiting batch reservation by Sales Manager, Manager, or Director.
         </div>
       ) : batchQuery.isPending ? (
         <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-500">

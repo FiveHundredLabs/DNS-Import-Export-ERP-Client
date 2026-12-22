@@ -784,4 +784,102 @@ describe('Delivery Note 5-Step Workflow & Replacement Reservation', () => {
       expect(screen.getByRole('button', { name: /Reject Request/i })).toBeTruthy();
     },
   );
+
+  it.each(['SALES_MANAGER', 'MANAGER', 'DIRECTOR'] as const)(
+    'shows the shared batch reservation, partial reservation, and deferral controls to %s',
+    async (role) => {
+      mockUseAuth.mockReturnValue({ rawUser: { id: `${role.toLowerCase()}-1`, role } });
+      mockUseDeliveryNote.mockReturnValue({
+        data: {
+          id: 'dn-replacement',
+          deliveryNoteNumber: 'DN-20261222-00001',
+          orderId: 'order-replacement',
+          status: 'DELIVERED',
+          deliveryPerson: 'Ruwan Silva',
+          deliveryAddress: 'Colombo',
+          createdAt: '2026-12-22T08:00:00Z',
+          order: {
+            id: 'order-replacement',
+            orderNumber: 'ORD-001',
+            status: 'DELIVERED',
+            items: [
+              {
+                id: 'line-replacement',
+                productId: 'product-replacement',
+                stockBatchId: 'batch-original',
+                batchNumberSnapshot: 'BAT-ORIGINAL',
+                product: { id: 'product-replacement', name: 'Replacement Product', sku: 'DNS-RP-001' },
+              },
+            ],
+          },
+        },
+        isPending: false,
+        isError: false,
+        refetch: vi.fn(),
+      });
+
+      const pendingUnits = ['unit-replacement-1', 'unit-replacement-2', 'unit-replacement-3'].map(
+        (unitId, index) => ({
+          id: `delivery-${unitId}`,
+          unitId,
+          status: 'REJECTED',
+          orderProductId: 'line-replacement',
+          returnCondition: 'DAMAGED',
+          replacementStatus: 'AWAITING_RESERVATION',
+          rejectionReason: 'Damaged in transit',
+          unit: {
+            id: unitId,
+            barcode: `DNS-U-00${index + 1}`,
+            status: 'DAMAGED',
+            stockBatchId: 'batch-original',
+            stockBatch: { id: 'batch-original', batchNumber: 'BAT-ORIGINAL' },
+            product: { id: 'product-replacement', name: 'Replacement Product', sku: 'DNS-RP-001' },
+          },
+        }),
+      );
+      mockUseDeliveryNoteUnits.mockImplementation((id?: string) => ({
+        data: id
+          ? {
+              data: pendingUnits,
+              meta: { total: 3, page: 1, limit: 100, totalPages: 1 },
+              summary: { REJECTED: 3 },
+              unitSummary: [],
+              replacementSummary: { AWAITING_RESERVATION: 3 },
+            }
+          : undefined,
+        isPending: false,
+      }));
+      mockGetOrderableBatches.mockResolvedValue({
+        product: {
+          id: 'product-replacement',
+          sku: 'DNS-RP-001',
+          name: 'Replacement Product',
+          minimumSellingPrice: 500,
+          totalAvailableQuantity: 3,
+        },
+        batches: [
+          { id: 'batch-alternative-1', batchNumber: 'BAT-ALTERNATIVE-1', availableQuantity: 1, sellingPrice: 900 },
+          { id: 'batch-alternative-2', batchNumber: 'BAT-ALTERNATIVE-2', availableQuantity: 2, sellingPrice: 950 },
+        ],
+      });
+
+      renderWithQuery(
+        <Routes>
+          <Route path="/inventory/delivery-notes/:id" element={<DeliveryNoteDetailPage />} />
+        </Routes>,
+        '/inventory/delivery-notes/dn-replacement',
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /BAT-ALTERNATIVE-1/i })).toBeTruthy();
+      });
+      expect(screen.getByText(/reserve all or part of the 3 pending unit/i)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /BAT-ALTERNATIVE-2/i }));
+      expect(screen.getByRole('button', { name: /Reserve 2 from BAT-ALTERNATIVE-2/i })).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: /Defer or close pending replacement/i }));
+      expect(screen.getByRole('button', { name: /Defer \(Keep Pending\)/i })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /Close Unfulfilled/i })).toBeTruthy();
+    },
+  );
 });
