@@ -873,7 +873,7 @@ describe('Delivery Note 5-Step Workflow & Replacement Reservation', () => {
       await waitFor(() => {
         expect(screen.getByRole('button', { name: /BAT-ALTERNATIVE-1/i })).toBeTruthy();
       });
-      expect(screen.getByText(/reserve all or part of the 3 pending unit/i)).toBeTruthy();
+      expect(screen.getByText(/Select another eligible batch:/i)).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: /BAT-ALTERNATIVE-2/i }));
       expect(screen.getByRole('button', { name: /Reserve 2 from BAT-ALTERNATIVE-2/i })).toBeTruthy();
 
@@ -882,4 +882,127 @@ describe('Delivery Note 5-Step Workflow & Replacement Reservation', () => {
       expect(screen.getByRole('button', { name: /Close Unfulfilled/i })).toBeTruthy();
     },
   );
+
+  it('allows Sales Manager to reserve replacement stock from either the original batch or another eligible batch', async () => {
+    mockUseAuth.mockReturnValue({ rawUser: { id: 'slm-1', role: 'SALES_MANAGER' } });
+    mockUseDeliveryNote.mockReturnValue({
+      data: {
+        id: 'dn-rep-1',
+        deliveryNoteNumber: 'DN-20261222-00004',
+        orderId: 'order-rep-1',
+        status: 'PARTIALLY_REJECTED',
+        deliveryPerson: 'Ruwan Silva',
+        deliveryAddress: 'Colombo',
+        createdAt: '2026-12-22T08:00:00Z',
+        order: {
+          id: 'order-rep-1',
+          orderNumber: 'ORD-004',
+          status: 'DISPATCHED',
+          items: [
+            {
+              id: 'line-1',
+              productId: 'prod-1',
+              stockBatchId: 'batch-orig',
+              batchNumberSnapshot: 'BAT-ORIG-01',
+              product: { id: 'prod-1', name: 'Power Grill', sku: 'DNS-PG-001' },
+            },
+          ],
+        },
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    mockUseDeliveryNoteUnits.mockReturnValue({
+      data: {
+        data: [
+          {
+            id: 'dnu-1',
+            unitId: 'u-1',
+            orderProductId: 'line-1',
+            status: 'REJECTED',
+            returnCondition: 'DAMAGED',
+            replacementStatus: 'AWAITING_RESERVATION',
+            unit: {
+              id: 'u-1',
+              barcode: 'BC-1',
+              status: 'DAMAGED',
+              stockBatchId: 'batch-orig',
+              product: { id: 'prod-1', name: 'Power Grill', sku: 'DNS-PG-001' },
+            },
+          },
+          {
+            id: 'dnu-2',
+            unitId: 'u-2',
+            orderProductId: 'line-1',
+            status: 'REJECTED',
+            returnCondition: 'DAMAGED',
+            replacementStatus: 'AWAITING_RESERVATION',
+            unit: {
+              id: 'u-2',
+              barcode: 'BC-2',
+              status: 'DAMAGED',
+              stockBatchId: 'batch-orig',
+              product: { id: 'prod-1', name: 'Power Grill', sku: 'DNS-PG-001' },
+            },
+          },
+        ],
+        meta: { total: 2, page: 1, limit: 100, totalPages: 1 },
+        summary: { DISPATCHED: 0, DELIVERED: 0, REJECTED: 2 },
+        unitSummary: [],
+        replacementSummary: { AWAITING_RESERVATION: 2 },
+      },
+      isPending: false,
+    });
+    mockGetOrderableBatches.mockResolvedValue({
+      product: {
+        id: 'prod-1',
+        sku: 'DNS-PG-001',
+        name: 'Power Grill',
+        minimumSellingPrice: 500,
+        totalAvailableQuantity: 10,
+      },
+      batches: [
+        { id: 'batch-orig', batchNumber: 'BAT-ORIG-01', availableQuantity: 4, sellingPrice: 1000 },
+        { id: 'batch-alt', batchNumber: 'BAT-ALT-02', availableQuantity: 6, sellingPrice: 1050 },
+      ],
+    });
+    mockReserveReplacements.mockResolvedValue({
+      deliveryNoteId: 'dn-rep-1',
+      orderId: 'order-rep-1',
+      batchId: 'batch-alt',
+      batchNumber: 'BAT-ALT-02',
+      quantity: 2,
+      remainingPending: 0,
+    });
+
+    renderWithQuery(
+      <Routes>
+        <Route path="/inventory/delivery-notes/:id" element={<DeliveryNoteDetailPage />} />
+      </Routes>,
+      '/inventory/delivery-notes/dn-rep-1',
+    );
+
+    // Original batch is highlighted first, AND "Other eligible batches (1)" toggle is available
+    expect(await screen.findByText('Original batch')).toBeTruthy();
+    expect(screen.getAllByText('BAT-ORIG-01').length).toBeGreaterThan(0);
+    const otherToggle = screen.getByRole('button', { name: /Other eligible batches \(1\)/i });
+    fireEvent.click(otherToggle);
+
+    // Select alternate batch and confirm reservation
+    fireEvent.click(await screen.findByText('BAT-ALT-02'));
+    fireEvent.click(screen.getByRole('button', { name: /Reserve 2 from BAT-ALT-02/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Yes, Reserve Stock/i }));
+
+    await waitFor(() => {
+      expect(mockReserveReplacements).toHaveBeenCalledWith('dn-rep-1', {
+        productId: 'prod-1',
+        originalBatchId: 'batch-orig',
+        returnCondition: 'DAMAGED',
+        quantity: 2,
+        batchId: 'batch-alt',
+        remarks: undefined,
+      });
+    });
+  });
 });
