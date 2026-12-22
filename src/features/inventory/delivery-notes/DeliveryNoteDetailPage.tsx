@@ -145,6 +145,7 @@ export function DeliveryNoteDetailPage() {
   const canReview =
     ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '') &&
     note?.status === 'REJECTION_PENDING_APPROVAL';
+  const requiresIndependentReviewer = role === 'SALES_MANAGER';
   const isSelfSubmittedRejection = Boolean(
     note?.rejectionSubmittedBy && rawUser?.id && note.rejectionSubmittedBy === rawUser.id,
   );
@@ -193,11 +194,16 @@ export function DeliveryNoteDetailPage() {
   const handleSubmitOutcome = async (payload: SubmitDeliveryOutcomeRequest) => {
     try {
       const result = await submit.mutateAsync(payload);
-      toast.success(
-        result.status === 'REJECTION_PENDING_APPROVAL'
-          ? 'Outcome submitted for Sales Manager review.'
-          : 'Delivery outcome recorded.',
-      );
+      const hasReturnedUnits =
+        (payload.returnedUnits?.length ?? 0) > 0 ||
+        (payload.outcomeGroups ?? []).some(
+          (group) => (group.reusableQuantity ?? 0) > 0 || (group.damagedQuantity ?? 0) > 0,
+        );
+      toast.success(result.status === 'REJECTION_PENDING_APPROVAL'
+        ? 'Outcome submitted for Sales Manager review.'
+        : hasReturnedUnits && ['MANAGER', 'DIRECTOR'].includes(role ?? '')
+          ? 'Delivery outcome recorded and rejection automatically approved. Replacement batch selection remains available below.'
+          : 'Delivery outcome recorded.');
       setOutcomeModalOpen(false);
     } catch (error) {
       toast.error(extractErrorMessage(error, 'Delivery outcome could not be submitted.'));
@@ -566,11 +572,11 @@ export function DeliveryNoteDetailPage() {
               <CardTitle className="flex items-center gap-2 text-sm font-semibold text-amber-950">
                 <ShieldCheck className="h-4 w-4 text-amber-700" />
                 {canReview
-                  ? 'Step 1: Sales Manager Rejection Approval Decision'
+                  ? 'Delivery Rejection Approval Decision'
                   : 'Rejection Submitted — Awaiting Sales Manager Approval'}
               </CardTitle>
               <Badge className="bg-amber-100 text-amber-900 border-amber-300 text-[11px]">
-                Pending Sales Manager Review
+                Approval Pending
               </Badge>
             </div>
           </CardHeader>
@@ -648,7 +654,7 @@ export function DeliveryNoteDetailPage() {
                     className="text-sm"
                   />
                 </label>
-                {isSelfSubmittedRejection && (
+                {isSelfSubmittedRejection && requiresIndependentReviewer && (
                   <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                     You submitted this rejection outcome. Another authorized reviewer (Sales Manager, Manager, or Director) must approve it.
                   </p>
@@ -669,7 +675,7 @@ export function DeliveryNoteDetailPage() {
                   </ConfirmButton>
                   <ConfirmButton
                     size="sm"
-                    disabled={reviewRemarks.trim().length < 3 || review.isPending || isSelfSubmittedRejection}
+                    disabled={reviewRemarks.trim().length < 3 || review.isPending || (isSelfSubmittedRejection && requiresIndependentReviewer)}
                     confirmTitle="Approve Delivery Rejection?"
                     confirmMessage={`Confirm approval of ${returned} rejected unit(s) on ${note.deliveryNoteNumber}${delivered > 0 ? ` (${delivered} delivered unit(s) will remain delivered)` : ''}? Approved returns will be processed and queued for Step 2 replacement reservation.`}
                     confirmText="Yes, Approve Rejection"
