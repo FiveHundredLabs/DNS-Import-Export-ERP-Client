@@ -232,6 +232,16 @@ export function SupplierManagementPage({
     [],
   );
 
+  useEffect(() => {
+    if (canManage && searchParams.get('action') === 'new') {
+      setSupplierToEdit(null);
+      setFormOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    }
+  }, [canManage, searchParams, setSearchParams]);
+
   useKeyboardShortcuts(
     [
       {
