@@ -748,7 +748,7 @@ describe('Delivery Note 5-Step Workflow & Replacement Reservation', () => {
           deliveryNoteNumber: 'DN-20261218-00002',
           orderId: 'order-exec',
           status: 'REJECTION_PENDING_APPROVAL',
-          rejectionSubmittedBy: 'sk-other',
+          rejectionSubmittedBy: 'exec-1',
           deliveryPerson: 'Ruwan Silva',
           deliveryAddress: 'Colombo',
           createdAt: '2026-12-18T08:00:00Z',
@@ -775,7 +775,12 @@ describe('Delivery Note 5-Step Workflow & Replacement Reservation', () => {
         </Routes>,
         '/inventory/delivery-notes/dn-exec-rej',
       );
-      expect(screen.getByRole('button', { name: /Approve Rejection/i })).toBeTruthy();
+      fireEvent.change(screen.getByPlaceholderText(/Enter approval or decline remarks/i), {
+        target: { value: 'Approved by executive user.' },
+      });
+      const approveButton = screen.getByRole('button', { name: /Approve Rejection/i });
+      expect(approveButton).toBeTruthy();
+      expect((approveButton as HTMLButtonElement).disabled).toBe(false);
       expect(screen.getByRole('button', { name: /Reject Request/i })).toBeTruthy();
     },
   );
