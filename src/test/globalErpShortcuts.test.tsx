@@ -110,6 +110,18 @@ describe('Global ERP Keyboard Shortcuts & RBAC', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  it('allows DIRECTOR to trigger Alt+Shift+G for New GRN Intake', () => {
+    mockRole = 'DIRECTOR';
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <GlobalShortcutHarness />
+      </MemoryRouter>,
+    );
+
+    fireEvent.keyDown(document.body, { key: 'G', altKey: true, shiftKey: true });
+    expect(mockNavigate).toHaveBeenCalledWith('/inventory/grn/new');
+  });
+
   it('supports G then <Key> navigation chords outside inputs and ignores them inside inputs', () => {
     mockRole = 'STOCK_MANAGER';
     render(
