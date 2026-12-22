@@ -24,10 +24,22 @@ describe('GRN Serial Uniqueness & Barcode Printing Architecture', () => {
   });
 
   it('detects already registered serial numbers via serialNumberService.isSerialRegistered', () => {
-    // Known initial serial in mock data
-    expect(serialNumberService.isSerialRegistered('SN-RHD-2025-001')).toBe(true);
-    expect(serialNumberService.isSerialRegistered('sn-rhd-2025-001')).toBe(true); // Case-insensitive
-    expect(serialNumberService.isSerialRegistered('NON_EXISTENT_SERIAL_99999')).toBe(false);
+    // Production starts with an empty serial registry. Scope this record to this test.
+    const registry = serialNumberService['records'];
+    const before = registry.length;
+    registry.push({
+      id: 'serial-1', serialNumber: 'SN-RHD-2025-001', productId: 'prod-001',
+      productName: 'Test item', sku: 'SKU-1', barcode: 'BAR-1',
+      locationId: 'main', locationName: 'Main warehouse', status: 'IN_STOCK',
+      receivedDate: '2025-01-01T00:00:00Z', receivedBy: 'Stock Manager',
+    });
+    try {
+      expect(serialNumberService.isSerialRegistered('SN-RHD-2025-001')).toBe(true);
+      expect(serialNumberService.isSerialRegistered('sn-rhd-2025-001')).toBe(true); // Case-insensitive
+      expect(serialNumberService.isSerialRegistered('NON_EXISTENT_SERIAL_99999')).toBe(false);
+    } finally {
+      registry.splice(before);
+    }
   });
 
   it('UnitBarcodeModal supports bulk, product-wise, and individual unit printing and displays serial below barcode', () => {
