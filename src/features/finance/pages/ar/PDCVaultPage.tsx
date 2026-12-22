@@ -1,3 +1,4 @@
+import { UpcomingPdc } from '../../components/UpcomingPdc';
 import { useAuth } from '../../../../hooks/useAuth';
 import { extractErrorMessage } from '../../../../api/client';
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
@@ -218,6 +219,8 @@ export function PDCVaultPage() {
           <FinanceLink fromLabel="PDC Vault" to="/finance/receipts/new?method=cheque"><Plus className="mr-1.5 h-4 w-4" />Record cheque collection</FinanceLink>
         }
       />
+
+      {filterTab === 'IN_HAND' && !search && page === 1 && pdcResponse && <UpcomingPdc />}
 
       {/* Uniform Segmented Desk Switcher & Action Row */}
       <div className="min-w-0">

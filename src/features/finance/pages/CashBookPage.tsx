@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { useSafeQueryClient } from '../../../api/finance/vouchers/vouchers.hooks';
 import { isBankAccount, isCashAccount } from '../cashBankAccounts';
 import { Download } from 'lucide-react';
 import { toast } from 'sonner';
@@ -182,7 +184,15 @@ function VoucherDownload({ id, number }: { id: string; number: string }) {
   );
 }
 
-export function VoucherForm({ type, registry }: { type: FinanceVoucherType; registry?: string }) {
+export function VoucherForm({ type, registry, freight = false }: { type: FinanceVoucherType; registry?: string; freight?: boolean }) {
+  const [grnId, setGrnId] = useState('');
+  const balances = useQuery({
+    queryKey: ['finance', 'vouchers', 'freight'],
+    queryFn: ({ signal }) => vouchersApi.freight(signal),
+    enabled: freight,
+    staleTime: 0,
+  }, useSafeQueryClient());
+  const selected = balances.data?.find((row) => row.id === grnId);
   const accounts = useAccounts({ isActive: true, limit: 100 });
   const [party, setParty] = useState('');
   const [method, setMethod] = useState<VoucherPaymentMethod>('CASH');
@@ -215,7 +225,11 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
       invalid.focus();
       return;
     }
-    if (!liquidAccounts.some((account) => account.id === liquidId) || !offsetAccounts.some((account) => account.id === offsetId)) {
+    if (freight && (!selected || !party.trim() || Number(amount) > Number(selected.outstanding))) {
+      setFormError('Choose a GRN, enter the carrier and check the outstanding amount.');
+      return;
+    }
+    if (!liquidAccounts.some((account) => account.id === liquidId) || (!freight && !offsetAccounts.some((account) => account.id === offsetId))) {
       setFormError('Choose two different ledger accounts.');
       return;
     }
@@ -228,7 +242,8 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
         transactionDate: value('date'),
         amount: Number(value('amount')),
         liquidAccountId: liquidId,
-        offsetAccountId: offsetId,
+        offsetAccountId: selected?.accountId ?? offsetId,
+        freightGrnId: selected?.id,
         narration: value('narration'),
         paymentMethod: method,
         partyName: party.trim() || undefined,
@@ -261,7 +276,7 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
 
   const receipt = type === 'RECEIPT';
   const liquid = accounts.data?.find((account) => account.id === liquidId);
-  const offset = offsetAccounts.find((account) => account.id === offsetId);
+  const offset = freight ? { code: '2120', name: 'Accrued Freight Clearing' } : offsetAccounts.find((account) => account.id === offsetId);
   const journalLines = [
     { side: 'Debit', account: receipt ? liquid : offset },
     { side: 'Credit', account: receipt ? offset : liquid },
@@ -270,12 +285,31 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
   return (
     <form noValidate onSubmit={(event) => void save(event)} className="finance-entry-layout">
       <div className="space-y-4 min-w-0">
+        {freight && (
+          <section className="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-sky-950">Outstanding freight</h2>
+              {selected && <strong className="tabular-nums text-sky-900">{formatCurrency(Number(selected.outstanding))} due</strong>}
+            </div>
+            {balances.isPending ? <p role="status">Loading GRNs…</p> : balances.isError ?
+              <button type="button" className="text-sm text-red-800 underline" onClick={() => void balances.refetch()}>Unable to load freight. Retry</button> :
+              !balances.data?.length ? <p className="text-sm">No posted GRNs have unpaid freight.</p> :
+              <Select aria-label="Goods received note" placeholder="Choose a GRN" value={selected?.id ?? ''} onValueChange={(id) => {
+                setGrnId(id);
+                setAmount(String(balances.data?.find((row) => row.id === id)?.outstanding ?? ''));
+                setFormError('');
+              }}>
+                {balances.data.map((row) => <option key={row.id} value={row.id}>{row.grnNumber} · {row.supplierName} · {formatCurrency(Number(row.outstanding))}</option>)}
+              </Select>}
+            <p className="text-xs text-sky-900">Pay in full or enter a partial amount. This clears freight separately from the supplier bill.</p>
+          </section>
+        )}
         <section className="finance-entry-panel space-y-4" aria-labelledby="voucher-details">
           <h2 id="voucher-details" className="font-semibold text-slate-900">{receipt ? 'Receipt details' : 'Expense details'}</h2>
           <div className="finance-entry-fields">
             <label className="grid gap-1.5 text-sm font-medium">Amount (LKR)
               <Input className="border-input font-semibold tabular-nums" name="amount" type="number"
-                min="0.0001" step="0.0001" inputMode="decimal" placeholder="0.00" value={amount}
+                min="0.0001" max={selected?.outstanding} step="0.0001" inputMode="decimal" placeholder="0.00" value={amount}
                 onChange={(event) => setAmount(event.target.value)} required />
             </label>
             <label className="grid gap-1.5 text-sm font-medium">Date
@@ -291,9 +325,10 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
             </div>
           )}
           <div className="finance-entry-fields">
-            <VoucherPartyPicker label={receipt ? 'Received from' : 'Paid to'} onChange={setParty} />
-            <label className="grid gap-1 text-sm">Reference<Input name="reference" maxLength={100} /></label>
-            <label className="col-span-full grid gap-1 text-sm">Description<Input name="narration" maxLength={500} required /></label>
+            <VoucherPartyPicker label={receipt ? 'Received from' : freight ? 'Carrier / payee' : 'Paid to'} onChange={setParty} />
+            {freight ? <label className="grid gap-1 text-sm">GRN reference<Input readOnly value={selected?.grnNumber ?? ''} /></label> :
+              <label className="grid gap-1 text-sm">Reference<Input name="reference" maxLength={100} /></label>}
+            <label className="col-span-full grid gap-1 text-sm">Description<Input name="narration" defaultValue={freight ? 'Freight charges' : ''} maxLength={freight ? 255 : 500} required /></label>
           </div>
         </section>
 
@@ -310,11 +345,12 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
                 {liquidAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}
               </Select>
             </label>
+            {freight ? <label className="grid gap-1 text-sm">Clearing account<Input readOnly value="2120 · Accrued Freight Clearing" /></label> :
             <label className="grid gap-1 text-sm">Offset account
               <Select aria-label="Offset account" value={offsetId} placeholder="Choose offset account" disabled={accounts.isPending} onValueChange={setOffsetId}>
                 {offsetAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}
               </Select>
-            </label>
+            </label>}
           </div>
         </section>
       </div>
@@ -335,8 +371,8 @@ export function VoucherForm({ type, registry }: { type: FinanceVoucherType; regi
         {formError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{formError}</p>}
         {create.isError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{extractErrorMessage(create.error) || 'Could not post the voucher.'}</p>}
         <Button variant="success" className="min-h-10 w-full" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter"
-          disabled={accounts.isPending || accounts.isError || create.isPending}>
-          {create.isPending ? 'Posting…' : receipt ? 'Post receipt voucher' : 'Post payment voucher'}
+          disabled={(freight && (!selected || balances.isError || !party.trim() || !liquidId || !(money > 0) || money > Number(selected.outstanding))) || accounts.isPending || accounts.isError || create.isPending}>
+          {create.isPending ? 'Posting…' : receipt ? 'Post receipt voucher' : freight ? 'Post freight payment' : 'Post payment voucher'}
         </Button>
         <p className="text-xs text-muted-foreground">Submit with <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></p>
       </div>

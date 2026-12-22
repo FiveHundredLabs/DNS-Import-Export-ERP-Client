@@ -198,7 +198,7 @@ export function CustomerReceivablesWorkspace({
     setReason('');
   };
   const receipt = receipts.data?.find((item) => item.id === voucherId);
-  const availableAmount = writeOff ? invoice?.availableAdjustmentAmount : invoice?.balanceAmount;
+  const availableAmount = writeOff ? invoice?.availableAdjustmentAmount : invoice?.availableAdjustmentAmount ?? invoice?.balanceAmount;
   const hasWriteOffLimit = availableAmount != null && availableAmount !== '' && Number.isFinite(Number(availableAmount));
   const pendingCollectionAmount = invoice && hasWriteOffLimit
     ? Math.max(0, Number(invoice.balanceAmount) - Number(availableAmount))
@@ -457,10 +457,15 @@ export function CustomerReceivablesWorkspace({
               />
             </label>
           </div>
+          {invoice && pendingCollectionAmount > 0 && (
+            <p role="status" className="text-sm text-amber-900">
+              Pending collections {formatCurrency(pendingCollectionAmount)} · Available {formatCurrency(Number(availableAmount))}
+            </p>
+          )}
           {!datedAdjustment && receipt && invoice && (
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span>Invoice due {currency(invoice.balanceAmount)} · Receipt available {currency(receipt.unallocatedAmount)}</span>
-              <Button type="button" variant="outline" onClick={() => setAmount(String(Math.min(Number(invoice.balanceAmount), Number(receipt.unallocatedAmount))))}>
+              <Button type="button" variant="outline" onClick={() => setAmount(String(Math.min(Number(availableAmount), Number(receipt.unallocatedAmount))))}>
                 Use maximum available
               </Button>
               {amount && !validAmount && <p role="alert" className="text-destructive">Enter a positive amount within both balances.</p>}
