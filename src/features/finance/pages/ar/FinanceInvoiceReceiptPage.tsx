@@ -1,3 +1,5 @@
+import { pdcApi } from '../../../../api/finance/pdc/pdc.api';
+import { useDebounce } from '../../../../hooks/useDebounce';
 import { CalendarDays, FileText, Info, Wallet } from 'lucide-react';
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { PaymentMethodChoices } from '../../components/PaymentMethodChoices';
@@ -73,6 +75,7 @@ export function InvoiceReceiptForm({ initialCustomerId = '', initialMethod = 'CA
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (record.isPending || !customerId || !selected.length || invalidAllocation || receipt) return;
+    if (event.currentTarget.querySelector('[data-checking-cheque]')) return;
     const data = new FormData(event.currentTarget);
     const value = (field: string) => String(data.get(field) ?? '').trim();
     try {
@@ -140,7 +143,7 @@ export function InvoiceReceiptForm({ initialCustomerId = '', initialMethod = 'CA
               <><label className="grid gap-1 text-sm">Bank reference<Input name="reference" required /></label><label className="grid gap-1 text-sm">Transfer date<Input name="transferDate" type="date" required /></label></>
             )}
             {method === 'CHEQUE' && (
-              <><label className="grid gap-1 text-sm">Cheque number<Input name="chequeNumber" required /></label><label className="grid gap-1 text-sm">Cheque date<Input name="chequeDate" type="date" required /></label><label className="grid gap-1 text-sm">Drawer bank<Input name="bankName" required /></label></>
+              <ChequeFields customerId={customerId} />
             )}
             <label className="col-span-full grid gap-1.5 text-sm font-medium">Notes <span className="sr-only">(optional)</span><Input name="notes" placeholder="Add a note (optional)" /></label>
           </section>
@@ -242,5 +245,56 @@ export function InvoiceReceiptForm({ initialCustomerId = '', initialMethod = 'CA
         </form>
       )}
     </div>
+  );
+}
+
+function ChequeFields({ customerId }: { customerId: string }) {
+  const [number, setNumber] = useState('');
+  const [date, setDate] = useState('');
+  const [bank, setBank] = useState('');
+  const search = useDebounce(number.trim(), 350);
+  const ready = Boolean(customerId && date && bank.trim() && search && search === number.trim());
+  const matches = useQuery({
+    queryKey: ['receipt-cheque-check', customerId, search, date],
+    enabled: ready,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const items = [];
+      for (let page = 1; ; page++) {
+        const result = await pdcApi.list({ view: 'ALL', customerId, search, page, limit: 50 }, signal);
+        items.push(...result.items.filter(item =>
+          item.customerId === customerId && item.chequeDate.slice(0, 10) === date &&
+          item.chequeNumber.trim().toLowerCase() === search.toLowerCase()
+        ));
+        if (page >= result.meta.totalPages || !result.items.length) return items;
+      }
+    },
+  });
+  const duplicate = ready && matches.data?.some(item =>
+    item.drawerBank?.trim().toLowerCase() === bank.trim().toLowerCase()
+  );
+  return (
+    <>
+      <label className="grid gap-1 text-sm">Cheque number<Input name="chequeNumber" onChange={e => setNumber(e.target.value)} required /></label>
+      <label className="grid gap-1 text-sm">Cheque date<Input name="chequeDate" onChange={e => setDate(e.target.value)} type="date" required /></label>
+      <label className="grid gap-1 text-sm">Drawer bank<Input name="bankName" onChange={e => setBank(e.target.value)} required /></label>
+      {customerId && number.trim() && bank.trim() && date && (!ready || matches.isFetching) && (
+        <p data-checking-cheque role="status" className="col-span-full text-sm">Checking cheque history…</p>
+      )}
+      {duplicate && (
+        <p role="alert" className="col-span-full rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          Possible duplicate cheque. The vault already contains this customer, cheque number, date and bank.
+          Check the earlier receipt and its status before recording another payment.
+          <label className="mt-2 flex items-center gap-2">
+            <input key={JSON.stringify([customerId, number, date, bank, matches.data?.map(item => item.id)])}
+              type="checkbox" required />
+            I checked the matching receipt and confirmed this payment is separate.
+          </label>
+        </p>
+      )}
+      {ready && matches.isError && (
+        <p role="status" className="col-span-full text-sm">Cheque history unavailable. Verify the receipt with Finance.</p>
+      )}
+    </>
   );
 }

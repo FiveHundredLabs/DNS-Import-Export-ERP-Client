@@ -38,7 +38,16 @@ export interface FinanceVoucher {
   updatedAt: string;
 }
 
+export interface FreightBalance {
+  id: string;
+  grnNumber: string;
+  supplierName: string;
+  accountId: string;
+  outstanding: string;
+}
+
 export interface CreateVoucherPayload {
+  freightGrnId?: string;
   type: FinanceVoucherType;
   transactionDate: string;
   amount: number;

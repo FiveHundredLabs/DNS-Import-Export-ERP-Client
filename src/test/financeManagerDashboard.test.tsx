@@ -1,3 +1,4 @@
+import { pdcKeys } from '../api/finance/pdc/pdc.hooks';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -38,6 +39,10 @@ beforeEach(() => {
   auth.role = 'FINANCE_MANAGER';
   client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, refetchOnMount: false } } });
   seedPeriod('30d', '-1500');
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Colombo' }).format(new Date());
+  client.setQueryData(pdcKeys.list({ view: 'IN_HAND', startDate: today, page: 1, limit: 5 }), {
+    items: [{ id: 'pdc1', chequeNumber: 'A/123', chequeDate: today, amount: '750', drawerBank: 'Bank' }],
+  });
   client.setQueryData(reportsKeys.balanceSheet(), {
     asAtDate: '2026-12-12',
     assets: { accounts: [
@@ -89,6 +94,9 @@ describe('Finance Overview', () => {
     'shows signed ledger figures and pending work on the $route',
     ({ workspace }) => {
       renderDashboard(workspace);
+      expect(screen.getByRole('link', { name: /Due today.*A\/123/ })).toHaveAttribute(
+        'href', '/finance/ar/pdc-vault?search=A%2F123',
+      );
 
       expect(screen.getByRole('heading', { name: 'Finance Overview' })).toBeInTheDocument();
       const operating = screen.getByRole('region', { name: 'Operating performance' });

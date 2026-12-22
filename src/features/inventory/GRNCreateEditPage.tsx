@@ -571,7 +571,7 @@ export function GRNCreateEditPage() {
   const totalValue = items.reduce((s, i) => s + i.lineValue, 0);
   const totalReceivedUnits = items.reduce((s, i) => s + toSafeCalculationQuantity(i.receivedQuantity), 0);
   const totalDamagedUnits = items.reduce((s, i) => s + i.damagedQuantity, 0);
-  const totalGoodUnits = Math.max(0, totalReceivedUnits - totalDamagedUnits);
+  const totalGoodUnits = items.reduce((sum, item) => sum + Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity), 0);
 
   const normalizedGrnItemsForBarcodes = useMemo<GRNItem[]>(
     () =>
@@ -2182,7 +2182,7 @@ export function GRNCreateEditPage() {
                   <tbody className="divide-y divide-slate-100">
                     {items.map((item) => {
                       const safeReceived = toSafeCalculationQuantity(item.receivedQuantity);
-                      const goodQty = safeReceived - item.damagedQuantity;
+                      const goodQty = Math.max(0, safeReceived - item.damagedQuantity);
                       const barcodesCount = item.unitRecords?.length || 0;
                       const isAffixed = item.barcodesConfirmed === true;
                       const receivedQtyError = getVisibleQuantityError(
