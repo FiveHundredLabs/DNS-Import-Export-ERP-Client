@@ -33,7 +33,7 @@ export function DeliveryNoteListPage() {
   const [page, setPage] = useState(1);
   const debouncedSearch = useDebounce(search.trim(), 350);
   const query = useDeliveryNotes({ page, limit: 20, search: debouncedSearch || undefined, status: status || undefined });
-  const canCreate = rawUser?.role === 'STOCK_KEEPER' || rawUser?.role === 'STOCK_MANAGER';
+  const canCreate = ['STOCK_KEEPER', 'STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(rawUser?.role ?? '');
   const result = query.data;
 
   return (

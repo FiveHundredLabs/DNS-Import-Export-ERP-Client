@@ -157,10 +157,10 @@ export function SupplierSelector({
 
                   <div className="text-right shrink-0">
                     <div className="font-mono font-medium text-slate-800">
-                      Balance: {formatCurrency(s.outstandingBalance || 0)}
+                      Balance: {formatCurrency(s.balance)}
                     </div>
                     <div className="text-[10.5px] text-slate-500 font-mono mt-0.5">
-                      Terms: {s.paymentTermsDays || 30} Days
+                      Terms: {s.paymentTerms || "—"}
                     </div>
                   </div>
                 </div>

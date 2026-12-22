@@ -6,7 +6,7 @@ import { apiGet, apiPost } from '../api/client';
 import { BankReconciliationPage } from '../features/finance/pages/reconciliation/BankReconciliationPage';
 
 const fixtures = vi.hoisted(() => ({
-  bank: { id: 'bank-id', code: '1010', name: 'Operating Bank', accountClass: 'ASSET', currentBalance: 100 },
+  bank: { id: 'bank-id', code: '1010', name: 'Operating Bank', accountClass: 'ASSET', accountSubType: 'Bank', isActive: true, currentBalance: 100 },
   refresh: vi.fn(),
 }));
 
@@ -31,7 +31,13 @@ const session = {
 function workspace(isCleared: boolean) {
   return {
     session,
-    metrics: { beginningBalance: '0', isBalanced: isCleared },
+    metrics: {
+      beginningBalance: '0', statementEndingBalance: '100', glBookBalance: '100',
+      clearedBalance: isCleared ? '100' : '0', difference: isCleared ? '0' : '100',
+      clearedDeposits: isCleared ? '100' : '0', clearedPayments: '0',
+      unrealizedDepositsCount: isCleared ? 0 : 1, unrealizedDepositsTotal: isCleared ? '0' : '100',
+      unpresentedChequesCount: 0, unpresentedChequesTotal: '0', isBalanced: isCleared,
+    },
     transactions: [{
       journalLineId: 'line-id', entryNumber: 'JV-42', transactionDate: session.statementEndingDate,
       description: 'Bank deposit', debit: '100', credit: '0', isCleared,
@@ -98,6 +104,30 @@ describe('manual bank reconciliation API workflow', () => {
     fireEvent.click(checkbox);
     await waitFor(() => expect(apiPost).toHaveBeenCalled());
     expect(checkbox).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Reconcile Account' })).toBeDisabled();
+  });
+
+  it('shows the signed difference separately from the statement and cash-book balances', async () => {
+    const data = workspace(true);
+    vi.mocked(apiGet).mockImplementation(async (url) => url.endsWith('/history') ? [session] : {
+      ...data,
+      metrics: {
+        ...data.metrics,
+        statementEndingBalance: '100',
+        clearedBalance: '125',
+        difference: '-25',
+        glBookBalance: '150',
+        isBalanced: false,
+      },
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /^Resume / }));
+
+    expect(await screen.findByText('ERP cash-book balance at cut-off')).toBeVisible();
+    expect(await screen.findByText('LKR 150.00')).toBeVisible();
+    expect(screen.getByText('-LKR 25.00')).toBeVisible();
+    expect(screen.getByText('Cleared ERP balance is above the statement')).toBeVisible();
+    expect(screen.getByText('Statement balance adjusted for outstanding items')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Reconcile Account' })).toBeDisabled();
   });
 });

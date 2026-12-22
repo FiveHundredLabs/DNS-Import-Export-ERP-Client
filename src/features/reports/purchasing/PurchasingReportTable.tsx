@@ -78,7 +78,7 @@ export function PurchasingReportTable<Row>({ title, subtitle, endpoint, columns,
           <thead className="bg-slate-50"><tr>{columns.map(c => <th className="p-2" key={c.label} aria-sort={c.sortKey === sortBy ? (sortOrder === 'asc' ? 'ascending' : 'descending') : undefined}>
             {c.sortKey ? <button type="button" className="inline-flex items-center gap-1 font-semibold hover:text-primary" onClick={() => {
               if (sortBy === c.sortKey) setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
-              else { setSortBy(c.sortKey!); setSortOrder('asc'); }
+              else { setSortBy(c.sortKey!); setSortOrder(/date$|^period$/i.test(c.sortKey!) ? 'desc' : 'asc'); }
               setPage(1);
             }}>{c.label}{sortBy === c.sortKey ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}</button> : c.label}
           </th>)}</tr></thead>

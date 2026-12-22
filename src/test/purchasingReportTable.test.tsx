@@ -59,7 +59,17 @@ describe('Purchasing report shared frontend integration', () => {
       expect.stringContaining('sortBy=grnNumber'),
       expect.anything(),
     ));
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Received date' }));
+    await waitFor(() => expect(apiGet).toHaveBeenLastCalledWith(
+      expect.stringContaining('sortBy=date&sortOrder=desc'),
+      expect.anything(),
+    ));
+    fireEvent.click(await screen.findByRole('button', { name: /Received date/ }));
+    await waitFor(() => expect(apiGet).toHaveBeenLastCalledWith(
+      expect.stringContaining('sortBy=date&sortOrder=asc'),
+      expect.anything(),
+    ));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
     await waitFor(() => expect(apiGet).toHaveBeenLastCalledWith(
       expect.stringContaining('page=2'),
       expect.anything(),

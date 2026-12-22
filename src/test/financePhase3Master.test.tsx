@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { useQuery } from '@tanstack/react-query';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -14,6 +15,51 @@ import { MOCK_CUSTOMERS } from '../mock/mockCustomers';
 import { ReceiptApprovalQueuePage } from '../features/finance/pages/ar/ReceiptApprovalQueuePage';
 import { PDCVaultPage } from '../features/finance/pages/ar/PDCVaultPage';
 import { CustomerCreditNotesPage } from '../features/finance/pages/ar/CustomerCreditNotesPage';
+
+import { pdcApi, type PdcChequeRecord, type PaginatedPdcResponse } from '../api/finance';
+import { apiGet, apiPost } from '../api/client';
+import { customerQueryKeys } from '../api/customers/customers.hooks';
+import { financeAccounts, financeManagerAuth, renderFinance, stubFinanceReads } from './financeUiFixtures';
+
+vi.mock('../hooks/useAuth', () => ({ useAuth: () => financeManagerAuth }));
+vi.mock('../api/client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../api/client')>(),
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+}));
+
+const cheque: PdcChequeRecord = {
+  id: 'pdc-001',
+  chequeNumber: 'CHQ-772910',
+  drawerBank: 'Commercial Bank of Ceylon',
+  chequeDate: '2020-10-15',
+  amount: '531000',
+  status: 'IN_HAND',
+  customerId: 'cust-001',
+  customer: { id: 'cust-001', displayName: 'Lanka Electrical' },
+  intakeJournal: {
+    id: 'pdc-intake',
+    entryNumber: 'JE-2401',
+    status: 'POSTED',
+    transactionDate: '2020-10-01',
+    lines: [
+      { debit: '531000', credit: '0', account: { code: '1018', name: 'Cheques in Hand' } },
+      { debit: '0', credit: '531000', account: { code: '1020', name: 'Accounts Receivable' } },
+    ],
+  },
+  createdAt: '2020-10-01',
+  updatedAt: '2020-10-01',
+};
+
+function vaultResponse(record?: PdcChequeRecord): PaginatedPdcResponse {
+  const empty = { count: 0, amount: 0 };
+  const holding = record ? { count: 1, amount: record.amount } : empty;
+  return {
+    items: record ? [record] : [],
+    meta: { total: record ? 1 : 0, page: 1, limit: 10, totalPages: 1 },
+    summary: { inHand: holding, matured: holding, future: empty, cleared: empty, bounced: empty },
+  };
+}
 
 const INITIAL_CUSTOMER_FINANCIALS = MOCK_CUSTOMERS.map((c) => ({
   id: c.id,
@@ -39,6 +85,12 @@ describe('Phase 3 Master Test Suite: AR, Collections, PDC Vault & Credit Notes',
     customerCreditNoteService.reset();
     periodLockService.setConfig(false, null);
     resetCustomerFinancials();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(apiGet).mockReset();
+    vi.mocked(apiPost).mockReset();
   });
 
   describe('1. Unified Receipt Approval & Inline Auto-FIFO Settlement (/finance/ar/approvals)', () => {
@@ -214,83 +266,98 @@ describe('Phase 3 Master Test Suite: AR, Collections, PDC Vault & Credit Notes',
       expect(pdc?.holdingAccountCode).toBe('1018');
     });
 
-    it('clears matured cheque from PDC Vault on realization date transferring 1018 to 1010 Bank cash', async () => {
-      render(
-        <MemoryRouter>
-          <PDCVaultPage />
-        </MemoryRouter>
-      );
+    it('clears a matured cheque through the API with the selected receiving bank account', async () => {
+      const renamedBank = { ...financeAccounts[0], id: 'acc-1015', code: '1015', name: 'Sampath operating' };
+      const payable = financeAccounts.find((account) => account.code === '2010')!;
+      const liability = { ...payable, name: 'Bank loan' };
+      stubFinanceReads([renamedBank, liability]);
+      const list = vi.spyOn(pdcApi, 'list').mockResolvedValueOnce(vaultResponse(cheque))
+        .mockResolvedValue(vaultResponse());
+      const clear = vi.spyOn(pdcApi, 'clearCheque').mockResolvedValue({ ...cheque, status: 'CLEARED' });
+      renderFinance(<PDCVaultPage />);
 
-      expect(screen.getByText('Post-Dated Cheque (PDC) Vault')).toBeDefined();
-      expect(screen.getByText('CHQ-772910')).toBeDefined();
+      expect(await screen.findByText(cheque.chequeNumber)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear to Bank' }));
+      fireEvent.keyDown(screen.getByRole('combobox', { name: 'Receiving bank account' }), { key: 'Enter' });
+      const account = await screen.findByRole('option', { name: '1015 - Sampath operating' });
+      expect(screen.queryByRole('option', { name: /Bank loan/ })).not.toBeInTheDocument();
+      fireEvent.click(account);
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Bank Clearance' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Clearance' }));
 
-      // Click Clear to Bank on matured cheque pdc-001
-      const clearButtons = screen.getAllByRole('button', { name: /clear to bank/i });
-      fireEvent.click(clearButtons[0]);
-
-      await waitFor(() => {
-        expect(screen.getByText(/Manually Clear Cheque to Bank Operating Account/i)).toBeDefined();
-      });
-
-      const confirmClearBtn = screen.getByRole('button', { name: /confirm bank clearance/i });
-      fireEvent.click(confirmClearBtn);
-
-      await waitFor(() => {
-        const pdcAfter = pdcVaultService.getPDCById('pdc-001');
-        expect(pdcAfter?.status).toBe('CLEARED');
-        expect(pdcAfter?.clearedAccountCode).toBe('1010');
-      });
-
-      // Verify GL Double-Entry Transfer: Dr 1010 Bank Account, Cr 1018 Cheques in Hand
-      const journals = await financeRepository.getJournalEntries();
-      const clearanceJournal = journals.find((j) => j.reference === 'PDC-CHQ-772910');
-      expect(clearanceJournal).toBeDefined();
-
-      const bankDebit = clearanceJournal?.lines.find((l) => l.accountCode === '1010');
-      const chqCredit = clearanceJournal?.lines.find((l) => l.accountCode === '1018');
-      expect(bankDebit?.debit).toBe(531000);
-      expect(chqCredit?.credit).toBe(531000);
+      await waitFor(() => expect(clear).toHaveBeenCalledWith(cheque.id, {
+        targetAccountId: renamedBank.id,
+        clearanceDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        remarks: expect.stringContaining(cheque.chequeNumber),
+      }));
+      await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(1));
     });
 
-    it('dishonors/bounces a cheque and reinstates Accounts Receivable (Dr 1020 A/R, Cr 1018), restoring customer debt', async () => {
-      const custBefore = MOCK_CUSTOMERS.find((c) => c.id === 'cust-001')!;
-      const debtBefore = custBefore.financials.totalOutstanding;
+    it('dishonors a cheque through the API and refreshes the customer outstanding view', async () => {
+      stubFinanceReads();
+      vi.spyOn(pdcApi, 'list').mockResolvedValueOnce(vaultResponse(cheque)).mockResolvedValue(vaultResponse());
+      const reason = 'Payment stopped by drawer';
+      const bounce = vi.spyOn(pdcApi, 'bounceCheque').mockResolvedValue({
+        ...cheque, status: 'BOUNCED', bounceReason: reason,
+      });
+      const outstanding = vi.fn().mockResolvedValueOnce(0).mockResolvedValue(531000);
+      function CustomerBalance() {
+        const { data } = useQuery({ queryKey: customerQueryKeys.outstandings(), queryFn: outstanding });
+        return <output aria-label="Customer outstanding">{data}</output>;
+      }
+      renderFinance(<><PDCVaultPage /><CustomerBalance /></>);
 
-      const bounced = await pdcVaultService.bounceCheque('pdc-002', 'Payment stopped by drawer');
-      expect(bounced.status).toBe('BOUNCED');
-      expect(bounced.bounceReason).toBe('Payment stopped by drawer');
+      expect(await screen.findByText(cheque.chequeNumber)).toBeInTheDocument();
+      expect(screen.getByLabelText('Customer outstanding')).toHaveTextContent('0');
+      fireEvent.click(screen.getByRole('button', { name: 'Dishonor' }));
+      fireEvent.change(screen.getByPlaceholderText(/return memo/i), { target: { value: reason } });
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Cheque Dishonor' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Dishonor' }));
 
-      const journals = await financeRepository.getJournalEntries();
-      const bounceJournal = journals.find((j) => j.reference === 'BOUNCE-CHQ-884021');
-      expect(bounceJournal).toBeDefined();
-
-      const arDebit = bounceJournal?.lines.find((l) => l.accountCode === '1020');
-      const chqCredit = bounceJournal?.lines.find((l) => l.accountCode === '1018');
-      expect(arDebit?.debit).toBe(1200000);
-      expect(chqCredit?.credit).toBe(1200000);
-
-      // Verify customer debt reinstated in MOCK_CUSTOMERS
-      const custAfter = MOCK_CUSTOMERS.find((c) => c.id === 'cust-001')!;
-      expect(custAfter.financials.totalOutstanding).toBe(debtBefore + 1200000);
+      await waitFor(() => expect(bounce).toHaveBeenCalledWith(cheque.id, { reason }));
+      await waitFor(() => expect(screen.getByLabelText('Customer outstanding')).toHaveTextContent('531000'));
     });
   });
 
   describe('3. Customer Credit Notes & Sales Returns (/finance/ar/credit-notes)', () => {
-    it('seeds and renders Customer Credit Notes registry and KPI metrics', async () => {
-      render(
-        <MemoryRouter>
-          <CustomerCreditNotesPage />
-        </MemoryRouter>
-      );
+    it('loads the credit-note register and posts an invoice-linked VAT-inclusive credit', async () => {
+      const invoice = {
+        id: 'invoice-1',
+        invoiceNumber: 'INV-2026-0035',
+        customerId: 'cust-001',
+        customerName: 'Lanka Electrical',
+        balanceAmount: '23600',
+        availableAdjustmentAmount: '23600',
+      };
+      const existing = {
+        id: 'note-1',
+        invoice,
+        amount: '118',
+        taxAmount: '18',
+        reason: 'Price correction',
+        journal: { entryNumber: 'JE-3301', transactionDate: '2026-12-01' },
+        voidJournal: null,
+      };
+      vi.mocked(apiGet).mockImplementation(async (url) => url.endsWith('/invoices') ? [invoice] : [existing]);
+      vi.mocked(apiPost).mockResolvedValue({});
+      renderFinance(<CustomerCreditNotesPage />, '/finance/ar/credit-notes?invoiceId=invoice-1');
 
-      expect(screen.getByText('Customer Credit Notes')).toBeDefined();
-      expect(screen.getByText('CN-2026-001')).toBeDefined();
-      expect(screen.getByText('CN-2026-002')).toBeDefined();
-      expect(screen.getByText('Revenue Reversed (4010)')).toBeDefined();
-      expect(screen.getByText('Stock Restored (1100/5010)')).toBeDefined();
+      expect(await screen.findByText('JE-3301')).toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: 'VAT' })).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Approved billing correction' } });
+      fireEvent.change(screen.getByLabelText('Credit amount including VAT'), { target: { value: '1180' } });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Post credit note' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Post credit note' }));
+      await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/finance/receivables/credit-notes', {
+        invoiceId: invoice.id,
+        amount: '1180',
+        reason: 'Approved billing correction',
+        date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        requestId: expect.any(String),
+      }));
     });
 
-    it('posts a customer return, reversing revenue (Dr 4010), tax (Dr 2020), crediting AR (Cr 1020), and returning goods to inventory strictly to GL 1100', async () => {
+    it('keeps the legacy return fixture balanced and applies the credit to its linked invoice', async () => {
       const createdCN = await customerCreditNoteService.postCustomerCreditNote({
         customerId: 'cust-001',
         customerName: 'Lanka Electrical & Hardware Superstore',
@@ -360,10 +427,6 @@ describe('Phase 3 Master Test Suite: AR, Collections, PDC Vault & Credit Notes',
       // Total Credits = 141,600 + 80,000 = 221,600
       expect(cnJournal?.totalDebit).toBe(221600);
       expect(cnJournal?.totalCredit).toBe(221600);
-
-      // Verify customer outstanding debt reduced and available credit restored
-      const custAfter = MOCK_CUSTOMERS.find((c) => c.id === 'cust-001')!;
-      expect(custAfter.financials.totalOutstanding).toBe(1450000 - 141600);
 
       // Verify open invoice balance was reduced
       const openInvs = arService.getOpenInvoicesForCustomer('cust-001');

@@ -27,6 +27,7 @@ export interface Account {
   isSystem: boolean; // 11 non-deletable default system accounts
   isActive: boolean;
   parentId?: string; // For hierarchical accounts / custom sub-accounts
+  protectedPostingWorkflow?: string | null;
   currentBalance: number; // Balance in cents or Decimal
   currency: string;
   createdAt: string;
@@ -199,6 +200,7 @@ export interface JournalEntry {
   id: string;
   entryNumber: string; // e.g. 'JE-1001'
   date: string;
+  transactionTimestamp?: string;
   description: string;
   reference?: string;
   sourceDetails?: JournalSourceDetail[];

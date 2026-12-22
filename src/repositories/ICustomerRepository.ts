@@ -1,10 +1,11 @@
 import { Customer, CommercialTerms, CustomerApprovalStage } from '../types/customer';
 import { PaginatedResult, PaginationParams } from '../types/common';
 
-export interface CustomerFilters extends PaginationParams {
+export interface CustomerFilters extends Partial<PaginationParams> {
   type?: string;
   areaId?: string;
   assignedRepId?: string;
+  salesRepId?: string;
   approvalStage?: CustomerApprovalStage;
   status?: string;
 }

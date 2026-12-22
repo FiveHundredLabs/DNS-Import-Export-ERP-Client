@@ -93,7 +93,7 @@ export function MonthlyTransactionsAuditPage() {
   const [params, update] = useReportParams();
   const month = params.get('month') ?? reportToday().slice(0, 7);
   const originParam = params.get('origin');
-  const origin = originParam === 'ALL' || originParam === 'AUTOMATED' ? originParam : 'MANUAL';
+  const origin = originParam === 'MANUAL' || originParam === 'AUTOMATED' ? originParam : 'ALL';
   const status = params.get('status') ?? '';
   const source = params.get('source') ?? '';
   const search = params.get('q') ?? '';
@@ -115,9 +115,13 @@ export function MonthlyTransactionsAuditPage() {
       ...(journal.sourceDetails ?? []).map(({ label, value }) => `${label} ${value}`),
       ...journal.lines.flatMap((line) => [line.accountCode, line.accountName, line.description]),
     ].some((value) => value?.toLowerCase().includes(query))),
+  ).sort((left, right) =>
+    (right.transactionTimestamp ?? right.date).localeCompare(left.transactionTimestamp ?? left.date) ||
+    right.createdAt.localeCompare(left.createdAt) ||
+    right.entryNumber.localeCompare(left.entryNumber, undefined, { numeric: true }),
   );
   const otherFiltersActive = Boolean(status || source || search);
-  const filtersActive = origin !== 'MANUAL' || otherFiltersActive;
+  const filtersActive = origin !== 'ALL' || otherFiltersActive;
   const clearFilters = () => update({ origin: null, status: null, source: null, q: null, journal: null });
 
   return (
@@ -144,7 +148,7 @@ export function MonthlyTransactionsAuditPage() {
           Month
           <Input type="month" className="w-44" value={month} onChange={(event) => update({ month: event.target.value, source: null, journal: null })} />
         </label>
-        <Select aria-label="Journal origin" className="w-32" searchable={false} value={origin} onChange={(event) => update({ origin: event.target.value === 'MANUAL' ? null : event.target.value, source: null, journal: null })}>
+        <Select aria-label="Journal origin" className="w-32" searchable={false} value={origin} onChange={(event) => update({ origin: event.target.value === 'ALL' ? null : event.target.value, source: null, journal: null })}>
           <option value="ALL">All origins</option>
           <option value="AUTOMATED">Automated</option>
           <option value="MANUAL">Manual</option>
@@ -179,7 +183,7 @@ export function MonthlyTransactionsAuditPage() {
               <table className="w-full min-w-[765px] text-left text-sm">
                 <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
                   <tr>
-                    <th className="px-3 py-3">Voucher</th><th className="px-3 py-3">Date</th>
+                    <th className="px-3 py-3">Voucher</th><th className="px-3 py-3" aria-sort="descending">Date</th>
                     <th className="px-3 py-3">Description</th><th className="px-3 py-3">Source</th>
                     <th className="px-3 py-3">Status</th><th className="px-3 py-3 text-right">Debit (LKR)</th><th className="px-3 py-3 text-right">Credit (LKR)</th>
                   </tr>

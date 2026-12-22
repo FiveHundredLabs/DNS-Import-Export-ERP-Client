@@ -93,6 +93,7 @@ export interface UnitBarcodeRecord {
   serialNumber?: string;
   status: 'PENDING_LABEL' | 'LABELED';
   labeledAt?: string;
+  isDamaged?: boolean;
 }
 
 export interface GRNItem {

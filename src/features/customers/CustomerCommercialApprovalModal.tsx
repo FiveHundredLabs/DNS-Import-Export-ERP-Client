@@ -29,8 +29,8 @@ export function CustomerCommercialApprovalModal({
     if (customer && open) {
       setCreditLimit(customer.commercialTerms.creditLimit);
       setCreditDays(customer.commercialTerms.creditDays);
-      setDefaultDiscount(customer.commercialTerms.defaultDiscountPercentage);
-      setMaxDiscount(customer.commercialTerms.maxDiscountPercentage);
+      setDefaultDiscount(customer.commercialTerms.defaultDiscountPercentage ?? 0);
+      setMaxDiscount(customer.commercialTerms.maxDiscountPercentage ?? 0);
       setNotes(customer.commercialTerms.paymentTermNotes || '');
     }
   }, [customer, open]);

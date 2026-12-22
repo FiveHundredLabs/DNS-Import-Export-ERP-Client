@@ -55,7 +55,7 @@ export function CreateInvoiceModal({
 }: CreateInvoiceModalProps) {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
-  const { orders, loading: ordersLoading, refreshOrders } = useOrders();
+  const { orders, loading: ordersLoading, fetchOrders: refreshOrders } = useOrders();
 
   const [selectedOrderId, setSelectedOrderId] = useState<string>(preselectedOrderId || '');
   const [searchQuery, setSearchQuery] = useState('');
@@ -77,8 +77,8 @@ export function CreateInvoiceModal({
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const num = order.orderNumber.toLowerCase().includes(q);
-        const name = (order.customerName || order.customerNameSnapshot || '').toLowerCase().includes(q);
-        const code = (order.customerCode || order.customerCodeSnapshot || '').toLowerCase().includes(q);
+        const name = (order.customerNameSnapshot || '').toLowerCase().includes(q);
+        const code = (order.customerCodeSnapshot || '').toLowerCase().includes(q);
         return num || name || code;
       }
       return true;
@@ -229,7 +229,7 @@ export function CreateInvoiceModal({
             <div className="space-y-1">
               {eligibleOrders.map((order) => {
                 const isSelected = selectedOrderId === order.id;
-                const customerName = order.customerName || order.customerNameSnapshot || '—';
+                const customerName = order.customerNameSnapshot || '—';
                 return (
                   <button
                     key={order.id}
@@ -290,7 +290,7 @@ export function CreateInvoiceModal({
                 <p className="text-xs font-bold text-slate-800 truncate font-mono">
                   {selectedOrder.orderNumber}
                   <span className="font-normal text-slate-500 font-sans ml-1.5">
-                    — {selectedOrder.customerName || selectedOrder.customerNameSnapshot}
+                    — {selectedOrder.customerNameSnapshot}
                   </span>
                 </p>
               </div>

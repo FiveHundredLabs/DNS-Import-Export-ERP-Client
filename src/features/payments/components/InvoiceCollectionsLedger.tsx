@@ -137,7 +137,7 @@ export function InvoiceCollectionsLedger({
       }
 
       if (handoverStatusFilter === 'IN_HAND') {
-        if (row.handoverStatus !== 'PENDING_HANDOVER' || row.handoverStatus === 'APPROVED') return false;
+        if (row.handoverStatus !== 'PENDING_HANDOVER') return false;
       } else if (handoverStatusFilter === 'HANDED_OVER') {
         if (row.handoverStatus !== 'HANDED_OVER') return false;
       } else if (handoverStatusFilter === 'APPROVED') {

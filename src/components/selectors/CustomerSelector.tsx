@@ -31,7 +31,9 @@ export function CustomerSelector({
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearch = useDebounce(searchTerm, 300);
   const [isOpen, setIsOpen] = useState(isModalMode);
+  const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   const { customers: rawCustomers, loading } = useCustomers({
     search: debouncedSearch,
@@ -64,6 +66,15 @@ export function CustomerSelector({
     };
   }, [isModalMode]);
 
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [customers]);
+
+  useEffect(() => {
+    if (!(isOpen || isModalMode)) return;
+    optionRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, isOpen, isModalMode]);
+
   const handleSelect = (customer: Customer) => {
     onSelect(customer);
     setSearchTerm('');
@@ -80,14 +91,41 @@ export function CustomerSelector({
         <Input
           placeholder={placeholder}
           value={searchTerm}
+          role="combobox"
+          aria-expanded={isOpen || isModalMode}
+          aria-autocomplete="list"
           onFocus={() => setIsOpen(true)}
           onChange={(e) => {
             setSearchTerm(e.target.value);
             setIsOpen(true);
+            setActiveIndex(0);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
+              e.preventDefault();
               setIsOpen(false);
+              return;
+            }
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setIsOpen(true);
+              if (customers.length > 0) {
+                setActiveIndex((prev) => (prev + 1) % customers.length);
+              }
+              return;
+            }
+            if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setIsOpen(true);
+              if (customers.length > 0) {
+                setActiveIndex((prev) => (prev - 1 + customers.length) % customers.length);
+              }
+              return;
+            }
+            if (e.key === 'Enter' && (isOpen || isModalMode) && customers.length > 0) {
+              e.preventDefault();
+              const target = customers[activeIndex] ?? customers[0];
+              if (target) handleSelect(target);
             }
           }}
           className="pl-9 pr-16 h-9 text-xs font-medium bg-white border-slate-200 focus:border-primary focus:ring-1 focus:ring-primary shadow-2xs"
@@ -134,19 +172,28 @@ export function CustomerSelector({
               No matching customers found.
             </div>
           ) : (
-            customers.map((c) => {
+            customers.map((c, index) => {
               const isSelected = c.id === selectedCustomerId;
+              const isHighlighted = index === activeIndex;
               const hasOverdue = (c.financials?.overdue || 0) > 0;
 
               return (
                 <div
                   key={c.id}
+                  ref={(el) => {
+                    optionRefs.current[index] = el;
+                  }}
+                  role="option"
+                  aria-selected={isSelected || isHighlighted}
+                  onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => handleSelect(c)}
                   className={cn(
                     'flex items-center justify-between p-3 text-xs cursor-pointer transition-colors select-none',
                     isSelected
                       ? 'bg-primary-light/70 border-l-2 border-primary'
-                      : 'hover:bg-slate-50/90'
+                      : isHighlighted
+                        ? 'bg-slate-100/90'
+                        : 'hover:bg-slate-50/90'
                   )}
                 >
                   <div className="min-w-0 pr-3 flex-1">

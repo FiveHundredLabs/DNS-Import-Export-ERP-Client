@@ -359,7 +359,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
   const isStockManagerApproved =
     grn?.stockManagerApproval?.status === 'APPROVED' ||
     ['SUBMITTED', 'APPROVED', 'COSTED', 'PRICED'].includes(grn?.status ?? '');
-  const isFinanceRole = isFinanceManager || isFinanceOfficer;
+  const isFinanceRole = isFinanceManager || isFinanceOfficer || isManagerOrDirector;
   const canEditDraft = ['STOCK_KEEPER', 'STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(user?.role || '');
 
   if (loading) {
@@ -455,21 +455,6 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
           </div>
         </div>
 
-        {/* Director Executive Oversight Read-Only Notice */}
-        {user?.role === 'DIRECTOR' && (
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 px-4 flex items-center justify-between text-xs text-indigo-900 shadow-2xs">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-indigo-600 shrink-0" />
-              <span>
-                <strong>Director Executive Oversight (Read-Only View):</strong> Inward warehouse manifests, barcode serialization logs, and receiving documentation are displayed in read-only inspection mode.
-              </span>
-            </div>
-            <span className="font-mono text-[11px] font-semibold text-indigo-700 hidden sm:inline">
-              Read-Only View
-            </span>
-          </div>
-        )}
-
         {/* Title, Status & Primary Actions */}
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
           <div className="space-y-1">
@@ -518,7 +503,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               size="sm"
               onClick={() => {
                 if (grn.backendManaged) {
-                  setSelectedProductForModal(undefined);
+                  setSelectedProductForModal('ALL');
                   setIsBarcodeModalOpen(true);
                   return;
                 }
@@ -602,15 +587,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               </div>
             )}
 
-            {/* If Director or Manager is viewing a GRN awaiting Finance processing */}
-            {isManagerOrDirector && (grn.status === 'SUBMITTED' || grn.status === 'COSTED') && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-300 text-blue-800 text-xs font-semibold select-none">
-                <Clock className="h-3.5 w-3.5 text-blue-600" />
-                <span>Awaiting Finance Costing and Pricing</span>
-              </div>
-            )}
-
-            {isFinanceManager && (grn.status === 'SUBMITTED' || grn.status === 'COSTED') && (
+            {isFinanceRole && (grn.status === 'SUBMITTED' || grn.status === 'COSTED') && (
               <ConfirmButton
                 variant="outline"
                 size="sm"
@@ -644,7 +621,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               >
                 <DollarSign className="h-3.5 w-3.5" />
                 {grn.status === 'PRICED' ? 'View Vendor Bill'
-                  : grn.status === 'COSTED' && isFinanceManager ? 'Set Pricing in Finance' : 'Cost in Finance (AP)'}
+                  : grn.status === 'COSTED' ? 'Set Pricing in Finance' : 'Cost in Finance (AP)'}
               </Button>
             )}
 
@@ -1060,7 +1037,15 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2.5">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600">Supplier unit cost</span>
+                              <span className="mt-0.5 block break-words font-mono text-sm font-bold tabular-nums text-slate-900">
+                                {Number(item.unitCostSnapshot || 0) > 0
+                                  ? formatCurrency(Number(item.unitCostSnapshot))
+                                  : '—'}
+                              </span>
+                            </div>
                             <div className="rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2.5">
                               <span className="block text-[10px] font-semibold uppercase tracking-wide text-violet-800">Final landed cost / unit</span>
                               <span className="mt-0.5 block break-words font-mono text-sm font-bold tabular-nums text-violet-950">
@@ -1069,6 +1054,14 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
                                   : costingIsAvailable && costingQuery.isFetching
                                     ? 'Loading…'
                                     : 'Not available'}
+                              </span>
+                            </div>
+                            <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2.5">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wide text-emerald-800">Selling price</span>
+                              <span className="mt-0.5 block break-words font-mono text-sm font-bold tabular-nums text-emerald-950">
+                                {item.currentSellingPrice !== undefined && item.currentSellingPrice !== null
+                                  ? formatCurrency(Number(item.currentSellingPrice))
+                                  : 'Not set'}
                               </span>
                             </div>
                             <div className="rounded-lg border border-sky-100 bg-sky-50/70 px-3 py-2.5">

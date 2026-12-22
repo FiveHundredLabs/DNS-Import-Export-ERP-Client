@@ -1,13 +1,11 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
 import { useOrders } from '../../hooks/useOrders';
-import { useTax } from '../../hooks/useTax';
 import { customerService } from '../../services/CustomerService';
 import { productService } from '../../services/ProductService';
 import { quotationsApi } from '../../api/quotations/quotations.api';
-import { invoiceService } from '../../services/InvoiceService';
 import { toast } from 'sonner';
 import { Customer } from '../../types/customer';
 import { Product } from '../../types/product';
@@ -16,21 +14,31 @@ import { ordersApi } from '../../api/orders/orders.api';
 import { useApproveOrder } from '../../api/orders/orders.hooks';
 import { CustomerSelector } from '../../components/selectors/CustomerSelector';
 import { CustomerSummaryCard } from '../../components/selectors/CustomerSummaryCard';
-import { ProductSelector } from '../../components/selectors/ProductSelector';
 import { DocumentActionBar } from '../../components/common/DocumentActionBar';
+import {
+  DocumentLineItemsTable,
+  type SalesDocumentLineRow,
+} from '../../components/common/DocumentLineItemsTable';
 import { PageHeader } from '../../components/common/PageHeader';
 import { FormSection } from '../../components/common/FormSection';
 import { FormField } from '../../components/common/FormField';
 import { StatCard } from '../../components/common/StatCard';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
+import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
 import { Button } from '../../components/ui/button';
 import { ConfirmButton } from '../../components/ui/confirm-button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { formatCurrency } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
+import {
+  getVisibleQuantityError,
+  toSafeCalculationQuantity,
+  validateLineQuantity,
+  type QuantityInputValue,
+} from '../../utils/quantityValidation';
 import { evaluateOrderApproval, canApproveOrder } from '../../rules/orderRules';
 import { useCreditTermsConfig } from '../../api/credit-terms/credit-terms.hooks';
+import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
 import {
   getProductDiscountLevels,
   getAllowedDiscountLevels,
@@ -46,8 +54,6 @@ import {
 } from '../../components/ui/dialog';
 import {
   ShoppingCart,
-  Plus,
-  Trash2,
   AlertTriangle,
   CheckCircle,
   Building2,
@@ -59,9 +65,6 @@ import {
   Clock,
   Calendar,
   Truck,
-  FileSpreadsheet,
-  Boxes,
-  Tag,
 } from 'lucide-react';
 import { productsApi } from '../../api/products/products.api';
 import { StockBatch } from '../../types/inventory';
@@ -69,7 +72,7 @@ import { StockBatch } from '../../types/inventory';
 interface LocalItem {
   id: string;
   product: Product;
-  quantity: number;
+  quantity: QuantityInputValue;
   discountPercentage: number;
   selectedBatchId?: string;
   selectedBatchNumber?: string;
@@ -85,7 +88,7 @@ export function OrderCreateEditPage() {
   const { currentUser, refreshCurrentUser } = useAuth();
   const { createOrder, updateOrder } = useOrders();
   const approveOrderMutation = useApproveOrder();
-  const { taxEnabled, taxRate, taxName } = useTax();
+  const productSearchRef = useRef<HTMLInputElement | null>(null);
 
   const isEdit = Boolean(id);
   const { goBack, goBackToParent, getParentReturnState } = useNavigationContext(
@@ -117,8 +120,14 @@ export function OrderCreateEditPage() {
           unitCost: b.unitCost,
           sellingPrice: b.sellingPrice,
           minFloorPricePercentage: b.minFloorPricePercentage,
-          status: 'ACTIVE',
-        }));
+          status: 'ACTIVE' as const,
+        }))
+        .sort((a, b) => {
+          const timeA = a.receivedDate ? new Date(a.receivedDate).getTime() : Number.MAX_SAFE_INTEGER;
+          const timeB = b.receivedDate ? new Date(b.receivedDate).getTime() : Number.MAX_SAFE_INTEGER;
+          if (timeA !== timeB) return timeA - timeB;
+          return (a.batchNumber || '').localeCompare(b.batchNumber || '');
+        });
       setLiveBatchesByProduct((prev) => ({ ...prev, [product.id]: activeOnly }));
       return activeOnly;
     } catch {
@@ -177,6 +186,7 @@ export function OrderCreateEditPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
 
   const { data: creditConfig } = useCreditTermsConfig();
 
@@ -325,16 +335,20 @@ export function OrderCreateEditPage() {
       return;
     }
 
+    // Automatically select the oldest available batch (FIFO) by default
+    const oldestAvailableBatch =
+      activeBatches.find((b) => (b.availableQuantity ?? 0) > 0) ?? activeBatches[0];
+
     setItems([
       ...items,
       {
         id: `line-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         product,
-        quantity: 1,
+        quantity: '',
         discountPercentage: 0,
-        selectedBatchId: undefined,
-        selectedBatchNumber: undefined,
-        selectedUnitPrice: undefined,
+        selectedBatchId: oldestAvailableBatch?.id,
+        selectedBatchNumber: oldestAvailableBatch?.batchNumber,
+        selectedUnitPrice: oldestAvailableBatch?.sellingPrice,
       },
     ]);
   };
@@ -353,8 +367,20 @@ export function OrderCreateEditPage() {
       const productBatches = liveBatchesByProduct[item.product.id] ?? [];
       const batch = productBatches.find((b) => b.id === batchId);
       if (batch) {
+        const clampedQty: QuantityInputValue =
+          typeof item.quantity === 'number' &&
+          batch.availableQuantity > 0 &&
+          item.quantity > batch.availableQuantity
+            ? batch.availableQuantity
+            : item.quantity;
+        if (clampedQty !== item.quantity) {
+          toast.info(
+            `Quantity adjusted to ${clampedQty} ${item.product.uomCode || 'units'} to match selected batch ${batch.batchNumber} stock.`
+          );
+        }
         next[index] = {
           ...item,
+          quantity: clampedQty,
           selectedBatchId: batch.id,
           selectedBatchNumber: batch.batchNumber,
           selectedUnitPrice: batch.sellingPrice,
@@ -364,25 +390,32 @@ export function OrderCreateEditPage() {
     setItems(next);
   };
 
-  const handleUpdateItem = (
-    index: number,
-    field: 'quantity' | 'discountPercentage',
-    val: number
-  ) => {
+  const handleQuantityChange = (index: number, val: QuantityInputValue) => {
     const next = [...items];
     const item = next[index];
-    if (field === 'quantity') {
+    let safeVal: QuantityInputValue = val;
+    if (typeof val === 'number' && Number.isInteger(val) && val > 0) {
       const maxAllowed = getAvailableStockForItem(item);
-
       if (maxAllowed > 0 && val > maxAllowed) {
+        safeVal = maxAllowed;
         toast.warning(
-          `Requested quantity (${val}) exceeds available stock (${maxAllowed} ${item.product.uomCode || 'units'}).`
+          `Quantity capped at ${maxAllowed} ${item.product.uomCode || 'units'} (available in selected batch).`
         );
       }
     }
     next[index] = {
+      ...item,
+      quantity: safeVal,
+    };
+    setItems(next);
+    setFormError(null);
+  };
+
+  const handleDiscountChange = (index: number, val: number) => {
+    const next = [...items];
+    next[index] = {
       ...next[index],
-      [field]: val,
+      discountPercentage: val,
     };
     setItems(next);
   };
@@ -403,9 +436,9 @@ export function OrderCreateEditPage() {
         productId: i.product.id,
         productNameSnapshot: i.product.name,
         unitPriceSnapshot: i.selectedUnitPrice ?? 0,
-        orderedQuantity: i.quantity,
+        orderedQuantity: toSafeCalculationQuantity(i.quantity),
         discountPercentage: i.discountPercentage,
-        taxPercentage: taxEnabled ? taxRate : 0,
+        taxPercentage: 0,
         product: i.product,
       })),
       requestedCreditDays,
@@ -420,8 +453,6 @@ export function OrderCreateEditPage() {
     requestedCreditDays,
     additionalDiscountPercentage,
     currentUser.role,
-    taxEnabled,
-    taxRate,
     creditConfig?.defaultCreditDays,
     creditConfig?.defaultCreditLimit,
   ]);
@@ -483,52 +514,80 @@ export function OrderCreateEditPage() {
   }, [items, additionalDiscountPercentage, liveBatchesByProduct]);
 
 
-  const handleSubmit = async (saveAsDraft: boolean, remark?: string, shouldApprove?: boolean) => {
-    try {
-      setFormError(null);
-      if (!selectedCustomer) {
-        setFormError('Please select a customer.');
-        return;
-      }
+  const validateOrderBeforeSubmit = (): boolean => {
+    setFormError(null);
+    setShowValidationErrors(true);
 
-      if (items.length === 0) {
-        setFormError('Order must contain at least one product item.');
-        return;
-      }
+    if (!selectedCustomer) {
+      const msg = 'Please select a customer.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
 
-      if (!isEdit && items.some((item) => !item.selectedBatchId)) {
-        setFormError('Select an eligible stock batch for every order line.');
-        return;
-      }
-      const productBatchKeys = items.map((item) => `${item.product.id}:${item.selectedBatchId}`);
-      if (!isEdit && new Set(productBatchKeys).size !== productBatchKeys.length) {
-        setFormError('Each product and batch combination can appear once. Combine quantities on that line or choose another batch.');
-        return;
-      }
+    if (items.length === 0) {
+      const msg = 'Order must contain at least one product item.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
 
-      if (floorBreachedItems.length > 0) {
-        const first = floorBreachedItems[0];
-        const msg = `Minimum Floor Price violation on "${first.product.name}": Net unit price (${formatCurrency(first.netUnitPrice)}) is below Minimum Floor Price (${formatCurrency(first.floorPrice)}). No role can sell below Minimum Floor Price.`;
+    for (const item of items) {
+      const quantityError = validateLineQuantity(item.quantity);
+      if (quantityError) {
+        setFormError(quantityError);
+        toast.error(quantityError);
+        return false;
+      }
+    }
+
+    if (!isEdit && items.some((item) => !item.selectedBatchId)) {
+      const msg = 'Select an eligible stock batch for every order line.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
+    const productBatchKeys = items.map((item) => `${item.product.id}:${item.selectedBatchId}`);
+    if (!isEdit && new Set(productBatchKeys).size !== productBatchKeys.length) {
+      const msg = 'Each product and batch combination can appear once. Combine quantities on that line or choose another batch.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
+
+    if (floorBreachedItems.length > 0) {
+      const first = floorBreachedItems[0];
+      const msg = `Minimum Floor Price violation on "${first.product.name}": Net unit price (${formatCurrency(first.netUnitPrice)}) is below Minimum Floor Price (${formatCurrency(first.floorPrice)}). No role can sell below Minimum Floor Price.`;
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
+
+    // Restrict: quantity cannot exceed available stock
+    for (const i of items) {
+      const availableStock = getAvailableStockForItem(i);
+      const numericQty = Number(i.quantity);
+      if (availableStock > 0 && numericQty > availableStock) {
+        const msg = `Ordered quantity for "${i.product.name}" (${numericQty}) cannot exceed available stock (${availableStock} ${i.product.uomCode || 'units'}).`;
         setFormError(msg);
         toast.error(msg);
-        return;
+        return false;
       }
+    }
 
-      // Restrict: quantity cannot exceed available stock
-      for (const i of items) {
-        const availableStock = getAvailableStockForItem(i);
+    if (!deliveryAddress.trim()) {
+      const msg = 'Delivery address is required.';
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    }
 
-        if (availableStock > 0 && i.quantity > availableStock) {
-          setFormError(
-            `Ordered quantity for "${i.product.name}" (${i.quantity}) cannot exceed available stock (${availableStock} ${i.product.uomCode || 'units'}).`
-          );
-          setIsSubmitting(false);
-          return;
-        }
-      }
+    return true;
+  };
 
-      if (!deliveryAddress.trim()) {
-        setFormError('Delivery address is required.');
+  const handleSubmit = async (saveAsDraft: boolean, remark?: string, shouldApprove?: boolean) => {
+    try {
+      if (!validateOrderBeforeSubmit() || !selectedCustomer) {
         return;
       }
 
@@ -537,7 +596,7 @@ export function OrderCreateEditPage() {
       const itemsPayload = items.map((i) => ({
         id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(i.id) ? i.id : undefined,
         productId: i.product.id,
-        orderedQuantity: i.quantity,
+        orderedQuantity: Number(i.quantity),
         requestedDiscountPercentage: i.discountPercentage,
         batchId: i.selectedBatchId,
         sourceQuotationItemId: i.sourceQuotationItemId,
@@ -591,22 +650,6 @@ export function OrderCreateEditPage() {
           quotationNumber,
         });
 
-        if (searchParams.get('createInvoice') === 'true') {
-          try {
-            const draftInvoice = await invoiceService.createInvoiceFromOrder(
-              created.id,
-              currentUser!,
-              { asDraft: true, allowUnapproved: true }
-            );
-            toast.success(`Sales Order ${created.orderNumber} created & converted to Draft Invoice!`);
-            navigate(`/invoices/${draftInvoice.id}`);
-            return;
-          } catch (invErr: any) {
-            console.error('Failed to create draft invoice:', invErr);
-            toast.error(invErr?.message || 'Failed to auto-create draft invoice');
-          }
-        }
-
         navigate(`/orders/${created.id}`);
       }
     } catch (err: unknown) {
@@ -617,10 +660,145 @@ export function OrderCreateEditPage() {
   };
 
   const handleInitiatePendingSave = (action: 'save' | 'approve') => {
+    if (!validateOrderBeforeSubmit()) {
+      return;
+    }
     setPendingAction(action);
     setChangeRemarks('');
     setIsRemarkModalOpen(true);
   };
+
+  const lineItemRows: SalesDocumentLineRow[] = useMemo(() => {
+    const loyaltyLabel = normalizeCustomerLoyaltyLevel(selectedCustomer);
+    return items.map((it) => {
+      const price = it.selectedUnitPrice ?? 0;
+      const safeQty = toSafeCalculationQuantity(it.quantity);
+      const sub = price * safeQty;
+      const disc = (sub * it.discountPercentage) / 100;
+      const lineTotal = sub - disc;
+
+      const configuredLevels = getProductDiscountLevels(it.product);
+      const allowedLevels = getAllowedDiscountLevels(it.product, selectedCustomer);
+      const maxAllowed = getMaxAllowedDiscount(it.product, selectedCustomer);
+      const isExcessDiscount =
+        configuredLevels.length === 0
+          ? it.discountPercentage > 0
+          : it.discountPercentage > maxAllowed;
+
+      const eligibleBatches = (liveBatchesByProduct[it.product.id] ?? []).filter(
+        (b) => b.status === 'ACTIVE' && b.availableQuantity > 0,
+      );
+      const selectedBatch = it.selectedBatchId
+        ? eligibleBatches.find((b) => b.id === it.selectedBatchId) ?? null
+        : null;
+      const selectedBatchAvailable = selectedBatch?.availableQuantity ?? 0;
+      const totalEligibleAvailable = eligibleBatches.reduce(
+        (sum, b) => sum + Math.max(0, b.availableQuantity),
+        0,
+      );
+
+      const floorPrice = computeItemMinimumFloorPrice(it);
+      const isBelowFloor =
+        floorPrice > 0 &&
+        Number((price * (1 - it.discountPercentage / 100)).toFixed(2)) < floorPrice;
+
+      return {
+        id: it.id,
+        productName: it.product.name,
+        sku: it.product.sku,
+        uomCode: it.product.uomCode || 'PCS',
+        selectedBatchId: it.selectedBatchId,
+        selectedBatchNumber: it.selectedBatchNumber,
+        selectedBatchAvailable,
+        totalEligibleAvailable,
+        eligibleBatches: eligibleBatches.map((b) => ({
+          id: b.id,
+          batchNumber: b.batchNumber,
+          availableQuantity: b.availableQuantity,
+          sellingPrice: b.sellingPrice,
+        })),
+        unitPrice: price,
+        quantity: it.quantity,
+        quantityError: getVisibleQuantityError(it.quantity, showValidationErrors),
+        discountPercentage: it.discountPercentage,
+        discountAmount: disc,
+        lineTotal,
+        configuredDiscountLevels: configuredLevels,
+        allowedDiscountLevels: allowedLevels,
+        isExcessDiscount,
+        discountTooltip: `Available for ${loyaltyLabel}`,
+        isBelowFloor,
+        floorPrice,
+        enforceBatchStockCap: true,
+      };
+    });
+  }, [items, liveBatchesByProduct, selectedCustomer, showValidationErrors]);
+
+  const salesOrderShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      { keys: ['Alt', 'A'], description: 'Focus product search to add an item' },
+      ...(isPendingOrder
+        ? [{ keys: ['Ctrl', 'Enter'], description: 'Save pending order changes' }]
+        : [
+            { keys: ['Alt', 'S'], description: 'Save sales order as draft' },
+            { keys: ['Ctrl', 'Enter'], description: 'Submit sales order' },
+          ]),
+      { keys: ['↑', '↓', 'Enter'], description: 'Navigate and select from product dropdown' },
+      { keys: ['Esc'], description: 'Close open dropdown or dialog' },
+    ],
+    [isPendingOrder],
+  );
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'a',
+        alt: true,
+        allowInInputs: true,
+        handler: () => {
+          productSearchRef.current?.focus();
+          productSearchRef.current?.select();
+        },
+      },
+      {
+        key: 's',
+        alt: true,
+        allowInInputs: true,
+        enabled: !isPendingOrder && !isSubmitting && !isRemarkModalOpen,
+        handler: () => {
+          void handleSubmit(true);
+        },
+      },
+      {
+        key: 'Enter',
+        ctrlOrMeta: true,
+        allowInInputs: true,
+        enabled: !isSubmitting,
+        handler: () => {
+          if (isRemarkModalOpen) {
+            const remarks = changeRemarks.trim();
+            if (remarks) {
+              setIsRemarkModalOpen(false);
+              void handleSubmit(false, remarks, pendingAction === 'approve');
+            }
+            return;
+          }
+          if (isPendingOrder) {
+            handleInitiatePendingSave('save');
+          } else {
+            void handleSubmit(false);
+          }
+        },
+      },
+      {
+        key: 'Escape',
+        allowInInputs: true,
+        enabled: isCustomerSelectorOpen,
+        handler: () => setIsCustomerSelectorOpen(false),
+      },
+    ],
+    !pageLoading,
+  );
 
   if (pageLoading) {
     return <div className="p-12 text-center text-xs text-slate-500">Loading order editor...</div>;
@@ -649,14 +827,13 @@ export function OrderCreateEditPage() {
             </Badge>
           ) : undefined
         }
+        actions={
+          <ShortcutsHelpButton
+            shortcuts={salesOrderShortcuts}
+            title="Sales Order Shortcuts"
+          />
+        }
       />
-
-      {searchParams.get('createInvoice') === 'true' && (
-        <div className="text-xs text-emerald-800 font-medium flex items-center gap-2 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
-          <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
-          <span>Invoice Creation Mode: Saving will immediately convert this order into an editable draft invoice.</span>
-        </div>
-      )}
 
       {formError && (
         <div className="rounded-lg bg-rose-50 border border-rose-200 p-4 text-xs text-rose-800 flex items-start gap-3">
@@ -876,254 +1053,20 @@ export function OrderCreateEditPage() {
       </div>
 
       {/* Product Line Items */}
-      <Card className="shadow-2xs overflow-visible">
-        <CardHeader className="py-3 px-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="text-base font-semibold text-slate-900">
-            Order Line Items ({items.length})
-          </CardTitle>
-          <div className="w-full sm:w-96">
-            <ProductSelector
-              onSelect={handleAddProduct}
-              placeholder="Search & add product by name, SKU, or barcode..."
-            />
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          {items.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400 italic">
-              No products added yet. Use the search box above to find and add products from the Product Master.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs tabular-nums min-w-[850px]">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                  <tr>
-                    <th className="py-2.5 px-3 text-center w-10">#</th>
-                    <th className="py-2.5 px-4 text-left font-semibold">Product & SKU</th>
-                    <th className="py-2.5 px-3 text-left font-semibold min-w-[200px]">Stock / Batch</th>
-                    <th className="py-2.5 px-3 text-right font-semibold w-[120px]">Unit Price</th>
-                    <th className="py-2.5 px-3 text-center font-semibold w-[90px]">Qty</th>
-                    <th className="py-2.5 px-3 text-center font-semibold min-w-[140px]">Disc %</th>
-                    <th className="py-2.5 px-3 text-right font-semibold w-[110px]">Disc Amount</th>
-                    <th className="py-2.5 px-3 text-right font-semibold w-[100px]">
-                      {taxEnabled ? `${taxName || 'VAT'} (${taxRate}%)` : 'Tax (0%)'}
-                    </th>
-                    <th className="py-2.5 px-4 text-right font-semibold w-[120px]">Line Total</th>
-                    <th className="py-2.5 px-2 text-center w-[44px]"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {items.map((it, idx) => {
-                    const price = it.selectedUnitPrice ?? 0;
-                    const sub = price * it.quantity;
-                    const disc = (sub * it.discountPercentage) / 100;
-                    const effectiveRate = taxEnabled ? taxRate : 0;
-                    const tax = ((sub - disc) * effectiveRate) / 100;
-                    const total = sub - disc + tax;
-
-                    const configuredLevels = getProductDiscountLevels(it.product);
-                    const availableLevels = getAllowedDiscountLevels(it.product, selectedCustomer);
-                    const maxAllowed = getMaxAllowedDiscount(it.product, selectedCustomer);
-                    const isExcessDisc =
-                      configuredLevels.length === 0
-                        ? it.discountPercentage > 0
-                        : it.discountPercentage > maxAllowed;
-
-                    const productBatches = (
-                      liveBatchesByProduct[it.product.id] ?? []
-                    ).filter((b) => b.status === 'ACTIVE' && b.availableQuantity > 0);
-                    const availableStock = getAvailableStockForItem(it);
-                    const isExceedingStock = availableStock > 0 && it.quantity > availableStock;
-
-                    const itemFloorPrice = computeItemMinimumFloorPrice(it);
-                    const isBelowFloor =
-                      itemFloorPrice > 0 &&
-                      Number((price * (1 - it.discountPercentage / 100)).toFixed(2)) < itemFloorPrice;
-
-                    return (
-                      <tr key={it.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3 px-3 text-center text-slate-400 font-mono">
-                          {idx + 1}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-900">{it.product.name}</div>
-                          <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                            {it.product.sku} • {it.product.uomCode}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3">
-                          <div className="flex items-center gap-1.5 text-slate-700">
-                            <span className="font-medium text-[11px]">Avail:</span>
-                            <span className="font-mono font-semibold text-[11px]">
-                              {availableStock} {it.product.uomCode}
-                            </span>
-                          </div>
-                          {productBatches.length > 0 ? (
-                            <div className="mt-1 flex items-center gap-1">
-                              <Boxes className="h-3 w-3 text-primary shrink-0" />
-                              <select
-                                value={it.selectedBatchId || ''}
-                                onChange={(e) => handleSelectBatch(idx, e.target.value)}
-                                className="text-[11px] h-6 px-1.5 py-0 bg-white border border-slate-200 rounded font-mono text-slate-800 focus:ring-1 focus:ring-primary max-w-[220px]"
-                                title="Select stock batch lot (Strategy 1: batch-specific pricing)"
-                              >
-                                {!it.selectedBatchId && <option value="" disabled>Select batch</option>}
-                                {productBatches.map((b) => (
-                                  <option key={b.id} value={b.id}>
-                                    {b.batchNumber} ({b.availableQuantity} avail • {formatCurrency(b.sellingPrice)})
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          ) : (
-                            <span className="text-[10px] text-slate-400 font-mono mt-0.5 block">
-                              No eligible batch is currently available.
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-slate-700 tabular-nums">
-                          <div>{it.selectedBatchId ? formatCurrency(price) : <span className="text-xs text-slate-400">Select batch</span>}</div>
-                          {it.selectedBatchNumber && (
-                            <span className="text-[10px] font-mono text-primary block">
-                              {it.selectedBatchNumber}
-                            </span>
-                          )}
-                          {isBelowFloor && (
-                            <span className="inline-block mt-1 text-[9.5px] font-bold text-rose-700 bg-rose-50 border border-rose-300 rounded px-1 py-0.5 whitespace-nowrap">
-                              Below Floor ({formatCurrency(itemFloorPrice)})
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-center align-top">
-                          <Input
-                            type="number"
-                            min={1}
-                            max={availableStock > 0 ? availableStock : undefined}
-                            value={it.quantity}
-                            onChange={(e) =>
-                              handleUpdateItem(idx, 'quantity', Math.max(1, parseInt(e.target.value) || 1))
-                            }
-                            className={cn(
-                              'w-20 h-7 text-xs text-center mx-auto tabular-nums font-mono',
-                              isExceedingStock && 'border-rose-500 bg-rose-50 text-rose-800 font-bold focus:ring-rose-500'
-                            )}
-                          />
-                          <span
-                            className={cn(
-                              'text-[10px] block mt-0.5 font-mono whitespace-nowrap',
-                              isExceedingStock ? 'text-rose-600 font-bold' : 'text-slate-400'
-                            )}
-                          >
-                            {isExceedingStock ? `Exceeds (${availableStock})` : `Max: ${availableStock}`}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-center align-top">
-                          <div className="flex items-center justify-center gap-1">
-                            <Input
-                              type="number"
-                              min={0}
-                              max={100}
-                              step="0.5"
-                              value={it.discountPercentage}
-                              onChange={(e) =>
-                                handleUpdateItem(idx, 'discountPercentage', parseFloat(e.target.value) || 0)
-                              }
-                              className={`w-16 h-7 text-xs text-center tabular-nums ${
-                                isExcessDisc ? 'border-amber-500 font-semibold text-amber-700 bg-amber-50' : ''
-                              }`}
-                            />
-                            <span className="text-slate-400">%</span>
-                          </div>
-
-                          {configuredLevels.length > 0 ? (
-                            <div className="flex flex-wrap justify-center gap-1 mt-1 max-w-[140px] mx-auto">
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateItem(idx, 'discountPercentage', 0)}
-                                className={`px-1 py-0.5 text-[10px] rounded font-medium ${
-                                  it.discountPercentage === 0
-                                    ? 'bg-slate-700 text-white'
-                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                              >
-                                0%
-                              </button>
-                              {availableLevels.map((lvl) => (
-                                <button
-                                  key={lvl}
-                                  type="button"
-                                  onClick={() => handleUpdateItem(idx, 'discountPercentage', lvl)}
-                                  className={`px-1 py-0.5 text-[10px] rounded font-medium ${
-                                    it.discountPercentage === lvl
-                                      ? 'bg-emerald-600 text-white'
-                                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                                  }`}
-                                  title={`Available for ${normalizeCustomerLoyaltyLevel(selectedCustomer)}`}
-                                >
-                                  {lvl}%
-                                </button>
-                              ))}
-                              {configuredLevels
-                                .filter((lvl) => !availableLevels.includes(lvl))
-                                .map((lvl) => (
-                                  <button
-                                    key={lvl}
-                                    type="button"
-                                    onClick={() => handleUpdateItem(idx, 'discountPercentage', lvl)}
-                                    className={`px-1 py-0.5 text-[10px] rounded font-medium ${
-                                      it.discountPercentage === lvl
-                                        ? 'bg-amber-600 text-white'
-                                        : 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
-                                    }`}
-                                    title="Exceeds customer loyalty level — Requires Management Approval"
-                                  >
-                                    {lvl}%*
-                                  </button>
-                                ))}
-                            </div>
-                          ) : (
-                            <span className="text-[10px] text-amber-700 block mt-1 leading-tight max-w-[130px] mx-auto">
-                              No discount available (Approval Req.)
-                            </span>
-                          )}
-
-                          {isExcessDisc && (
-                            <span
-                              className="text-[10px] text-amber-700 font-medium block mt-1 leading-tight max-w-[130px] mx-auto"
-                              title="⚠️ This discount exceeds the customer's allowed discount level. Management approval is required."
-                            >
-                              ⚠️ Approval Req.
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-slate-600 tabular-nums">
-                          - {formatCurrency(disc)}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-slate-600 tabular-nums">
-                          {formatCurrency(tax)}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                          {formatCurrency(total)}
-                        </td>
-                        <td className="py-3 px-2 text-center">
-                          <button
-                            onClick={() => handleRemoveItem(idx)}
-                            className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
-                            title="Remove Line"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* Financial Summary */}
-          {evaluation && (
+      <DocumentLineItemsTable
+        mode="sales"
+        title="Order Line Items"
+        emptyMessage="No products added yet. Search by name, SKU, or barcode above to add products."
+        searchPlaceholder="Search & add product by name, SKU, or barcode..."
+        searchInputRef={productSearchRef}
+        rows={lineItemRows}
+        onAddProduct={handleAddProduct}
+        onSelectBatch={handleSelectBatch}
+        onQuantityChange={handleQuantityChange}
+        onDiscountChange={handleDiscountChange}
+        onRemoveLine={handleRemoveItem}
+        footer={
+          evaluation ? (
             <div className="border-t border-slate-200 p-4 bg-slate-50/50 flex flex-col items-end text-xs space-y-1.5">
               <div className="flex justify-between w-64 text-slate-600">
                 <span>Subtotal (List):</span>
@@ -1155,9 +1098,9 @@ export function OrderCreateEditPage() {
                 <span className="font-mono font-semibold text-primary tabular-nums">{formatCurrency(evaluation.totalAmount)}</span>
               </div>
             </div>
-          )}
-        </CardContent>
-      </Card>
+          ) : null
+        }
+      />
 
       {/* Sticky Document Action Bar */}
       <DocumentActionBar
@@ -1197,10 +1140,12 @@ export function OrderCreateEditPage() {
                 size="sm"
                 onClick={() => handleInitiatePendingSave('save')}
                 disabled={isSubmitting}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
                 className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 font-semibold cursor-pointer shadow-xs"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>Save Changes</span>
+                <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
               </Button>
               {userCanApprove && (
                 <ConfirmButton
@@ -1210,6 +1155,7 @@ export function OrderCreateEditPage() {
                   confirmTitle="Save & Approve Order"
                   confirmMessage="Confirm changes and approve this sales order immediately?"
                   confirmText="Save & Approve"
+                  beforeOpen={validateOrderBeforeSubmit}
                   onConfirm={() => handleInitiatePendingSave('approve')}
                   disabled={isSubmitting}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 font-semibold cursor-pointer shadow-xs"
@@ -1228,12 +1174,15 @@ export function OrderCreateEditPage() {
                 confirmTitle="Save Order as Draft"
                 confirmMessage="Save changes as an unsubmitted draft? You can return to edit it later before submitting."
                 confirmText="Save as Draft"
+                beforeOpen={validateOrderBeforeSubmit}
                 onConfirm={() => handleSubmit(true)}
                 disabled={isSubmitting}
+                aria-keyshortcuts="Alt+S"
                 className="gap-1.5 font-medium cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>Save as Draft</span>
+                <ShortcutKbd keys={['Alt', 'S']} />
               </ConfirmButton>
               <ConfirmButton
                 type="button"
@@ -1242,12 +1191,15 @@ export function OrderCreateEditPage() {
                 confirmTitle="Submit Sales Order"
                 confirmMessage="Are you sure you want to submit this sales order? It will be entered into the approval queue and reserve available inventory."
                 confirmText="Submit Order"
+                beforeOpen={validateOrderBeforeSubmit}
                 onConfirm={() => handleSubmit(false)}
                 disabled={isSubmitting}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
                 className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 font-semibold cursor-pointer shadow-xs"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>Submit Order</span>
+                <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
               </ConfirmButton>
             </>
           )

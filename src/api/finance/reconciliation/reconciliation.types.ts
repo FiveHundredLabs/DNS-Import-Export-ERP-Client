@@ -37,6 +37,10 @@ export interface ReconciliationWorkspaceMetrics {
   clearedBalance: string;
   difference: string;
   clearedCount: number;
+  unpresentedChequesCount: number;
+  unpresentedChequesTotal: string;
+  unrealizedDepositsCount: number;
+  unrealizedDepositsTotal: string;
   glBookBalance: string;
   isBalanced: boolean;
 }
@@ -52,6 +56,7 @@ export interface CashBookJournalLine {
   debit: string;
   credit: string;
   isCleared: boolean;
+  canReverseAdjustment: boolean;
 }
 
 export interface ReconciliationSession {

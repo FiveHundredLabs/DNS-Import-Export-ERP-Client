@@ -122,9 +122,7 @@ export class DeliveryNoteService {
     // Filter to only APPROVED or partially DISPATCHED orders, excluding CLOSED/CANCELLED
     const approvedOrders = allOrders.filter(
       (o) =>
-        (o.status === 'APPROVED' || o.status === 'DISPATCHED' || o.status === 'PICKING') &&
-        o.status !== 'CLOSED' &&
-        o.status !== 'CANCELLED'
+        o.status === 'APPROVED' || o.status === 'DISPATCHED' || o.status === 'PICKING'
     );
 
     const eligibleList: EligibleOrderForDispatch[] = [];
@@ -302,10 +300,7 @@ export class DeliveryNoteService {
     // If order was APPROVED, mark it DISPATCHED
     if (targetOrder && targetOrder.status === 'APPROVED') {
       try {
-        await orderService.updateOrderStatus(targetOrder.id, 'DISPATCHED' as any, {
-          actorId: currentUser.id,
-          actorName: currentUser.name,
-          actorRole: currentUser.role as any,
+        await orderService.updateFulfillmentStatus(targetOrder.id, 'DISPATCHED', currentUser, {
           comment: `Order partially or fully dispatched via Delivery Note ${deliveryNoteNumber}`,
         });
       } catch {

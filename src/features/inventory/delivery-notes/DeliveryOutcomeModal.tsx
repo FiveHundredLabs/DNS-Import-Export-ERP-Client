@@ -24,6 +24,7 @@ import {
 } from '../../../components/ui/dialog';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
+import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Input } from '../../../components/ui/input';
 import { Textarea } from '../../../components/ui/textarea';
 import { cn } from '../../../utils/cn';
@@ -92,7 +93,7 @@ export function DeliveryOutcomeModal({
   note,
   products,
   totalPending,
-  role,
+  role: _role,
   isSubmitting,
   onSubmitOutcome,
   resolveBatchNumber,
@@ -391,8 +392,7 @@ export function DeliveryOutcomeModal({
   };
 
   const needsStockManagerApproval =
-    role === 'STOCK_KEEPER' &&
-    (rejectedUnits.length > 0 || note.status === 'REJECTION_DECLINED');
+    rejectedUnits.length > 0 || note.status === 'REJECTION_DECLINED';
 
   return (
     <Dialog
@@ -921,7 +921,7 @@ export function DeliveryOutcomeModal({
                 <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
                   <span>
-                    Outcomes with rejected units will wait for Stock Manager approval before stock
+                    Outcomes with rejected units will wait for Sales Manager approval before stock
                     updates.
                   </span>
                 </div>
@@ -939,10 +939,17 @@ export function DeliveryOutcomeModal({
               Close
             </Button>
             {rejectedUnits.length > 0 && (
-              <Button
+              <ConfirmButton
                 type="button"
                 disabled={isSubmitting || Boolean(activeUnit)}
-                onClick={() => void handleSubmitWithRejections()}
+                confirmTitle="Confirm Delivery Outcome Submission?"
+                confirmMessage={
+                  willDeliverCount > 0
+                    ? `Submit ${willDeliverCount} delivered unit(s) and ${rejectedUnits.length} rejected unit(s) for Sales Manager review?`
+                    : `Submit ${rejectedUnits.length} rejected unit(s) for Sales Manager review?`
+                }
+                confirmText="Yes, Submit Outcome"
+                onConfirm={() => handleSubmitWithRejections()}
               >
                 {isSubmitting ? (
                   <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
@@ -954,7 +961,7 @@ export function DeliveryOutcomeModal({
                   : willDeliverCount > 0
                     ? `Save Outcome (${willDeliverCount} Delivered, ${rejectedUnits.length} Rejected)`
                     : `Save Outcome (${rejectedUnits.length} Rejected)`}
-              </Button>
+              </ConfirmButton>
             )}
           </DialogFooter>
         </div>

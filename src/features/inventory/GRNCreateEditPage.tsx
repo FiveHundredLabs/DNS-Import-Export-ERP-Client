@@ -16,6 +16,8 @@ import { UnitBarcodeModal } from '../../components/inventory/UnitBarcodeModal';
 import { ConfirmDialog } from '../../components/ui/confirm-button';
 import { PrintableGRN } from './PrintableGRN';
 import { PaginationControls } from '../../components/common/PaginationControls';
+import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
+import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
 import { useGRN } from '../../hooks/useGRN';
 import { useAuth } from '../../hooks/useAuth';
 import { useProducts } from '../../hooks/useProducts';
@@ -29,6 +31,13 @@ import { GRN, GRNItem, UnitBarcodeRecord } from '../../types/inventory';
 import { unitBarcodeService } from '../../services/UnitBarcodeService';
 import { serialNumberService } from '../../services/SerialNumberService';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import {
+  getVisibleQuantityError,
+  parseQuantityInput,
+  toSafeCalculationQuantity,
+  validateLineQuantity,
+  type QuantityInputValue,
+} from '../../utils/quantityValidation';
 import { toast } from 'sonner';
 import { cn } from '../../utils/cn';
 import {
@@ -61,8 +70,9 @@ import {
 
 const generateId = () => Math.random().toString(36).substring(2, 9);
 
-interface LineItem extends GRNItem {
+interface LineItem extends Omit<GRNItem, 'receivedQuantity'> {
   _tempId: string;
+  receivedQuantity: QuantityInputValue;
   unitCost: number;
   requiresSerialNumber?: boolean;
 }
@@ -142,8 +152,10 @@ export function GRNCreateEditPage() {
 
   // Manual intake: One-by-one product + quantity selection state
   const [manualProductId, setManualProductId] = useState<string>('');
-  const [manualReceivedQty, setManualReceivedQty] = useState<number>(1);
+  const [manualReceivedQty, setManualReceivedQty] = useState<QuantityInputValue>('');
   const [manualDamagedQty, setManualDamagedQty] = useState<number>(0);
+  const [showManualQtyError, setShowManualQtyError] = useState<boolean>(false);
+  const [showQuantityErrors, setShowQuantityErrors] = useState<boolean>(false);
 
   // Product picker modal state (catalogue search)
   const [showProductPicker, setShowProductPicker] = useState<boolean>(false);
@@ -167,26 +179,15 @@ export function GRNCreateEditPage() {
   const isFinanceRole =
     activeUser?.role === 'FINANCE_OFFICER' || activeUser?.role === 'FINANCE_MANAGER';
 
-  React.useEffect(() => {
-    if (activeUser?.role === 'DIRECTOR') {
-      toast.info('Director role has Read-Only access to GRNs. Inward physical intake is managed by Stock Keepers.');
-      if (id) {
-        navigate(`/inventory/grn/${id}`, { replace: true });
-      } else {
-        navigate('/inventory/grn', { replace: true });
-      }
-    }
-  }, [activeUser?.role, id, navigate]);
-
   // Load existing DRAFT GRN for editing
   React.useEffect(() => {
     if (!id) return;
     let isCancelled = false;
 
-    async function loadExistingDraft() {
+    async function loadExistingDraft(grnId: string) {
       try {
         setSubmitting(true);
-        const existing = await grnsApi.getById(id);
+        const existing = await grnsApi.getById(grnId);
         if (isCancelled || !existing) return;
 
         if (existing.status !== 'DRAFT') {
@@ -212,7 +213,7 @@ export function GRNCreateEditPage() {
         }
         setNotes(existing.notes || '');
 
-        const sourceItems = (existing.items && existing.items.length > 0) ? existing.items : (existing.grnProducts || []);
+        const sourceItems = existing.items ?? [];
         if (sourceItems.length > 0) {
           const loadedLines: LineItem[] = sourceItems.map((it: any) => {
             const rawUnits = it.unitRecords || it.cableSpecs?.units || [];
@@ -234,7 +235,7 @@ export function GRNCreateEditPage() {
               productNameSnapshot: it.productNameSnapshot || it.productName || it.product?.name || '',
               skuSnapshot: it.skuSnapshot || it.sku || it.product?.sku || '',
               expectedQuantity: it.expectedQuantity ?? it.receivedQuantity,
-              receivedQuantity: it.receivedQuantity,
+              receivedQuantity: it.receivedQuantity > 0 ? it.receivedQuantity : '',
               damagedQuantity: it.damagedQuantity || 0,
               unitCostSnapshot: Number(it.unitCostSnapshot || it.unitCost || 0),
               unitCost: Number(it.unitCostSnapshot || it.unitCost || 0),
@@ -258,7 +259,7 @@ export function GRNCreateEditPage() {
       }
     }
 
-    loadExistingDraft();
+    loadExistingDraft(id);
     return () => {
       isCancelled = true;
     };
@@ -275,6 +276,7 @@ export function GRNCreateEditPage() {
     supplierName: supplierName || 'Unspecified Supplier',
     supplierInvoiceNumber: deliveryNoteRef,
     status: 'DRAFT',
+    warehouseId: '',
     totalValue: items.reduce((sum, item) => sum + item.lineValue, 0),
     receivedDate: receivedDate || new Date().toISOString(),
     submittedAt: new Date().toISOString(),
@@ -285,7 +287,7 @@ export function GRNCreateEditPage() {
       productNameSnapshot: it.productNameSnapshot,
       skuSnapshot: it.skuSnapshot,
       expectedQuantity: it.expectedQuantity,
-      receivedQuantity: it.receivedQuantity,
+      receivedQuantity: toSafeCalculationQuantity(it.receivedQuantity),
       damagedQuantity: it.damagedQuantity || 0,
       lineValue: it.lineValue,
       uom: it.uom || 'PCS',
@@ -344,11 +346,11 @@ export function GRNCreateEditPage() {
             skuSnapshot: pItem.sku,
             expectedQuantity: pItem.remainingQty,
             previouslyReceivedQuantity: pItem.receivedQty,
-            receivedQuantity: pItem.remainingQty,
+            receivedQuantity: '',
             damagedQuantity: 0,
             unitCostSnapshot: cost,
             unitCost: cost,
-            lineValue: pItem.remainingQty * cost,
+            lineValue: 0,
             uom: pItem.unitOfMeasure,
             requiresSerialNumber: pItem.hasSerialNumber,
           };
@@ -357,6 +359,7 @@ export function GRNCreateEditPage() {
         });
 
       setItems(poItems);
+      setShowQuantityErrors(false);
       if (poItems.length === 0) {
         toast.info(`Purchase Order ${remaining.poNumber} has no outstanding quantities.`);
       } else {
@@ -386,12 +389,15 @@ export function GRNCreateEditPage() {
       return;
     }
 
-    if (manualReceivedQty <= 0) {
-      toast.error('Received quantity must be greater than 0');
+    const manualQtyError = validateLineQuantity(manualReceivedQty);
+    if (manualQtyError) {
+      setShowManualQtyError(true);
+      toast.error(manualQtyError);
       return;
     }
+    const validManualQty = Number(manualReceivedQty);
 
-    if (manualDamagedQty > manualReceivedQty) {
+    if (manualDamagedQty > validManualQty) {
       toast.error('Damaged quantity cannot exceed received quantity');
       return;
     }
@@ -401,18 +407,18 @@ export function GRNCreateEditPage() {
       setItems((prev) => {
         const copy = [...prev];
         const existing = copy[existingIdx];
-        const newReceived = existing.receivedQuantity + manualReceivedQty;
+        const newReceived = toSafeCalculationQuantity(existing.receivedQuantity) + validManualQty;
         const newDamaged = existing.damagedQuantity + manualDamagedQty;
         const updatedItem: LineItem = {
           ...existing,
           receivedQuantity: newReceived,
           damagedQuantity: newDamaged,
-          expectedQuantity: existing.expectedQuantity + manualReceivedQty,
+          expectedQuantity: existing.expectedQuantity + validManualQty,
           lineValue: (newReceived - newDamaged) * existing.unitCost,
         };
 
         const unitRecords = unitBarcodeService.generateUnitBarcodesForLine(
-          updatedItem,
+          { ...updatedItem, receivedQuantity: newReceived },
           poNumber || deliveryNoteRef || 'GRN-MANUAL'
         );
         updatedItem.unitRecords = unitRecords;
@@ -422,17 +428,17 @@ export function GRNCreateEditPage() {
         copy[existingIdx] = updatedItem;
         return copy;
       });
-      toast.success(`Updated quantity for ${product.name} (+${manualReceivedQty})`);
+      toast.success(`Updated quantity for ${product.name} (+${validManualQty})`);
     } else {
       const cost = product.pricing.costPrice;
-      const good = manualReceivedQty - manualDamagedQty;
+      const good = validManualQty - manualDamagedQty;
       const newItem: LineItem = {
         _tempId: generateId(),
         productId: product.id,
         productNameSnapshot: product.name,
         skuSnapshot: product.sku,
-        expectedQuantity: manualReceivedQty,
-        receivedQuantity: manualReceivedQty,
+        expectedQuantity: validManualQty,
+        receivedQuantity: validManualQty,
         damagedQuantity: manualDamagedQty,
         unitCostSnapshot: cost,
         unitCost: cost,
@@ -443,23 +449,24 @@ export function GRNCreateEditPage() {
       };
 
       const unitRecords = unitBarcodeService.generateUnitBarcodesForLine(
-        newItem,
+        { ...newItem, receivedQuantity: validManualQty },
         poNumber || deliveryNoteRef || 'GRN-MANUAL'
       );
       newItem.unitRecords = unitRecords;
       newItem.unitBarcodes = unitRecords.map((r) => r.unitBarcode);
 
       setItems((prev) => [...prev, newItem]);
-      toast.success(`Added ${product.name} (${manualReceivedQty} units) with unit barcodes`);
+      toast.success(`Added ${product.name} (${validManualQty} units) with unit barcodes`);
     }
 
     setManualProductId('');
-    setManualReceivedQty(1);
+    setManualReceivedQty('');
     setManualDamagedQty(0);
+    setShowManualQtyError(false);
   };
 
   // Add product from picker modal
-  const addProduct = (productId: string, qty: number = 1) => {
+  const addProduct = (productId: string) => {
     const product = products.find((p) => p.id === productId);
     if (!product) return;
     if (selectedPoId) {
@@ -475,46 +482,48 @@ export function GRNCreateEditPage() {
       productId: product.id,
       productNameSnapshot: product.name,
       skuSnapshot: product.sku,
-      expectedQuantity: qty,
-      receivedQuantity: qty,
+      expectedQuantity: 0,
+      receivedQuantity: '',
       damagedQuantity: 0,
       unitCostSnapshot: product.pricing.costPrice,
       unitCost: product.pricing.costPrice,
-      lineValue: qty * product.pricing.costPrice,
+      lineValue: 0,
       barcode: product.barcode || '',
       serialNumber: '',
       uom: (product as any).uomCode || 'PCS',
+      unitRecords: [],
+      unitBarcodes: [],
     };
-
-    const unitRecords = unitBarcodeService.generateUnitBarcodesForLine(
-      newItem,
-      poNumber || deliveryNoteRef || 'GRN-CATALOG'
-    );
-    newItem.unitRecords = unitRecords;
-    newItem.unitBarcodes = unitRecords.map((r) => r.unitBarcode);
 
     setItems((prev) => [...prev, newItem]);
     setShowProductPicker(false);
     setProductSearch('');
   };
 
-  const updateItem = (tempId: string, field: keyof LineItem, value: number) => {
+  const updateItem = (tempId: string, field: keyof LineItem, value: QuantityInputValue) => {
     setItems((prev) =>
       prev.map((item) => {
         if (item._tempId !== tempId) return item;
-        const updated = { ...item, [field]: value };
-        updated.lineValue = (updated.receivedQuantity - updated.damagedQuantity) * updated.unitCost;
+        const updated = { ...item, [field]: value } as LineItem;
+        const safeReceived = toSafeCalculationQuantity(updated.receivedQuantity);
+        updated.lineValue = Math.max(0, safeReceived - updated.damagedQuantity) * updated.unitCost;
 
         if (field === 'receivedQuantity' || field === 'damagedQuantity') {
-          const goodQty = Math.max(0, updated.receivedQuantity - updated.damagedQuantity);
-        if (!selectedPoId && (!updated.unitRecords || updated.unitRecords.length !== goodQty)) {
-            const records = unitBarcodeService.generateUnitBarcodesForLine(
-              updated,
-              poNumber || deliveryNoteRef || 'GRN-INTAKE'
-            );
-            updated.unitRecords = records;
-            updated.unitBarcodes = records.map((r) => r.unitBarcode);
-            updated.barcodesConfirmed = false;
+          const goodQty = Math.max(0, safeReceived - updated.damagedQuantity);
+          if (!selectedPoId) {
+            if (goodQty <= 0) {
+              updated.unitRecords = [];
+              updated.unitBarcodes = [];
+              updated.barcodesConfirmed = false;
+            } else if (!updated.unitRecords || updated.unitRecords.length !== goodQty) {
+              const records = unitBarcodeService.generateUnitBarcodesForLine(
+                { ...updated, receivedQuantity: safeReceived },
+                poNumber || deliveryNoteRef || 'GRN-INTAKE'
+              );
+              updated.unitRecords = records;
+              updated.unitBarcodes = records.map((r) => r.unitBarcode);
+              updated.barcodesConfirmed = false;
+            }
           }
         }
         return updated;
@@ -560,9 +569,18 @@ export function GRNCreateEditPage() {
   };
 
   const totalValue = items.reduce((s, i) => s + i.lineValue, 0);
-  const totalReceivedUnits = items.reduce((s, i) => s + i.receivedQuantity, 0);
+  const totalReceivedUnits = items.reduce((s, i) => s + toSafeCalculationQuantity(i.receivedQuantity), 0);
   const totalDamagedUnits = items.reduce((s, i) => s + i.damagedQuantity, 0);
-  const totalGoodUnits = totalReceivedUnits - totalDamagedUnits;
+  const totalGoodUnits = Math.max(0, totalReceivedUnits - totalDamagedUnits);
+
+  const normalizedGrnItemsForBarcodes = useMemo<GRNItem[]>(
+    () =>
+      items.map((item) => ({
+        ...item,
+        receivedQuantity: toSafeCalculationQuantity(item.receivedQuantity),
+      })),
+    [items],
+  );
 
   const [conditionFilter, setConditionFilter] = useState<'ALL' | 'GOOD' | 'DAMAGED'>('ALL');
 
@@ -580,18 +598,18 @@ export function GRNCreateEditPage() {
   const barcodeSummary = useMemo(() => {
     const hasLocalRecords = items.some((i) => i.unitRecords && i.unitRecords.length > 0);
     if (!activeGrnId || hasLocalRecords) {
-      return unitBarcodeService.getSummary(items);
+      return unitBarcodeService.getSummary(normalizedGrnItemsForBarcodes);
     }
 
     const totalUnits = totalReceivedUnits;
     const generatedBarcodes = grnUnitsQuery.data?.meta?.total ?? totalUnits;
     const serializedUnits = items.reduce((acc, item) => {
-      const goodQty = Math.max(0, item.receivedQuantity - item.damagedQuantity);
+      const goodQty = Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
       const valid = (item.serialNumbers || []).slice(0, goodQty).filter((s) => s && s.trim().length > 0);
       return acc + valid.length;
     }, 0);
     const confirmedUnits = items.reduce(
-      (acc, item) => acc + (item.barcodesConfirmed ? item.receivedQuantity : 0),
+      (acc, item) => acc + (item.barcodesConfirmed ? toSafeCalculationQuantity(item.receivedQuantity) : 0),
       0,
     );
     const pendingUnits = Math.max(0, totalUnits - confirmedUnits);
@@ -604,25 +622,25 @@ export function GRNCreateEditPage() {
       pendingUnits,
       isFullyConfirmed: totalUnits > 0 && pendingUnits === 0,
     };
-  }, [activeGrnId, items, totalReceivedUnits, grnUnitsQuery.data]);
+  }, [activeGrnId, items, normalizedGrnItemsForBarcodes, totalReceivedUnits, grnUnitsQuery.data]);
 
   // Serial Number step calculations
   const serializedItems = useMemo(() => {
     return items.filter((item) => {
-      const goodQty = Math.max(0, item.receivedQuantity - item.damagedQuantity);
+      const goodQty = Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
       return goodQty > 0 && checkProductRequiresSerial(item);
     });
   }, [items]);
 
   const totalSerialsRequired = useMemo(() => {
     return serializedItems.reduce((acc, item) => {
-      return acc + Math.max(0, item.receivedQuantity - item.damagedQuantity);
+      return acc + Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
     }, 0);
   }, [serializedItems]);
 
   const totalSerialsEntered = useMemo(() => {
     return serializedItems.reduce((acc, item) => {
-      const goodQty = Math.max(0, item.receivedQuantity - item.damagedQuantity);
+      const goodQty = Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
       const valid = (item.serialNumbers || []).slice(0, goodQty).filter((s) => s && s.trim().length > 0);
       return acc + valid.length;
     }, 0);
@@ -635,7 +653,7 @@ export function GRNCreateEditPage() {
     const dbDuplicates = new Set<string>();
 
     items.forEach((item) => {
-      const goodQty = Math.max(0, item.receivedQuantity - item.damagedQuantity);
+      const goodQty = Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
       (item.serialNumbers || []).slice(0, goodQty).forEach((sn) => {
         const clean = sn ? sn.trim() : '';
         if (clean) {
@@ -671,7 +689,7 @@ export function GRNCreateEditPage() {
     setItems((prev) =>
       prev.map((item) => {
         if (item._tempId !== tempId) return item;
-        const goodQty = Math.max(0, item.receivedQuantity - item.damagedQuantity);
+        const goodQty = Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
         const serials = [...(item.serialNumbers || [])];
         while (serials.length < goodQty) serials.push('');
         serials[index] = value;
@@ -743,7 +761,7 @@ export function GRNCreateEditPage() {
     setItems((prev) =>
       prev.map((item) => {
         if (item._tempId !== tempId) return item;
-        const goodQty = Math.max(0, item.receivedQuantity - item.damagedQuantity);
+        const goodQty = Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
         const existing = [...(item.serialNumbers || [])];
         while (existing.length < goodQty) existing.push('');
 
@@ -773,7 +791,7 @@ export function GRNCreateEditPage() {
     setItems((prev) =>
       prev.map((item) => {
         if (item._tempId !== tempId) return item;
-        const goodQty = Math.max(0, item.receivedQuantity - item.damagedQuantity);
+        const goodQty = Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
         const prefix = item.skuSnapshot
           ? item.skuSnapshot.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase()
           : 'SN';
@@ -806,7 +824,7 @@ export function GRNCreateEditPage() {
 
     const target = items.find((i) => i._tempId === tempId);
     if (!target) return;
-    const goodQty = Math.max(0, target.receivedQuantity - target.damagedQuantity);
+    const goodQty = Math.max(0, toSafeCalculationQuantity(target.receivedQuantity) - target.damagedQuantity);
     const currentSerials = target.serialNumbers || [];
 
     let firstEmptyIndex = -1;
@@ -844,7 +862,7 @@ export function GRNCreateEditPage() {
     setItems((prev) =>
       prev.map((item) => {
         if (item._tempId !== tempId) return item;
-        const goodQty = Math.max(0, item.receivedQuantity - item.damagedQuantity);
+        const goodQty = Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
         const unitRecords = (item.unitRecords || []).map((rec) => ({
           ...rec,
           serialNumber: undefined,
@@ -862,6 +880,13 @@ export function GRNCreateEditPage() {
   // Flattened stickers list for Step 4 preview
   const allStickers = useMemo(() => {
     if (activeGrnId && grnUnitsQuery.data?.data) {
+      const combinedReceived = items.reduce((sum, i) => sum + Number(i.receivedQuantity || 0), 0);
+      const totalForScope =
+        selectedProductFilter === 'ALL'
+          ? (grnUnitsQuery.data.meta?.total ?? combinedReceived)
+          : (grnUnitsQuery.data.meta?.total ??
+              items.find((i) => i.productId === selectedProductFilter)?.receivedQuantity ??
+              grnUnitsQuery.data.data.length);
       return grnUnitsQuery.data.data.map((u, idx) => {
         const itemMatch = items.find((i) => i.productId === u.productId);
         const uIdx = (barcodePage - 1) * barcodePageSize + idx + 1;
@@ -871,7 +896,7 @@ export function GRNCreateEditPage() {
           sku: u.product?.sku || itemMatch?.skuSnapshot || '',
           unitIndex: uIdx,
           unitId: undefined,
-          totalUnitsForProduct: itemMatch?.receivedQuantity ?? grnUnitsQuery.data!.meta.total,
+          totalUnitsForProduct: totalForScope,
           record: {
             id: u.id,
             unitIndex: uIdx,
@@ -903,7 +928,7 @@ export function GRNCreateEditPage() {
       records.forEach((r: UnitBarcodeRecord, rIdx: number) => {
         if (conditionFilter === 'DAMAGED' && !r.isDamaged) return;
         if (conditionFilter === 'GOOD' && r.isDamaged) return;
-        const uIdx = r.unitIndex || rIdx + 1;
+        const uIdx = list.length + 1;
         const uId = r.unitId || (r.unitSeq ? `UNIT${String(r.unitSeq).padStart(6, '0')}` : undefined);
         const bCode = r.unitBarcode || r.barcode || '';
         list.push({
@@ -923,7 +948,13 @@ export function GRNCreateEditPage() {
       });
     });
 
-    return list;
+    const totalForScope = list.length;
+    return list.map((entry, idx) => ({
+      ...entry,
+      unitIndex: idx + 1,
+      totalUnitsForProduct: totalForScope,
+      record: { ...entry.record, unitIndex: idx + 1 },
+    }));
   }, [activeGrnId, grnUnitsQuery.data, items, selectedProductFilter, conditionFilter, barcodePage, barcodePageSize]);
 
   // Paginated barcode stickers for Step 4
@@ -931,7 +962,7 @@ export function GRNCreateEditPage() {
     ? (grnUnitsQuery.data?.meta?.total ?? allStickers.length)
     : allStickers.length;
   const totalBarcodePages = activeGrnId
-    ? Math.max(1, grnUnitsQuery.data?.meta?.totalPages ?? Math.ceil(totalBarcodeStickers / barcodePageSize))
+    ? Math.max(1, Math.ceil(totalBarcodeStickers / barcodePageSize))
     : Math.max(1, Math.ceil(totalBarcodeStickers / barcodePageSize));
   const safeBarcodePage = Math.min(Math.max(1, barcodePage), totalBarcodePages);
   const barcodeStartIndex = (safeBarcodePage - 1) * barcodePageSize;
@@ -974,6 +1005,10 @@ export function GRNCreateEditPage() {
         productId: productId && productId !== 'ALL' ? productId : undefined,
         isDamaged,
       });
+      const isAllProducts = !productId || productId === 'ALL';
+      const totalForPrintScope = isAllProducts
+        ? res.meta.total
+        : (res.meta.total ?? items.find((i) => i.productId === productId)?.receivedQuantity ?? res.data.length);
       res.data.forEach((u, idx) => {
         const itemMatch = items.find((i) => i.productId === u.productId);
         const uIdx = (page - 1) * 200 + idx + 1;
@@ -983,7 +1018,7 @@ export function GRNCreateEditPage() {
           sku: u.product?.sku || itemMatch?.skuSnapshot || '',
           unitIndex: uIdx,
           unitId: undefined,
-          totalUnitsForProduct: itemMatch?.receivedQuantity ?? res.meta.total,
+          totalUnitsForProduct: totalForPrintScope,
           record: {
             id: u.id,
             unitIndex: uIdx,
@@ -995,7 +1030,7 @@ export function GRNCreateEditPage() {
           } as UnitBarcodeRecord,
         });
       });
-      totalPages = res.meta.totalPages || 1;
+      totalPages = Math.max(1, Math.ceil(res.meta.total / res.meta.pageSize));
       page += 1;
     } while (page <= totalPages);
     return allUnits;
@@ -1228,25 +1263,46 @@ export function GRNCreateEditPage() {
     );
   };
 
-  const validate = (): string | null => {
-    if (!selectedPoId && !poNumber) {
-      return 'An approved Purchase Order is required to generate a Goods Received Note (BR-01).';
-    }
-    if (!supplierName.trim()) return 'Supplier name is required';
+  const validateReceivedQuantities = (): string | null => {
     if (items.length === 0) return 'At least one product line is required';
     for (const item of items) {
-      if (item.receivedQuantity <= 0) {
-        return `Received quantity must be > 0 for ${item.productNameSnapshot}`;
+      const qtyError = validateLineQuantity(item.receivedQuantity);
+      if (qtyError) {
+        return qtyError;
       }
-      if (selectedPoId && item.receivedQuantity > item.expectedQuantity) {
+      const receivedQty = Number(item.receivedQuantity);
+      if (selectedPoId && receivedQty > item.expectedQuantity) {
         return `Received quantity for ${item.productNameSnapshot} cannot exceed the ${item.expectedQuantity} units still outstanding on this PO.`;
       }
-      if (item.damagedQuantity > item.receivedQuantity) {
+      if (item.damagedQuantity > receivedQty) {
         return `Damaged qty cannot exceed received qty for ${item.productNameSnapshot}`;
       }
       if (item.unitCost < 0) {
         return `Unit cost cannot be negative for ${item.productNameSnapshot}`;
       }
+    }
+    return null;
+  };
+
+  const handleProceedFromStep2 = () => {
+    setShowQuantityErrors(true);
+    const err = validateReceivedQuantities();
+    if (err) {
+      toast.error(err);
+      return;
+    }
+    setCurrentStep(3);
+  };
+
+  const validate = (): string | null => {
+    setShowQuantityErrors(true);
+    if (!selectedPoId && !poNumber) {
+      return 'An approved Purchase Order is required to generate a Goods Received Note (BR-01).';
+    }
+    if (!supplierName.trim()) return 'Supplier name is required';
+    const qtyValidationError = validateReceivedQuantities();
+    if (qtyValidationError) {
+      return qtyValidationError;
     }
 
     if (serialDuplicateStats.hasAnyDuplicate) {
@@ -1256,7 +1312,7 @@ export function GRNCreateEditPage() {
     // Validate serial numbers for serialized products
     for (const item of items) {
       if (checkProductRequiresSerial(item)) {
-        const goodQty = Math.max(0, item.receivedQuantity - item.damagedQuantity);
+        const goodQty = Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
         const enteredCount = (item.serialNumbers || []).slice(0, goodQty).filter((s) => s && s.trim()).length;
         if (enteredCount < goodQty) {
           return `Please enter all ${goodQty} serial numbers for "${item.productNameSnapshot}" (${enteredCount}/${goodQty} entered).`;
@@ -1281,7 +1337,7 @@ export function GRNCreateEditPage() {
         productNameSnapshot: i.productNameSnapshot,
         skuSnapshot: i.skuSnapshot,
         expectedQuantity: i.expectedQuantity,
-        receivedQuantity: i.receivedQuantity,
+        receivedQuantity: Number(i.receivedQuantity),
         damagedQuantity: i.damagedQuantity,
         unitCostSnapshot: i.unitCost,
         lineValue: i.lineValue,
@@ -1304,7 +1360,7 @@ export function GRNCreateEditPage() {
 
       const commonProducts = itemsToSave.map((item) => ({
         productId: item.productId,
-        receivedQuantity: item.receivedQuantity,
+        receivedQuantity: Number(item.receivedQuantity),
         damagedQuantity: item.damagedQuantity || 0,
         unitCost: item.unitCost,
         serialNumbers: item.serialNumbers?.map((serial) => (serial ?? '').trim()),
@@ -1352,6 +1408,13 @@ export function GRNCreateEditPage() {
   };
 
   const handleProceedFromStep3 = async () => {
+    setShowQuantityErrors(true);
+    const qtyErr = validateReceivedQuantities();
+    if (qtyErr) {
+      toast.error(qtyErr);
+      setCurrentStep(2);
+      return;
+    }
     if (serialDuplicateStats.hasAnyDuplicate) {
       toast.error(
         'Duplicate serial numbers detected! Each unit serial number must be unique before proceeding.'
@@ -1376,7 +1439,7 @@ export function GRNCreateEditPage() {
 
       const commonProducts = items.map((item) => ({
         productId: item.productId,
-        receivedQuantity: item.receivedQuantity,
+        receivedQuantity: Number(item.receivedQuantity),
         damagedQuantity: item.damagedQuantity || 0,
         unitCost: item.unitCost,
         serialNumbers: item.serialNumbers?.map((s) => (s ?? '').trim()),
@@ -1469,8 +1532,8 @@ export function GRNCreateEditPage() {
   };
 
   const handleConfirmAffixedAndSubmit = async () => {
-    const updated = unitBarcodeService.confirmAllAffixed(items);
-    setItems(updated.map((item, index) => ({ ...items[index], ...item })));
+    const updated = unitBarcodeService.confirmAllAffixed(normalizedGrnItemsForBarcodes);
+    setItems(updated.map((item, index) => ({ ...items[index], ...item, receivedQuantity: items[index].receivedQuantity })));
     setUnlabeledPromptOpen(false);
     toast.success('Confirmed all physical unit barcode stickers affixed in receiving bay.');
     setSubmitConfirmOpen(true);
@@ -1486,9 +1549,13 @@ export function GRNCreateEditPage() {
       toast.error('Supplier name is required before proceeding to product counts');
       return;
     }
-    if (targetStep >= 3 && items.length === 0) {
-      toast.error('At least one product line is required before proceeding');
-      return;
+    if (targetStep >= 3) {
+      setShowQuantityErrors(true);
+      const qtyErr = validateReceivedQuantities();
+      if (qtyErr) {
+        toast.error(qtyErr);
+        return;
+      }
     }
     if (targetStep >= 4) {
       if (serialDuplicateStats.hasAnyDuplicate) {
@@ -1523,7 +1590,7 @@ export function GRNCreateEditPage() {
       title: 'Product Counts',
       subtitle: `${items.length} product(s) · ${totalReceivedUnits} units`,
       icon: Boxes,
-      isComplete: items.length > 0 && items.every((i) => i.receivedQuantity > 0),
+      isComplete: items.length > 0 && items.every((i) => validateLineQuantity(i.receivedQuantity) === null),
     },
     {
       step: 3 as const,
@@ -1551,6 +1618,69 @@ export function GRNCreateEditPage() {
     },
   ];
 
+  const grnShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      { keys: ['Alt', 'N'], description: 'Proceed to next GRN wizard step' },
+      { keys: ['Alt', 'B'], description: 'Go back to previous step' },
+      { keys: ['Ctrl', 'Enter'], description: 'Submit GRN on Step 5 (after verification)' },
+      { keys: ['Esc'], description: 'Close open preview or modal' },
+    ],
+    [],
+  );
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'b',
+        alt: true,
+        allowInInputs: true,
+        enabled: !submitting && currentStep > 1 && !submitConfirmOpen && !isPrintPreviewOpen,
+        handler: () => setCurrentStep((prev) => (prev - 1) as 1 | 2 | 3 | 4 | 5),
+      },
+      {
+        key: 'n',
+        alt: true,
+        allowInInputs: true,
+        enabled: !submitting && currentStep < 5 && !submitConfirmOpen && !isPrintPreviewOpen,
+        handler: () => {
+          if (currentStep === 1) {
+            if (!supplierName.trim()) {
+              toast.error('Supplier name is required before continuing');
+              return;
+            }
+            setCurrentStep(2);
+          } else if (currentStep === 2) {
+            handleProceedFromStep2();
+          } else if (currentStep === 3) {
+            if (isSerialStepComplete && !serialDuplicateStats.hasAnyDuplicate) {
+              void handleProceedFromStep3();
+            } else {
+              toast.error('Complete required serial numbers without duplicates before proceeding');
+            }
+          } else if (currentStep === 4) {
+            setCurrentStep(5);
+          }
+        },
+      },
+      {
+        key: 'Enter',
+        ctrlOrMeta: true,
+        allowInInputs: true,
+        enabled: !submitting && currentStep === 5 && !submitConfirmOpen && !isPrintPreviewOpen,
+        handler: () => {
+          void handleSave('SUBMITTED');
+        },
+      },
+      {
+        key: 'Escape',
+        allowInInputs: true,
+        enabled: isPrintPreviewOpen,
+        handler: () => setIsPrintPreviewOpen(false),
+      },
+    ],
+    true,
+  );
+
   return (
     <div className="w-full space-y-6">
       {/* ── Page Header ── */}
@@ -1572,6 +1702,7 @@ export function GRNCreateEditPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <ShortcutsHelpButton shortcuts={grnShortcuts} title="GRN Creation Shortcuts" />
           <Button
             variant="outline"
             size="sm"
@@ -1860,14 +1991,30 @@ export function GRNCreateEditPage() {
                 </div>
 
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-700">Intake Units</label>
+                  <label className="text-[11px] font-semibold text-slate-700">Intake Units *</label>
                   <Input
                     type="number"
                     min="1"
+                    step="1"
+                    placeholder="Qty"
                     value={manualReceivedQty}
-                    onChange={(e) => setManualReceivedQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                    className="h-9 text-xs font-mono font-semibold text-right bg-white"
+                    aria-label="Manual intake quantity"
+                    aria-invalid={Boolean(getVisibleQuantityError(manualReceivedQty, showManualQtyError))}
+                    onChange={(e) => {
+                      setManualReceivedQty(parseQuantityInput(e.target.value));
+                      setShowManualQtyError(false);
+                    }}
+                    className={cn(
+                      'h-9 text-xs font-mono font-semibold text-right bg-white',
+                      getVisibleQuantityError(manualReceivedQty, showManualQtyError) &&
+                        'border-rose-500 bg-rose-50/70 text-rose-900 focus-visible:ring-rose-400',
+                    )}
                   />
+                  {getVisibleQuantityError(manualReceivedQty, showManualQtyError) && (
+                    <p role="alert" className="text-[10.5px] font-medium text-rose-600 leading-tight text-right">
+                      {getVisibleQuantityError(manualReceivedQty, showManualQtyError)}
+                    </p>
+                  )}
                 </div>
 
                 <div className="sm:col-span-2 space-y-1">
@@ -1972,7 +2119,7 @@ export function GRNCreateEditPage() {
                           key={p.id}
                           type="button"
                           disabled={alreadyAdded}
-                          onClick={() => addProduct(p.id, 1)}
+                          onClick={() => addProduct(p.id)}
                           className={cn(
                             'w-full text-left p-2.5 flex items-center justify-between transition-colors text-xs',
                             alreadyAdded ? 'bg-slate-50 text-slate-400 cursor-not-allowed' : 'hover:bg-primary/5 cursor-pointer'
@@ -2019,7 +2166,7 @@ export function GRNCreateEditPage() {
                     <tr>
                       <th className="py-2.5 px-3 text-left">Product</th>
                       <th className="py-2.5 px-3 text-right">{selectedPoId ? 'Requested Qty' : 'Expected Qty'}</th>
-                      <th className="py-2.5 px-3 text-right">Received Qty</th>
+                      <th className="py-2.5 px-3 text-right">Received Qty *</th>
                       <th className="py-2.5 px-3 text-right">Damaged Qty</th>
                       <th className="py-2.5 px-3 text-right">Good Units</th>
                       {!isStockKeeper && (
@@ -2034,9 +2181,14 @@ export function GRNCreateEditPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {items.map((item) => {
-                      const goodQty = item.receivedQuantity - item.damagedQuantity;
+                      const safeReceived = toSafeCalculationQuantity(item.receivedQuantity);
+                      const goodQty = safeReceived - item.damagedQuantity;
                       const barcodesCount = item.unitRecords?.length || 0;
                       const isAffixed = item.barcodesConfirmed === true;
+                      const receivedQtyError = getVisibleQuantityError(
+                        item.receivedQuantity,
+                        showQuantityErrors,
+                      );
 
                       return (
                         <tr key={item._tempId} className="hover:bg-slate-50/50 transition-colors">
@@ -2063,20 +2215,35 @@ export function GRNCreateEditPage() {
                             />
                           </td>
                           <td className="py-2.5 px-3">
-                            <Input
-                              type="number"
-                              min="0"
-                              max={selectedPoId ? item.expectedQuantity : undefined}
-                              value={item.receivedQuantity}
-                              onChange={(e) =>
-                                updateItem(
-                                  item._tempId,
-                                  'receivedQuantity',
-                                  parseInt(e.target.value, 10) || 0
-                                )
-                              }
-                              className="text-right w-20 h-8 font-mono text-xs font-semibold ml-auto"
-                            />
+                            <div className="flex flex-col items-end">
+                              <Input
+                                type="number"
+                                min={1}
+                                step={1}
+                                max={selectedPoId ? item.expectedQuantity : undefined}
+                                placeholder="Qty"
+                                aria-label={`Received quantity for ${item.productNameSnapshot}`}
+                                aria-invalid={Boolean(receivedQtyError)}
+                                value={item.receivedQuantity}
+                                onChange={(e) =>
+                                  updateItem(
+                                    item._tempId,
+                                    'receivedQuantity',
+                                    parseQuantityInput(e.target.value)
+                                  )
+                                }
+                                className={cn(
+                                  'text-right w-20 h-8 font-mono text-xs font-semibold ml-auto',
+                                  receivedQtyError &&
+                                    'border-rose-500 bg-rose-50/70 text-rose-900 focus-visible:ring-rose-400',
+                                )}
+                              />
+                              {receivedQtyError && (
+                                <p role="alert" className="mt-1 text-[10.5px] font-medium text-rose-600 leading-tight text-right">
+                                  {receivedQtyError}
+                                </p>
+                              )}
+                            </div>
                           </td>
                           <td className="py-2.5 px-3">
                             <Input
@@ -2114,7 +2281,7 @@ export function GRNCreateEditPage() {
                                   title={
                                     isFinanceRole
                                       ? 'Unit cost'
-                                      : 'Purchasing cost cannot be edited here. Only Finance can modify pricing during the Finance pricing stage.'
+                                      : 'Supplier cost follows the purchase order during intake. Authorized Finance, Manager, or Director users can update it during GRN costing.'
                                   }
                                   onChange={(e) => {
                                     if (!isFinanceRole) return;
@@ -2145,7 +2312,7 @@ export function GRNCreateEditPage() {
                                   onClick={() => {
                                     setSelectedProductFilter(item.productId);
                                     setBarcodePage(1);
-                                    setCurrentStep(3);
+                                    handleProceedFromStep2();
                                   }}
                                   className="font-mono text-[11px] font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
                                   title="View paginated unit barcodes in Step 3"
@@ -2161,7 +2328,7 @@ export function GRNCreateEditPage() {
                                 ) : (
                                   <button
                                     type="button"
-                                    onClick={() => setCurrentStep(3)}
+                                    onClick={handleProceedFromStep2}
                                     className="text-[10px] text-amber-700 hover:text-amber-900 font-medium flex items-center gap-1 underline cursor-pointer"
                                   >
                                     <Clock className="h-3 w-3 text-amber-600" />
@@ -2174,7 +2341,7 @@ export function GRNCreateEditPage() {
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() => setCurrentStep(3)}
+                                onClick={handleProceedFromStep2}
                                 className="h-7 text-[11px] gap-1 text-primary border-primary/30"
                               >
                                 <Zap className="h-3 w-3 text-amber-500" />
@@ -2298,7 +2465,7 @@ export function GRNCreateEditPage() {
             ) : (
               <div className="space-y-6">
                 {serializedItems.map((item) => {
-                  const goodQty = Math.max(0, item.receivedQuantity - item.damagedQuantity);
+                  const goodQty = Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
                   const currentSerials = item.serialNumbers || [];
                   const validCount = currentSerials.slice(0, goodQty).filter((s) => s && s.trim()).length;
                   const isItemComplete = validCount >= goodQty;
@@ -3004,7 +3171,7 @@ export function GRNCreateEditPage() {
                 <tbody className="divide-y divide-slate-100">
                   {items.map((i) => {
                     const isSerialized = checkProductRequiresSerial(i);
-                    const goodCount = Math.max(0, i.receivedQuantity - i.damagedQuantity);
+                    const goodCount = Math.max(0, toSafeCalculationQuantity(i.receivedQuantity) - i.damagedQuantity);
                     const serialCount = (i.serialNumbers || []).slice(0, goodCount).filter((s) => s && s.trim()).length;
 
                     return (
@@ -3130,11 +3297,13 @@ export function GRNCreateEditPage() {
               variant="outline"
               size="sm"
               disabled={submitting}
+              aria-keyshortcuts="Alt+B"
               onClick={() => setCurrentStep((prev) => (prev - 1) as any)}
               className="h-8.5 text-xs gap-1.5"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back
+              <ShortcutKbd keys={['Alt', 'B']} />
             </Button>
           )}
 
@@ -3160,6 +3329,7 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting}
+              aria-keyshortcuts="Alt+N"
               onClick={() => {
                 if (!supplierName.trim()) {
                   toast.error('Supplier name is required before continuing');
@@ -3171,6 +3341,7 @@ export function GRNCreateEditPage() {
             >
               Next Step: Continue to Products
               <ArrowRight className="h-3.5 w-3.5" />
+              <ShortcutKbd keys={['Alt', 'N']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           )}
 
@@ -3179,13 +3350,7 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting || items.length === 0}
-              onClick={() => {
-                if (items.length === 0) {
-                  toast.error('Please add at least one received product line');
-                  return;
-                }
-                setCurrentStep(3);
-              }}
+              onClick={handleProceedFromStep2}
               className="h-8.5 text-xs font-semibold gap-1.5"
             >
               Next Step: Continue to Serials ({totalSerialsRequired > 0 ? `${totalSerialsRequired} Units` : 'Step 3'})
@@ -3224,6 +3389,7 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting || !isConfirmedForSubmit}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
               onClick={() => handleSave('SUBMITTED')}
               className={cn(
                 'h-8.5 text-xs font-semibold shadow-xs gap-1.5 transition-all',
@@ -3245,6 +3411,10 @@ export function GRNCreateEditPage() {
                 : isStockKeeper
                   ? 'Submit for Manager Approval'
                   : 'Submit to Finance'}
+              <ShortcutKbd
+                keys={['Ctrl', 'Enter']}
+                className={isConfirmedForSubmit ? 'border-white/25 bg-white/15 text-white' : undefined}
+              />
             </Button>
           )}
         </div>
@@ -3255,11 +3425,19 @@ export function GRNCreateEditPage() {
         <UnitBarcodeModal
           isOpen={isBarcodeModalOpen}
           onClose={() => setIsBarcodeModalOpen(false)}
-          items={items}
+          items={normalizedGrnItemsForBarcodes}
           grnNumber={poNumber || deliveryNoteRef || 'GRN-INBOUND'}
           supplierName={supplierName}
           initialProductId={selectedProductFilter}
-          onConfirmLabeled={(updated) => setItems(updated)}
+          onConfirmLabeled={(updated) =>
+            setItems((prev) =>
+              prev.map((it, idx) => ({
+                ...it,
+                ...updated[idx],
+                receivedQuantity: it.receivedQuantity,
+              })),
+            )
+          }
         />
       )}
 

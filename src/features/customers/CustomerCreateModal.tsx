@@ -339,6 +339,10 @@ export function CustomerCreateModal({
       } else {
         await onCreate({
           code: code.trim() || generateCustomerCode(),
+          displayName: displayName.trim(),
+          primaryContactNumber: primaryPhone.trim(),
+          registrationAddress: address.trim(),
+          customerType: 'DEALER',
           name: displayName.trim(),
           companyName: companyName.trim() || undefined,
           type: 'DEALER',

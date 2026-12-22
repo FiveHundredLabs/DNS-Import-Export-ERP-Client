@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { mapBackendCustomer } from '../../services/CustomerService';
 import { Customer } from '../../types/customer';
 import { Quotation } from '../../types/quotation';
 import { quotationService } from '../../services/QuotationService';
@@ -123,15 +124,12 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
       }
 
       const updated = await updateCustomerMutation.mutateAsync({ id, payload });
+      const mapped = mapBackendCustomer(updated);
       setCustomer((prev) => ({
         ...prev,
-        ...updated,
-        code: updated.customerCode || prev.code,
-        name: updated.displayName || prev.name,
-        phone: updated.primaryContactNumber || prev.phone,
-        address: updated.registrationAddress || prev.address,
-        areaName: updated.area?.areaName || prev.areaName,
-        assignedRepName: updated.salesRep?.fullName || prev.assignedRepName,
+        ...mapped,
+        financials: prev.financials,
+        commercialTerms: { ...prev.commercialTerms, ...mapped.commercialTerms },
       }));
       setIsEditDrawerOpen(false);
     } catch (err: any) {
@@ -143,11 +141,12 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
   const handleApproveCustomer = async (id: string, _updates: Partial<Customer>) => {
     try {
       const approved = await approveCustomerMutation.mutateAsync({ id });
+      const mapped = mapBackendCustomer(approved);
       setCustomer((prev) => ({
         ...prev,
-        ...approved,
-        approvalStage: approved.approvalStage as any,
-        status: approved.status as any,
+        ...mapped,
+        financials: prev.financials,
+        commercialTerms: { ...prev.commercialTerms, ...mapped.commercialTerms },
       }));
       setIsEditDrawerOpen(false);
     } catch (err: any) {
@@ -162,11 +161,12 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
         id,
         payload: reason ? { reason } : undefined,
       });
+      const mapped = mapBackendCustomer(rejected);
       setCustomer((prev) => ({
         ...prev,
-        ...rejected,
-        approvalStage: rejected.approvalStage as any,
-        status: rejected.status as any,
+        ...mapped,
+        financials: prev.financials,
+        commercialTerms: { ...prev.commercialTerms, ...mapped.commercialTerms },
       }));
       setIsEditDrawerOpen(false);
     } catch (err: any) {

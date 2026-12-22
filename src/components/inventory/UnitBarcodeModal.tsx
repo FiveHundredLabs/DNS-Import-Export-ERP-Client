@@ -113,6 +113,10 @@ export function UnitBarcodeModal({
   const allStickers = useMemo(() => {
     if (grnId) {
       const apiUnits = grnUnitsQuery.data?.data ?? [];
+      const totalForCurrentScope =
+        selectedProductFilter === 'ALL'
+          ? (grnUnitsQuery.data?.meta?.total ?? apiUnits.length)
+          : (grnUnitsQuery.data?.meta?.total ?? activeItems.find((i) => i.productId === selectedProductFilter)?.receivedQuantity ?? apiUnits.length);
       return apiUnits.map((u, idx) => {
         const itemMatch = activeItems.find((i) => i.productId === u.productId);
         return {
@@ -121,7 +125,7 @@ export function UnitBarcodeModal({
           sku: u.product?.sku || itemMatch?.skuSnapshot || '',
           unitIndex: (currentPage - 1) * pageSize + idx + 1,
           unitId: undefined,
-          totalUnitsForProduct: itemMatch?.receivedQuantity ?? apiUnits.length,
+          totalUnitsForProduct: totalForCurrentScope,
           record: {
             id: u.id,
             unitBarcode: u.barcode,
@@ -169,7 +173,13 @@ export function UnitBarcodeModal({
       });
     });
 
-    return list;
+    const totalForScope = list.length;
+    return list.map((entry, idx) => ({
+      ...entry,
+      unitIndex: idx + 1,
+      totalUnitsForProduct: totalForScope,
+      record: { ...entry.record, unitIndex: idx + 1 },
+    }));
   }, [grnId, grnUnitsQuery.data, activeItems, selectedProductFilter, currentPage, pageSize]);
 
   // Subset of stickers for active print job (Bulk, Product-wise, or Individual Unit)
@@ -189,7 +199,7 @@ export function UnitBarcodeModal({
   // Paginated subset of stickers for display
   const totalStickers = grnId ? (grnUnitsQuery.data?.meta?.total ?? allStickers.length) : allStickers.length;
   const totalPages = grnId
-    ? Math.max(1, grnUnitsQuery.data?.meta?.totalPages ?? Math.ceil(totalStickers / pageSize))
+    ? Math.max(1, Math.ceil(totalStickers / pageSize))
     : Math.max(1, Math.ceil(totalStickers / pageSize));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
   const startIndex = (safeCurrentPage - 1) * pageSize;

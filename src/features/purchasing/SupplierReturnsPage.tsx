@@ -73,7 +73,7 @@ export function SupplierReturnsPage() {
       if (record.financeStatus === 'POSTED') postedCount += 1;
       else pendingCount += 1;
       totalUnits += record.quantity;
-      totalEstimatedValue += Number(record.debitNote?.amount ?? record.totalEstimatedValue) || 0;
+      totalEstimatedValue += Number(record.totalEstimatedValue) || 0;
     }
     return { pendingCount, postedCount, totalUnits, totalEstimatedValue };
   }, [filteredRecords]);
@@ -171,12 +171,12 @@ export function SupplierReturnsPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Page Estimated Value
+              Page Stock Carrying Value
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(pageSummary.totalEstimatedValue)}</div>
-            <p className="text-xs text-muted-foreground">Debit note / estimated unit cost</p>
+            <p className="text-xs text-muted-foreground">Quarantine carrying value</p>
           </CardContent>
         </Card>
       </div>
@@ -258,13 +258,13 @@ export function SupplierReturnsPage() {
                     <th className="px-3 py-2.5 text-right">Qty</th>
                     <th className="px-3 py-2.5">Debit Note</th>
                     <th className="px-3 py-2.5">Finance Status</th>
-                    <th className="px-3 py-2.5 text-right">Value</th>
+                    <th className="px-3 py-2.5 text-right">Stock Carrying Value</th>
                     <th className="px-3 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {filteredRecords.map((record) => {
-                    const amount = Number(record.debitNote?.amount ?? record.totalEstimatedValue);
+                    const amount = Number(record.totalEstimatedValue);
                     const isPosted = record.financeStatus === 'POSTED';
                     return (
                       <tr key={record.id} className="hover:bg-muted/30">
@@ -316,7 +316,6 @@ export function SupplierReturnsPage() {
           {meta && meta.total > 0 && (
             <PaginationControls
               currentPage={page}
-              totalPages={totalPages}
               totalItems={meta.total}
               pageSize={meta.pageSize || 20}
               onPageChange={setPage}
@@ -416,10 +415,20 @@ export function SupplierReturnsPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                 <div className="font-semibold">
-                  Total Estimated Value:{' '}
-                  <span className="font-mono">
-                    {formatCurrency(Number(selectedReturn.debitNote?.amount ?? selectedReturn.totalEstimatedValue))}
-                  </span>
+                  Stock carrying value{' '}
+                  <span className="font-mono">{formatCurrency(Number(selectedReturn.totalEstimatedValue))}</span>
+                  {selectedReturn.debitNote && (
+                    <p className="mt-1 text-sm font-normal">
+                      {selectedReturn.financeStatus === 'POSTED' ? 'Posted supplier credit' : 'Original supplier cost'}{' '}
+                      <span className="font-mono">
+                        {selectedReturn.financeStatus === 'POSTED'
+                          ? formatCurrency(Number(selectedReturn.debitNote.amount))
+                          : selectedReturn.supplierCostAmount == null
+                            ? 'Needs reconciliation'
+                            : formatCurrency(Number(selectedReturn.supplierCostAmount))}
+                      </span>
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   {canOpenDebitNotes && (

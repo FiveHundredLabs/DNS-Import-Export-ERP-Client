@@ -68,7 +68,7 @@ export function ProductEditModal({
       setDiscountLevel2(dLevels[1] || 0);
       setDiscountLevel3(dLevels[2] || 0);
 
-      setLowStockAlertLevel(product.reorderPoint || 10);
+      setLowStockAlertLevel(product.lowStockAlertLevel ?? 10);
       setStatus(product.status || 'ACTIVE');
       setFormError(null);
     }
@@ -437,7 +437,7 @@ export function ProductEditModal({
             </Button>
             <Button
               type="submit"
-              variant="primary"
+              variant="default"
               size="sm"
               disabled={updateMutation.isPending}
             >

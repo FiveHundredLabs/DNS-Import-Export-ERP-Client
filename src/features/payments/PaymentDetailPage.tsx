@@ -34,7 +34,7 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
   const { id = '' } = useParams<{ id: string }>();
   const goBack = useSmartBack(backPath);
   const { data: payment, isLoading } = useInvoicePayment(id);
-  const { currentUser, hasPermission } = useAuth();
+  const { currentUser, role, hasPermission } = useAuth();
   const approval = useApproveInvoicePayment();
   const financeDetail = backPath === '/finance/collections';
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -47,9 +47,7 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
       payment.invoice?.customerName ||
       'Customer';
     return {
-      receiptNumber: financeDetail
-        ? payment.paymentNumber || payment.batchReceiptNumber || payment.id
-        : payment.batchReceiptNumber || payment.paymentNumber || payment.id,
+      receiptNumber: payment.paymentNumber || payment.receiptNumber || payment.id,
       collectionDate: payment.collectionDate || payment.createdAt,
       customerName,
       customerCode: payment.invoice?.customer?.customerCode ?? null,
@@ -75,7 +73,7 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
         },
       ],
     };
-  }, [payment, financeDetail]);
+  }, [payment]);
 
   if (isLoading) {
     return (
@@ -102,8 +100,10 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
   const financeCollector = ['FINANCE_MANAGER', 'FINANCE_OFFICER'].includes(payment.collector?.role?.code ?? '');
   const isDirectPending = financeDetail && financeCollector && payment.status === 'PENDING' &&
     payment.handoverStatus === 'NOT_HANDED_OVER' && !payment.handoverProcessedAt;
+  const canApproveOwnCollection = ['DIRECTOR', 'MANAGER'].includes(role ?? '');
   const canApproveDirect = isDirectPending && hasPermission('payments:approve') &&
-    Boolean(currentUser?.id) && payment.collector?.id !== currentUser?.id;
+    Boolean(currentUser?.id) &&
+    (payment.collector?.id !== currentUser?.id || canApproveOwnCollection);
   const handoverLabel = isDirectPending ? 'Awaiting Finance approval' :
     payment.handoverStatus === 'HANDED_OVER'
       ? 'Handed Over / Received by Finance'
@@ -197,7 +197,7 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
           <div>
             <p className="font-medium">Recorded by Finance</p>
-            <p className="text-muted-foreground">A different authorized approver must review this payment before it posts.</p>
+            <p className="text-muted-foreground">Review and approve this payment before it posts.</p>
             {approval.isError && <p role="alert" className="text-destructive">{extractErrorMessage(approval.error)}</p>}
           </div>
           {canApproveDirect && (

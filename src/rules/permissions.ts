@@ -102,6 +102,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'inventory:damaged_recover',
     'invoices:view',
     'payments:view',
+    'payments:create',
+    'payments:approve',
     'pos:operate',
     'pos:override_discount',
     'finance:expenses',
@@ -174,6 +176,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'reports:all',
   ],
   FINANCE_OFFICER: [
+    'purchasing:suppliers_view',
     'view:finance_dashboard',
     'customers:view',
     'invoices:view',
@@ -281,6 +284,7 @@ export function hasPermission(role: UserRole, permission: Permission): boolean {
 }
 
 export function canAccessRoute(role: UserRole, path: string): boolean {
+  if (role === 'DIRECTOR' || role === 'MANAGER') return true;
   if (path.toLowerCase().replace(/\/+$/, '') === '/settings/barcode-printer') return role === 'STOCK_KEEPER' || role === 'STOCK_MANAGER';
   if (role === 'SALES_MANAGER' && (path.startsWith('/inventory/grn') || path.startsWith('/purchasing/grn'))) {
     return false;
@@ -299,8 +303,6 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   if (path === '/inventory/grn/new' || path === '/purchasing/grn/new' || /^\/inventory\/grn\/[^/]+\/edit(\/|$)/.test(path)) {
     return hasPermission(role, 'inventory:grn_create');
   }
-
-  if (role === 'DIRECTOR') return true;
 
   if (
     path === '/' ||
@@ -327,8 +329,6 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   }
   if (path.startsWith('/approvals/my-approvals') || path.startsWith('/my-approvals')) {
     return (
-      role === 'DIRECTOR' ||
-      role === 'MANAGER' ||
       role === 'SALES_MANAGER' ||
       role === 'FINANCE_MANAGER' ||
       role === 'STOCK_MANAGER' ||
@@ -337,8 +337,6 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   }
   if (path.startsWith('/approvals/orders')) {
     return (
-      role === 'DIRECTOR' ||
-      role === 'MANAGER' ||
       role === 'SALES_MANAGER' ||
       role === 'AREA_MANAGER'
     );
@@ -357,7 +355,7 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
       return hasPermission(role, 'inventory:grn_create');
     }
     if (path.startsWith('/inventory/damaged')) {
-      return role === 'STOCK_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
+      return role === 'STOCK_MANAGER';
     }
     return hasPermission(role, 'inventory:view');
   }
@@ -387,7 +385,7 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
     return [
       '/finance', '/finance/dashboard', '/finance/income', '/finance/receipts/new',
       '/finance/income/receipts/new', '/finance/income/new-receipt', '/finance/ar/approvals',
-      '/finance/payment-approvals', '/finance/ap/bills',
+      '/finance/payment-approvals', '/finance/ap/bills', '/finance/suppliers',
     ].includes(path);
   }
   if (path.startsWith('/finance')) {
@@ -405,8 +403,6 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
   }
   if (path.startsWith('/commissions')) {
     return (
-      role === 'DIRECTOR' ||
-      role === 'MANAGER' ||
       role === 'SALES_MANAGER' ||
       role === 'FINANCE_MANAGER'
     );
@@ -451,28 +447,19 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
     if (role === 'STOCK_MANAGER') {
       return path === '/reports' || path.startsWith('/reports/inventory');
     }
-    // Director and Manager: access all reports
-    if (role === 'DIRECTOR' || role === 'MANAGER') {
-      return true;
-    }
     // Other roles with reports:all permission
     return hasPermission(role, 'reports:all');
   }
   if (path.startsWith('/teams') || path.startsWith('/users')) {
-    return role === 'DIRECTOR' || role === 'MANAGER';
+    return false;
   }
   if (path.startsWith('/areas')) {
-    return (
-      role === 'DIRECTOR' ||
-      role === 'MANAGER' ||
-      role === 'SALES_MANAGER'
-    );
+    return role === 'SALES_MANAGER';
   }
   if (path.startsWith('/settings')) {
-    return role === 'DIRECTOR' || role === 'MANAGER';
+    return false;
   }
   if (path.startsWith('/purchasing')) {
-    if (role === 'DIRECTOR' || role === 'MANAGER') return true;
     if (role === 'PURCHASING_OFFICER' || role === 'PURCHASING_MANAGER') {
       if (path === '/purchasing' || path.startsWith('/purchasing/dashboard')) {
         return hasPermission(role, 'view:purchasing_dashboard');
@@ -481,7 +468,7 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
         return hasPermission(role, 'purchasing:suppliers_view');
       }
       if (path.startsWith('/purchasing/approvals') || /^\/purchasing\/orders\/[^/]+\/approval(\/|$)/.test(path)) {
-        return false;
+        return hasPermission(role, 'purchasing:po_approve');
       }
       if (path.startsWith('/purchasing/orders')) {
         return hasPermission(role, 'purchasing:po_view');

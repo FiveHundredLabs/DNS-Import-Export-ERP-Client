@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   ArrowLeft,
@@ -27,7 +27,11 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { BatchSwitchDialog } from '../../../components/inventory/BatchSwitchDialog';
 import { PageHeader } from '../../../components/common/PageHeader';
+import { ShortcutKbd, ShortcutsHelpButton } from '../../../components/common/ShortcutHints';
+import { useKeyboardShortcuts, type ShortcutItem } from '../../../hooks/useKeyboardShortcuts';
+import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/card';
@@ -42,7 +46,7 @@ import {
 import { useFindUnitByBarcode } from '../../../api/units/units.hooks';
 import type { EligibleDispatchOrder } from '../../../api/delivery-notes/delivery-notes.types';
 import type { InventoryUnitApi } from '../../../api/units/units.types';
-import { apiGet, extractErrorMessage } from '../../../api/client';
+import { apiGet, apiPost, extractErrorMessage } from '../../../api/client';
 import { printerService } from '../../../services/PrinterService';
 import { cn } from '../../../utils/cn';
 
@@ -75,6 +79,14 @@ export function DeliveryNoteCreatePage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { rawUser } = useAuth();
+  const queryClient = useQueryClient();
+  const canSwitchBatch = rawUser && ['STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(rawUser.role);
+  const [batchSwitch, setBatchSwitch] = useState<{
+    line: EligibleDispatchOrder['order']['items'][number];
+    fromBatchId: string;
+    expectedSourceQuantity: number;
+    maxQuantity: number;
+  } | null>(null);
 
   const [step, setStep] = useState<WizardStep>(1);
   const [search, setSearch] = useState('');
@@ -327,7 +339,7 @@ export function DeliveryNoteCreatePage() {
           ...unit,
           orderProductId: matchedLine.id,
           batchNumberLabel:
-            matchedReservationBatch ?? matchedLine.batchNumber ?? unit.batchNumber ?? null,
+            matchedReservationBatch ?? (unit.stockBatchId === matchedLine.batchId ? matchedLine.batchNumber : null),
         },
         ...current,
       ]);
@@ -482,7 +494,73 @@ export function DeliveryNoteCreatePage() {
     }
   };
 
-  if (!['STOCK_KEEPER', 'STOCK_MANAGER'].includes(rawUser?.role ?? '')) {
+  const canDispatchRole = ['STOCK_KEEPER', 'STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(rawUser?.role ?? '');
+  const dispatchDetailsValid = Boolean(deliveryPerson.trim() && address.trim());
+
+  const canJumpToStep = (target: WizardStep) => {
+    if (target === 1) return true;
+    if (target === 2) return Boolean(selectedOrder);
+    if (target === 3 || target === 4) return Boolean(selectedOrder && units.length > 0);
+    if (target === 5) return Boolean(selectedOrder && units.length > 0 && dispatchDetailsValid);
+    return false;
+  };
+
+  const deliveryNoteShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      { keys: ['Alt', 'N'], description: 'Proceed to next wizard step' },
+      { keys: ['Alt', 'B'], description: 'Go back to previous step' },
+      { keys: ['Alt', 'F'], description: 'Focus barcode scanner input (Step 2)' },
+      { keys: ['Ctrl', 'Enter'], description: 'Confirm & dispatch Delivery Note (Step 5)' },
+      { keys: ['Esc'], description: 'Close confirmation dialog' },
+    ],
+    [],
+  );
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'b',
+        alt: true,
+        allowInInputs: true,
+        enabled: step > 1 && !create.isPending,
+        handler: () => setStep((prev) => Math.max(1, prev - 1) as WizardStep),
+      },
+      {
+        key: 'n',
+        alt: true,
+        allowInInputs: true,
+        enabled: step < 5 && !create.isPending,
+        handler: () => {
+          const nextStep = (step + 1) as WizardStep;
+          if (canJumpToStep(nextStep)) {
+            setStep(nextStep);
+          }
+        },
+      },
+      {
+        key: 'f',
+        alt: true,
+        allowInInputs: true,
+        enabled: step === 2,
+        handler: () => {
+          scannerInputRef.current?.focus();
+          scannerInputRef.current?.select();
+        },
+      },
+      {
+        key: 'Enter',
+        ctrlOrMeta: true,
+        allowInInputs: true,
+        enabled: step === 5 && Boolean(selectedOrder && units.length > 0) && !create.isPending,
+        handler: () => {
+          document.getElementById('dn-dispatch-submit-btn')?.click();
+        },
+      },
+    ],
+    canDispatchRole,
+  );
+
+  if (!canDispatchRole) {
     return (
       <main className="w-full space-y-4 px-4 py-5 sm:px-6 lg:px-8">
         <PageHeader
@@ -501,15 +579,6 @@ export function DeliveryNoteCreatePage() {
   const totalRemaining = selectedOrder?.totalRemainingQty ?? 0;
   const totalScanned = units.length;
   const scanPct = totalRemaining > 0 ? Math.min(100, Math.round((totalScanned / totalRemaining) * 100)) : 0;
-  const dispatchDetailsValid = Boolean(deliveryPerson.trim() && address.trim());
-
-  const canJumpToStep = (target: WizardStep) => {
-    if (target === 1) return true;
-    if (target === 2) return Boolean(selectedOrder);
-    if (target === 3 || target === 4) return Boolean(selectedOrder && units.length > 0);
-    if (target === 5) return Boolean(selectedOrder && units.length > 0 && dispatchDetailsValid);
-    return false;
-  };
 
   const stepsMeta: Array<{ num: WizardStep; title: string; subtitle: string; done: boolean }> = [
     {
@@ -551,6 +620,12 @@ export function DeliveryNoteCreatePage() {
         subtitle="Select an order, scan physical units, optionally print barcodes, enter dispatch details, and dispatch."
         backUrl="/inventory/delivery-notes"
         backLabel="Delivery Notes"
+        actions={
+          <ShortcutsHelpButton
+            shortcuts={deliveryNoteShortcuts}
+            title="Delivery Note Shortcuts"
+          />
+        }
       />
 
       {/* 5-Step Progress Bar */}
@@ -964,6 +1039,30 @@ export function DeliveryNoteCreatePage() {
                           ))}
                         </select>
                       </div>
+                    )}
+
+                    {canSwitchBatch && openOrderLines.some(item => item.reservations?.length) && (
+                      <details className="rounded-md border bg-white px-3 py-2 text-sm">
+                        <summary className="cursor-pointer font-medium">Reserved batch short?</summary>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {openOrderLines.flatMap(line => (line.reservations ?? []).map(reservation => {
+                            const alreadyScanned = units.filter(unit =>
+                              unit.orderProductId === line.id && unit.stockBatchId === reservation.stockBatchId,
+                            ).length;
+                            const maxQuantity = reservation.quantity - alreadyScanned;
+                            return (
+                              <Button key={`${line.id}:${reservation.stockBatchId}`} type="button" variant="outline" size="sm"
+                                disabled={maxQuantity < 1}
+                                onClick={() => setBatchSwitch({
+                                  line, fromBatchId: reservation.stockBatchId,
+                                  expectedSourceQuantity: reservation.quantity, maxQuantity,
+                                })}>
+                                Switch {line.productName} · {reservation.stockBatch?.batchNumber ?? line.batchNumber}
+                              </Button>
+                            );
+                          }))}
+                        </div>
+                      </details>
                     )}
 
                     {scanFeedback && (
@@ -1908,22 +2007,33 @@ export function DeliveryNoteCreatePage() {
                     >
                       Cancel
                     </Button>
-                    <Button
-                      type="submit"
+                    <ConfirmButton
+                      id="dn-dispatch-submit-btn"
+                      type="button"
                       disabled={!selectedOrder || units.length === 0 || create.isPending}
+                      aria-keyshortcuts="Control+Enter Meta+Enter"
+                      confirmTitle="Confirm Delivery Note Dispatch?"
+                      confirmMessage={`Create and dispatch a Delivery Note for Order ${selectedOrder?.order.orderNumber ?? ''} with ${units.length} scanned unit(s) via ${deliveryPerson.trim() || 'assigned driver'}? Physical units will immediately move to DISPATCH status.`}
+                      confirmText="Yes, Create & Dispatch"
+                      onConfirm={() => {
+                        const form = document.querySelector('form');
+                        if (form) form.requestSubmit();
+                      }}
+                      className="gap-1.5"
                     >
                       {create.isPending ? (
                         <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          <Loader2 className="mr-1 h-4 w-4 animate-spin" />
                           Dispatching...
                         </>
                       ) : (
                         <>
-                          <Truck className="mr-2 h-4 w-4" />
-                          Create &amp; Dispatch Delivery Note
+                          <Truck className="h-4 w-4" />
+                          <span>Create &amp; Dispatch Delivery Note</span>
+                          <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
                         </>
                       )}
-                    </Button>
+                    </ConfirmButton>
                   </div>
                 </div>
               </CardContent>
@@ -1931,6 +2041,35 @@ export function DeliveryNoteCreatePage() {
           </div>
         )}
       </form>
+      {batchSwitch && selectedOrder && (
+        <BatchSwitchDialog
+          fromBatchId={batchSwitch.fromBatchId}
+          productId={batchSwitch.line.productId}
+          maxQuantity={batchSwitch.maxQuantity}
+          description={`Move outstanding ${batchSwitch.line.productName} units to another batch. The approved price and discount stay on the order.`}
+          onClose={() => setBatchSwitch(null)}
+          onSwitch={async payload => {
+            const orderId = selectedOrder.order.id;
+            const lineId = batchSwitch.line.id;
+            const result = await apiPost<{ reservations: EligibleDispatchOrder['order']['items'][number]['reservations'] }>(
+              `/delivery-notes/orders/${orderId}/lines/${lineId}/switch-batch`,
+              { ...payload, fromBatchId: batchSwitch.fromBatchId, expectedSourceQuantity: batchSwitch.expectedSourceQuantity },
+            );
+            setSelectedOrder(current => current?.order.id === orderId ? {
+              ...current,
+              order: {
+                ...current.order,
+                items: current.order.items.map(line => line.id === lineId ? { ...line, reservations: result.reservations } : line),
+              },
+            } : current);
+            setScanFeedback(null);
+            void queryClient.invalidateQueries({ queryKey: ['delivery-notes'] });
+            void queryClient.invalidateQueries({ queryKey: ['batch-switch-choices'] });
+            void queryClient.invalidateQueries({ queryKey: ['orderable-batches'] });
+            toast.success('Batch reservation switched.');
+          }}
+        />
+      )}
     </main>
   );
 }

@@ -217,6 +217,7 @@ export interface Product {
   approvalStatus?: string;
   stockOnHand: number;
   damagedStock: number;
+  lowStockAlertLevel?: number;
   requiresSerialNumber: boolean;
   stockBalance?: ProductStockBalance | null;
   creator?: {

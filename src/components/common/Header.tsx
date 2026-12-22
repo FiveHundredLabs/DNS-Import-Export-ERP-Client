@@ -2,12 +2,12 @@ import { useState, useRef, useEffect } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import {
   Menu,
-  Search,
   ArrowLeft,
   MoreVertical,
   Calculator,
   Coins,
 } from 'lucide-react';
+import { GlobalSearchBar } from '../header/GlobalSearchBar';
 import { FullscreenButton } from '../header/FullscreenButton';
 import { UserProfileMenu } from '../header/UserProfileMenu';
 import { CurrencyConverterPopover } from '../header/CurrencyConverterPopover';
@@ -41,6 +41,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/finance/ar/pdc-vault': 'PDC Vault',
   '/finance/notes': 'Customer Credit Notes',
   '/finance/ar/credit-notes': 'Customer Credit Notes',
+  '/finance/ar/bad-debt-write-offs': 'Bad Debt Write-Offs',
   '/finance/ar/allocate': 'Allocate Existing Receipt',
   '/finance/ap/debit-notes': 'Supplier Debit Notes',
   '/finance/ap/advances': 'Supplier Advances',
@@ -88,7 +89,6 @@ export function Header({ onToggleSidebar }: HeaderProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { role } = useAuth();
-  const [searchQuery, setSearchQuery] = useState('');
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [mobileCurrencyOpen, setMobileCurrencyOpen] = useState(false);
   const [mobileCalculatorOpen, setMobileCalculatorOpen] = useState(false);
@@ -262,16 +262,7 @@ export function Header({ onToggleSidebar }: HeaderProps) {
 
       {/* Center: Global Search Bar */}
       <div className="hidden md:flex flex-1 max-w-md mx-4 lg:mx-8 justify-center">
-        <div className="relative w-full">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-primary-foreground/70" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search orders, products, dealers..."
-            className="w-full pl-9 pr-4 py-2 bg-primary-foreground/15 hover:bg-primary-foreground/20 focus:bg-white border border-primary-foreground/25 focus:border-white rounded-md text-sm font-normal text-primary-foreground focus:text-slate-900 placeholder:text-primary-foreground/70 focus:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-foreground/40 transition-all shadow-xs"
-          />
-        </div>
+        <GlobalSearchBar />
       </div>
 
       {/* Right: Enterprise Utility Toolbar & Far-Right User Profile Avatar */}

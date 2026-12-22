@@ -229,9 +229,17 @@ describe('GRN Intake API Payload & Submission Confirmation Workflow', () => {
     fireEvent.click(nextBtn);
     expect(await screen.findByText(/Step 2: 1 Product\(s\)/)).toBeInTheDocument();
 
-    // 3. Move to Step 3
+    // Received Qty starts empty by default and blocks continuing without a value
+    const receivedQtyInput = screen.getByLabelText(/Received quantity for Schneider Acti9 32A Double Pole MCB/i) as HTMLInputElement;
+    expect(receivedQtyInput.value).toBe('');
+
     const continueToSerialsBtn = await screen.findByRole('button', { name: /Next Step.*Serials/i });
     expect(continueToSerialsBtn).toBeEnabled();
+    fireEvent.click(continueToSerialsBtn);
+    expect(await screen.findByText('Quantity is required.')).toBeInTheDocument();
+
+    // Enter valid received quantity, then advance to Step 3
+    fireEvent.change(receivedQtyInput, { target: { value: '5' } });
     fireEvent.click(continueToSerialsBtn);
     expect(await screen.findByText(/Step 3: Serial Numbers/)).toBeInTheDocument();
 
@@ -320,6 +328,10 @@ describe('GRN Intake API Payload & Submission Confirmation Workflow', () => {
 
     // Step 1 -> Step 2
     fireEvent.click(screen.getByRole('button', { name: /Next Step.*Products/i }));
+
+    // Enter explicit received quantity in Step 2 before moving to Step 3
+    const receivedInput = await screen.findByLabelText(/Received quantity for Schneider Acti9 32A Double Pole MCB/i);
+    fireEvent.change(receivedInput, { target: { value: '5' } });
 
     // Step 2 -> Step 3
     await waitFor(() => {

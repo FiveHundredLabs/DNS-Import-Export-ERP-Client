@@ -120,7 +120,6 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
   const { areas } = useAreas();
   const { users } = useUsers();
 
-  const isDirector = role === 'DIRECTOR';
   const isAreaManager = role === 'AREA_MANAGER';
   const isRep = role === 'SALES_REP';
   const isMobileFieldRole = isRep || isAreaManager;
@@ -185,7 +184,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
     partiallyPaid: 0,
     fullyPaid: 0,
   };
-  const canCollect = !isDirector && !financeView && (data?.permissions?.canCollect ?? true);
+  const canCollect = !financeView && (data?.permissions?.canCollect ?? true);
   const meta = data?.meta ?? { total: 0, page: 1, limit: 20, totalPages: 1 };
 
   const salesReps = useMemo(
@@ -232,12 +231,6 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
         <div className="flex items-center gap-2 text-slate-700">
           <Users className="h-4 w-4 text-primary shrink-0" />
           <span>
-            {isDirector && (
-              <>
-                <strong>Director View (Read-Only):</strong> Viewing all customer balances and
-                collector records. Payment collection is disabled for Director.
-              </>
-            )}
             {isAreaManager && (
               <>
                 <strong>Area Manager Territory:</strong> Showing customers assigned to{' '}
@@ -249,7 +242,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                 <strong>Sales Rep Territory:</strong> Showing only customers assigned to you.
               </>
             )}
-            {!isDirector && !isAreaManager && !isRep && (
+            {!isAreaManager && !isRep && (
               <>
                 <strong>All Customers:</strong>{' '}
                 {financeView ? 'Review customer balances and collection history. Record Finance payments in Income & Collections.' : 'Full access to view balances and collect payments.'}

@@ -9,8 +9,7 @@ export function determineCustomerApprovalRoute(
   creditLimit: number,
   standardCreditDays: number = 30,
   standardCreditLimit: number = 500000,
-  userRole?: UserRole,
-  loyaltyLevel?: string
+  userRole?: UserRole
 ): {
   targetRole: 'SALES_MANAGER' | 'MANAGER' | 'DIRECTOR';
   isExceptional: boolean;
@@ -27,16 +26,14 @@ export function determineCustomerApprovalRoute(
 
   const isHighCreditDays = creditDays > standardCreditDays;
   const isHighCreditLimit = creditLimit > standardCreditLimit;
-  const isElevatedLoyalty = loyaltyLevel !== undefined && loyaltyLevel !== 'NEW';
 
-  if (isHighCreditDays || isHighCreditLimit || isElevatedLoyalty) {
+  if (isHighCreditDays || isHighCreditLimit) {
     const reasons: string[] = [];
     if (isHighCreditDays) reasons.push(`Credit days (${creditDays}) exceed standard ${standardCreditDays}-day limit`);
     if (isHighCreditLimit) reasons.push(`Credit limit (LKR ${creditLimit.toLocaleString()}) exceeds standard LKR ${standardCreditLimit.toLocaleString()} limit`);
-    if (isElevatedLoyalty) reasons.push(`Loyalty level (${loyaltyLevel}) differs from standard default (NEW)`);
 
     if (userRole === 'SALES_MANAGER') {
-      const targetRole = creditLimit > standardCreditLimit * 2 || loyaltyLevel === 'PLATINUM' ? 'DIRECTOR' : 'MANAGER';
+      const targetRole = creditLimit > standardCreditLimit * 2 ? 'DIRECTOR' : 'MANAGER';
       return {
         targetRole,
         isExceptional: true,
@@ -71,9 +68,9 @@ export function canApproveCustomerStage(
     case 'PENDING_SALES_REVIEW':
       return role === 'SALES_MANAGER';
     case 'PENDING_MANAGER_APPROVAL':
-      return role === 'MANAGER' || role === 'DIRECTOR';
+      return role === 'MANAGER';
     case 'PENDING_DIRECTOR_APPROVAL':
-      return role === 'DIRECTOR';
+      return false;
     default:
       return false;
   }

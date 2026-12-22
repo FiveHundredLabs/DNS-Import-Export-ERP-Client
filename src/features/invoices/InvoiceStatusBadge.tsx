@@ -1,19 +1,21 @@
+import type { InvoiceStatus as ApiInvoiceStatus } from '../../api/invoices/invoices.types';
 import { InvoiceStatus } from '../../types/invoice';
 import type { InvoiceCollectionStatus } from '../../api/customers/customers.types';
 import { Badge } from '../../components/ui/badge';
 import { CheckCircle2, Clock, AlertTriangle, XCircle, FileEdit, FileText } from 'lucide-react';
 
 interface InvoiceStatusBadgeProps {
-  status: InvoiceStatus | InvoiceCollectionStatus;
+  status: InvoiceStatus | ApiInvoiceStatus | InvoiceCollectionStatus;
   className?: string;
+  writtenOffAmount?: number;
 }
 
-export function InvoiceStatusBadge({ status, className }: InvoiceStatusBadgeProps) {
+export function InvoiceStatusBadge({ status, className, writtenOffAmount = 0 }: InvoiceStatusBadgeProps) {
   switch (status) {
     case 'PAID':
       return (
         <Badge variant="success" className={`gap-1 font-semibold ${className || ''}`}>
-          <CheckCircle2 className="h-3 w-3" /> Paid
+          <CheckCircle2 className="h-3 w-3" /> {writtenOffAmount > 0 ? 'Settled with write-off' : 'Paid'}
         </Badge>
       );
     case 'COLLECTED':
@@ -49,6 +51,8 @@ export function InvoiceStatusBadge({ status, className }: InvoiceStatusBadgeProp
           <AlertTriangle className="h-3 w-3" /> Overdue
         </Badge>
       );
+    case 'PENDING_APPROVAL':
+      return <Badge variant="warning" className={className}>Pending Approval</Badge>;
     case 'PENDING':
       return (
         <Badge
