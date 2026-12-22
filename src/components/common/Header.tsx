@@ -13,6 +13,7 @@ import { UserProfileMenu } from '../header/UserProfileMenu';
 import { CurrencyConverterPopover } from '../header/CurrencyConverterPopover';
 import { CalculatorPopover } from '../header/CalculatorPopover';
 import { NotificationsPopover } from '../header/NotificationsPopover';
+import { GlobalShortcutsHeaderButton } from './ShortcutHints';
 import { useAuth } from '../../hooks/useAuth';
 import { cn } from '../../utils/cn';
 
@@ -281,6 +282,9 @@ export function Header({ onToggleSidebar }: HeaderProps) {
 
           {/* ERP Calculator */}
           <CalculatorPopover />
+
+          {/* Global Keyboard Shortcuts Guide (hidden on standalone POS) */}
+          <GlobalShortcutsHeaderButton disabled={location.pathname.startsWith('/pos')} />
 
           {/* Fullscreen Button */}
           <FullscreenButton />

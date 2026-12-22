@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useProducts,
@@ -62,6 +62,7 @@ const DEFAULT_UOMS: UnitOfMeasure[] = [
 export function ProductListPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { role, hasPermission } = useAuth();
 
@@ -130,6 +131,16 @@ export function ProductListPage() {
   // Strictly enforce that ONLY DIRECTOR and MANAGER can create and edit products
   const canCreate = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:create');
   const canEdit = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:edit');
+
+  useEffect(() => {
+    if (canCreate && searchParams.get('action') === 'new') {
+      setActiveTab('products');
+      setCreateModalOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    }
+  }, [canCreate, searchParams, setSearchParams]);
 
   const productShortcuts: ShortcutItem[] = useMemo(
     () => [

@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { PageHeader } from '../../components';
+import { ShortcutKbd } from '../../components/common/ShortcutHints';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { StatCard } from '../../components/common/StatCard';
 import {
@@ -163,10 +164,12 @@ export function OrderListPage() {
             <Button
               size="sm"
               onClick={() => navigate('/orders/new')}
+              aria-keyshortcuts="Alt+Shift+O"
               className="col-span-2 sm:col-span-1 bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 shadow-xs text-xs w-full sm:w-auto justify-center font-semibold"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>New Sales Order</span>
+              <ShortcutKbd keys={['Alt', 'Shift', 'O']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           </div>
         }
