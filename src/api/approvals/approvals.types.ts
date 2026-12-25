@@ -1,4 +1,12 @@
-export type ApprovalEntityType = 'CUSTOMER' | 'PURCHASE_ORDER' | 'GRN' | string;
+export type ApprovalEntityType =
+  | 'CUSTOMER'
+  | 'PURCHASE_ORDER'
+  | 'GRN'
+  | 'ORDER'
+  | 'INVOICE'
+  | 'POS_VARIANCE'
+  | 'COMMISSION_PERIOD'
+  | string;
 export type ApprovalUrgency = 'NORMAL' | 'HIGH' | 'CRITICAL';
 
 export interface ApprovalItem {
@@ -32,6 +40,11 @@ export interface ApprovalEngineOverview {
   purchaseOrderQueue: number;
   stockIntakeQueue: number;
   financeSignOffQueue: number;
+  salesOrderQueue?: number;
+  invoiceQueue?: number;
+  posVarianceQueue?: number;
+  commissionQueue?: number;
+  byModule?: Record<string, number>;
   overdueCount: number;
 }
 

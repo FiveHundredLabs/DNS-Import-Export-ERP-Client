@@ -78,3 +78,24 @@ export function useMyPendingApprovals(params?: ApprovalQueryParams, enabled = tr
     staleTime: 15_000,
   });
 }
+
+export function useExecuteRoleApprovalAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      entityType,
+      entityId,
+      payload,
+    }: {
+      entityType: string;
+      entityId: string;
+      payload: ApprovalActionPayload;
+    }) => approvalsApi.executeRoleAction(entityType, entityId, payload),
+    onSuccess: (_data, { entityType, entityId }) => {
+      queryClient.invalidateQueries({ queryKey: approvalQueryKeys.all });
+      queryClient.removeQueries({
+        queryKey: approvalQueryKeys.enginePipeline(entityType, entityId),
+      });
+    },
+  });
+}

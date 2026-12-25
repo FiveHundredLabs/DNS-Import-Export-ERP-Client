@@ -10,7 +10,7 @@ import { deliveryNoteService } from '../services/DeliveryNoteService';
 import { apService } from '../features/finance/services/apService';
 import { GRNStockManagerVerificationPanel } from '../features/inventory/components/GRNStockManagerVerificationPanel';
 import { UnitSerialBarcodeInspector } from '../features/inventory/components/UnitSerialBarcodeInspector';
-import { ApprovalsPage } from '../features/approvals/ApprovalsPage';
+import { StockManagerApprovalHub } from '../features/inventory/components/StockManagerApprovalHub';
 import { DeliveryNoteDetailPage } from '../features/inventory/delivery-notes/DeliveryNoteDetailPage';
 import { GRN } from '../types/inventory';
 import { DeliveryNote, SubmitRejectionPayload } from '../types/deliveryNote';
@@ -535,7 +535,7 @@ describe('Stock Manager Workflow-Specific Approval System', () => {
 
       render(
         <MemoryRouter initialEntries={['/approvals']}>
-          <ApprovalsPage />
+          <StockManagerApprovalHub />
         </MemoryRouter>
       );
 
@@ -580,7 +580,7 @@ describe('Stock Manager Workflow-Specific Approval System', () => {
 
       render(
         <MemoryRouter initialEntries={['/approvals?tab=delivery-notes']}>
-          <ApprovalsPage />
+          <StockManagerApprovalHub />
         </MemoryRouter>
       );
 
@@ -645,7 +645,7 @@ describe('Stock Manager Workflow-Specific Approval System', () => {
 
       render(
         <MemoryRouter initialEntries={['/approvals?tab=grn']}>
-          <ApprovalsPage />
+          <StockManagerApprovalHub />
         </MemoryRouter>
       );
 

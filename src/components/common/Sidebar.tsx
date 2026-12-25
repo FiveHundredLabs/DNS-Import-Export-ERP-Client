@@ -329,7 +329,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         'PURCHASING_MANAGER',
         'PURCHASING_OFFICER',
         'AREA_MANAGER',
-        'ACCOUNTS_EXECUTIVE',
       ],
     },
     { id: 'warranty', name: 'Warranty Hub', path: '/warranty', icon: ShieldCheck, category: 'approvals' },

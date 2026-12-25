@@ -87,6 +87,8 @@ const mockAuthState = {
   role: 'DIRECTOR',
   currentUser: mockAuthUser,
   user: mockAuthUser,
+  hasPermission: () => true,
+  canAccessRoute: () => true,
   refreshCurrentUser: vi.fn(),
 };
 const mockCreditConfigResult = {
@@ -149,10 +151,6 @@ vi.mock('../hooks/useQuotations', () => ({
     createQuotation: mockCreateQuotation,
     updateQuotation: vi.fn(),
   }),
-}));
-
-vi.mock('../hooks/useTax', () => ({
-  useTax: () => ({ taxEnabled: false, taxRate: 0 }),
 }));
 
 vi.mock('../api/credit-terms/credit-terms.hooks', () => ({
@@ -487,6 +485,49 @@ describe('Shared Quantity Validation Across ERP Forms', () => {
         expect(screen.getAllByText(QUANTITY_INVALID_MESSAGE).length).toBeGreaterThan(0);
       });
       expect(mockCreateQuotation).not.toHaveBeenCalled();
+    });
+
+    it('ignores localStorage global tax config (18% VAT) and submits non-VAT quotation totals', async () => {
+      localStorage.setItem(
+        'dns_erp_global_tax_config',
+        JSON.stringify({ taxEnabled: true, taxRate: 18, taxName: 'VAT' }),
+      );
+      mockCreateQuotation.mockResolvedValueOnce({ id: 'qt-created-1' });
+
+      renderApp(
+        <Routes>
+          <Route path="/quotations/new" element={<QuotationCreateEditPage />} />
+          <Route path="/quotations/:id" element={<div>Quotation Detail</div>} />
+        </Routes>,
+        `/quotations/new?customerId=${mockCustomer.id}`,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Select Mock Product' })).toBeTruthy();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Select Mock Product' }));
+      const qtyInput = (await screen.findByLabelText('Quantity for Power Grill')) as HTMLInputElement;
+      fireEvent.change(qtyInput, { target: { value: '2' } });
+
+      // 2 * LKR 3,000.00 = LKR 6,000.00 (never 7,080.00 with hidden 18% VAT)
+      await waitFor(() => {
+        expect(screen.getAllByText(/6,000\.00/).length).toBeGreaterThan(0);
+      });
+      expect(screen.queryByText(/7,080\.00/)).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: /Generate Quotation/i }));
+      const confirmBtn = await screen.findByRole('button', { name: /Issue Quotation/i });
+      fireEvent.click(confirmBtn);
+
+      await waitFor(() => {
+        expect(mockCreateQuotation).toHaveBeenCalledWith(
+          expect.objectContaining({
+            taxEnabled: false,
+            taxRatePercentage: 0,
+          }),
+        );
+      });
     });
   });
 
