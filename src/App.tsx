@@ -71,9 +71,6 @@ const GRNCreateEditPage = React.lazy(() =>
 const GRNDetailPage = React.lazy(() =>
   import('./features/inventory/GRNDetailPage').then(m => ({ default: m.GRNDetailPage }))
 );
-const GRNUnitStickersPage = React.lazy(() =>
-  import('./features/inventory/GRNUnitStickersPage').then(m => ({ default: m.GRNUnitStickersPage }))
-);
 const StockBalancePage = React.lazy(() =>
   import('./features/inventory/StockBalancePage').then(m => ({ default: m.StockBalancePage }))
 );
@@ -82,12 +79,6 @@ const DamagedStockPage = React.lazy(() =>
 );
 const StockMovementsPage = React.lazy(() =>
   import('./features/inventory/StockMovementsPage').then(m => ({ default: m.StockMovementsPage }))
-);
-const OrderPickingPage = React.lazy(() =>
-  import('./features/inventory/OrderPickingPage').then(m => ({ default: m.OrderPickingPage }))
-);
-const DispatchPage = React.lazy(() =>
-  import('./features/inventory/DispatchPage').then(m => ({ default: m.DispatchPage }))
 );
 const DeliveryNoteListPage = React.lazy(() =>
   import('./features/inventory/delivery-notes/DeliveryNoteListPage').then(m => ({ default: m.DeliveryNoteListPage || m.default }))
@@ -678,14 +669,6 @@ export function App() {
           }
         />
         <Route
-          path="inventory/grn/:id/stickers"
-          element={
-            <ProtectedRoute>
-              <GRNUnitStickersPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
           path="inventory/stock"
           element={
             <ProtectedRoute>
@@ -706,22 +689,6 @@ export function App() {
           element={
             <ProtectedRoute>
               <StockMovementsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="inventory/picking"
-          element={
-            <ProtectedRoute>
-              <OrderPickingPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="inventory/dispatch"
-          element={
-            <ProtectedRoute>
-              <DispatchPage />
             </ProtectedRoute>
           }
         />
@@ -1184,14 +1151,6 @@ export function App() {
           element={
             <ProtectedRoute>
               <PurchasingGRNDetailPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="purchasing/grn/:id/stickers"
-          element={
-            <ProtectedRoute>
-              <GRNUnitStickersPage />
             </ProtectedRoute>
           }
         />

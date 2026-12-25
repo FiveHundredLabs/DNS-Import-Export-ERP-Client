@@ -3,7 +3,6 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { GRNListPage } from '../features/inventory/GRNListPage';
 import { StockBalancePage } from '../features/inventory/StockBalancePage';
-import { OrderPickingPage } from '../features/inventory/OrderPickingPage';
 import { GRNDetailPage } from '../features/inventory/GRNDetailPage';
 import { InventoryStatusBadge } from '../features/inventory/InventoryStatusBadge';
 
@@ -52,11 +51,6 @@ describe('Inventory Components', () => {
     render(<StockBalancePage />);
     expect(screen.getAllByText('Stock Balance').length).toBeGreaterThan(0);
     expect(screen.getByText('Product 1')).toBeTruthy();
-  });
-
-  it('Picking page renders order picking slip', () => {
-    render(<OrderPickingPage />);
-    expect(screen.getByText('Picking Slip')).toBeTruthy();
   });
 
   it('renders InventoryStatusBadge with all global inventory statuses and icons', () => {
