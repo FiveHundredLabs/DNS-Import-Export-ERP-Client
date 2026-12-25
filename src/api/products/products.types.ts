@@ -1,5 +1,44 @@
-export type ProductStatus = 'ACTIVE' | 'INACTIVE' | 'DISCONTINUED' | 'DELETED';
-export type ProductUnitOfMeasure = 'PCS' | 'BOX' | 'SET' | 'MTR' | 'ROLL' | 'PKT' | 'KG' | 'LTR';
+export type ProductStatus = 'ACTIVE' | 'INACTIVE' | 'DELETED';
+export type EditableProductStatus = 'ACTIVE' | 'INACTIVE';
+export type ProductUnitOfMeasure =
+  | 'PCS'
+  | 'BOX'
+  | 'PACK'
+  | 'SET'
+  | 'KG'
+  | 'G'
+  | 'L'
+  | 'ML'
+  | 'M'
+  | 'CM'
+  | 'ROLL'
+  | 'PAIR'
+  | 'DOZEN';
+
+export interface ProductUomOption {
+  id: ProductUnitOfMeasure;
+  name: string;
+  code: ProductUnitOfMeasure;
+  symbol: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const PRODUCT_UNIT_OF_MEASURES: ProductUomOption[] = [
+  { id: 'PCS', name: 'Pieces', code: 'PCS', symbol: 'pcs', createdAt: '', updatedAt: '' },
+  { id: 'BOX', name: 'Boxes', code: 'BOX', symbol: 'box', createdAt: '', updatedAt: '' },
+  { id: 'PACK', name: 'Packs', code: 'PACK', symbol: 'pack', createdAt: '', updatedAt: '' },
+  { id: 'SET', name: 'Sets', code: 'SET', symbol: 'set', createdAt: '', updatedAt: '' },
+  { id: 'KG', name: 'Kilograms', code: 'KG', symbol: 'kg', createdAt: '', updatedAt: '' },
+  { id: 'G', name: 'Grams', code: 'G', symbol: 'g', createdAt: '', updatedAt: '' },
+  { id: 'L', name: 'Liters', code: 'L', symbol: 'L', createdAt: '', updatedAt: '' },
+  { id: 'ML', name: 'Milliliters', code: 'ML', symbol: 'mL', createdAt: '', updatedAt: '' },
+  { id: 'M', name: 'Meters', code: 'M', symbol: 'm', createdAt: '', updatedAt: '' },
+  { id: 'CM', name: 'Centimeters', code: 'CM', symbol: 'cm', createdAt: '', updatedAt: '' },
+  { id: 'ROLL', name: 'Rolls', code: 'ROLL', symbol: 'roll', createdAt: '', updatedAt: '' },
+  { id: 'PAIR', name: 'Pairs', code: 'PAIR', symbol: 'pair', createdAt: '', updatedAt: '' },
+  { id: 'DOZEN', name: 'Dozens', code: 'DOZEN', symbol: 'doz', createdAt: '', updatedAt: '' },
+];
 
 export interface ProductStockBalance {
   id: string;
@@ -287,7 +326,7 @@ export interface UpdateProductPayload {
   discountLevels?: number[];
   showroomDiscount?: number;
   lowStockAlertLevel?: number;
-  status?: ProductStatus;
+  status?: EditableProductStatus;
 }
 
 export interface SkuPreviewResponse {

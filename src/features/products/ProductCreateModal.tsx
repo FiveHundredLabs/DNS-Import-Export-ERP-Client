@@ -55,7 +55,7 @@ export function ProductCreateModal({
   // Specifications
   const [uomId, setUomId] = useState('');
   const [hasWarranty, setHasWarranty] = useState<boolean>(true);
-  const [warrantyMonths, setWarrantyMonths] = useState<number>(12);
+  const [warrantyMonthsInput, setWarrantyMonthsInput] = useState<string>('12');
   const [requiresSerialNumber, setRequiresSerialNumber] = useState(false);
 
   // Commercial Pricing Defaults & Floor Controls (cost & selling price come from GRN batches)
@@ -203,6 +203,17 @@ export function ProductCreateModal({
       .filter((v): v is number => v !== null && !isNaN(v) && v >= 0 && v <= 100);
     const discountLevels = Array.from(new Set(rawLevels)).sort((a, b) => a - b);
 
+    const trimmedWarranty = warrantyMonthsInput.trim();
+    const parsedWarrantyMonths = /^\d+$/.test(trimmedWarranty)
+      ? Number.parseInt(trimmedWarranty, 10)
+      : NaN;
+    if (hasWarranty && (!Number.isInteger(parsedWarrantyMonths) || parsedWarrantyMonths < 1)) {
+      setErrors({
+        warrantyMonths: 'Warranty period must be a whole number of at least 1 month when warranty is enabled.',
+      });
+      return;
+    }
+
     const productPayload = {
       name: name.trim(),
       description: description.trim() || undefined,
@@ -225,7 +236,7 @@ export function ProductCreateModal({
       },
       minFloorPricePercentage: parsedFloorPct,
       discountLevels,
-      warrantyPeriodMonths: hasWarranty ? Math.max(1, Math.trunc(Number(warrantyMonths) || 0)) : 0,
+      warrantyPeriodMonths: hasWarranty ? parsedWarrantyMonths : 0,
       status: 'ACTIVE' as const,
       approvalStatus: 'APPROVED' as const,
       stockOnHand: 0,
@@ -247,6 +258,8 @@ export function ProductCreateModal({
       // Reset form
       setName('');
       setDescription('');
+      setHasWarranty(true);
+      setWarrantyMonthsInput('12');
       setMinFloorPricePercentage('0');
       setShowroomDiscountPercentage('5');
       setDiscLevel1('');
@@ -405,7 +418,10 @@ export function ProductCreateModal({
                     type="button"
                     onClick={() => {
                       setHasWarranty(true);
-                      if (!warrantyMonths || warrantyMonths < 1) setWarrantyMonths(12);
+                      const current = Number.parseInt(warrantyMonthsInput.trim(), 10);
+                      if (!Number.isInteger(current) || current < 1) {
+                        setWarrantyMonthsInput('12');
+                      }
                     }}
                     className={`px-2.5 py-1 rounded font-medium cursor-pointer transition-colors ${
                       hasWarranty
@@ -419,7 +435,7 @@ export function ProductCreateModal({
                     type="button"
                     onClick={() => {
                       setHasWarranty(false);
-                      setWarrantyMonths(0);
+                      setWarrantyMonthsInput('');
                     }}
                     className={`px-2.5 py-1 rounded font-medium cursor-pointer transition-colors ${
                       !hasWarranty
@@ -432,17 +448,20 @@ export function ProductCreateModal({
                 </div>
               </div>
               {hasWarranty ? (
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={warrantyMonths || ''}
-                    onChange={(e) => setWarrantyMonths(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                    placeholder="12"
-                    className="flex-1"
-                  />
-                  <span className="text-xs text-slate-500 shrink-0">Months</span>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={warrantyMonthsInput}
+                      onChange={(e) => setWarrantyMonthsInput(e.target.value)}
+                      placeholder="12"
+                      error={errors.warrantyMonths}
+                      className="flex-1"
+                    />
+                    <span className="text-xs text-slate-500 shrink-0">Months</span>
+                  </div>
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-500">
