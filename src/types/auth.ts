@@ -56,6 +56,7 @@ export type Permission =
   | 'products:view'
   | 'products:create'
   | 'products:edit'
+  | 'products:delete'
   | 'products:price_approval'
   | 'customers:view'
   | 'customers:create'

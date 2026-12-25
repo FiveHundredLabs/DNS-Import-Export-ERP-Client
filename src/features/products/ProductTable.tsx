@@ -3,13 +3,14 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '.
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { formatCurrency } from '../../utils/formatters';
-import { Edit3, TrendingUp, AlertTriangle, Layers, Info, Percent } from 'lucide-react';
+import { Edit3, TrendingUp, AlertTriangle, Layers, Percent, Trash2 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 
 interface ProductTableProps {
   products: Product[];
   onView: (product: Product) => void;
   onEdit?: (product: Product) => void;
+  onDelete?: (product: Product) => void;
   onProposePrice?: (product: Product) => void;
   onViewBatchPricing?: (product: Product) => void;
   onUpdateFloorPercentage?: (product: Product) => void;
@@ -19,14 +20,22 @@ export function ProductTable({
   products,
   onView,
   onEdit,
+  onDelete,
   onProposePrice,
   onViewBatchPricing,
   onUpdateFloorPercentage,
 }: ProductTableProps) {
   const { role, hasPermission } = useAuth();
   const canEdit = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:edit');
+  const canDelete = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:delete');
   const canProposePrice = (role === 'DIRECTOR' || role === 'MANAGER') && (hasPermission('products:price_approval') || canEdit);
-  const hasActions = Boolean((canProposePrice && onProposePrice) || (canEdit && onEdit) || onViewBatchPricing || (canEdit && onUpdateFloorPercentage));
+  const hasActions = Boolean(
+    (canProposePrice && onProposePrice) ||
+      (canEdit && onEdit) ||
+      (canDelete && onDelete) ||
+      onViewBatchPricing ||
+      (canEdit && onUpdateFloorPercentage),
+  );
 
   return (
     <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
@@ -71,6 +80,37 @@ export function ProductTable({
                 <div className="flex items-center gap-1.5 text-xs text-rose-700 bg-rose-50 px-2 py-1 rounded-lg border border-rose-200">
                   <AlertTriangle className="h-3.5 w-3.5 text-rose-600 shrink-0" />
                   <span>{p.damagedStock} units quarantined as damaged stock</span>
+                </div>
+              )}
+
+              {((canEdit && onEdit) || (canDelete && onDelete)) && (
+                <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-100">
+                  {canEdit && onEdit && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-[11px] gap-1"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEdit(p);
+                      }}
+                    >
+                      <Edit3 className="h-3 w-3" /> Edit
+                    </Button>
+                  )}
+                  {canDelete && onDelete && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-[11px] gap-1 text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete(p);
+                      }}
+                    >
+                      <Trash2 className="h-3 w-3" /> Delete
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
@@ -211,6 +251,20 @@ export function ProductTable({
                             title="Update Floor Price Percentage"
                           >
                             <Percent className="h-4 w-4 text-violet-600" />
+                          </Button>
+                        )}
+                        {canDelete && onDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDelete(p);
+                            }}
+                            title="Soft Delete Product"
+                            className="hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-4 w-4 text-rose-600" />
                           </Button>
                         )}
                       </div>
