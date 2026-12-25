@@ -502,15 +502,8 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               variant="outline"
               size="sm"
               onClick={() => {
-                if (grn.backendManaged) {
-                  setSelectedProductForModal('ALL');
-                  setIsBarcodeModalOpen(true);
-                  return;
-                }
-                const stickersPath = isPurchasingRoute
-                  ? `/purchasing/grn/${id}/stickers`
-                  : `/inventory/grn/${id}/stickers`;
-                navigate(stickersPath, { state: getChildState() });
+                setSelectedProductForModal('ALL');
+                setIsBarcodeModalOpen(true);
               }}
               className="gap-1.5 text-xs font-semibold text-primary border-primary/30 hover:bg-primary/5 shadow-2xs"
             >
