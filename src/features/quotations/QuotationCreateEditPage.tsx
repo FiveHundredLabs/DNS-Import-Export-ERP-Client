@@ -4,7 +4,6 @@ import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
 import { useQuotations } from '../../hooks/useQuotations';
 import { quotationsApi } from '../../api/quotations/quotations.api';
-import { useTax } from '../../hooks/useTax';
 import { customerService } from '../../services/CustomerService';
 import { productService } from '../../services/ProductService';
 import { productsApi } from '../../api/products/products.api';
@@ -78,7 +77,6 @@ export function QuotationCreateEditPage() {
     }
   }, [currentUser?.id, currentUser?.role, refreshCurrentUser]);
   const { createQuotation, updateQuotation } = useQuotations();
-  const { taxEnabled, taxRate } = useTax();
   const { data: creditConfig } = useCreditTermsConfig();
   const productSearchRef = useRef<HTMLInputElement | null>(null);
 
@@ -336,10 +334,11 @@ export function QuotationCreateEditPage() {
     setItems(items.filter((_, i) => i !== index));
   };
 
-  const effectiveTaxEnabled = isEdit && savedTaxConfig !== null ? savedTaxConfig.taxEnabled : taxEnabled;
-  const effectiveTaxRate = isEdit && savedTaxConfig !== null
-    ? (savedTaxConfig.taxEnabled ? savedTaxConfig.taxRate : 0)
-    : (taxEnabled ? taxRate : 0);
+  // Quotations operate non-VAT by default (matching Sales Orders), decoupled from browser localStorage.
+  // Only legacy DRAFT quotations originally saved with taxEnabled=true preserve their saved tax configuration.
+  const effectiveTaxEnabled = isEdit && savedTaxConfig !== null ? savedTaxConfig.taxEnabled : false;
+  const effectiveTaxRate =
+    isEdit && savedTaxConfig !== null && savedTaxConfig.taxEnabled ? savedTaxConfig.taxRate : 0;
 
   // Calculations & Validations per line item
   const calculatedItems = useMemo(() => {
@@ -498,6 +497,8 @@ export function QuotationCreateEditPage() {
           items: itemsPayload,
           validUntil,
           creditDays,
+          taxEnabled: effectiveTaxEnabled,
+          taxRatePercentage: effectiveTaxRate,
           notes,
           termsAndConditions: terms,
           saveAsDraft,
@@ -510,6 +511,8 @@ export function QuotationCreateEditPage() {
           items: itemsPayload,
           validUntil,
           creditDays,
+          taxEnabled: false,
+          taxRatePercentage: 0,
           notes,
           termsAndConditions: terms,
           saveAsDraft,
@@ -792,6 +795,13 @@ export function QuotationCreateEditPage() {
                 <span>Total Discount:</span>
                 <span className="font-mono tabular-nums font-medium">- {formatCurrency(totals.totalDiscount)}</span>
               </div>
+
+              {effectiveTaxEnabled && totals.totalTax > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>VAT ({effectiveTaxRate}%):</span>
+                  <span className="font-mono tabular-nums font-medium">+ {formatCurrency(totals.totalTax)}</span>
+                </div>
+              )}
 
               <div className="border-t border-slate-200 pt-2 flex justify-between font-semibold text-sm text-slate-900">
                 <span>Grand Total:</span>

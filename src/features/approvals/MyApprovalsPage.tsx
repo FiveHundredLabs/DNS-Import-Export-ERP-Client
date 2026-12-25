@@ -1,15 +1,23 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
+import { toast } from 'sonner';
 import { useAuth } from '../../hooks/useAuth';
 import { useDebounce } from '../../hooks/useDebounce';
 import {
   useMyApprovalCounts,
   useMyPendingApprovals,
+  useExecuteRoleApprovalAction,
 } from '../../api/approvals/approvals.hooks';
 import type {
+  ApprovalActionPayload,
   ApprovalItem,
   ApprovalQueryParams,
 } from '../../api/approvals/approvals.types';
+import {
+  APPROVAL_ENTITY_TABS,
+  getApprovalDocumentLink,
+  getApprovalEntityLabel,
+} from './approvalHelpers';
 import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -20,12 +28,16 @@ import { formatDateTime } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import { buildEntryNavigationState } from '../../utils/navigationContext';
 import {
+  Check,
   CheckCircle,
   Clock,
   AlertTriangle,
   RefreshCw,
   Search,
   ShoppingCart,
+  ShoppingBag,
+  Receipt,
+  Store,
   FileText,
   Award,
   Boxes,
@@ -34,6 +46,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
+  Lock,
+  X,
 } from 'lucide-react';
 
 const SCROLL_STORAGE_KEY = 'my_approvals_scroll_top';
@@ -69,12 +83,23 @@ export function MyApprovalsPage() {
   // Counts query is decoupled from pagination/filter changes and cached for 60s
   const countsQuery = useMyApprovalCounts();
   const pendingQuery = useMyPendingApprovals(queryParams);
+  const executeRoleMutation = useExecuteRoleApprovalAction();
 
   const counts = countsQuery.data ?? null;
   const requests = pendingQuery.data?.data ?? [];
   const total = pendingQuery.data?.meta?.total ?? 0;
   const loading = pendingQuery.isLoading;
   const error = pendingQuery.error ? pendingQuery.error.message : null;
+
+  // Inline Action Modal State (POST /approvals/my-approvals/:type/:id/action)
+  const [activeItem, setActiveItem] = useState<ApprovalItem | null>(null);
+  const [dialogAction, setDialogAction] = useState<'APPROVE' | 'REJECT' | null>(null);
+  const [actionComment, setActionComment] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const submitting = executeRoleMutation.isPending;
+
+  const minCommentLength =
+    activeItem?.entityType === 'POS_VARIANCE' && dialogAction === 'REJECT' ? 10 : 3;
 
   // Sync debounced search into URL query params
   useEffect(() => {
@@ -132,6 +157,55 @@ export function MyApprovalsPage() {
     pendingQuery.refetch();
   }, [pendingQuery]);
 
+  const closeActionDialog = useCallback(() => {
+    setActiveItem(null);
+    setDialogAction(null);
+    setActionComment('');
+    setActionError(null);
+  }, []);
+
+  const handleOpenInlineAction = (
+    e: React.MouseEvent,
+    item: ApprovalItem,
+    action: 'APPROVE' | 'REJECT',
+  ) => {
+    e.stopPropagation();
+    setActiveItem(item);
+    setDialogAction(action);
+    setActionComment('');
+    setActionError(null);
+  };
+
+  const handleConfirmInlineAction = async () => {
+    if (!activeItem || !dialogAction) return;
+    if (actionComment.trim().length < minCommentLength) {
+      setActionError(
+        `A comment of at least ${minCommentLength} characters is required.`,
+      );
+      return;
+    }
+
+    try {
+      setActionError(null);
+      const payload: ApprovalActionPayload = {
+        action: dialogAction,
+        comment: actionComment.trim(),
+        rejectionReason: dialogAction === 'REJECT' ? actionComment.trim() : undefined,
+      };
+      await executeRoleMutation.mutateAsync({
+        entityType: activeItem.entityType,
+        entityId: activeItem.id,
+        payload,
+      });
+      toast.success(
+        `${activeItem.referenceNumber} ${dialogAction === 'APPROVE' ? 'approved' : 'rejected'} successfully.`,
+      );
+      closeActionDialog();
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to execute approval action');
+    }
+  };
+
   // Restore scroll position after data finishes loading
   useEffect(() => {
     if (loading) return;
@@ -151,10 +225,16 @@ export function MyApprovalsPage() {
     switch (entityType) {
       case 'CUSTOMER':
         return <Landmark className="h-4 w-4 text-emerald-600" />;
+      case 'ORDER':
+        return <ShoppingBag className="h-4 w-4 text-indigo-600" />;
+      case 'INVOICE':
+        return <Receipt className="h-4 w-4 text-cyan-600" />;
       case 'PURCHASE_ORDER':
         return <ShoppingCart className="h-4 w-4 text-blue-600" />;
       case 'GRN':
         return <Boxes className="h-4 w-4 text-amber-600" />;
+      case 'POS_VARIANCE':
+        return <Store className="h-4 w-4 text-rose-600" />;
       case 'COMMISSION_PERIOD':
         return <Award className="h-4 w-4 text-purple-600" />;
       default:
@@ -162,34 +242,17 @@ export function MyApprovalsPage() {
     }
   };
 
-  const getDocumentLink = (item: ApprovalItem): string => {
-    switch (item.entityType) {
-      case 'CUSTOMER':
-        return `/customers/${item.id}`;
-      case 'PURCHASE_ORDER':
-        return `/purchasing/orders/${item.id}`;
-      case 'GRN':
-        return `/inventory/grn/${item.id}`;
-      case 'ORDER':
-        return `/orders/${item.id}`;
-      case 'INVOICE':
-        return `/invoices/${item.id}`;
-      case 'QUOTATION':
-        return `/quotations/${item.id}`;
-      case 'DELIVERY_NOTE':
-        return `/inventory/delivery-notes/${item.id}`;
-      case 'POS_VARIANCE':
-        return `/pos`;
-      case 'COMMISSION_PERIOD':
-        return `/finance/commissions?periodId=${encodeURIComponent(item.id)}`;
-      default:
-        return '#';
+  const getDocumentLink = (item: ApprovalItem): string => getApprovalDocumentLink(item);
+
+  const canInlineAction = (item: ApprovalItem, action: 'APPROVE' | 'REJECT'): boolean => {
+    if (item.isFinanceRestricted && role !== 'FINANCE_MANAGER') {
+      return false;
     }
+    return Array.isArray(item.allowedActions) && item.allowedActions.includes(action);
   };
 
   const handleOpenItem = (item: ApprovalItem) => {
     const target = getDocumentLink(item);
-    if (target === '#') return;
     if (scrollContainerRef.current) {
       sessionStorage.setItem(SCROLL_STORAGE_KEY, String(scrollContainerRef.current.scrollTop));
     }
@@ -218,7 +281,7 @@ export function MyApprovalsPage() {
             </Badge>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Pending approvals assigned to your role. Select an item to review full details and take action in its module.
+            Pending approvals assigned to your role. Take quick inline action or open the document to review full details.
           </p>
         </div>
 
@@ -250,7 +313,13 @@ export function MyApprovalsPage() {
 
       {/* Role-Specific Metric Summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-        <Card className="border border-slate-200 shadow-sm bg-white">
+        <Card
+          onClick={() => setEntityFilter('ALL')}
+          className={cn(
+            'border shadow-sm bg-white cursor-pointer transition hover:border-blue-300',
+            entityFilter === 'ALL' ? 'border-blue-400 ring-1 ring-blue-100' : 'border-slate-200',
+          )}
+        >
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">Pending For You</span>
@@ -262,20 +331,29 @@ export function MyApprovalsPage() {
         </Card>
 
         {counts?.byModule &&
-          Object.entries(counts.byModule).map(([mod, cnt]) => (
-            <Card key={mod} className="border border-slate-200 shadow-sm bg-white">
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-slate-500 capitalize">
-                    {mod.replace('_', ' ')}
-                  </span>
-                  {getEntityIcon(mod)}
-                </div>
-                <div className="text-2xl font-bold text-slate-800 mt-2">{cnt}</div>
-                <p className="text-[11px] text-slate-400 mt-1">In your queue</p>
-              </CardContent>
-            </Card>
-          ))}
+          Object.entries(counts.byModule)
+            .filter(([, cnt]) => cnt > 0)
+            .map(([mod, cnt]) => (
+              <Card
+                key={mod}
+                onClick={() => setEntityFilter(mod)}
+                className={cn(
+                  'border shadow-sm bg-white cursor-pointer transition hover:border-blue-300',
+                  entityFilter === mod ? 'border-blue-400 ring-1 ring-blue-100' : 'border-slate-200',
+                )}
+              >
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-500">
+                      {getApprovalEntityLabel(mod)}
+                    </span>
+                    {getEntityIcon(mod)}
+                  </div>
+                  <div className="text-2xl font-bold text-slate-800 mt-2">{cnt}</div>
+                  <p className="text-[11px] text-slate-400 mt-1">In your queue</p>
+                </CardContent>
+              </Card>
+            ))}
       </div>
 
       {/* Filter and Search Bar */}
@@ -292,22 +370,38 @@ export function MyApprovalsPage() {
               />
             </div>
 
-            {/* Entity Tabs */}
-            <div className="flex flex-wrap items-center bg-slate-100 p-0.5 rounded-lg text-xs font-medium text-slate-600">
-              {['ALL', 'CUSTOMER', 'PURCHASE_ORDER', 'GRN'].map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setEntityFilter(tab)}
-                  className={cn(
-                    'px-2.5 sm:px-3 py-1.5 rounded-md transition capitalize whitespace-nowrap',
-                    entityFilter === tab
-                      ? 'bg-white text-slate-900 shadow-sm font-semibold'
-                      : 'hover:text-slate-900 text-slate-500',
-                  )}
-                >
-                  {tab === 'ALL' ? 'All Assigned' : tab.replace('_', ' ')}
-                </button>
-              ))}
+            {/* Entity Tabs — All 7 Supported Adapters */}
+            <div className="flex flex-wrap items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg text-xs font-medium text-slate-600">
+              {APPROVAL_ENTITY_TABS.map((tab) => {
+                const tabCount =
+                  tab === 'ALL' ? counts?.total : counts?.byModule?.[tab];
+                return (
+                  <button
+                    key={tab}
+                    onClick={() => setEntityFilter(tab)}
+                    className={cn(
+                      'px-2.5 sm:px-3 py-1.5 rounded-md transition whitespace-nowrap inline-flex items-center gap-1.5',
+                      entityFilter === tab
+                        ? 'bg-white text-slate-900 shadow-sm font-semibold'
+                        : 'hover:text-slate-900 text-slate-500',
+                    )}
+                  >
+                    <span>{getApprovalEntityLabel(tab, 'All Assigned')}</span>
+                    {typeof tabCount === 'number' && tabCount > 0 && (
+                      <span
+                        className={cn(
+                          'text-[10px] px-1.5 py-0 rounded-full font-bold tabular-nums',
+                          entityFilter === tab
+                            ? 'bg-blue-100 text-blue-700'
+                            : 'bg-slate-200/80 text-slate-600',
+                        )}
+                      >
+                        {tabCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -340,84 +434,115 @@ export function MyApprovalsPage() {
           <>
             {/* Mobile & Tablet Card Layout (< lg) */}
             <div className="divide-y divide-slate-200 lg:hidden">
-              {requests.map((item) => (
-                <div
-                  key={`card-${item.entityType}-${item.id}`}
-                  onClick={() => handleOpenItem(item)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      handleOpenItem(item);
-                    }
-                  }}
-                  className="p-4 space-y-3 hover:bg-slate-50/80 active:bg-slate-100/70 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="p-2 rounded-lg bg-slate-100 border border-slate-200 shrink-0">
-                        {getEntityIcon(item.entityType)}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="font-semibold text-sm text-slate-900 truncate">
-                          {item.referenceNumber}
+              {requests.map((item) => {
+                const allowApprove = canInlineAction(item, 'APPROVE');
+                const allowReject = canInlineAction(item, 'REJECT');
+                const financeLocked = item.isFinanceRestricted && role !== 'FINANCE_MANAGER';
+
+                return (
+                  <div
+                    key={`card-${item.entityType}-${item.id}`}
+                    onClick={() => handleOpenItem(item)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleOpenItem(item);
+                      }
+                    }}
+                    className="p-4 space-y-3 hover:bg-slate-50/80 active:bg-slate-100/70 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="p-2 rounded-lg bg-slate-100 border border-slate-200 shrink-0">
+                          {getEntityIcon(item.entityType)}
                         </div>
-                        <span className="text-[10px] font-medium text-slate-500 uppercase tracking-wider">
-                          {item.entityType.replace('_', ' ')}
+                        <div className="min-w-0">
+                          <div className="font-semibold text-sm text-slate-900 truncate">
+                            {item.referenceNumber}
+                          </div>
+                          <span className="text-[10px] font-medium text-slate-500 uppercase tracking-wider">
+                            {getApprovalEntityLabel(item.entityType)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {item.amount !== undefined && item.amount !== 0 && (
+                        <span className="text-xs font-bold text-slate-900 shrink-0">
+                          {item.amount.toLocaleString()} {item.currency || 'LKR'}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-slate-800 break-words">
+                        {item.title}
+                      </div>
+                      <div className="text-xs text-slate-500 break-words">{item.summary}</div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                          Stage
+                        </span>
+                        <span className="font-medium text-slate-800">{item.currentStage}</span>
+                        <span className="text-[11px] text-slate-400 block">
+                          Stage {item.stageNumber} of {item.totalStages}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                          Submitted By
+                        </span>
+                        <span className="font-medium text-slate-800">{item.requestedBy.name}</span>
+                        <span className="text-[11px] text-slate-500 block">
+                          {formatDateTime(item.requestedAt)}
                         </span>
                       </div>
                     </div>
 
-                    {item.amount !== undefined && item.amount > 0 && (
-                      <span className="text-xs font-bold text-slate-900 shrink-0">
-                        {item.amount.toLocaleString()} {item.currency || 'LKR'}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="space-y-0.5">
-                    <div className="text-xs font-semibold text-slate-800 break-words">
-                      {item.title}
+                    <div className="pt-1 flex flex-wrap items-center justify-end gap-2">
+                      {financeLocked && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200 text-amber-700 text-xs font-medium">
+                          <Lock className="h-3 w-3" /> Finance Exclusive
+                        </span>
+                      )}
+                      {allowApprove && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={(e) => handleOpenInlineAction(e, item, 'APPROVE')}
+                          className="h-8 px-3 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
+                        >
+                          <Check className="h-3.5 w-3.5" /> Approve
+                        </Button>
+                      )}
+                      {allowReject && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={(e) => handleOpenInlineAction(e, item, 'REJECT')}
+                          className="h-8 px-3 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
+                        >
+                          <X className="h-3.5 w-3.5" /> Reject
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenItem(item);
+                        }}
+                        className="h-8 px-3.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
+                      >
+                        Review &amp; Decide <ArrowRight className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
-                    <div className="text-xs text-slate-500 break-words">{item.summary}</div>
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
-                    <div>
-                      <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
-                        Stage
-                      </span>
-                      <span className="font-medium text-slate-800">{item.currentStage}</span>
-                      <span className="text-[11px] text-slate-400 block">
-                        Stage {item.stageNumber} of {item.totalStages}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
-                        Submitted By
-                      </span>
-                      <span className="font-medium text-slate-800">{item.requestedBy.name}</span>
-                      <span className="text-[11px] text-slate-500 block">
-                        {formatDateTime(item.requestedAt)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="pt-1 flex justify-end">
-                    <Button
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenItem(item);
-                      }}
-                      className="w-full sm:w-auto h-8 px-4 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
-                    >
-                      Review & Decide <ArrowRight className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Desktop Table Layout (>= lg) */}
@@ -425,92 +550,130 @@ export function MyApprovalsPage() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/75 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-[20%]">Entity & Reference</th>
-                    <th className="py-3 px-4 w-[32%]">Title & Summary</th>
-                    <th className="py-3 px-4 w-[20%]">Stage</th>
-                    <th className="py-3 px-4 w-[16%] hidden xl:table-cell">Submitted By & Date</th>
-                    <th className="py-3 px-4 text-right whitespace-nowrap">Action</th>
+                    <th className="py-3 px-4 w-[18%]">Entity &amp; Reference</th>
+                    <th className="py-3 px-4 w-[28%]">Title &amp; Summary</th>
+                    <th className="py-3 px-4 w-[18%]">Stage</th>
+                    <th className="py-3 px-4 w-[14%] hidden xl:table-cell">Submitted By &amp; Date</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {requests.map((item) => (
-                    <tr
-                      key={`${item.entityType}-${item.id}`}
-                      onClick={() => handleOpenItem(item)}
-                      className="hover:bg-blue-50/40 transition-colors cursor-pointer align-top"
-                    >
-                      {/* Entity & Ref */}
-                      <td className="py-3.5 px-4 font-medium text-slate-900">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded-md bg-slate-100 border border-slate-200 shrink-0 mt-0.5">
-                            {getEntityIcon(item.entityType)}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="font-semibold text-slate-900 hover:text-blue-600 transition break-all">
-                              {item.referenceNumber}
+                  {requests.map((item) => {
+                    const allowApprove = canInlineAction(item, 'APPROVE');
+                    const allowReject = canInlineAction(item, 'REJECT');
+                    const financeLocked = item.isFinanceRestricted && role !== 'FINANCE_MANAGER';
+
+                    return (
+                      <tr
+                        key={`${item.entityType}-${item.id}`}
+                        onClick={() => handleOpenItem(item)}
+                        className="hover:bg-blue-50/40 transition-colors cursor-pointer align-top"
+                      >
+                        {/* Entity & Ref */}
+                        <td className="py-3.5 px-4 font-medium text-slate-900">
+                          <div className="flex items-start gap-2.5">
+                            <div className="p-1.5 rounded-md bg-slate-100 border border-slate-200 shrink-0 mt-0.5">
+                              {getEntityIcon(item.entityType)}
                             </div>
-                            <span className="text-[10px] text-slate-400 uppercase tracking-wider block mt-0.5">
-                              {item.entityType.replace('_', ' ')}
-                            </span>
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 hover:text-blue-600 transition break-all">
+                                {item.referenceNumber}
+                              </div>
+                              <span className="text-[10px] text-slate-400 uppercase tracking-wider block mt-0.5">
+                                {getApprovalEntityLabel(item.entityType)}
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                      </td>
+                        </td>
 
-                      {/* Title & Summary */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-medium text-slate-800 line-clamp-2" title={item.title}>
-                          {item.title}
-                        </div>
-                        <div className="text-[11px] text-slate-500 line-clamp-2 mt-0.5" title={item.summary}>
-                          {item.summary}
-                        </div>
-                        {item.amount !== undefined && item.amount > 0 && (
-                          <div className="text-[11px] font-semibold text-slate-900 mt-1">
-                            Value: {item.amount.toLocaleString()} {item.currency || 'LKR'}
+                        {/* Title & Summary */}
+                        <td className="py-3.5 px-4">
+                          <div className="font-medium text-slate-800 line-clamp-2" title={item.title}>
+                            {item.title}
                           </div>
-                        )}
-                        <div className="xl:hidden mt-1 text-[10px] text-slate-400">
-                          By <span className="text-slate-600 font-medium">{item.requestedBy.name}</span> •{' '}
-                          {formatDateTime(item.requestedAt)}
-                        </div>
-                      </td>
+                          <div className="text-[11px] text-slate-500 line-clamp-2 mt-0.5" title={item.summary}>
+                            {item.summary}
+                          </div>
+                          {item.amount !== undefined && item.amount !== 0 && (
+                            <div className="text-[11px] font-semibold text-slate-900 mt-1">
+                              Value: {item.amount.toLocaleString()} {item.currency || 'LKR'}
+                            </div>
+                          )}
+                          <div className="xl:hidden mt-1 text-[10px] text-slate-400">
+                            By <span className="text-slate-600 font-medium">{item.requestedBy.name}</span> •{' '}
+                            {formatDateTime(item.requestedAt)}
+                          </div>
+                        </td>
 
-                      {/* Stage */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-medium text-slate-800 text-[11px] leading-snug">
-                          {item.currentStage}
-                        </div>
-                        <span className="text-[10px] text-slate-400 block mt-0.5">
-                          Stage {item.stageNumber} of {item.totalStages}
-                        </span>
-                      </td>
+                        {/* Stage */}
+                        <td className="py-3.5 px-4">
+                          <div className="font-medium text-slate-800 text-[11px] leading-snug">
+                            {item.currentStage}
+                          </div>
+                          <span className="text-[10px] text-slate-400 block mt-0.5">
+                            Stage {item.stageNumber} of {item.totalStages}
+                          </span>
+                        </td>
 
-                      {/* Initiator & Date (xl+) */}
-                      <td className="py-3.5 px-4 text-slate-600 hidden xl:table-cell">
-                        <div className="text-[11px] font-medium text-slate-800">
-                          {item.requestedBy.name}
-                        </div>
-                        <div className="text-[10px] text-slate-400 mt-0.5">
-                          {formatDateTime(item.requestedAt)}
-                        </div>
-                      </td>
+                        {/* Initiator & Date (xl+) */}
+                        <td className="py-3.5 px-4 text-slate-600 hidden xl:table-cell">
+                          <div className="text-[11px] font-medium text-slate-800">
+                            {item.requestedBy.name}
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            {formatDateTime(item.requestedAt)}
+                          </div>
+                        </td>
 
-                      {/* Review & Decide Navigation */}
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <Button
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenItem(item);
-                          }}
-                          className="h-7 px-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 gap-1.5 shadow-xs"
-                        >
-                          Review & Decide
-                          <ArrowRight className="h-3 w-3" />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
+                        {/* Inline Actions + Review & Decide */}
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {financeLocked && (
+                              <span
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-medium"
+                                title="Finance Manager approval required"
+                              >
+                                <Lock className="h-3 w-3" /> Finance Exclusive
+                              </span>
+                            )}
+                            {allowApprove && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={(e) => handleOpenInlineAction(e, item, 'APPROVE')}
+                                className="h-7 px-2.5 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
+                              >
+                                <Check className="h-3 w-3" />
+                                Approve
+                              </Button>
+                            )}
+                            {allowReject && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={(e) => handleOpenInlineAction(e, item, 'REJECT')}
+                                className="h-7 px-2.5 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
+                              >
+                                <X className="h-3 w-3" />
+                                Reject
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenItem(item);
+                              }}
+                              className="h-7 px-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 gap-1.5 shadow-xs"
+                            >
+                              Review &amp; Decide
+                              <ArrowRight className="h-3 w-3" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -544,6 +707,122 @@ export function MyApprovalsPage() {
           </div>
         </div>
       </Card>
+
+      {/* Inline Role Approval Action Modal */}
+      {activeItem && dialogAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-lg p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div
+                  className={cn(
+                    'p-2 rounded-lg',
+                    dialogAction === 'APPROVE'
+                      ? 'bg-emerald-50 text-emerald-600'
+                      : 'bg-rose-50 text-rose-600',
+                  )}
+                >
+                  {dialogAction === 'APPROVE' ? (
+                    <CheckCircle className="h-5 w-5" />
+                  ) : (
+                    <AlertTriangle className="h-5 w-5" />
+                  )}
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base">
+                    {dialogAction === 'APPROVE' ? 'Approve Request' : 'Reject Request'}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {activeItem.referenceNumber} ({getApprovalEntityLabel(activeItem.entityType)})
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={closeActionDialog}
+                aria-label="Close modal"
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-md"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-1.5">
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500 shrink-0">Title:</span>
+                <span className="font-semibold text-slate-800 text-right">{activeItem.title}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500 shrink-0">Stage:</span>
+                <span className="font-semibold text-slate-800 text-right">{activeItem.currentStage}</span>
+              </div>
+              {activeItem.amount !== undefined && activeItem.amount !== 0 && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500 shrink-0">Amount:</span>
+                  <span className="font-bold text-slate-900">
+                    {activeItem.amount.toLocaleString()} {activeItem.currency || 'LKR'}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {actionError && (
+              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{actionError}</span>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-slate-700 block">
+                Decision Comment / Reason <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                rows={3}
+                value={actionComment}
+                onChange={(e) => setActionComment(e.target.value)}
+                placeholder={
+                  dialogAction === 'APPROVE'
+                    ? 'Enter approval remarks (min 3 characters)...'
+                    : minCommentLength === 10
+                      ? 'Enter recount / rejection notes (min 10 characters)...'
+                      : 'Enter rejection reason (min 3 characters)...'
+                }
+                className="w-full p-2.5 text-xs rounded-lg border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+              />
+              <p className="text-[11px] text-slate-400">
+                Minimum {minCommentLength} characters. Recorded under your {role || 'USER'} audit identity.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={closeActionDialog}
+                disabled={submitting}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleConfirmInlineAction}
+                disabled={submitting || actionComment.trim().length < minCommentLength}
+                className={cn(
+                  'text-xs font-semibold text-white',
+                  dialogAction === 'APPROVE'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-rose-600 hover:bg-rose-700',
+                )}
+              >
+                {submitting
+                  ? 'Submitting...'
+                  : `Confirm ${dialogAction === 'APPROVE' ? 'Approval' : 'Rejection'}`}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

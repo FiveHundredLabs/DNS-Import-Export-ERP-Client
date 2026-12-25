@@ -26,9 +26,6 @@ const CustomerOnboardingPage = React.lazy(() =>
 const CustomerDetailPage = React.lazy(() =>
   import('./features/customers/CustomerDetailPage').then(m => ({ default: m.CustomerDetailPage }))
 );
-const ApprovalsPage = React.lazy(() =>
-  import('./features/approvals/ApprovalsPage').then(m => ({ default: m.ApprovalsPage }))
-);
 const ApprovalEnginePage = React.lazy(() =>
   import('./features/approvals/ApprovalEnginePage').then(m => ({ default: m.ApprovalEnginePage }))
 );

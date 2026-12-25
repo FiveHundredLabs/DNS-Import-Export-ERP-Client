@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -84,12 +85,32 @@ function getSessionStatusBadge(status: PosSessionStatus) {
 
 export function ShowroomManagerHub() {
   const { role } = useAuth();
+  const [searchParams] = useSearchParams();
   const isShowroomManager = role === 'SHOWROOM_MANAGER' || role === 'MANAGER';
   const canApproveVariance = role === 'SALES_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
+  const requestedTab = searchParams.get('tab');
+  const requestedSessionId = searchParams.get('sessionId');
 
-  const [activeTab, setActiveTab] = useState<ManagerTab>(
-    isShowroomManager ? 'TERMINALS' : canApproveVariance ? 'RECONCILIATION' : 'REPORTS',
-  );
+  const resolveInitialTab = (): ManagerTab => {
+    if (
+      requestedTab === 'RECONCILIATION' ||
+      (requestedSessionId && canApproveVariance)
+    ) {
+      return 'RECONCILIATION';
+    }
+    if (requestedTab === 'TERMINALS' && isShowroomManager) return 'TERMINALS';
+    if (requestedTab === 'TOKENS' && isShowroomManager) return 'TOKENS';
+    if (requestedTab === 'REPORTS') return 'REPORTS';
+    return isShowroomManager ? 'TERMINALS' : canApproveVariance ? 'RECONCILIATION' : 'REPORTS';
+  };
+
+  const [activeTab, setActiveTab] = useState<ManagerTab>(resolveInitialTab);
+
+  useEffect(() => {
+    if (requestedTab === 'RECONCILIATION' || (requestedSessionId && canApproveVariance)) {
+      setActiveTab('RECONCILIATION');
+    }
+  }, [requestedTab, requestedSessionId, canApproveVariance]);
 
   // Live Queries
   const { data: terminals = [], isLoading: loadingTerminals, refetch: refetchTerminals } =

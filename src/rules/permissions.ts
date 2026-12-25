@@ -333,7 +333,9 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
       role === 'SALES_MANAGER' ||
       role === 'FINANCE_MANAGER' ||
       role === 'STOCK_MANAGER' ||
-      role === 'PURCHASING_MANAGER'
+      role === 'PURCHASING_MANAGER' ||
+      role === 'PURCHASING_OFFICER' ||
+      role === 'AREA_MANAGER'
     );
   }
   if (path.startsWith('/approvals/orders')) {
@@ -361,6 +363,9 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
     return hasPermission(role, 'inventory:view');
   }
   if (path.startsWith('/pos')) {
+    if (role === 'SALES_MANAGER' && (path === '/pos' || path === '/pos/manager' || path.startsWith('/pos?'))) {
+      return true;
+    }
     return hasPermission(role, 'pos:operate');
   }
   if (path.startsWith('/invoices')) {
