@@ -478,11 +478,6 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
                     GRN Number: {grn.grnNumber || grn.id}
                   </h1>
                   <StatusBadge status={grn.status} />
-                  {user?.role === 'DIRECTOR' && (
-                    <Badge variant="outline" className="text-xs bg-indigo-50 text-indigo-700 border-indigo-300 font-mono">
-                      READ-ONLY VIEW
-                    </Badge>
-                  )}
                   <Badge variant="outline" className="text-xs bg-slate-50 text-slate-700 border-slate-300 font-medium">
                     PO: {grn.purchaseOrderNumber || grn.poNumber || 'PO-2025-001'}
                   </Badge>

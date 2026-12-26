@@ -15,10 +15,10 @@ import {
 } from '../../api/orders/orders.hooks';
 import { toast } from 'sonner';
 import { extractErrorMessage } from '../../api/client';
-import { invoiceService } from '../../services/InvoiceService';
+import { invoicesApi } from '../../api/invoices/invoices.api';
+import type { InvoiceApi } from '../../api/invoices/invoices.types';
 import { customerService } from '../../services/CustomerService';
 import { SalesOrder, OrderStatus } from '../../types/order';
-import { Invoice } from '../../types/invoice';
 import { Customer } from '../../types/customer';
 import { normalizeCustomerLoyaltyLevel } from '../../rules/discountRules';
 import { OrderStatusBadge } from './OrderStatusBadge';
@@ -102,7 +102,7 @@ export function OrderDetailPage() {
   const cancelOrderMutation = useCancelOrder();
   const closeOrderMutation = useCloseOrder();
 
-  const [orderInvoices, setOrderInvoices] = useState<Invoice[]>([]);
+  const [orderInvoices, setOrderInvoices] = useState<InvoiceApi[]>([]);
   const [customer, setCustomer] = useState<Customer | null>(null);
 
   // Print Preview Dialog state
@@ -143,9 +143,9 @@ export function OrderDetailPage() {
         // ignore
       }
       try {
-        const progress = await invoiceService.getOrderInvoicingProgress(data.id);
+        const res = await invoicesApi.list({ orderId: data.id, limit: 100 });
         if (!cancelled) {
-          setOrderInvoices(progress.existingInvoices);
+          setOrderInvoices(res.data);
         }
       } catch {
         // ignore

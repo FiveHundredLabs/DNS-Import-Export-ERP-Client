@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSafeQueryClient } from '../grns/grns.hooks';
 import { inventoryQueryKeys } from '../inventory/inventory.hooks';
 import { orderQueryKeys } from '../orders/orders.hooks';
 import { deliveryNotesApi } from './delivery-notes.api';
@@ -23,12 +24,16 @@ export const deliveryNoteQueryKeys = {
 };
 
 export function useDeliveryNotes(params: DeliveryNoteQuery = {}) {
-  return useQuery({
-    queryKey: deliveryNoteQueryKeys.list(params),
-    queryFn: ({ signal }) => deliveryNotesApi.list(params, signal),
-    placeholderData: keepPreviousData,
-    staleTime: 20_000,
-  });
+  const client = useSafeQueryClient();
+  return useQuery(
+    {
+      queryKey: deliveryNoteQueryKeys.list(params),
+      queryFn: ({ signal }) => deliveryNotesApi.list(params, signal),
+      placeholderData: keepPreviousData,
+      staleTime: 20_000,
+    },
+    client,
+  );
 }
 
 export function useEligibleDispatchOrders(params: Pick<DeliveryNoteQuery, 'page' | 'limit' | 'search'> = {}) {

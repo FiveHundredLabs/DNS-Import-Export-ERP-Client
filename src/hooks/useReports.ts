@@ -1,6 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { reportService } from '../services/ReportService';
-import { advancedReportService } from '../services/AdvancedReportService';
 import { apiGet } from '../api/client';
 import { useAuth } from './useAuth';
 import {
@@ -9,6 +7,25 @@ import {
   SalesSummaryReport,
   FinanceReport,
 } from '../types/reports';
+
+interface ServerFinanceOverview {
+  financeReport: FinanceReport;
+  creditExceptions: Array<{
+    customerId: string;
+    customerName: string;
+    orderAmount: number;
+    creditLimit: number;
+    exceededAmount: number;
+    approvedBy: string;
+  }>;
+  chequeRealizationAndAging: Array<{
+    chequeNumber: string;
+    customerName: string;
+    amount: number;
+    dueDate: string;
+    status: string;
+  }>;
+}
 
 export type ReportsView = 'overview' | 'sales' | 'inventory' | 'finance' | 'area' | 'commission' | 'pos';
 
@@ -99,16 +116,27 @@ export function useReports(activeView: ReportsView, initialFilter: ReportFilter 
       switch (activeView) {
         case 'overview': {
           const params = new URLSearchParams({ page: '1', groupBy: 'month' });
-          if (filter.startDate) params.set('from', filter.startDate);
-          if (filter.endDate) params.set('to', filter.endDate);
+          const finParams = new URLSearchParams();
+          if (filter.startDate) {
+            params.set('from', filter.startDate);
+            finParams.set('from', filter.startDate);
+          }
+          if (filter.endDate) {
+            params.set('to', filter.endDate);
+            finParams.set('to', filter.endDate);
+          }
+          const finQs = finParams.toString();
           const salesPromise = apiGet<ServerSalesSummary>(`/reports/sales/summary?${params.toString()}`)
             .then(mapSalesSummary);
-          const financePromise = reportService.getFinanceReport(user, filter);
-          const [salesRes, finRes] = await Promise.all([
+          const financePromise = apiGet<ServerFinanceOverview>(
+            `/reports/sales/finance-overview${finQs ? `?${finQs}` : ''}`
+          );
+          const [salesRes, finOverview] = await Promise.all([
             salesPromise,
             financePromise,
           ]);
           if (version !== requestVersion.current) return;
+          const finRes = finOverview.financeReport;
           setKpis({
             netRevenue: salesRes.totalSales,
             totalCollected: finRes.totalCollections,
@@ -121,14 +149,19 @@ export function useReports(activeView: ReportsView, initialFilter: ReportFilter 
           break;
         }
         case 'finance': {
-          const [finRes, creditExceptions, chequeRealizationAndAging] = await Promise.all([
-            reportService.getFinanceReport(user, filter),
-            advancedReportService.getCreditExceptions(user, filter),
-            advancedReportService.getChequeRealizationAndAging(user, filter),
-          ]);
+          const finParams = new URLSearchParams();
+          if (filter.startDate) finParams.set('from', filter.startDate);
+          if (filter.endDate) finParams.set('to', filter.endDate);
+          const finQs = finParams.toString();
+          const finOverview = await apiGet<ServerFinanceOverview>(
+            `/reports/sales/finance-overview${finQs ? `?${finQs}` : ''}`
+          );
           if (version !== requestVersion.current) return;
-          setFinanceReport(finRes);
-          setAdvancedReports({ creditExceptions, chequeRealizationAndAging });
+          setFinanceReport(finOverview.financeReport);
+          setAdvancedReports({
+            creditExceptions: finOverview.creditExceptions,
+            chequeRealizationAndAging: finOverview.chequeRealizationAndAging,
+          });
           break;
         }
         case 'sales':

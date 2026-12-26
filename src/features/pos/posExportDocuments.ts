@@ -21,9 +21,9 @@ function amountTable(title: string, rows: AmountRow[], emphasized: string[]) {
 export function posDayEndDocument(summary: DayEndClosingSummary): ExportDocument {
   const date = summary.date.slice(0, 10);
   return {
-    title: 'POS Day-End Closing Preview',
+    title: 'POS Day-End Closing Report',
     filename: `POS_Day_End_${date}`,
-    details: [['Business date', date], ['Transactions', summary.totalTransactions], ['Data source', 'POS demo data']],
+    details: [['Business date', date], ['Transactions', summary.totalTransactions], ['Data source', 'Live PostgreSQL POS Ledger']],
     tables: [
       amountTable('Sales and Tender', [
         ['Gross sales', summary.grossSales], ['Discounts', summary.totalDiscounts], ['Net sales', summary.netSales],

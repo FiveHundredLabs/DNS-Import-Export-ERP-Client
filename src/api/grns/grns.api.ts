@@ -126,6 +126,27 @@ export function mapGrn(record: GrnApiRecord): GRN {
     verifiedByName: record.verifiedByName ?? undefined,
     approvedById: record.approvedById ?? undefined,
     approvedByName: record.approvedByName ?? undefined,
+    approvedAt: record.approvedAt ?? undefined,
+    rejectedReason: record.rejectionReason ?? undefined,
+    stockManagerApproval:
+      record.status === 'PENDING_STOCK_MANAGER_APPROVAL'
+        ? { status: 'PENDING' }
+        : record.status === 'STOCK_MANAGER_REJECTED'
+          ? {
+              status: 'REJECTED',
+              rejectedById: record.verifiedById ?? undefined,
+              rejectedByName: record.verifiedByName ?? undefined,
+              rejectedAt: record.updatedAt ?? undefined,
+              remarks: record.rejectionReason ?? undefined,
+            }
+          : record.verifiedById || record.verifiedByName
+            ? {
+                status: 'APPROVED',
+                approvedById: record.verifiedById ?? undefined,
+                approvedByName: record.verifiedByName ?? undefined,
+                approvedAt: record.updatedAt ?? undefined,
+              }
+            : undefined,
     notes: record.notes ?? undefined,
     backendManaged: true,
     costing: (record.costing as any) ?? undefined,

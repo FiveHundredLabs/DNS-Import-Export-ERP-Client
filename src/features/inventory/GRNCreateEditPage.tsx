@@ -177,7 +177,10 @@ export function GRNCreateEditPage() {
   const activeUser = user || currentUser;
   const isStockKeeper = activeUser?.role === 'STOCK_KEEPER';
   const isFinanceRole =
-    activeUser?.role === 'FINANCE_OFFICER' || activeUser?.role === 'FINANCE_MANAGER';
+    activeUser?.role === 'FINANCE_OFFICER' ||
+    activeUser?.role === 'FINANCE_MANAGER' ||
+    activeUser?.role === 'MANAGER' ||
+    activeUser?.role === 'DIRECTOR';
 
   // Load existing DRAFT GRN for editing
   React.useEffect(() => {

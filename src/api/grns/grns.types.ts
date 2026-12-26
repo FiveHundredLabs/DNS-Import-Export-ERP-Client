@@ -192,6 +192,7 @@ export interface GrnApiRecord {
   approvedById?: string | null;
   approvedByName?: string | null;
   approvedAt?: string | null;
+  rejectionReason?: string | null;
   grnProducts?: GrnProductApiRecord[];
   stockBatches?: GrnStockBatchItem[];
   costing?: {
