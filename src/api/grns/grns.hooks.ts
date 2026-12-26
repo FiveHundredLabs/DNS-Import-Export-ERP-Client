@@ -13,6 +13,7 @@ import type {
   CapitalizeGrnResponse,
   CreateGrnPayload,
   GrnActionPayload,
+  GrnActivityRecord,
   GrnCostingCalculationResponse,
   GrnListQueryParams,
   GrnStockBatchItem,
@@ -44,6 +45,8 @@ export const grnKeys = {
   costings: () => [...grnKeys.all, 'costing'] as const,
   costing: (id: string) => [...grnKeys.costings(), id] as const,
   batches: (id: string) => [...grnKeys.all, 'batches', id] as const,
+  activity: (id: string) => [...grnKeys.all, 'activity', id] as const,
+  unitsPrefix: (id: string) => [...grnKeys.all, 'units', id] as const,
   units: (id: string, params: GrnUnitsQueryParams = {}) =>
     [...grnKeys.all, 'units', id, params] as const,
 };
@@ -117,6 +120,22 @@ export function useGrnUnits(
   );
 }
 
+export function useGrnActivity(
+  id: string | undefined,
+  enabled = true,
+): UseQueryResult<GrnActivityRecord[], Error> {
+  const client = useSafeQueryClient();
+  return useQuery(
+    {
+      queryKey: grnKeys.activity(id ?? ''),
+      queryFn: ({ signal }) => grnsApi.getActivity(id!, signal),
+      enabled: Boolean(id) && enabled,
+      staleTime: 0,
+    },
+    client,
+  );
+}
+
 export function useCreateGrn() {
   const queryClient = useSafeQueryClient();
   return useMutation(
@@ -139,6 +158,8 @@ export function useIntakeUnits(id: string) {
       retry: 0,
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.unitsPrefix(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
         queryClient.invalidateQueries({ queryKey: ['products'] });
         queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -156,6 +177,8 @@ export function useSubmitGrn(id: string) {
       retry: 0,
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.unitsPrefix(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
         queryClient.invalidateQueries({ queryKey: ['products'] });
         queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -173,6 +196,8 @@ export function useVerifyGrn(id: string) {
       retry: 0,
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.unitsPrefix(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
         queryClient.invalidateQueries({ queryKey: ['products'] });
         queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -190,6 +215,8 @@ export function useApproveGrn(id: string) {
       retry: 0,
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.unitsPrefix(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
         queryClient.invalidateQueries({ queryKey: ['products'] });
         queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -207,6 +234,8 @@ export function useRejectGrn(id: string) {
       retry: 0,
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.unitsPrefix(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
         queryClient.invalidateQueries({ queryKey: ['products'] });
         queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -225,6 +254,7 @@ export function useUpdateGrnCosting(id: string) {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.costing(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
         queryClient.invalidateQueries({ queryKey: ['supplier-payments'] });
       },
@@ -241,6 +271,8 @@ export function useCompleteGrnCosting(id: string) {
       retry: 0,
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.unitsPrefix(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
         queryClient.invalidateQueries({ queryKey: ['products'] });
         queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -258,6 +290,8 @@ export function useAssignGrnPricing(id: string) {
       retry: 0,
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.unitsPrefix(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
         queryClient.invalidateQueries({ queryKey: ['products'] });
         queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -277,6 +311,8 @@ export function useCapitalizeGrn(id: string) {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.costing(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.batches(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.unitsPrefix(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
         queryClient.invalidateQueries({ queryKey: coaKeys.accounts() });
         queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -301,6 +337,8 @@ export function useReverseCapitalizeGrn(id: string) {
         queryClient.invalidateQueries({ queryKey: grnKeys.detail(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.costing(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.batches(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
+        queryClient.invalidateQueries({ queryKey: grnKeys.unitsPrefix(id) });
         queryClient.invalidateQueries({ queryKey: grnKeys.lists() });
         queryClient.invalidateQueries({ queryKey: coaKeys.accounts() });
         queryClient.invalidateQueries({ queryKey: ['inventory'] });

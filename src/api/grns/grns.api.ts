@@ -4,6 +4,7 @@ import type {
   CapitalizeGrnResponse,
   CreateGrnPayload,
   GrnActionPayload,
+  GrnActivityRecord,
   GrnApiRecord,
   GrnCostingCalculationResponse,
   GrnListQueryParams,
@@ -76,7 +77,8 @@ function mapGrnProduct(record: GrnProductApiRecord, batch?: GrnStockBatchItem): 
     serialNumbers,
     unitBarcodes,
     unitRecords,
-    barcodesConfirmed: unitBarcodes.length > 0,
+    persistedUnitsCount: record._count?.units,
+    barcodesConfirmed: (record._count?.units ?? unitBarcodes.length) > 0,
     uom: record.uom || record.product?.unitOfMeasure || 'PCS',
     hasSerialNumber: record.product?.hasSerialNumber,
     cableSpecs: record.cableSpecs as GRNItem['cableSpecs'],
@@ -249,4 +251,10 @@ export const grnsApi = {
       { signal, suppressErrorToast: true },
     );
   },
+
+  getActivity: (id: string, signal?: AbortSignal): Promise<GrnActivityRecord[]> =>
+    apiGet<GrnActivityRecord[]>(`/grns/${encodeURIComponent(id)}/activity`, {
+      signal,
+      suppressErrorToast: true,
+    }),
 };
