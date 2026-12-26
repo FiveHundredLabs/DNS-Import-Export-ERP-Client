@@ -27,6 +27,7 @@ import {
   getApprovalDocumentLink,
   getApprovalEntityLabel,
 } from './approvalHelpers';
+import { ApprovalConfirmModal } from './components/ApprovalConfirmModal';
 import { toast } from 'sonner';
 import {
   ShieldAlert,
@@ -43,7 +44,6 @@ import {
   Store,
   FileText,
   Boxes,
-  Lock,
   Landmark,
   ArrowRight,
   Info,
@@ -360,11 +360,6 @@ export function ApprovalEnginePage() {
                           {stage.decision}
                         </Badge>
                       )}
-                      {stage.isFinanceRestricted && (
-                        <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 text-[10px] px-1.5 py-0 gap-1">
-                          <Lock className="h-2.5 w-2.5" /> Finance Exclusive
-                        </Badge>
-                      )}
                     </div>
 
                     {stage.timestamp && (
@@ -613,12 +608,12 @@ export function ApprovalEnginePage() {
           <CardContent className="p-3.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">Finance Sign-Off</span>
-              <Lock className="h-4 w-4 text-amber-500" />
+              <ShieldCheck className="h-4 w-4 text-amber-500" />
             </div>
             <div className="text-2xl font-bold text-amber-600 mt-1.5">
               {overview?.financeSignOffQueue ?? '-'}
             </div>
-            <p className="text-[11px] text-amber-600 font-medium mt-0.5">🔒 Finance Exclusive</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Stage 2 GRN commercial</p>
           </CardContent>
         </Card>
 
@@ -769,15 +764,13 @@ export function ApprovalEnginePage() {
             {/* Mobile & Tablet Card Layout (< lg) */}
             <div className="divide-y divide-slate-200 lg:hidden">
               {requests.map((item) => {
-                const isFinanceRestricted = item.isFinanceRestricted;
+                const allowApprove = !item.allowedActions || item.allowedActions.includes('APPROVE');
+                const allowReject = !item.allowedActions || item.allowedActions.includes('REJECT');
 
                 return (
                   <div
                     key={`card-${item.entityType}-${item.id}`}
-                    className={cn(
-                      'p-4 space-y-3',
-                      isFinanceRestricted && 'bg-amber-50/25',
-                    )}
+                    className="p-4 space-y-3"
                   >
                     {/* Card Header: Entity Icon, Ref, Badges */}
                     <div className="flex items-start justify-between gap-2">
@@ -875,36 +868,27 @@ export function ApprovalEnginePage() {
                       </Button>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {isFinanceRestricted ? (
-                          <div className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-amber-700 text-xs font-medium">
-                            <Lock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                            <span>Finance Manager Exclusive</span>
-                          </div>
-                        ) : (
-                          <>
-                            {(!item.allowedActions || item.allowedActions.includes('APPROVE')) && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleOpenAction(item, 'APPROVE')}
-                                className="h-8 px-3 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                                Admin Approve
-                              </Button>
-                            )}
-                            {(!item.allowedActions || item.allowedActions.includes('REJECT')) && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleOpenAction(item, 'REJECT')}
-                                className="h-8 px-3 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                                Reject
-                              </Button>
-                            )}
-                          </>
+                        {allowApprove && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleOpenAction(item, 'APPROVE')}
+                            className="h-8 px-3 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Admin Approve
+                          </Button>
+                        )}
+                        {allowReject && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleOpenAction(item, 'REJECT')}
+                            className="h-8 px-3 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            Reject
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -934,16 +918,12 @@ export function ApprovalEnginePage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {requests.map((item) => {
-                    const isFinanceRestricted = item.isFinanceRestricted;
+                    const allowApprove = !item.allowedActions || item.allowedActions.includes('APPROVE');
+                    const allowReject = !item.allowedActions || item.allowedActions.includes('REJECT');
 
                     return (
                       <React.Fragment key={`${item.entityType}-${item.id}`}>
-                        <tr
-                          className={cn(
-                            'hover:bg-slate-50/80 transition-colors align-top',
-                            isFinanceRestricted && 'bg-amber-50/20',
-                          )}
-                        >
+                        <tr className="hover:bg-slate-50/80 transition-colors align-top">
                         {/* Reference & Entity Badge */}
                         <td className="py-3.5 px-4 font-medium text-slate-900">
                           <div className="flex items-start gap-2.5">
@@ -1053,39 +1033,27 @@ export function ApprovalEnginePage() {
                               Pipeline
                             </Button>
 
-                            {isFinanceRestricted ? (
-                              <div
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-medium"
-                                title="Commercial and financial approvals are strictly reserved for the Finance Manager."
+                            {allowApprove && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleOpenAction(item, 'APPROVE')}
+                                className="h-7 px-2.5 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
                               >
-                                <Lock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                                <span>Finance Exclusive</span>
-                              </div>
-                            ) : (
-                              <>
-                                {(!item.allowedActions || item.allowedActions.includes('APPROVE')) && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => handleOpenAction(item, 'APPROVE')}
-                                    className="h-7 px-2.5 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
-                                  >
-                                    <Check className="h-3 w-3" />
-                                    Approve
-                                  </Button>
-                                )}
-                                {(!item.allowedActions || item.allowedActions.includes('REJECT')) && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => handleOpenAction(item, 'REJECT')}
-                                    className="h-7 px-2.5 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
-                                  >
-                                    <X className="h-3 w-3" />
-                                    Reject
-                                  </Button>
-                                )}
-                              </>
+                                <Check className="h-3 w-3" />
+                                Approve
+                              </Button>
+                            )}
+                            {allowReject && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleOpenAction(item, 'REJECT')}
+                                className="h-7 px-2.5 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
+                              >
+                                <X className="h-3 w-3" />
+                                Reject
+                              </Button>
                             )}
                           </div>
                         </td>
@@ -1134,116 +1102,19 @@ export function ApprovalEnginePage() {
         </div>
       </Card>
 
-      {/* Confirmation & Comment Modal */}
-      {activeItem && dialogAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-lg p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div
-                  className={cn(
-                    'p-2 rounded-lg',
-                    dialogAction === 'APPROVE'
-                      ? 'bg-emerald-50 text-emerald-600'
-                      : 'bg-rose-50 text-rose-600',
-                  )}
-                >
-                  {dialogAction === 'APPROVE' ? (
-                    <CheckCircle className="h-5 w-5" />
-                  ) : (
-                    <AlertTriangle className="h-5 w-5" />
-                  )}
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900 text-base">
-                    Administrative {dialogAction === 'APPROVE' ? 'Approval Override' : 'Rejection'}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Target: <strong>{activeItem.referenceNumber}</strong> ({activeItem.entityType})
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={closeActionDialog}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-md"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-1.5">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Title:</span>
-                <span className="font-semibold text-slate-800">{activeItem.title}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Normally Assigned To:</span>
-                <span className="font-semibold text-slate-800">{activeItem.assignedRole}</span>
-              </div>
-              {activeItem.amount !== undefined && activeItem.amount > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Financial Impact:</span>
-                  <span className="font-bold text-slate-900">
-                    {activeItem.amount.toLocaleString()} {activeItem.currency || 'LKR'}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {actionError && (
-              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>{actionError}</span>
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Administrative Reason / Comment <span className="text-rose-500">*</span>
-              </label>
-              <textarea
-                rows={3}
-                value={actionComment}
-                onChange={(e) => setActionComment(e.target.value)}
-                placeholder={
-                  dialogAction === 'APPROVE'
-                    ? 'Enter reason for administrative executive approval...'
-                    : 'Enter explicit reason for rejection...'
-                }
-                className="w-full p-2.5 text-xs rounded-lg border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-              />
-              <p className="text-[11px] text-slate-400">
-                This comment will be permanently recorded in the system audit log under your director/manager identity.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={closeActionDialog}
-                disabled={submitting}
-                className="text-xs"
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleConfirmAction}
-                disabled={submitting || actionComment.trim().length < minCommentLength}
-                className={cn(
-                  'text-xs font-semibold text-white',
-                  dialogAction === 'APPROVE'
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-rose-600 hover:bg-rose-700',
-                )}
-              >
-                {submitting ? 'Executing...' : `Confirm ${dialogAction === 'APPROVE' ? 'Approval' : 'Rejection'}`}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Explicit Final Confirmation & Impact Warning Dialog */}
+      <ApprovalConfirmModal
+        item={activeItem}
+        action={dialogAction}
+        comment={actionComment}
+        onCommentChange={setActionComment}
+        error={actionError}
+        submitting={submitting}
+        actorRole={role}
+        isAdminOverride={true}
+        onClose={closeActionDialog}
+        onConfirm={handleConfirmAction}
+      />
     </div>
   );
 }
