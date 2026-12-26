@@ -59,7 +59,7 @@ function resolveReportsPath(role: UserRole): string | null {
   if (role === 'SHOWROOM_MANAGER') {
     return canAccessRoute(role, '/reports/sales/pos-day-end') ? '/reports/sales/pos-day-end' : null;
   }
-  if (role === 'AREA_MANAGER' || role === 'SALES_REP') {
+  if (role === 'AREA_MANAGER' || role === 'SALES_REP' || role === 'FINANCE_OFFICER') {
     return canAccessRoute(role, '/reports/sales/collections') ? '/reports/sales/collections' : null;
   }
   return canAccessRoute(role, '/reports') ? '/reports' : null;

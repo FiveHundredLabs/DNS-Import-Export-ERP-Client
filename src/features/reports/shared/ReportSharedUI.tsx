@@ -10,6 +10,7 @@ import { Card } from '../../../components/ui/card';
 import { Badge } from '../../../components/ui/badge';
 import { Input } from '../../../components/ui/input';
 import { Button } from '../../../components/ui/button';
+import { useAuth } from '../../../hooks/useAuth';
 export { lkr, pct } from './reportMockData';
 
 export interface ReportCardDef {
@@ -42,8 +43,11 @@ export function ReportHubLayout({
   countLabel = 'Reports',
 }: ReportHubProps) {
   const [search, setSearch] = useState('');
+  const { rawUser, canAccessRoute } = useAuth();
 
-  const filtered = cards.filter(
+  const authorizedCards = rawUser ? cards.filter((r) => canAccessRoute(r.path)) : cards;
+
+  const filtered = authorizedCards.filter(
     (r) =>
       r.title.toLowerCase().includes(search.toLowerCase()) ||
       r.description.toLowerCase().includes(search.toLowerCase()) ||

@@ -12,6 +12,36 @@ export const ROLE_ACCESS = {
   auditLogs: ['DIRECTOR', 'MANAGER'] as readonly UserRole[],
 } as const;
 
+/**
+ * Exact report route allowlists aligned with backend @Roles(...) & @RequirePermissions(...) guards.
+ * Keeps frontend route gating in lockstep with SalesReportsController, InventoryReportsController,
+ * PurchasingReportsController, and Finance LedgerController.
+ */
+const FIELD_SALES_REPORT_PATHS = new Set<string>([
+  '/reports/sales/orders',
+  '/reports/sales/customer-payments',
+  '/reports/sales/collections',
+]);
+
+const FINANCE_OFFICER_REPORT_PATHS = new Set<string>([
+  '/reports/sales/collections',
+  '/reports/sales/customer-payments',
+]);
+
+const FINANCE_MANAGER_CROSS_MODULE_REPORT_PATHS = new Set<string>([
+  '/reports/inventory/valuation',
+  '/reports/sales/targets',
+  '/reports/sales/collection-targets',
+  '/reports/sales/customer-payments',
+  '/reports/sales/collections',
+]);
+
+const SHOWROOM_MANAGER_REPORT_PATHS = new Set<string>([
+  '/reports',
+  '/reports/sales/showroom',
+  '/reports/sales/pos-day-end',
+]);
+
 export function canReviewFinanceCommissions(role: UserRole | null | undefined): boolean {
   return role === 'DIRECTOR' || role === 'MANAGER' || role === 'FINANCE_MANAGER';
 }
@@ -198,10 +228,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'payments:create',
     'finance:expenses',
     'finance:petty_cash',
-    'finance:reports',
     'finance:cashbook_view',
     'finance:voucher_create',
-    'reports:all',
   ],
   AREA_MANAGER: [
     'view:area_manager_dashboard',
@@ -270,7 +298,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'purchasing:po_create',
     'purchasing:po_edit',
     'purchasing:grn_view',
-    'purchasing:reports',
     'purchasing:returns_view',
     'purchasing:returns_create',
   ],
@@ -299,12 +326,13 @@ export function hasPermission(role: UserRole, permission: Permission): boolean {
 
 export function canAccessRoute(role: UserRole, path: string): boolean {
   if (role === 'DIRECTOR' || role === 'MANAGER') return true;
-  if (path.toLowerCase().replace(/\/+$/, '') === '/settings/barcode-printer') return role === 'STOCK_KEEPER' || role === 'STOCK_MANAGER';
-  if (role === 'SALES_MANAGER' && (path.startsWith('/inventory/grn') || path.startsWith('/purchasing/grn'))) {
+  const normalizedPath = path.split('?')[0].replace(/\/+$/, '') || '/';
+  if (normalizedPath.toLowerCase() === '/settings/barcode-printer') return role === 'STOCK_KEEPER' || role === 'STOCK_MANAGER';
+  if (role === 'SALES_MANAGER' && (normalizedPath.startsWith('/inventory/grn') || normalizedPath.startsWith('/purchasing/grn'))) {
     return false;
   }
   // /my-performance is strictly for Sales Rep, Area Manager, Sales Manager, and Showroom Manager (not Cashier)
-  if (path.startsWith('/my-performance')) {
+  if (normalizedPath.startsWith('/my-performance')) {
     return (
       role === 'SALES_REP' ||
       role === 'AREA_MANAGER' ||
@@ -313,35 +341,39 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
     );
   }
 
-  // GRN creation and draft editing require explicit inventory:grn_create permission (Director is read-only for GRNs)
-  if (path === '/inventory/grn/new' || path === '/purchasing/grn/new' || /^\/inventory\/grn\/[^/]+\/edit(\/|$)/.test(path)) {
+  // GRN creation and draft editing require explicit inventory:grn_create permission
+  if (
+    normalizedPath === '/inventory/grn/new' ||
+    normalizedPath === '/purchasing/grn/new' ||
+    /^\/inventory\/grn\/[^/]+\/edit(\/|$)/.test(normalizedPath)
+  ) {
     return hasPermission(role, 'inventory:grn_create');
   }
 
   if (
-    path === '/' ||
-    path.startsWith('/dashboard') ||
-    path === '/profile' ||
-    path.startsWith('/profile')
+    normalizedPath === '/' ||
+    normalizedPath.startsWith('/dashboard') ||
+    normalizedPath === '/profile' ||
+    normalizedPath.startsWith('/profile/')
   ) {
     return true;
   }
-  if (path.startsWith('/products')) {
+  if (normalizedPath.startsWith('/products')) {
     return hasPermission(role, 'products:view');
   }
-  if (path.startsWith('/customers/onboarding')) {
+  if (normalizedPath.startsWith('/customers/onboarding')) {
     if (role === 'SALES_REP') {
       return false;
     }
     return hasPermission(role, 'customers:view');
   }
-  if (path.startsWith('/customers')) {
+  if (normalizedPath.startsWith('/customers')) {
     return hasPermission(role, 'customers:view');
   }
-  if (path.startsWith('/approvals/audit-logs') || path.startsWith('/audit')) {
+  if (normalizedPath.startsWith('/approvals/audit-logs') || normalizedPath.startsWith('/audit')) {
     return hasAnyRole(role, ROLE_ACCESS.auditLogs);
   }
-  if (path.startsWith('/approvals/my-approvals') || path.startsWith('/my-approvals')) {
+  if (normalizedPath.startsWith('/approvals/my-approvals') || normalizedPath.startsWith('/my-approvals')) {
     return (
       role === 'SALES_MANAGER' ||
       role === 'FINANCE_MANAGER' ||
@@ -351,157 +383,167 @@ export function canAccessRoute(role: UserRole, path: string): boolean {
       role === 'AREA_MANAGER'
     );
   }
-  if (path.startsWith('/approvals/orders')) {
+  if (normalizedPath.startsWith('/approvals/orders')) {
     return (
       role === 'SALES_MANAGER' ||
       role === 'AREA_MANAGER'
     );
   }
-  if (path.startsWith('/approvals')) {
+  if (normalizedPath.startsWith('/approvals')) {
     return hasAnyRole(role, ROLE_ACCESS.approvalEngine);
   }
-  if (path.startsWith('/quotations')) {
+  if (normalizedPath.startsWith('/quotations')) {
     return hasPermission(role, 'quotations:view');
   }
-  if (path.startsWith('/orders')) {
+  if (normalizedPath.startsWith('/orders')) {
     return hasPermission(role, 'orders:view');
   }
-  if (path.startsWith('/inventory')) {
-    if (path === '/inventory/grn/new' || /^\/inventory\/grn\/[^/]+\/edit(\/|$)/.test(path)) {
+  if (normalizedPath.startsWith('/inventory')) {
+    if (normalizedPath === '/inventory/grn/new' || /^\/inventory\/grn\/[^/]+\/edit(\/|$)/.test(normalizedPath)) {
       return hasPermission(role, 'inventory:grn_create');
     }
-    if (path.startsWith('/inventory/damaged')) {
+    if (normalizedPath.startsWith('/inventory/damaged')) {
       return role === 'STOCK_MANAGER';
     }
     return hasPermission(role, 'inventory:view');
   }
-  if (path.startsWith('/pos')) {
-    if (role === 'SALES_MANAGER' && (path === '/pos' || path === '/pos/manager' || path.startsWith('/pos?'))) {
+  if (normalizedPath.startsWith('/pos')) {
+    if (role === 'SALES_MANAGER' && (normalizedPath === '/pos' || normalizedPath === '/pos/manager')) {
       return true;
     }
     return hasPermission(role, 'pos:operate');
   }
-  if (path.startsWith('/invoices')) {
+  if (normalizedPath.startsWith('/invoices')) {
     return hasPermission(role, 'invoices:view');
   }
-  if (path.startsWith('/payments')) {
+  if (normalizedPath.startsWith('/payments')) {
     return (
       hasPermission(role, 'payments:view') ||
       hasPermission(role, 'payments:create') ||
       hasPermission(role, 'payments:approve')
     );
   }
-  if (path === '/finance/my-approvals') {
+  if (normalizedPath === '/finance/my-approvals') {
     return role === 'FINANCE_OFFICER' || role === 'FINANCE_MANAGER';
   }
-  if (path === '/finance/collections' || path.startsWith('/finance/collections/')) {
+  if (normalizedPath === '/finance/collections' || normalizedPath.startsWith('/finance/collections/')) {
     return role === 'FINANCE_OFFICER' || role === 'FINANCE_MANAGER';
   }
-  if (path === '/finance/commissions' || path.startsWith('/finance/commissions/')) {
+  if (normalizedPath === '/finance/commissions' || normalizedPath.startsWith('/finance/commissions/')) {
     return canReviewFinanceCommissions(role);
   }
-  if (role === 'FINANCE_OFFICER' && (path === '/finance' || path.startsWith('/finance/'))) {
+  if (role === 'FINANCE_OFFICER' && (normalizedPath === '/finance' || normalizedPath.startsWith('/finance/'))) {
     return [
       '/finance', '/finance/dashboard', '/finance/income', '/finance/receipts/new',
       '/finance/income/receipts/new', '/finance/income/new-receipt', '/finance/ar/approvals',
       '/finance/payment-approvals', '/finance/ap/bills', '/finance/suppliers',
-    ].includes(path);
+    ].includes(normalizedPath);
   }
-  if (path.startsWith('/finance')) {
+  if (normalizedPath.startsWith('/finance')) {
     return (
       hasPermission(role, 'finance:expenses') ||
       hasPermission(role, 'finance:petty_cash') ||
       hasPermission(role, 'finance:reports')
     );
   }
-  if (path === '/warranty/verification' || path.startsWith('/warranty/verification/')) {
+  if (normalizedPath === '/warranty/verification' || normalizedPath.startsWith('/warranty/verification/')) {
     return role === 'SALES_REP' || role === 'AREA_MANAGER';
   }
-  if (path.startsWith('/warranty')) {
+  if (normalizedPath.startsWith('/warranty')) {
     return hasPermission(role, 'warranty:view');
   }
-  if (path.startsWith('/commissions')) {
+  if (normalizedPath.startsWith('/commissions')) {
     return (
       role === 'SALES_MANAGER' ||
       role === 'FINANCE_MANAGER'
     );
   }
-  if (path === '/reports/sales/pos-day-end') {
-    return ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'SHOWROOM_MANAGER'].includes(role);
-  }
-  // Sales Collection Tracking Report is accessible to Sales Reps, Area Managers, Sales Managers, Managers, Directors, Finance Officers & Finance Managers
-  if (path === '/reports/sales/collections') {
-    return [
-      'SALES_REP',
-      'AREA_MANAGER',
-      'SALES_MANAGER',
-      'MANAGER',
-      'DIRECTOR',
-      'FINANCE_OFFICER',
-      'FINANCE_MANAGER',
-    ].includes(role);
-  }
-  if (path.startsWith('/reports')) {
-    // Area Manager: NO access to reports
-    if (role === 'AREA_MANAGER') {
+  if (normalizedPath === '/reports' || normalizedPath.startsWith('/reports/')) {
+    // Field sales (Area Manager & Sales Rep): only backend-permitted Orders, Customer Payments & Collections reports
+    if (role === 'AREA_MANAGER' || role === 'SALES_REP') {
+      return FIELD_SALES_REPORT_PATHS.has(normalizedPath);
+    }
+    // Finance Officer: only backend-permitted Collections & Customer Payments reports (no GL, Sales analytics, Inventory, or Purchasing)
+    if (role === 'FINANCE_OFFICER') {
+      return FINANCE_OFFICER_REPORT_PATHS.has(normalizedPath);
+    }
+    // Showroom Manager: showroom sales report and day-end POS report (plus /reports dispatcher redirect)
+    if (role === 'SHOWROOM_MANAGER') {
+      return SHOWROOM_MANAGER_REPORT_PATHS.has(normalizedPath);
+    }
+    // Finance Manager: Finance reports + backend-permitted Inventory Valuation, Commission/Collection Targets, Customer Payments & Collections
+    if (role === 'FINANCE_MANAGER') {
+      return (
+        normalizedPath === '/reports' ||
+        normalizedPath === '/reports/finance' ||
+        normalizedPath.startsWith('/reports/finance/') ||
+        FINANCE_MANAGER_CROSS_MODULE_REPORT_PATHS.has(normalizedPath)
+      );
+    }
+    // Purchasing Manager: ONLY purchasing reports (backend @Roles restricts all 10 Purchasing reports to DIRECTOR/MANAGER/PURCHASING_MANAGER)
+    if (role === 'PURCHASING_MANAGER') {
+      return (
+        normalizedPath === '/reports' ||
+        normalizedPath === '/reports/purchasing' ||
+        normalizedPath.startsWith('/reports/purchasing/')
+      );
+    }
+    // Purchasing Officer: NO report access (backend forbids PURCHASING_OFFICER on all 10 Purchasing reports)
+    if (role === 'PURCHASING_OFFICER') {
       return false;
     }
-    // Showroom Manager: ONLY the showroom sales report and day-end POS report
-    if (role === 'SHOWROOM_MANAGER') {
-      return path === '/reports/sales/showroom' || path === '/reports/sales/pos-day-end';
-    }
-    // Finance Manager: ONLY finance reports
-    if (role === 'FINANCE_MANAGER') {
-      return path === '/reports' || path.startsWith('/reports/finance');
-    }
-    // Purchasing Manager: ONLY purchasing reports
-    if (role === 'PURCHASING_MANAGER') {
-      return path === '/reports' || path.startsWith('/reports/purchasing');
-    }
-    // Sales Manager: ONLY sales reports
+    // Sales Manager: ONLY sales reports (including POS day-end & showroom sales)
     if (role === 'SALES_MANAGER') {
-      return path === '/reports' || path.startsWith('/reports/sales');
+      return (
+        normalizedPath === '/reports' ||
+        normalizedPath === '/reports/sales' ||
+        normalizedPath.startsWith('/reports/sales/')
+      );
     }
     // Stock Manager: ONLY inventory reports
     if (role === 'STOCK_MANAGER') {
-      return path === '/reports' || path.startsWith('/reports/inventory');
+      return (
+        normalizedPath === '/reports' ||
+        normalizedPath === '/reports/inventory' ||
+        normalizedPath.startsWith('/reports/inventory/')
+      );
     }
-    // Other roles with reports:all permission
-    return hasPermission(role, 'reports:all');
-  }
-  if (path.startsWith('/teams') || path.startsWith('/users')) {
+    // Strict default deny for all other non-executive roles (STOCK_KEEPER, CASHIER, SHOWROOM_CASHIER)
     return false;
   }
-  if (path.startsWith('/areas')) {
+  if (normalizedPath.startsWith('/teams') || normalizedPath.startsWith('/users')) {
+    return false;
+  }
+  if (normalizedPath.startsWith('/areas')) {
     return role === 'SALES_MANAGER';
   }
-  if (path.startsWith('/settings')) {
+  if (normalizedPath.startsWith('/settings')) {
     return false;
   }
-  if (path.startsWith('/purchasing')) {
+  if (normalizedPath.startsWith('/purchasing')) {
     if (role === 'PURCHASING_OFFICER' || role === 'PURCHASING_MANAGER') {
-      if (path === '/purchasing' || path.startsWith('/purchasing/dashboard')) {
+      if (normalizedPath === '/purchasing' || normalizedPath.startsWith('/purchasing/dashboard')) {
         return hasPermission(role, 'view:purchasing_dashboard');
       }
-      if (path.startsWith('/purchasing/suppliers')) {
+      if (normalizedPath.startsWith('/purchasing/suppliers')) {
         return hasPermission(role, 'purchasing:suppliers_view');
       }
-      if (path.startsWith('/purchasing/approvals') || /^\/purchasing\/orders\/[^/]+\/approval(\/|$)/.test(path)) {
+      if (normalizedPath.startsWith('/purchasing/approvals') || /^\/purchasing\/orders\/[^/]+\/approval(\/|$)/.test(normalizedPath)) {
         return hasPermission(role, 'purchasing:po_approve');
       }
-      if (path.startsWith('/purchasing/orders')) {
+      if (normalizedPath.startsWith('/purchasing/orders')) {
         return hasPermission(role, 'purchasing:po_view');
       }
-      if (path.startsWith('/purchasing/grn')) {
+      if (normalizedPath.startsWith('/purchasing/grn')) {
         return hasPermission(role, 'purchasing:grn_view');
       }
-      if (path.startsWith('/purchasing/reports')) {
+      if (normalizedPath.startsWith('/purchasing/reports')) {
         return hasPermission(role, 'purchasing:reports');
       }
-      if (path.startsWith('/purchasing/payments')) {
+      if (normalizedPath.startsWith('/purchasing/payments')) {
         return hasPermission(role, 'purchasing:payments_view');
       }
-      if (path.startsWith('/purchasing/returns')) {
+      if (normalizedPath.startsWith('/purchasing/returns')) {
         return true;
       }
       return true;
