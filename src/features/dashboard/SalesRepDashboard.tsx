@@ -24,11 +24,10 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
-import { whatsAppService } from '../../services/WhatsAppService';
+import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 import { cn } from '../../utils/cn';
 import { useAuth } from '../../hooks/useAuth';
 import { SalesRepGreetingCard } from './SalesRepGreetingCard';
-import { toast } from 'sonner';
 import { useSalesRepDashboard } from '../../api/dashboards/dashboards.hooks';
 import {
   DashboardErrorState,
@@ -66,11 +65,21 @@ export function SalesRepDashboard() {
 
   const { repProfile, kpis, dueNext7DaysInvoices, recentOrders } = dashboard;
 
-  const handleSendWhatsAppReminder = (inv: (typeof dueNext7DaysInvoices)[number]) => {
-    const msg = `Dear ${inv.customerName}, this is a gentle reminder from DNS ERP regarding Invoice ${inv.invoiceNumber} for ${formatCurrency(inv.balanceAmount)} which is ${inv.dueStatus === 'OVERDUE' ? 'overdue' : 'due on ' + inv.dueDate}. Please arrange for settlement upon delivery or representative visit. Thank you.`;
-    whatsAppService.openChat(inv.phone, msg);
-    toast.success(`WhatsApp reminder opened for ${inv.customerName}`);
-  };
+  const buildInvoiceReminderMessage = (
+    inv: (typeof dueNext7DaysInvoices)[number],
+    publicUrl: string,
+  ) =>
+    [
+      `Dear ${inv.customerName},`,
+      ``,
+      `This is a gentle reminder from DNS Import & Export (Pvt) Ltd regarding Invoice *${inv.invoiceNumber}* with an outstanding balance of *${formatCurrency(inv.balanceAmount)}* (${inv.dueStatus === 'OVERDUE' ? 'overdue' : `due on ${inv.dueDate}`}).`,
+      ``,
+      `You can view and download your invoice using the secure link below:`,
+      ``,
+      publicUrl,
+      ``,
+      `Please arrange for settlement at your earliest convenience. Thank you for your business.`,
+    ].join('\n');
 
   return (
     <div className="w-full max-w-full overflow-x-hidden space-y-4 sm:space-y-6 pb-24 md:pb-6">
@@ -388,15 +397,19 @@ export function SalesRepDashboard() {
                       >
                         <Phone className="h-4 w-4" />
                       </a>
-                      <button
-                        type="button"
-                        onClick={() => handleSendWhatsAppReminder(inv)}
-                        className="flex h-10 sm:h-9 items-center gap-1 px-2.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold active:scale-95 transition-all cursor-pointer"
-                        title="Send WhatsApp Reminder"
-                      >
-                        <MessageSquare className="h-4 w-4 text-emerald-600" />
-                        <span className="hidden sm:inline">WhatsApp</span>
-                      </button>
+                      <SendWhatsAppButton
+                        documentType="SALES_INVOICE"
+                        documentId={inv.id}
+                        fallbackPhone={inv.phone}
+                        fallbackRecipientName={inv.customerName}
+                        label="WhatsApp"
+                        size="sm"
+                        title="Send WhatsApp Invoice Reminder"
+                        className="h-10 sm:h-9 px-2.5 rounded-xl text-xs"
+                        customMessageBuilder={(_share, publicUrl) =>
+                          buildInvoiceReminderMessage(inv, publicUrl)
+                        }
+                      />
                       <Button
                         size="sm"
                         onClick={() => navigate(`/payments/collect/${inv.customerId}?invoiceId=${inv.id}`)}

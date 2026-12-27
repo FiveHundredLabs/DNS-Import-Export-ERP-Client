@@ -28,7 +28,7 @@ import { AmountDisplay } from '../../components/common/AmountDisplay';
 import { StatCard } from '../../components/common/StatCard';
 import { PageHeader } from '../../components';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
-import { whatsAppService } from '../../services/WhatsAppService';
+import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 import { quotationsApi } from '../../api/quotations/quotations.api';
 import type { QuotationDocumentData } from '../../api/quotations/quotations.types';
 import { QuotationPrintDocument, printQuotationDocument } from './QuotationPrintDocument';
@@ -402,19 +402,19 @@ export function QuotationListPage() {
                     {/* Bottom Actions: WhatsApp, Print, Convert */}
                     <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            whatsAppService.shareQuotation(q);
-                          }}
-                          className="h-8 px-2.5 text-xs text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200/80 gap-1 rounded-xl cursor-pointer"
-                          title="Share via WhatsApp"
-                        >
-                          <Share2 className="h-3.5 w-3.5 text-emerald-600" />
-                          <span>WhatsApp</span>
-                        </Button>
+                        {(q.status === 'APPROVED' || q.status === 'CONVERTED') && (
+                          <SendWhatsAppButton
+                            documentType="QUOTATION"
+                            documentId={q.id}
+                            fallbackPhone={q.customerPhoneSnapshot}
+                            fallbackRecipientName={q.customerNameSnapshot}
+                            label="WhatsApp"
+                            size="sm"
+                            stopPropagation
+                            className="h-8 px-2.5 text-xs rounded-xl"
+                            title="Send Quotation via WhatsApp"
+                          />
+                        )}
 
                         <Button
                           variant="ghost"
@@ -522,18 +522,18 @@ export function QuotationListPage() {
 
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                whatsAppService.shareQuotation(q);
-                              }}
-                              className="text-emerald-600 hover:bg-emerald-50"
-                              title="Share via WhatsApp"
-                            >
-                              <Share2 className="h-3.5 w-3.5" />
-                            </Button>
+                            {(q.status === 'APPROVED' || q.status === 'CONVERTED') && (
+                              <SendWhatsAppButton
+                                documentType="QUOTATION"
+                                documentId={q.id}
+                                fallbackPhone={q.customerPhoneSnapshot}
+                                fallbackRecipientName={q.customerNameSnapshot}
+                                iconOnly
+                                stopPropagation
+                                size="icon-sm"
+                                title="Send Quotation via WhatsApp"
+                              />
+                            )}
 
                             <Button
                               variant="ghost"

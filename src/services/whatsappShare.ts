@@ -53,6 +53,24 @@ export function buildWhatsAppChatUrl(normalizedPhone: string, message: string): 
   return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
 }
 
+/**
+ * Opens a direct WhatsApp chat window using E.164/Sri Lankan phone normalization.
+ * If the phone number is empty or invalid, returns `{ opened: false, normalizedPhone: null }`
+ * without opening a broken `wa.me` link.
+ */
+export function openWhatsAppChat(
+  rawPhone: string | null | undefined,
+  message: string,
+): { opened: boolean; normalizedPhone: string | null } {
+  const normalized = normalizeWhatsAppNumber(rawPhone);
+  if (!normalized) {
+    return { opened: false, normalizedPhone: null };
+  }
+  const url = buildWhatsAppChatUrl(normalized, message);
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return { opened: true, normalizedPhone: normalized };
+}
+
 function formatAmountLkr(amount: string | number): string {
   const num = Number(amount);
   const safe = Number.isFinite(num) ? num : 0;
@@ -190,6 +208,52 @@ export function buildWhatsAppDocumentMessage(ctx: WhatsAppMessageContext): strin
         ctx.publicUrl,
         ``,
         `We truly value your continued partnership.`,
+        ``,
+        `Best regards,`,
+        COMPANY_NAME,
+      ].join('\n');
+    }
+
+    case 'QUOTATION': {
+      const validUntil = formatReadableDate(ctx.dueDate);
+      return [
+        `Dear ${recipient},`,
+        ``,
+        `Thank you for your inquiry with ${COMPANY_NAME}.`,
+        ``,
+        `Please find our official quotation details below:`,
+        ``,
+        `*Quotation No:* ${ctx.documentNumber}`,
+        `*Estimated Total:* ${amount}`,
+        ...(validUntil ? [`*Valid Until:* ${validUntil}`] : []),
+        ``,
+        `You can view and download your quotation using the link below:`,
+        ``,
+        ctx.publicUrl,
+        ``,
+        `Please let us know if you have any questions or would like to confirm your order.`,
+        ``,
+        `Best regards,`,
+        COMPANY_NAME,
+      ].join('\n');
+    }
+
+    case 'CUSTOMER_STATEMENT': {
+      const asOf = formatReadableDate(ctx.documentDate);
+      return [
+        `Dear ${recipient},`,
+        ``,
+        `Please find your current account statement from ${COMPANY_NAME}:`,
+        ``,
+        `*Statement Ref:* ${ctx.documentNumber}`,
+        `*Total Outstanding:* ${amount}`,
+        ...(asOf ? [`*As Of:* ${asOf}`] : []),
+        ``,
+        `You can view and download your full open-invoice statement using the link below:`,
+        ``,
+        ctx.publicUrl,
+        ``,
+        `We appreciate your continued partnership and prompt settlement.`,
         ``,
         `Best regards,`,
         COMPANY_NAME,

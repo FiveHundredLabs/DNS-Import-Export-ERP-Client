@@ -2,7 +2,9 @@ export type PublicDocumentType =
   | 'SALES_INVOICE'
   | 'PROFORMA_INVOICE'
   | 'PURCHASE_ORDER'
-  | 'PAYMENT_RECEIPT';
+  | 'PAYMENT_RECEIPT'
+  | 'QUOTATION'
+  | 'CUSTOMER_STATEMENT';
 
 export interface CreatePublicShareRequest {
   documentType: PublicDocumentType;
@@ -132,6 +134,58 @@ export interface PublicPaymentReceiptPayload {
   }>;
 }
 
+export interface PublicQuotationPayload {
+  quotationNumber: string;
+  status: string;
+  quotationDate: string;
+  validUntil: string;
+  creditDays: number | null;
+  customerName: string;
+  customerCode: string | null;
+  customerPhone: string | null;
+  customerAddress: string | null;
+  representative: string | null;
+  notes: string | null;
+  termsAndConditions: string | null;
+  financials: {
+    subTotal: string;
+    discountTotal: string;
+    taxAmount: string;
+    totalAmount: string;
+  };
+  items: PublicInvoiceLineItem[];
+}
+
+export interface PublicCustomerStatementPayload {
+  statementNumber: string;
+  generatedAt: string;
+  customerName: string;
+  contactPerson: string | null;
+  customerCode: string | null;
+  customerPhone: string | null;
+  billingAddress: string | null;
+  creditLimit: string | null;
+  creditDays: number | null;
+  summary: {
+    totalInvoiced: string;
+    totalPaid: string;
+    totalOutstanding: string;
+    overdueAmount: string;
+    openInvoiceCount: number;
+  };
+  openInvoices: Array<{
+    lineNo: number;
+    invoiceNumber: string;
+    invoiceDate: string;
+    dueDate: string | null;
+    status: string;
+    totalAmount: string;
+    paidAmount: string;
+    balanceAmount: string;
+    isOverdue: boolean;
+  }>;
+}
+
 export type PublicDocumentResponse =
   | {
       documentType: 'SALES_INVOICE' | 'PROFORMA_INVOICE';
@@ -153,4 +207,18 @@ export type PublicDocumentResponse =
       expiresAt: string | null;
       company: PublicCompanyDetails;
       document: PublicPaymentReceiptPayload;
+    }
+  | {
+      documentType: 'QUOTATION';
+      documentNumber: string;
+      expiresAt: string | null;
+      company: PublicCompanyDetails;
+      document: PublicQuotationPayload;
+    }
+  | {
+      documentType: 'CUSTOMER_STATEMENT';
+      documentNumber: string;
+      expiresAt: string | null;
+      company: PublicCompanyDetails;
+      document: PublicCustomerStatementPayload;
     };

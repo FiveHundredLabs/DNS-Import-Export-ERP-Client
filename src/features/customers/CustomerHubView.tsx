@@ -44,7 +44,7 @@ import {
   Edit,
   CheckCircle2,
 } from 'lucide-react';
-import { whatsAppService } from '../../services/WhatsAppService';
+import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 import {
   useApproveCustomer,
   useRejectCustomer,
@@ -304,16 +304,7 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
     loadWarrantiesAndClaims();
   }, [customer.id]);
 
-  const handleShareBalanceViaWhatsApp = () => {
-    whatsAppService.shareDocument({
-      phoneNumber: customer.phone,
-      customerName: customer.contactPerson,
-      documentType: 'INVOICE',
-      documentNumber: 'ACC-STATEMENT',
-      totalAmount: customer.financials.totalOutstanding,
-      downloadUrl: `https://portal.dnserp.com/statement/${customer.code}`,
-    });
-  };
+  const canShareStatement = customer.status !== 'DRAFT' && customer.status !== 'REJECT';
 
   const filteredInvoices = customerInvoices.filter((inv) => {
     if (invoiceFilter === 'ALL') return true;
@@ -464,14 +455,16 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
             </Button>
           )}
 
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleShareBalanceViaWhatsApp}
-            className="gap-1.5 text-xs text-emerald-700 border-emerald-300 hover:bg-emerald-50"
-          >
-            <Send className="h-3.5 w-3.5" /> WhatsApp Statement
-          </Button>
+          {canShareStatement && (
+            <SendWhatsAppButton
+              documentType="CUSTOMER_STATEMENT"
+              documentId={customer.id}
+              fallbackPhone={customer.whatsappNumber || customer.phone}
+              fallbackRecipientName={customer.contactPerson || customer.name}
+              label="WhatsApp Statement"
+              size="sm"
+            />
+          )}
 
           {(role === 'MANAGER' || role === 'SALES_MANAGER') && (
             <Button
