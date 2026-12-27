@@ -17,6 +17,8 @@ import {
   APPROVAL_ENTITY_TABS,
   getApprovalDocumentLink,
   getApprovalEntityLabel,
+  getApprovalViewActionTooltip,
+  requiresWorkflowCompletionBeforeApproval,
 } from './approvalHelpers';
 import { ApprovalConfirmModal } from './components/ApprovalConfirmModal';
 import { Card, CardContent } from '../../components/ui/card';
@@ -46,6 +48,7 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Eye,
   ShieldCheck,
   Lock,
   X,
@@ -246,6 +249,9 @@ export function MyApprovalsPage() {
   const getDocumentLink = (item: ApprovalItem): string => getApprovalDocumentLink(item);
 
   const canInlineAction = (item: ApprovalItem, action: 'APPROVE' | 'REJECT'): boolean => {
+    if (requiresWorkflowCompletionBeforeApproval(item)) {
+      return false;
+    }
     if (item.isFinanceRestricted && !isDirectorOrManager && role !== 'FINANCE_MANAGER') {
       return false;
     }
@@ -537,9 +543,18 @@ export function MyApprovalsPage() {
                           e.stopPropagation();
                           handleOpenItem(item);
                         }}
+                        title={!allowApprove && !allowReject ? getApprovalViewActionTooltip(item) : undefined}
                         className="h-8 px-3.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
                       >
-                        Review &amp; Decide <ArrowRight className="h-3.5 w-3.5" />
+                        {!allowApprove && !allowReject ? (
+                          <>
+                            <Eye className="h-3.5 w-3.5" /> View
+                          </>
+                        ) : (
+                          <>
+                            Review &amp; Decide <ArrowRight className="h-3.5 w-3.5" />
+                          </>
+                        )}
                       </Button>
                     </div>
                   </div>
@@ -667,10 +682,20 @@ export function MyApprovalsPage() {
                                 e.stopPropagation();
                                 handleOpenItem(item);
                               }}
+                              title={!allowApprove && !allowReject ? getApprovalViewActionTooltip(item) : undefined}
                               className="h-7 px-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 gap-1.5 shadow-xs"
                             >
-                              Review &amp; Decide
-                              <ArrowRight className="h-3 w-3" />
+                              {!allowApprove && !allowReject ? (
+                                <>
+                                  <Eye className="h-3.5 w-3.5" />
+                                  View
+                                </>
+                              ) : (
+                                <>
+                                  Review &amp; Decide
+                                  <ArrowRight className="h-3 w-3" />
+                                </>
+                              )}
                             </Button>
                           </div>
                         </td>

@@ -26,6 +26,8 @@ import {
   APPROVAL_ENTITY_TABS,
   getApprovalDocumentLink,
   getApprovalEntityLabel,
+  getApprovalViewActionTooltip,
+  requiresWorkflowCompletionBeforeApproval,
 } from './approvalHelpers';
 import { ApprovalConfirmModal } from './components/ApprovalConfirmModal';
 import { toast } from 'sonner';
@@ -54,6 +56,7 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronUp,
+  Eye,
   ExternalLink,
   User,
   MessageSquare,
@@ -764,8 +767,12 @@ export function ApprovalEnginePage() {
             {/* Mobile & Tablet Card Layout (< lg) */}
             <div className="divide-y divide-slate-200 lg:hidden">
               {requests.map((item) => {
-                const allowApprove = !item.allowedActions || item.allowedActions.includes('APPROVE');
-                const allowReject = !item.allowedActions || item.allowedActions.includes('REJECT');
+                const needsWorkflowSteps = requiresWorkflowCompletionBeforeApproval(item);
+                const allowApprove =
+                  !needsWorkflowSteps && (!item.allowedActions || item.allowedActions.includes('APPROVE'));
+                const allowReject =
+                  !needsWorkflowSteps && (!item.allowedActions || item.allowedActions.includes('REJECT'));
+                const showViewOnly = !allowApprove && !allowReject;
 
                 return (
                   <div
@@ -868,27 +875,41 @@ export function ApprovalEnginePage() {
                       </Button>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {allowApprove && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleOpenAction(item, 'APPROVE')}
-                            className="h-8 px-3 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
+                        {showViewOnly ? (
+                          <Link
+                            to={getDocumentLink(item)}
+                            state={buildEntryNavigationState(location, 'Approval Engine')}
+                            title={getApprovalViewActionTooltip(item)}
+                            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-xs font-semibold text-blue-700 bg-blue-50/70 border border-blue-200 hover:bg-blue-100 hover:text-blue-800 transition-colors"
                           >
-                            <Check className="h-3.5 w-3.5" />
-                            Admin Approve
-                          </Button>
-                        )}
-                        {allowReject && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleOpenAction(item, 'REJECT')}
-                            className="h-8 px-3 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                            Reject
-                          </Button>
+                            <Eye className="h-3.5 w-3.5" />
+                            View
+                          </Link>
+                        ) : (
+                          <>
+                            {allowApprove && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleOpenAction(item, 'APPROVE')}
+                                className="h-8 px-3 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                                Admin Approve
+                              </Button>
+                            )}
+                            {allowReject && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleOpenAction(item, 'REJECT')}
+                                className="h-8 px-3 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                Reject
+                              </Button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -918,8 +939,12 @@ export function ApprovalEnginePage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {requests.map((item) => {
-                    const allowApprove = !item.allowedActions || item.allowedActions.includes('APPROVE');
-                    const allowReject = !item.allowedActions || item.allowedActions.includes('REJECT');
+                    const needsWorkflowSteps = requiresWorkflowCompletionBeforeApproval(item);
+                    const allowApprove =
+                      !needsWorkflowSteps && (!item.allowedActions || item.allowedActions.includes('APPROVE'));
+                    const allowReject =
+                      !needsWorkflowSteps && (!item.allowedActions || item.allowedActions.includes('REJECT'));
+                    const showViewOnly = !allowApprove && !allowReject;
 
                     return (
                       <React.Fragment key={`${item.entityType}-${item.id}`}>
@@ -1033,27 +1058,41 @@ export function ApprovalEnginePage() {
                               Pipeline
                             </Button>
 
-                            {allowApprove && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleOpenAction(item, 'APPROVE')}
-                                className="h-7 px-2.5 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
+                            {showViewOnly ? (
+                              <Link
+                                to={getDocumentLink(item)}
+                                state={buildEntryNavigationState(location, 'Approval Engine')}
+                                title={getApprovalViewActionTooltip(item)}
+                                className="inline-flex items-center justify-center gap-1 h-7 px-3 rounded-md text-xs font-semibold text-blue-700 bg-blue-50/70 border border-blue-200 hover:bg-blue-100 hover:text-blue-800 transition-colors"
                               >
-                                <Check className="h-3 w-3" />
-                                Approve
-                              </Button>
-                            )}
-                            {allowReject && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleOpenAction(item, 'REJECT')}
-                                className="h-7 px-2.5 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
-                              >
-                                <X className="h-3 w-3" />
-                                Reject
-                              </Button>
+                                <Eye className="h-3.5 w-3.5" />
+                                View
+                              </Link>
+                            ) : (
+                              <>
+                                {allowApprove && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => handleOpenAction(item, 'APPROVE')}
+                                    className="h-7 px-2.5 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
+                                  >
+                                    <Check className="h-3 w-3" />
+                                    Approve
+                                  </Button>
+                                )}
+                                {allowReject && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => handleOpenAction(item, 'REJECT')}
+                                    className="h-7 px-2.5 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 gap-1"
+                                  >
+                                    <X className="h-3 w-3" />
+                                    Reject
+                                  </Button>
+                                )}
+                              </>
                             )}
                           </div>
                         </td>
