@@ -130,11 +130,11 @@ const sampleItems: ApprovalItem[] = [
     stageNumber: 2,
     totalStages: 2,
     assignedRole: 'FINANCE_MANAGER',
-    isFinanceRestricted: true,
+    isFinanceRestricted: false,
     urgency: 'NORMAL',
     requestedBy: { id: 'sk-1', name: 'Stock Keeper', role: 'STOCK_KEEPER' },
     requestedAt: '2026-12-25T10:15:00.000Z',
-    allowedActions: ['VIEW_DETAILS'],
+    allowedActions: ['APPROVE', 'REJECT', 'VIEW_DETAILS'],
     metadata: {},
   },
   {
@@ -233,7 +233,7 @@ describe('Approvals Engine, My Approvals & RBAC Improvements (FEAT-011, FEAT-012
   });
 
   describe('Global Approval Engine (FEAT-011)', () => {
-    it('renders all 7 filter tabs, all 7 overview queue counters, valid links, Finance lock, and pipelines', async () => {
+    it('renders all 7 filter tabs, removes Finance Exclusive locks for Directors/Managers, and enforces explicit confirmation before calling API', async () => {
       vi.spyOn(approvalsApi, 'getEngineOverview').mockResolvedValue({
         totalActivePipeline: 8,
         customerCreditQueue: 1,
@@ -261,13 +261,18 @@ describe('Approvals Engine, My Approvals & RBAC Improvements (FEAT-011, FEAT-012
         meta: { total: sampleItems.length, page: 1, pageSize: 15 },
       });
 
+      const execAdminSpy = vi.spyOn(approvalsApi, 'executeAdminAction').mockResolvedValue({
+        success: true,
+        message: 'Administrative APPROVE executed successfully',
+      });
+
       const pipelineSpy = vi.spyOn(approvalsApi, 'getEnginePipeline').mockResolvedValue({
         entityType: 'GRN',
         entityId: 'grn-1',
         referenceNumber: 'GRN-20261225-0001',
         currentStageNumber: 2,
         totalStages: 2,
-        isFinanceRestricted: true,
+        isFinanceRestricted: false,
         stages: [
           { sequence: 1, stageName: 'GRN Created', status: 'COMPLETED', decision: 'CREATED' },
           {
@@ -275,8 +280,8 @@ describe('Approvals Engine, My Approvals & RBAC Improvements (FEAT-011, FEAT-012
             stageName: 'Stage 2: Finance Commercial Approval',
             status: 'CURRENT',
             decision: 'PENDING',
-            assignedRole: 'FINANCE_MANAGER',
-            isFinanceRestricted: true,
+            assignedRole: 'FINANCE_MANAGER / MANAGER / DIRECTOR',
+            isFinanceRestricted: false,
           },
         ],
       });
@@ -319,8 +324,33 @@ describe('Approvals Engine, My Approvals & RBAC Improvements (FEAT-011, FEAT-012
       const posLinks = screen.getAllByRole('link', { name: /POS-20261225-001/i });
       expect(posLinks[0]).toHaveAttribute('href', '/pos?tab=RECONCILIATION&sessionId=pos-1');
 
-      // Finance Exclusive lock preserved on Stage 2 GRN
-      expect(screen.getAllByText(/Finance Exclusive|Finance Manager Exclusive/i).length).toBeGreaterThan(0);
+      // Finance Exclusive lock must be completely removed for Director & Manager
+      expect(screen.queryByText(/Finance Exclusive|Finance Manager Exclusive/i)).not.toBeInTheDocument();
+
+      // Clicking Approve on Stage 2 GRN opens confirmation modal with impact notice and does NOT call API immediately
+      const grnRowApproveButtons = screen.getAllByRole('button', { name: /^Approve$/i });
+      fireEvent.click(grnRowApproveButtons[4]); // index 4 corresponds to grn-1 in sampleItems
+
+      expect(execAdminSpy).not.toHaveBeenCalled();
+      expect(await screen.findByRole('heading', { name: 'Confirm Final Approval' })).toBeInTheDocument();
+      expect(screen.getByText(/Purchase Order Receipt & Costing Handoff/i)).toBeInTheDocument();
+
+      const confirmBtn = screen.getByTestId('approval-final-confirm-btn');
+      expect(confirmBtn).toBeDisabled();
+
+      fireEvent.change(screen.getByPlaceholderText(/Enter approval remarks/i), {
+        target: { value: 'Director commercial GRN approval verified' },
+      });
+      expect(confirmBtn).not.toBeDisabled();
+      fireEvent.click(confirmBtn);
+
+      await waitFor(() => {
+        expect(execAdminSpy).toHaveBeenCalledWith('GRN', 'grn-1', {
+          action: 'APPROVE',
+          comment: 'Director commercial GRN approval verified',
+          rejectionReason: undefined,
+        });
+      });
 
       // Clicking a newly added tab queries with that entityType
       fireEvent.click(screen.getByRole('button', { name: /POS Variance/i }));
@@ -379,9 +409,11 @@ describe('Approvals Engine, My Approvals & RBAC Improvements (FEAT-011, FEAT-012
       fireEvent.click(approveButtons[0]);
 
       const commentBox = await screen.findByPlaceholderText(/Enter approval remarks/i);
+      expect(screen.getByText(/Permanent Commission Snapshot Lock/i)).toBeInTheDocument();
+      expect(execSpy).not.toHaveBeenCalled();
       fireEvent.change(commentBox, { target: { value: 'Verified monthly commission statement' } });
 
-      fireEvent.click(screen.getByRole('button', { name: /Confirm Approval/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Confirm Final Approval/i }));
 
       await waitFor(() => {
         expect(execSpy).toHaveBeenCalledWith('COMMISSION_PERIOD', 'comm-1', {

@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Textarea } from '../../../../components/ui/textarea';
 import { formatCurrency, formatDate, formatDateTime } from '../../../../utils/formatters';
 import { cn } from '../../../../utils/cn';
-import { whatsAppService } from '../../../../services/WhatsAppService';
+import { openWhatsAppChat } from '../../../../services/whatsappShare';
 import {
   Search,
   ExternalLink,
@@ -231,7 +231,7 @@ export function ReceiptApprovalQueuePage() {
     notes: r.rejectionReason,
     createdAt: r.collectedAt,
     updatedAt: r.collectedAt,
-    invoiceAllocations: [],
+    invoiceAllocations: [] as Array<{ invoiceNumber: string; allocatedAmount: number }>,
   });
 
   return (
@@ -737,7 +737,32 @@ export function ReceiptApprovalQueuePage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => whatsAppService.sharePaymentReceipt(asPaymentRecord(selectedReceipt))}
+                  onClick={() => {
+                    const paymentRecord = asPaymentRecord(selectedReceipt);
+                    const allocList = paymentRecord.invoiceAllocations
+                      .map((a) => `• Invoice ${a.invoiceNumber}: LKR ${a.allocatedAmount.toLocaleString()}`)
+                      .join('\n');
+                    const message = [
+                      `*DNS IMPORT & EXPORT (PVT) LTD*`,
+                      `*Payment Collection Receipt: ${paymentRecord.receiptNumber}*`,
+                      ``,
+                      `*Customer:* ${paymentRecord.customerName}`,
+                      `*Date:* ${new Date(paymentRecord.collectedAt).toLocaleDateString()}`,
+                      `*Payment Method:* ${paymentRecord.paymentMethod}`,
+                      ...(paymentRecord.chequeNumber
+                        ? [`*Cheque No:* ${paymentRecord.chequeNumber}${paymentRecord.bankName ? ` (${paymentRecord.bankName})` : ''}`]
+                        : []),
+                      `*Amount Collected:* LKR ${paymentRecord.amount.toLocaleString()}`,
+                      `*Status:* ${paymentRecord.status === 'APPROVED' ? 'Approved & Reconciled' : 'Pending Finance Verification'}`,
+                      ...(allocList ? [``, `*Invoice Allocations:*`, allocList] : []),
+                      ``,
+                      `Thank you for your prompt payment!`,
+                    ].join('\n');
+                    const result = openWhatsAppChat('', message);
+                    if (!result.opened) {
+                      toast.info('Open this receipt from Income & Collections to share with a verified public link and customer WhatsApp number.');
+                    }
+                  }}
                   className="h-7 text-xs gap-1.5 text-emerald-700 hover:text-emerald-800"
                 >
                   <Send className="h-3.5 w-3.5 text-emerald-600" />

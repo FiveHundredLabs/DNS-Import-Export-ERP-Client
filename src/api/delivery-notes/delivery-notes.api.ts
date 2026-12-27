@@ -22,6 +22,7 @@ function queryString(params: DeliveryNoteQuery): string {
   if (params.replacements) query.set('replacements', params.replacements);
   if (params.orderId) query.set('orderId', params.orderId);
   if (params.status) query.set('status', params.status);
+  if (params.statuses) query.set('statuses', params.statuses);
   if (params.search?.trim()) query.set('search', params.search.trim());
   return query.toString();
 }

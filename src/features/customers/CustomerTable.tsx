@@ -1,7 +1,6 @@
-import { Customer } from '../../types/customer';
+import { Customer, CustomerStatus } from '../../types/customer';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/table';
 import { Badge } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
 import { ConfirmButton } from '../../components/ui/confirm-button';
 import { formatCurrency } from '../../utils/formatters';
 import {
@@ -9,12 +8,11 @@ import {
   MessageSquare,
   ChevronRight,
   MapPin,
-  User,
   AlertCircle,
   Trash2,
   Edit,
   Eye,
-  Building2,
+  Power,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 
@@ -22,10 +20,45 @@ function cleanPhoneForWhatsApp(phone?: string): string {
   return phone ? phone.replace(/[^0-9]/g, '') : '';
 }
 
+function getCustomerStatusBadge(status?: CustomerStatus) {
+  switch (status) {
+    case 'ACTIVE':
+      return (
+        <Badge
+          variant="outline"
+          className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] py-0 font-semibold whitespace-nowrap shrink-0"
+        >
+          ACTIVE
+        </Badge>
+      );
+    case 'INACTIVE':
+      return (
+        <Badge
+          variant="outline"
+          className="bg-slate-100 text-slate-600 border-slate-300 text-[10px] py-0 font-semibold whitespace-nowrap shrink-0"
+        >
+          INACTIVE
+        </Badge>
+      );
+    case 'SUSPENDED':
+      return (
+        <Badge
+          variant="outline"
+          className="bg-amber-50 text-amber-700 border-amber-200 text-[10px] py-0 font-semibold whitespace-nowrap shrink-0"
+        >
+          SUSPENDED
+        </Badge>
+      );
+    default:
+      return null;
+  }
+}
+
 interface CustomerTableProps {
   customers: Customer[];
   onView: (customer: Customer) => void;
   onEdit?: (customer: Customer) => void;
+  onToggleStatus?: (customer: Customer, nextStatus: 'ACTIVE' | 'INACTIVE') => Promise<void>;
   onDelete?: (customer: Customer) => void;
 }
 
@@ -33,11 +66,13 @@ export function CustomerTable({
   customers,
   onView,
   onEdit,
+  onToggleStatus,
   onDelete,
 }: CustomerTableProps) {
   const { role, hasPermission } = useAuth();
   const canDelete = role === 'DIRECTOR' || role === 'MANAGER';
   const canEdit = hasPermission('customers:edit');
+  const canManageStatus = role === 'DIRECTOR' || role === 'MANAGER' || role === 'SALES_MANAGER';
 
   return (
     <div>
@@ -47,6 +82,8 @@ export function CustomerTable({
           const hasOverdue = c.financials.overdue > 0;
           const availableCredit = Math.max(0, c.commercialTerms.creditLimit - c.financials.totalOutstanding);
           const cleanPhone = cleanPhoneForWhatsApp(c.whatsappNumber || c.phone);
+          const isActive = c.status === 'ACTIVE';
+          const nextStatus: 'ACTIVE' | 'INACTIVE' = isActive ? 'INACTIVE' : 'ACTIVE';
 
           return (
             <div
@@ -64,6 +101,7 @@ export function CustomerTable({
                     <Badge variant="outline" className="text-[10.5px] py-0 whitespace-nowrap shrink-0">
                       {c.type}
                     </Badge>
+                    {getCustomerStatusBadge(c.status)}
                     {(c.loyaltyLevel || c.loyaltyTier) && (
                       <Badge variant="warning" className="text-[10px] py-0 uppercase font-semibold whitespace-nowrap shrink-0">
                         {c.loyaltyLevel || c.loyaltyTier}
@@ -137,8 +175,8 @@ export function CustomerTable({
               </div>
 
               {/* Quick Actions Bar */}
-              <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+              <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
                   {/* Call Button */}
                   <a
                     href={`tel:${c.phone}`}
@@ -178,6 +216,35 @@ export function CustomerTable({
                       <span>Edit</span>
                     </button>
                   )}
+
+                  {/* Toggle Active / Inactive Status Button */}
+                  {onToggleStatus && canManageStatus && c.approvalStage === 'APPROVED' && (
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <ConfirmButton
+                        variant="outline"
+                        size="sm"
+                        confirmTitle={isActive ? 'Deactivate Customer?' : 'Activate Customer?'}
+                        confirmMessage={
+                          isActive
+                            ? `Mark "${c.name}" as INACTIVE? Customers with active invoices or active sales orders cannot be deactivated.`
+                            : `Reactivate customer "${c.name}" and restore ACTIVE status?`
+                        }
+                        confirmLabel={isActive ? 'Deactivate' : 'Activate'}
+                        confirmVariant={isActive ? 'destructive' : 'default'}
+                        dialogVariant={isActive ? 'warning' : 'success'}
+                        onConfirm={() => onToggleStatus(c, nextStatus)}
+                        title={isActive ? 'Deactivate Customer' : 'Activate Customer'}
+                        className={
+                          isActive
+                            ? 'min-h-[40px] rounded-xl text-xs font-semibold text-amber-700 border-amber-200 bg-amber-50 hover:bg-amber-100 gap-1.5'
+                            : 'min-h-[40px] rounded-xl text-xs font-semibold text-emerald-700 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 gap-1.5'
+                        }
+                      >
+                        <Power className="h-3.5 w-3.5" />
+                        <span>{isActive ? 'Deactivate' : 'Activate'}</span>
+                      </ConfirmButton>
+                    </div>
+                  )}
                 </div>
 
                 <span className="inline-flex items-center text-xs font-semibold text-primary gap-1">
@@ -212,7 +279,7 @@ export function CustomerTable({
               <TableHead className="text-right text-xs font-bold text-slate-700 uppercase tracking-wider">
                 Overdue
               </TableHead>
-              <TableHead className="text-right w-[100px] text-xs font-bold text-slate-700 uppercase tracking-wider">
+              <TableHead className="text-right w-[136px] text-xs font-bold text-slate-700 uppercase tracking-wider">
                 Actions
               </TableHead>
             </TableRow>
@@ -221,7 +288,8 @@ export function CustomerTable({
             {customers.map((c) => {
               const hasOverdue = c.financials.overdue > 0;
               const availableCredit = Math.max(0, c.commercialTerms.creditLimit - c.financials.totalOutstanding);
-              const cleanPhone = cleanPhoneForWhatsApp(c.whatsappNumber || c.phone);
+              const isActive = c.status === 'ACTIVE';
+              const nextStatus: 'ACTIVE' | 'INACTIVE' = isActive ? 'INACTIVE' : 'ACTIVE';
 
               return (
                 <TableRow
@@ -230,10 +298,11 @@ export function CustomerTable({
                   className="hover:bg-slate-50/60 transition-colors cursor-pointer group"
                 >
                   <TableCell>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold text-slate-900 group-hover:text-primary transition-colors text-sm">
                         {c.name}
                       </span>
+                      {getCustomerStatusBadge(c.status)}
                       {(c.loyaltyLevel || c.loyaltyTier) && (
                         <Badge variant="warning" className="text-[9.5px] py-0 uppercase font-semibold">
                           {c.loyaltyLevel || c.loyaltyTier}
@@ -311,6 +380,33 @@ export function CustomerTable({
                         >
                           <Edit className="h-4 w-4" />
                         </button>
+                      )}
+
+                      {/* Toggle Customer Status Button */}
+                      {onToggleStatus && canManageStatus && c.approvalStage === 'APPROVED' && (
+                        <ConfirmButton
+                          variant="ghost"
+                          size="icon"
+                          confirmTitle={isActive ? 'Deactivate Customer?' : 'Activate Customer?'}
+                          confirmMessage={
+                            isActive
+                              ? `Mark "${c.name}" as INACTIVE? Customers with active invoices or active sales orders cannot be deactivated.`
+                              : `Reactivate customer "${c.name}" and restore ACTIVE status?`
+                          }
+                          confirmLabel={isActive ? 'Deactivate' : 'Activate'}
+                          confirmVariant={isActive ? 'destructive' : 'default'}
+                          dialogVariant={isActive ? 'warning' : 'success'}
+                          onConfirm={() => onToggleStatus(c, nextStatus)}
+                          title={isActive ? 'Deactivate Customer' : 'Activate Customer'}
+                          aria-label={isActive ? `Deactivate ${c.name}` : `Activate ${c.name}`}
+                          className={
+                            isActive
+                              ? 'h-8 w-8 p-0 text-amber-600 hover:text-amber-700 hover:bg-amber-50'
+                              : 'h-8 w-8 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50'
+                          }
+                        >
+                          <Power className="h-4 w-4" />
+                        </ConfirmButton>
                       )}
 
                       {/* Delete Customer Button */}

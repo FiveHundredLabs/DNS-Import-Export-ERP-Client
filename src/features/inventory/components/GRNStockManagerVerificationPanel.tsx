@@ -1,5 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { GRN, GRNItem } from '../../../types/inventory';
+import { GRN, GRNItem, UnitBarcodeRecord } from '../../../types/inventory';
+import { useGrnUnits } from '../../../api/grns/grns.hooks';
+import { useDebounce } from '../../../hooks/useDebounce';
+import { extractErrorMessage } from '../../../api/client';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/card';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
@@ -36,19 +39,112 @@ import { UnitSerialBarcodeInspector } from './UnitSerialBarcodeInspector';
 
 interface GRNStockManagerVerificationPanelProps {
   grn: GRN;
+  grnId?: string;
   currentUser?: { id?: string; name?: string; role?: string };
   onApprove: (remarks?: string) => Promise<void>;
   onReject: (reason: string) => Promise<void>;
   isSubmitting?: boolean;
 }
 
+interface PersistedProductUnitInspectorProps {
+  grnId?: string;
+  grnNumber: string;
+  item: GRNItem;
+}
+
+const PersistedProductUnitInspector: React.FC<PersistedProductUnitInspectorProps> = ({
+  grnId,
+  grnNumber,
+  item,
+}) => {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [searchInput, setSearchInput] = useState('');
+  const debouncedSearch = useDebounce(searchInput, 250);
+
+  const unitsQuery = useGrnUnits(
+    grnId,
+    {
+      productId: item.productId,
+      page,
+      pageSize,
+      search: debouncedSearch.trim() || undefined,
+    },
+    Boolean(grnId),
+  );
+
+  const serverUnitRecords = useMemo<UnitBarcodeRecord[]>(() => {
+    const rows = unitsQuery.data?.data ?? [];
+    const offset = (page - 1) * pageSize;
+    return rows.map((u, idx) => ({
+      id: u.id,
+      unitIndex: offset + idx + 1,
+      unitBarcode: u.barcode,
+      barcode: u.barcode,
+      serialNumber: u.serialNumber || undefined,
+      isDamaged: u.isDamaged,
+      status: u.status === 'PENDING' ? 'PENDING_LABEL' : 'LABELED',
+      persistedStatus: u.status,
+    }));
+  }, [unitsQuery.data, page, pageSize]);
+
+  if (grnId) {
+    return (
+      <UnitSerialBarcodeInspector
+        totalUnits={item.receivedQuantity}
+        unitRecords={serverUnitRecords}
+        sku={item.skuSnapshot}
+        productName={item.productNameSnapshot}
+        grnNumber={grnNumber}
+        isLoading={unitsQuery.isPending || unitsQuery.isFetching}
+        isError={unitsQuery.isError}
+        errorMessage={
+          unitsQuery.isError
+            ? extractErrorMessage(unitsQuery.error, 'Failed to load persisted unit records.')
+            : undefined
+        }
+        onRetry={() => {
+          void unitsQuery.refetch();
+        }}
+        serverTotal={unitsQuery.data?.meta?.total}
+        serverPage={page}
+        serverPageSize={pageSize}
+        serverSearch={searchInput}
+        onServerPageChange={setPage}
+        onServerPageSizeChange={(nextSize) => {
+          setPageSize(nextSize);
+          setPage(1);
+        }}
+        onServerSearchChange={(value) => {
+          setSearchInput(value);
+          setPage(1);
+        }}
+      />
+    );
+  }
+
+  return (
+    <UnitSerialBarcodeInspector
+      totalUnits={item.receivedQuantity}
+      unitRecords={item.unitRecords}
+      unitBarcodes={item.unitBarcodes}
+      serialNumbers={item.serialNumbers}
+      sku={item.skuSnapshot}
+      productName={item.productNameSnapshot}
+      grnNumber={grnNumber}
+    />
+  );
+};
+
 export const GRNStockManagerVerificationPanel: React.FC<GRNStockManagerVerificationPanelProps> = ({
   grn,
+  grnId,
   currentUser,
   onApprove,
   onReject,
   isSubmitting = false,
 }) => {
+  const resolvedGrnId = grnId ?? (grn.backendManaged ? grn.id : undefined);
   const [productSearch, setProductSearch] = useState('');
   const [isListExpanded, setIsListExpanded] = useState(true);
   const [expandedProductIds, setExpandedProductIds] = useState<Record<string, boolean>>({});
@@ -401,13 +497,32 @@ export const GRNStockManagerVerificationPanel: React.FC<GRNStockManagerVerificat
                       </button>
 
                       <div className="text-[10px] text-slate-400 font-mono">
-                        {Math.max(item.receivedQuantity, item.serialNumbers?.length || 0) > 0 ? (
-                          <span className="text-emerald-700 font-medium">
-                            {Math.max(item.receivedQuantity, item.serialNumbers?.length || 0)} serials & barcodes verified
-                          </span>
-                        ) : (
-                          <span>No unit serials</span>
-                        )}
+                        {(() => {
+                          const knownCount =
+                            item.persistedUnitsCount !== undefined
+                              ? item.persistedUnitsCount
+                              : item.unitRecords && item.unitRecords.length > 0
+                                ? item.unitRecords.length
+                                : item.unitBarcodes && item.unitBarcodes.length > 0
+                                  ? item.unitBarcodes.length
+                                  : undefined;
+
+                          if (knownCount !== undefined && knownCount > 0) {
+                            return (
+                              <span className="text-emerald-700 font-medium">
+                                {knownCount} persisted unit {knownCount === 1 ? 'record' : 'records'}
+                              </span>
+                            );
+                          }
+                          if (knownCount === 0) {
+                            return <span>No persisted unit records</span>;
+                          }
+                          return resolvedGrnId ? (
+                            <span className="text-slate-500">Expand to inspect persisted units</span>
+                          ) : (
+                            <span>No persisted unit records</span>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -451,14 +566,10 @@ export const GRNStockManagerVerificationPanel: React.FC<GRNStockManagerVerificat
 
                         {/* Unit Serial & Barcode Inspector */}
                         <div className="pt-1">
-                          <UnitSerialBarcodeInspector
-                            totalUnits={item.receivedQuantity}
-                            unitRecords={item.unitRecords}
-                            unitBarcodes={item.unitBarcodes}
-                            serialNumbers={item.serialNumbers}
-                            sku={item.skuSnapshot}
-                            productName={item.productNameSnapshot}
+                          <PersistedProductUnitInspector
+                            grnId={resolvedGrnId}
                             grnNumber={grn.grnNumber}
+                            item={item}
                           />
                         </div>
                       </div>

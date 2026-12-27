@@ -18,6 +18,7 @@ import {
   getApprovalDocumentLink,
   getApprovalEntityLabel,
 } from './approvalHelpers';
+import { ApprovalConfirmModal } from './components/ApprovalConfirmModal';
 import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -245,7 +246,7 @@ export function MyApprovalsPage() {
   const getDocumentLink = (item: ApprovalItem): string => getApprovalDocumentLink(item);
 
   const canInlineAction = (item: ApprovalItem, action: 'APPROVE' | 'REJECT'): boolean => {
-    if (item.isFinanceRestricted && role !== 'FINANCE_MANAGER') {
+    if (item.isFinanceRestricted && !isDirectorOrManager && role !== 'FINANCE_MANAGER') {
       return false;
     }
     return Array.isArray(item.allowedActions) && item.allowedActions.includes(action);
@@ -437,7 +438,8 @@ export function MyApprovalsPage() {
               {requests.map((item) => {
                 const allowApprove = canInlineAction(item, 'APPROVE');
                 const allowReject = canInlineAction(item, 'REJECT');
-                const financeLocked = item.isFinanceRestricted && role !== 'FINANCE_MANAGER';
+                const financeLocked =
+                  item.isFinanceRestricted && !isDirectorOrManager && role !== 'FINANCE_MANAGER';
 
                 return (
                   <div
@@ -561,7 +563,8 @@ export function MyApprovalsPage() {
                   {requests.map((item) => {
                     const allowApprove = canInlineAction(item, 'APPROVE');
                     const allowReject = canInlineAction(item, 'REJECT');
-                    const financeLocked = item.isFinanceRestricted && role !== 'FINANCE_MANAGER';
+                    const financeLocked =
+                      item.isFinanceRestricted && !isDirectorOrManager && role !== 'FINANCE_MANAGER';
 
                     return (
                       <tr
@@ -708,121 +711,19 @@ export function MyApprovalsPage() {
         </div>
       </Card>
 
-      {/* Inline Role Approval Action Modal */}
-      {activeItem && dialogAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-lg p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div
-                  className={cn(
-                    'p-2 rounded-lg',
-                    dialogAction === 'APPROVE'
-                      ? 'bg-emerald-50 text-emerald-600'
-                      : 'bg-rose-50 text-rose-600',
-                  )}
-                >
-                  {dialogAction === 'APPROVE' ? (
-                    <CheckCircle className="h-5 w-5" />
-                  ) : (
-                    <AlertTriangle className="h-5 w-5" />
-                  )}
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900 text-base">
-                    {dialogAction === 'APPROVE' ? 'Approve Request' : 'Reject Request'}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    {activeItem.referenceNumber} ({getApprovalEntityLabel(activeItem.entityType)})
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={closeActionDialog}
-                aria-label="Close modal"
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-md"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-1.5">
-              <div className="flex justify-between gap-3">
-                <span className="text-slate-500 shrink-0">Title:</span>
-                <span className="font-semibold text-slate-800 text-right">{activeItem.title}</span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-slate-500 shrink-0">Stage:</span>
-                <span className="font-semibold text-slate-800 text-right">{activeItem.currentStage}</span>
-              </div>
-              {activeItem.amount !== undefined && activeItem.amount !== 0 && (
-                <div className="flex justify-between gap-3">
-                  <span className="text-slate-500 shrink-0">Amount:</span>
-                  <span className="font-bold text-slate-900">
-                    {activeItem.amount.toLocaleString()} {activeItem.currency || 'LKR'}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {actionError && (
-              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>{actionError}</span>
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Decision Comment / Reason <span className="text-rose-500">*</span>
-              </label>
-              <textarea
-                rows={3}
-                value={actionComment}
-                onChange={(e) => setActionComment(e.target.value)}
-                placeholder={
-                  dialogAction === 'APPROVE'
-                    ? 'Enter approval remarks (min 3 characters)...'
-                    : minCommentLength === 10
-                      ? 'Enter recount / rejection notes (min 10 characters)...'
-                      : 'Enter rejection reason (min 3 characters)...'
-                }
-                className="w-full p-2.5 text-xs rounded-lg border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-              />
-              <p className="text-[11px] text-slate-400">
-                Minimum {minCommentLength} characters. Recorded under your {role || 'USER'} audit identity.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={closeActionDialog}
-                disabled={submitting}
-                className="text-xs"
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleConfirmInlineAction}
-                disabled={submitting || actionComment.trim().length < minCommentLength}
-                className={cn(
-                  'text-xs font-semibold text-white',
-                  dialogAction === 'APPROVE'
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-rose-600 hover:bg-rose-700',
-                )}
-              >
-                {submitting
-                  ? 'Submitting...'
-                  : `Confirm ${dialogAction === 'APPROVE' ? 'Approval' : 'Rejection'}`}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Explicit Final Confirmation & Impact Warning Dialog */}
+      <ApprovalConfirmModal
+        item={activeItem}
+        action={dialogAction}
+        comment={actionComment}
+        onCommentChange={setActionComment}
+        error={actionError}
+        submitting={submitting}
+        actorRole={role}
+        isAdminOverride={false}
+        onClose={closeActionDialog}
+        onConfirm={handleConfirmInlineAction}
+      />
     </div>
   );
 }

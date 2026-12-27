@@ -9,6 +9,7 @@ import {
   CustomerApprovalActionPayload,
   UpdateCustomerStatusPayload,
   CustomerFinancialsResponse,
+  CustomerActivitiesResponse,
   CustomerOutstandingItem,
   CustomerCollectionsOverviewQuery,
   CustomerCollectionsOverviewResponse,
@@ -26,6 +27,7 @@ export const customerQueryKeys = {
   details: () => [...customerQueryKeys.all, 'detail'] as const,
   detail: (id: string) => [...customerQueryKeys.details(), id] as const,
   financials: (id: string) => [...customerQueryKeys.all, 'financials', id] as const,
+  activities: (id: string, limit?: number) => [...customerQueryKeys.all, 'activities', id, limit ?? 50] as const,
 };
 
 export function useCustomers(
@@ -57,6 +59,19 @@ export function useCustomerFinancials(
   return useQuery({
     queryKey: customerQueryKeys.financials(id),
     queryFn: ({ signal }) => customersApi.getCustomerFinancials(id, signal),
+    enabled: Boolean(id) && (options?.enabled ?? true),
+    staleTime: 30_000,
+  });
+}
+
+export function useCustomerActivities(
+  id: string,
+  limit = 50,
+  options?: { enabled?: boolean },
+): UseQueryResult<CustomerActivitiesResponse, Error> {
+  return useQuery({
+    queryKey: customerQueryKeys.activities(id, limit),
+    queryFn: ({ signal }) => customersApi.getCustomerActivities(id, limit, signal),
     enabled: Boolean(id) && (options?.enabled ?? true),
     staleTime: 30_000,
   });

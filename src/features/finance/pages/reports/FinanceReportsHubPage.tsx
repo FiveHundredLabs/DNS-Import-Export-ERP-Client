@@ -13,10 +13,14 @@ import {
   ShieldCheck,
   FileText,
   BarChart3,
+  Target,
+  HandCoins,
+  ReceiptText,
 } from 'lucide-react';
 import { Card } from '../../../../components/ui/card';
 import { Badge } from '../../../../components/ui/badge';
 import { Input } from '../../../../components/ui/input';
+import { useAuth } from '../../../../hooks/useAuth';
 
 interface ReportCardItem {
   id: string;
@@ -99,13 +103,69 @@ const REPORT_CARDS: ReportCardItem[] = [
   },
 ];
 
+const CROSS_MODULE_FINANCE_CARDS: ReportCardItem[] = [
+  {
+    id: 'stock-valuation',
+    title: 'Operational Stock Valuation',
+    category: 'Inventory Valuation',
+    description: 'Recorded batch landed cost multiplied by good in-house available and reserved inventory.',
+    path: '/reports/inventory/valuation',
+    icon: BarChart3,
+    badge: 'Landed Cost',
+    badgeColor: 'bg-violet-50 text-violet-700 border-violet-200',
+    features: ['Batch landed cost', 'Available + reserved stock', 'Unpriced batch disclosure'],
+  },
+  {
+    id: 'sales-targets',
+    title: 'Sales Target Achievement',
+    category: 'Commissions & Targets',
+    description: 'Commission period sales targets vs qualifying sales actuals across eligible roles.',
+    path: '/reports/sales/targets',
+    icon: Target,
+    badge: 'Target vs Actual',
+    badgeColor: 'bg-amber-50 text-amber-700 border-amber-200',
+    features: ['Commission period scope', 'Achievement %', 'PDF and Excel export'],
+  },
+  {
+    id: 'collection-targets',
+    title: 'Collection Targets vs Actual',
+    category: 'Commissions & Targets',
+    description: 'Collection targets and qualifying collection actuals from active collection-based commission rules.',
+    path: '/reports/sales/collection-targets',
+    icon: HandCoins,
+    badge: 'Collections Target',
+    badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    features: ['Configured users only', 'Period target vs actual', 'PDF and Excel export'],
+  },
+  {
+    id: 'customer-payments',
+    title: 'Customer Payment History',
+    category: 'Receivables & Collections',
+    description: 'Customer invoice payment receipts with collector, payment method, status, and reference details.',
+    path: '/reports/sales/customer-payments',
+    icon: ReceiptText,
+    badge: 'Payment History',
+    badgeColor: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+    features: ['Receipt audit history', 'Cash / cheque / transfer split', 'PDF and Excel export'],
+  },
+];
+
 export function FinanceReportsHubPage() {
   const location = useLocation();
+  const { rawUser, role, canAccessRoute } = useAuth();
   const [params, update] = useReportParams();
   const hubBase = location.pathname === '/reports/finance' ? '/reports/finance' : '/finance/reports';
   const search = params.get('q') ?? '';
   const query = search.trim().toLowerCase();
-  const filteredReports = REPORT_CARDS.filter((report) =>
+  const availableCoreCards = rawUser
+    ? REPORT_CARDS.filter((report) => canAccessRoute(report.path))
+    : REPORT_CARDS;
+  const availableCrossModuleCards =
+    rawUser && role === 'FINANCE_MANAGER'
+      ? CROSS_MODULE_FINANCE_CARDS.filter((report) => canAccessRoute(report.path))
+      : [];
+  const allAvailableCards = [...availableCoreCards, ...availableCrossModuleCards];
+  const filteredReports = allAvailableCards.filter((report) =>
     [report.title, report.category, report.description, ...report.features].some((text) => text.toLowerCase().includes(query)),
   );
 
@@ -136,7 +196,7 @@ export function FinanceReportsHubPage() {
           />
         </div>
         <div className="text-xs text-slate-500">
-          <span className="font-semibold text-slate-800">{filteredReports.length}</span> of {REPORT_CARDS.length} reports
+          <span className="font-semibold text-slate-800">{filteredReports.length}</span> of {allAvailableCards.length} reports
         </div>
       </div>
 

@@ -364,6 +364,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'income-desk', name: 'Income & Collections', path: '/finance/income', icon: Banknote, category: 'sales', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'finance-commission-approvals', name: 'Commission Approvals', path: '/finance/commissions', icon: Award, category: 'approvals', allowedRoles: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER'] },
     { id: 'finance-collection-tracking', name: 'Sales Collection Tracking', path: '/finance/collections', icon: Banknote, category: 'sales', allowedRoles: ['FINANCE_OFFICER', 'FINANCE_MANAGER'] },
+    { id: 'finance-customer-payments', name: 'Customer Payment History', path: '/reports/sales/customer-payments', icon: Receipt, category: 'sales', allowedRoles: ['FINANCE_OFFICER'] },
     { id: 'expense-desk', name: 'Expense & Payables', path: '/finance/expense', icon: CreditCard, category: 'purchasing', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'cash-book', name: 'Cash Book & Vouchers', path: '/finance/cash-book', icon: Landmark, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'ap-bills', name: 'Vendor Bill Costing (AP)', path: '/finance/ap/bills', icon: Receipt, category: 'purchasing', excludedRoles: ['MANAGER', 'DIRECTOR'] },
@@ -372,7 +373,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'ar-pdc', name: 'PDC Vault (1018)', path: '/finance/ar/pdc-vault', icon: Clock, category: 'sales', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'reconciliation', name: 'Bank Reconciliation', path: '/finance/reconciliation', icon: Landmark, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
     { id: 'closing', name: 'Period Closing Lock', path: '/finance/settings/closing', icon: Lock, category: 'finance', excludedRoles: ['MANAGER', 'DIRECTOR'] },
-    { id: 'reports-hub', name: 'Financial Reports Hub', path: '/finance/reports', icon: BarChart3, category: 'reports', excludedRoles: ['MANAGER', 'DIRECTOR'] },
+    { id: 'reports-hub', name: 'Financial Reports Hub', path: '/finance/reports', icon: BarChart3, category: 'reports', excludedRoles: ['MANAGER', 'DIRECTOR', 'FINANCE_OFFICER'] },
   ];
 
   // 5. Administration, Field Management & Intelligence
@@ -380,7 +381,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'barcode-printer', name: 'Barcode Printer Configuration', path: '/settings/barcode-printer', icon: Settings, category: 'admin', allowedRoles: ['STOCK_KEEPER', 'STOCK_MANAGER'] },
     { id: 'teams', name: 'User Management', path: '/teams', icon: Users, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER'] },
     { id: 'areas', name: 'Area Management', path: '/areas', icon: Compass, category: 'admin' },
-    { id: 'reports', name: 'Enterprise Reports', path: '/reports', icon: BarChart3, category: 'reports', excludedRoles: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER', 'SALES_MANAGER', 'AREA_MANAGER', 'STOCK_MANAGER', 'STOCK_KEEPER', 'SHOWROOM_MANAGER'] },
+    { id: 'reports', name: 'Enterprise Reports', path: '/reports', icon: BarChart3, category: 'reports', excludedRoles: ['DIRECTOR', 'MANAGER', 'FINANCE_MANAGER', 'FINANCE_OFFICER', 'SALES_MANAGER', 'AREA_MANAGER', 'SALES_REP', 'STOCK_MANAGER', 'STOCK_KEEPER', 'SHOWROOM_MANAGER', 'PURCHASING_OFFICER'] },
     { id: 'credit-terms-settings', name: 'Default Credit Terms', path: '/?tab=settings&section=credit-terms', icon: CreditCard, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER'] },
     { id: 'commissions-config', name: 'Commission Configuration', path: '/commissions', icon: Award, category: 'admin', allowedRoles: ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'FINANCE_MANAGER'] },
     { id: 'theme', name: 'Theme & Appearance', path: '/?tab=settings&section=appearance', icon: Settings, category: 'admin', directorOnly: true },
@@ -392,6 +393,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'showroom-sales-report', name: 'Showroom Sales Report', path: '/reports/sales/showroom', icon: Store, category: 'reports', allowedRoles: ['SHOWROOM_MANAGER'] },
     { id: 'purchase-reports', name: 'Purchase Reports', path: '/reports/purchasing', icon: ShoppingCart, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER'] },
     { id: 'sales-reports', name: 'Sales Reports', path: '/reports/sales', icon: BarChart3, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER', 'SALES_MANAGER'] },
+    { id: 'sales-orders-report', name: 'Sales Order Report', path: '/reports/sales/orders', icon: FileText, category: 'reports', allowedRoles: ['AREA_MANAGER', 'SALES_REP'] },
+    { id: 'customer-payments-report', name: 'Customer Payment History', path: '/reports/sales/customer-payments', icon: Receipt, category: 'reports', allowedRoles: ['AREA_MANAGER', 'SALES_REP'] },
     { id: 'sales-collection-report', name: 'Sales Collection Tracking', path: '/reports/sales/collections', icon: Banknote, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER', 'SALES_MANAGER', 'AREA_MANAGER', 'SALES_REP'] },
     { id: 'inventory-reports', name: 'Inventory Reports', path: '/reports/inventory', icon: Boxes, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER'] },
     { id: 'finance-reports', name: 'Finance Reports', path: '/reports/finance', icon: Landmark, category: 'reports', allowedRoles: ['DIRECTOR', 'MANAGER'] },
@@ -473,7 +476,16 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { id: 'inventory' as RailCategory, label: 'Inventory & Products', icon: Boxes },
     { id: 'finance' as RailCategory, label: 'Finance', icon: CreditCard },
     { id: 'approvals' as RailCategory, label: 'Approvals & Warranty', icon: ShieldCheck },
-    { id: 'reports' as RailCategory, label: currentUser.role === 'SALES_MANAGER' ? 'Sales Reports' : currentUser.role === 'SHOWROOM_MANAGER' ? 'Analytics & Reports' : 'Enterprise Reports', icon: BarChart3 },
+    {
+      id: 'reports' as RailCategory,
+      label:
+        currentUser.role === 'SALES_MANAGER' || currentUser.role === 'AREA_MANAGER' || currentUser.role === 'SALES_REP'
+          ? 'Sales Reports'
+          : currentUser.role === 'SHOWROOM_MANAGER'
+            ? 'Analytics & Reports'
+            : 'Enterprise Reports',
+      icon: BarChart3,
+    },
     { id: 'admin' as RailCategory, label: 'Settings', icon: Settings },
   ];
 
@@ -544,7 +556,11 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       case 'approvals':
         return 'Approvals & Hub';
       case 'reports':
-        return currentUser.role === 'SALES_MANAGER' ? 'Sales Reports' : currentUser.role === 'MANAGER' ? 'Reports' : 'Analytics & Reports';
+        return currentUser.role === 'SALES_MANAGER' || currentUser.role === 'AREA_MANAGER' || currentUser.role === 'SALES_REP'
+          ? 'Sales Reports'
+          : currentUser.role === 'MANAGER'
+            ? 'Reports'
+            : 'Analytics & Reports';
       case 'admin':
         return 'Administration';
       default:

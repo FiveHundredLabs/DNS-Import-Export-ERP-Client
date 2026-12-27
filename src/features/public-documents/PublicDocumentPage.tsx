@@ -11,10 +11,12 @@ import {
 } from 'lucide-react';
 import { publicDocumentsApi } from '../../api/public-documents/public-documents.api';
 import type {
+  PublicCustomerStatementPayload,
   PublicDocumentResponse,
   PublicInvoicePayload,
   PublicPaymentReceiptPayload,
   PublicPurchaseOrderPayload,
+  PublicQuotationPayload,
 } from '../../api/public-documents/public-documents.types';
 import {
   documentTable,
@@ -31,6 +33,8 @@ const DOC_TYPE_LABELS: Record<PublicDocumentResponse['documentType'], string> = 
   PROFORMA_INVOICE: 'Proforma Invoice',
   PURCHASE_ORDER: 'Purchase Order',
   PAYMENT_RECEIPT: 'Payment Collection Receipt',
+  QUOTATION: 'Official Quotation',
+  CUSTOMER_STATEMENT: 'Customer Account Statement',
 };
 
 function sanitizeFilename(value: string): string {
@@ -144,6 +148,90 @@ function buildPurchaseOrderExportDocument(doc: PublicPurchaseOrderPayload): Expo
   };
 }
 
+function buildQuotationExportDocument(doc: PublicQuotationPayload): ExportDocument {
+  const hasDiscount = Number(doc.financials.discountTotal) > 0;
+  const hasTax = Number(doc.financials.taxAmount) > 0;
+  const summaryRows: Array<readonly [string, number]> = [
+    ['Subtotal', Number(doc.financials.subTotal)],
+    ...(hasDiscount ? [['Discount', -Number(doc.financials.discountTotal)] as const] : []),
+    ...(hasTax ? [['Tax', Number(doc.financials.taxAmount)] as const] : []),
+    ['Grand Total', Number(doc.financials.totalAmount)],
+  ];
+  return {
+    title: 'Official Quotation',
+    filename: `Quotation_${sanitizeFilename(doc.quotationNumber)}`,
+    details: [
+      ['Quotation No', doc.quotationNumber],
+      ['Quotation Date', formatDate(doc.quotationDate)],
+      ['Valid Until', formatDate(doc.validUntil)],
+      ['Customer', doc.customerName],
+      ...(doc.customerCode ? [['Customer Code', doc.customerCode] as [string, string]] : []),
+      ...(doc.creditDays != null ? [['Credit Terms', `${doc.creditDays} Days`] as [string, string]] : []),
+      ...(doc.representative ? [['Sales Representative', doc.representative] as [string, string]] : []),
+      ...(doc.customerAddress ? [['Address', doc.customerAddress] as [string, string]] : []),
+    ],
+    tables: [
+      documentTable('Quotation Items', doc.items, [
+        { label: 'Code', value: (row) => row.productCode, width: 1.4 },
+        { label: 'Description', value: (row) => row.productName, width: 2.6 },
+        { label: 'Qty', value: (row) => row.qty, format: 'integer', width: 0.7 },
+        { label: 'UOM', value: (row) => row.uom, width: 0.8 },
+        { label: 'Unit Price', value: (row) => Number(row.unitPrice), format: 'amount', width: 1.3 },
+        { label: 'Discount %', value: (row) => `${Number(row.discountPercentage).toFixed(2)}%`, width: 0.9 },
+        { label: 'Line Total', value: (row) => Number(row.lineTotal), format: 'amount', width: 1.4 },
+      ]),
+      {
+        ...documentTable('Summary', summaryRows, [
+          { label: 'Description', value: ([label]) => label, width: 3 },
+          { label: 'Amount (LKR)', value: ([, amount]) => amount, format: 'amount', width: 1.5 },
+        ]),
+        emphasizeRows: [summaryRows.length - 1],
+      },
+    ],
+  };
+}
+
+function buildCustomerStatementExportDocument(doc: PublicCustomerStatementPayload): ExportDocument {
+  const summaryRows: Array<readonly [string, number]> = [
+    ['Total Invoiced', Number(doc.summary.totalInvoiced)],
+    ['Total Paid', Number(doc.summary.totalPaid)],
+    ['Overdue Amount', Number(doc.summary.overdueAmount)],
+    ['Total Outstanding Balance', Number(doc.summary.totalOutstanding)],
+  ];
+  return {
+    title: 'Customer Account Statement',
+    filename: `Statement_${sanitizeFilename(doc.statementNumber)}`,
+    details: [
+      ['Statement Ref', doc.statementNumber],
+      ['Statement Date', formatDate(doc.generatedAt)],
+      ['Customer', doc.customerName],
+      ...(doc.customerCode ? [['Customer Code', doc.customerCode] as [string, string]] : []),
+      ...(doc.contactPerson ? [['Contact Person', doc.contactPerson] as [string, string]] : []),
+      ...(doc.customerPhone ? [['Phone', doc.customerPhone] as [string, string]] : []),
+      ...(doc.creditDays != null ? [['Credit Terms', `${doc.creditDays} Days`] as [string, string]] : []),
+      ...(doc.billingAddress ? [['Billing Address', doc.billingAddress] as [string, string]] : []),
+    ],
+    tables: [
+      documentTable('Open Invoices', doc.openInvoices, [
+        { label: 'Invoice No', value: (row) => row.invoiceNumber, width: 1.6 },
+        { label: 'Invoice Date', value: (row) => formatDate(row.invoiceDate), width: 1.2 },
+        { label: 'Due Date', value: (row) => (row.dueDate ? formatDate(row.dueDate) : '—'), width: 1.2 },
+        { label: 'Status', value: (row) => row.status.replace(/_/g, ' '), width: 1.1 },
+        { label: 'Invoice Total', value: (row) => Number(row.totalAmount), format: 'amount', width: 1.3 },
+        { label: 'Paid', value: (row) => Number(row.paidAmount), format: 'amount', width: 1.2 },
+        { label: 'Balance Due', value: (row) => Number(row.balanceAmount), format: 'amount', width: 1.4 },
+      ]),
+      {
+        ...documentTable('Account Summary', summaryRows, [
+          { label: 'Description', value: ([label]) => label, width: 3 },
+          { label: 'Amount (LKR)', value: ([, amount]) => amount, format: 'amount', width: 1.5 },
+        ]),
+        emphasizeRows: [summaryRows.length - 1],
+      },
+    ],
+  };
+}
+
 function downloadPublicDocumentPdf(payload: PublicDocumentResponse) {
   if (payload.documentType === 'PAYMENT_RECEIPT') {
     const doc = payload.document;
@@ -169,10 +257,16 @@ function downloadPublicDocumentPdf(payload: PublicDocumentResponse) {
     return;
   }
 
-  const exportDoc =
-    payload.documentType === 'PURCHASE_ORDER'
-      ? buildPurchaseOrderExportDocument(payload.document)
-      : buildInvoiceExportDocument(payload.documentType, payload.document);
+  let exportDoc: ExportDocument;
+  if (payload.documentType === 'PURCHASE_ORDER') {
+    exportDoc = buildPurchaseOrderExportDocument(payload.document);
+  } else if (payload.documentType === 'QUOTATION') {
+    exportDoc = buildQuotationExportDocument(payload.document);
+  } else if (payload.documentType === 'CUSTOMER_STATEMENT') {
+    exportDoc = buildCustomerStatementExportDocument(payload.document);
+  } else {
+    exportDoc = buildInvoiceExportDocument(payload.documentType, payload.document);
+  }
   const blob = buildPdf(exportDoc).output('blob');
   downloadExportFile(blob, `${exportDoc.filename}.pdf`);
 }
@@ -599,6 +693,264 @@ function PaymentReceiptPublicBody({
   );
 }
 
+function QuotationPublicBody({
+  company,
+  doc,
+}: {
+  company: PublicDocumentResponse['company'];
+  doc: PublicQuotationPayload;
+}) {
+  return (
+    <div className="space-y-6">
+      <CompanyHeader
+        company={company}
+        title="Official Quotation"
+        documentNumber={doc.quotationNumber}
+        dateLabel="Quotation Date"
+        dateValue={formatDate(doc.quotationDate)}
+        extraMeta={[
+          { label: 'Valid Until', value: formatDate(doc.validUntil) },
+          ...(doc.creditDays != null ? [{ label: 'Credit Terms', value: `${doc.creditDays} Days` }] : []),
+        ]}
+      />
+
+      <section className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs space-y-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Quoted To</div>
+          <div className="text-sm font-bold text-slate-900">{doc.customerName}</div>
+          {doc.customerCode && <div className="font-mono text-slate-500">{doc.customerCode}</div>}
+          {doc.customerAddress && <div className="text-slate-600 whitespace-pre-wrap">{doc.customerAddress}</div>}
+          {doc.customerPhone && <div className="text-slate-600">{doc.customerPhone}</div>}
+        </div>
+
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs space-y-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Quotation Details
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-500">Status</span>
+            <span className="font-semibold text-slate-800">{doc.status.replace(/_/g, ' ')}</span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-500">Valid Until</span>
+            <span className="font-semibold text-slate-800">{formatDate(doc.validUntil)}</span>
+          </div>
+          {doc.representative && (
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">Sales Representative</span>
+              <span className="font-semibold text-slate-800">{doc.representative}</span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <table className="w-full min-w-[580px] text-left text-xs">
+          <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <tr>
+              <th className="px-4 py-3">#</th>
+              <th className="px-4 py-3">Item</th>
+              <th className="px-4 py-3 text-right">Qty</th>
+              <th className="px-4 py-3 text-right">Unit Price</th>
+              <th className="px-4 py-3 text-right">Discount</th>
+              <th className="px-4 py-3 text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {doc.items.map((item) => (
+              <tr key={item.lineNo}>
+                <td className="px-4 py-3 font-mono text-slate-400">{item.lineNo}</td>
+                <td className="px-4 py-3">
+                  <div className="font-semibold text-slate-900">{item.productName}</div>
+                  <div className="text-[11px] text-slate-500">
+                    {item.productCode}
+                    {item.uom ? ` · ${item.uom}` : ''}
+                  </div>
+                </td>
+                <td className="px-4 py-3 text-right font-mono tabular-nums">{item.qty}</td>
+                <td className="px-4 py-3 text-right font-mono tabular-nums">
+                  {formatCurrency(Number(item.unitPrice))}
+                </td>
+                <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-500">
+                  {Number(item.discountAmount) > 0
+                    ? `- ${formatCurrency(Number(item.discountAmount))}`
+                    : '—'}
+                </td>
+                <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                  {formatCurrency(Number(item.lineTotal))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex justify-end">
+        <div className="w-full max-w-xs space-y-2 rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-xs">
+          <div className="flex justify-between text-slate-600">
+            <span>Subtotal</span>
+            <span className="font-mono font-medium">{formatCurrency(Number(doc.financials.subTotal))}</span>
+          </div>
+          {Number(doc.financials.discountTotal) > 0 && (
+            <div className="flex justify-between text-emerald-700">
+              <span>Discount</span>
+              <span className="font-mono font-medium">
+                - {formatCurrency(Number(doc.financials.discountTotal))}
+              </span>
+            </div>
+          )}
+          {Number(doc.financials.taxAmount) > 0 && (
+            <div className="flex justify-between text-slate-600">
+              <span>Tax</span>
+              <span className="font-mono font-medium">{formatCurrency(Number(doc.financials.taxAmount))}</span>
+            </div>
+          )}
+          <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-900">
+            <span>Grand Total</span>
+            <span className="font-mono">{formatCurrency(Number(doc.financials.totalAmount))}</span>
+          </div>
+        </div>
+      </div>
+
+      {(doc.notes || doc.termsAndConditions) && (
+        <section className="grid gap-4 sm:grid-cols-2 text-xs">
+          {doc.notes && (
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Notes</div>
+              <p className="text-slate-600 whitespace-pre-wrap">{doc.notes}</p>
+            </div>
+          )}
+          {doc.termsAndConditions && (
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Terms &amp; Conditions
+              </div>
+              <p className="text-slate-600 whitespace-pre-wrap">{doc.termsAndConditions}</p>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function CustomerStatementPublicBody({
+  company,
+  doc,
+}: {
+  company: PublicDocumentResponse['company'];
+  doc: PublicCustomerStatementPayload;
+}) {
+  return (
+    <div className="space-y-6">
+      <CompanyHeader
+        company={company}
+        title="Customer Account Statement"
+        documentNumber={doc.statementNumber}
+        dateLabel="Statement Date"
+        dateValue={formatDate(doc.generatedAt)}
+        extraMeta={[
+          { label: 'Open Invoices', value: String(doc.summary.openInvoiceCount) },
+          ...(doc.creditDays != null ? [{ label: 'Credit Terms', value: `${doc.creditDays} Days` }] : []),
+        ]}
+      />
+
+      <section className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs space-y-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Account Holder
+          </div>
+          <div className="text-sm font-bold text-slate-900">{doc.customerName}</div>
+          {doc.customerCode && <div className="font-mono text-slate-500">{doc.customerCode}</div>}
+          {doc.contactPerson && <div className="text-slate-600">Attn: {doc.contactPerson}</div>}
+          {doc.billingAddress && <div className="text-slate-600 whitespace-pre-wrap">{doc.billingAddress}</div>}
+          {doc.customerPhone && <div className="text-slate-600">{doc.customerPhone}</div>}
+        </div>
+
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs space-y-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Balance Summary
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-500">Total Invoiced</span>
+            <span className="font-mono font-semibold text-slate-800">
+              {formatCurrency(Number(doc.summary.totalInvoiced))}
+            </span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-500">Total Paid</span>
+            <span className="font-mono font-semibold text-emerald-700">
+              {formatCurrency(Number(doc.summary.totalPaid))}
+            </span>
+          </div>
+          {Number(doc.summary.overdueAmount) > 0 && (
+            <div className="flex justify-between gap-2">
+              <span className="text-rose-600 font-medium">Overdue Balance</span>
+              <span className="font-mono font-bold text-rose-700">
+                {formatCurrency(Number(doc.summary.overdueAmount))}
+              </span>
+            </div>
+          )}
+          <div className="flex justify-between gap-2 border-t border-slate-200 pt-1.5 text-sm font-bold text-slate-900">
+            <span>Total Outstanding</span>
+            <span className="font-mono">{formatCurrency(Number(doc.summary.totalOutstanding))}</span>
+          </div>
+        </div>
+      </section>
+
+      <div className="overflow-x-auto rounded-xl border border-slate-200">
+        {doc.openInvoices.length === 0 ? (
+          <div className="p-8 text-center text-xs text-emerald-700 bg-emerald-50/40 font-medium">
+            All issued invoices are currently settled with zero balance due.
+          </div>
+        ) : (
+          <table className="w-full min-w-[600px] text-left text-xs">
+            <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-4 py-3">#</th>
+                <th className="px-4 py-3">Invoice</th>
+                <th className="px-4 py-3">Invoice Date</th>
+                <th className="px-4 py-3">Due Date</th>
+                <th className="px-4 py-3 text-right">Total</th>
+                <th className="px-4 py-3 text-right">Paid</th>
+                <th className="px-4 py-3 text-right">Balance Due</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {doc.openInvoices.map((inv) => (
+                <tr key={inv.invoiceNumber}>
+                  <td className="px-4 py-3 font-mono text-slate-400">{inv.lineNo}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-mono font-semibold text-slate-900">{inv.invoiceNumber}</div>
+                    {inv.isOverdue && (
+                      <span className="inline-block mt-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                        OVERDUE
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">{formatDate(inv.invoiceDate)}</td>
+                  <td className="px-4 py-3 text-slate-600">
+                    {inv.dueDate ? formatDate(inv.dueDate) : '—'}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums">
+                    {formatCurrency(Number(inv.totalAmount))}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums text-emerald-700">
+                    {formatCurrency(Number(inv.paidAmount))}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                    {formatCurrency(Number(inv.balanceAmount))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function PublicDocumentPage() {
   const { token } = useParams<{ token: string }>();
   const [data, setData] = useState<PublicDocumentResponse | null>(null);
@@ -738,6 +1090,12 @@ export function PublicDocumentPage() {
           )}
           {data.documentType === 'PAYMENT_RECEIPT' && (
             <PaymentReceiptPublicBody company={data.company} doc={data.document} />
+          )}
+          {data.documentType === 'QUOTATION' && (
+            <QuotationPublicBody company={data.company} doc={data.document} />
+          )}
+          {data.documentType === 'CUSTOMER_STATEMENT' && (
+            <CustomerStatementPublicBody company={data.company} doc={data.document} />
           )}
 
           <footer className="mt-8 border-t border-slate-100 pt-4 text-center text-[11px] text-slate-400">

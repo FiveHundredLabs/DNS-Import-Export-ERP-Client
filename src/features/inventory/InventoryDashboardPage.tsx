@@ -95,6 +95,7 @@ export function InventoryDashboardPage() {
   const [selectedProduct, setSelectedProduct] = useState<StockBalanceApiItem | null>(null);
   const [isProductDetailsOpen, setIsProductDetailsOpen] = useState(false);
   const [isBarcodeModalOpen, setIsBarcodeModalOpen] = useState(false);
+  const [modalGrnId, setModalGrnId] = useState<string | undefined>(undefined);
   const [modalItems, setModalItems] = useState<any[]>([]);
   const [modalGrnNumber, setModalGrnNumber] = useState('GRN');
   const [modalSupplierName, setModalSupplierName] = useState('Supplier');
@@ -694,6 +695,7 @@ export function InventoryDashboardPage() {
                       size="sm"
                       variant="outline"
                       onClick={() => {
+                        setModalGrnId(grn.backendManaged ? grn.id : undefined);
                         setModalItems(grn.items || []);
                         setModalGrnNumber(grn.grnNumber || grn.id);
                         setModalSupplierName(grn.supplierName || 'Supplier');
@@ -850,7 +852,11 @@ export function InventoryDashboardPage() {
       {isBarcodeModalOpen && (
         <UnitBarcodeModal
           isOpen={isBarcodeModalOpen}
-          onClose={() => setIsBarcodeModalOpen(false)}
+          onClose={() => {
+            setIsBarcodeModalOpen(false);
+            setModalGrnId(undefined);
+          }}
+          grnId={modalGrnId}
           items={modalItems}
           grnNumber={modalGrnNumber}
           supplierName={modalSupplierName}
@@ -858,6 +864,7 @@ export function InventoryDashboardPage() {
           initialProductId={modalProductId}
           onConfirmLabeled={() => {
             setIsBarcodeModalOpen(false);
+            setModalGrnId(undefined);
           }}
         />
       )}

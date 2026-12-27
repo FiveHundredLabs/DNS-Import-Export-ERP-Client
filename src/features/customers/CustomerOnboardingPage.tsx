@@ -76,8 +76,24 @@ function generateCustomerCode(): string {
   return `CUST-${rand}`;
 }
 
-function isValidPhone(v: string): boolean {
-  return /^[+\d\s\-()]{7,20}$/.test(v.trim());
+const SL_MOBILE_REGEX = /^(?:\+94|94|0)?7[0-9]{8}$/;
+const SL_LANDLINE_REGEX =
+  /^(?:\+94|94|0)(?:11|21|23|24|25|26|27|31|32|33|34|35|36|37|38|41|45|47|51|52|54|55|57|63|65|66|67|81|91)[0-9]{7}$/;
+
+function sanitizePhone(v: string): string {
+  return v.trim().replace(/[\s-]/g, '');
+}
+
+function isValidSriLankanMobile(v: string): boolean {
+  return SL_MOBILE_REGEX.test(sanitizePhone(v));
+}
+
+function isValidSriLankanLandline(v: string): boolean {
+  return SL_LANDLINE_REGEX.test(sanitizePhone(v));
+}
+
+function isValidSecondaryPhone(v: string): boolean {
+  return isValidSriLankanMobile(v) || isValidSriLankanLandline(v);
 }
 
 const CREDIT_DAY_PRESETS = [14, 30, 45, 60];
@@ -438,14 +454,17 @@ export function CustomerOnboardingPage() {
     if (!displayName.trim() || displayName.trim().length < 3) {
       errs.displayName = 'Display name is required (minimum 3 characters).';
     }
-    if (!primaryPhone.trim() || !isValidPhone(primaryPhone)) {
-      errs.primaryPhone = 'Primary phone number is required and must be valid.';
+    if (!primaryPhone.trim() || !isValidSriLankanMobile(primaryPhone)) {
+      errs.primaryPhone =
+        'Enter a valid Sri Lankan mobile number (e.g. 077 123 4567 or +94 77 123 4567).';
     }
-    if (whatsappNumber && !isValidPhone(whatsappNumber)) {
-      errs.whatsappNumber = 'WhatsApp phone format is invalid.';
+    if (whatsappNumber.trim() && !isValidSriLankanMobile(whatsappNumber)) {
+      errs.whatsappNumber =
+        'Enter a valid Sri Lankan WhatsApp mobile number (e.g. 077 123 4567 or +94 77 123 4567).';
     }
-    if (secondaryPhone && !isValidPhone(secondaryPhone)) {
-      errs.secondaryPhone = 'Secondary phone format is invalid.';
+    if (secondaryPhone.trim() && !isValidSecondaryPhone(secondaryPhone)) {
+      errs.secondaryPhone =
+        'Enter a valid Sri Lankan landline (e.g. 011 234 5678 or +94 11 234 5678) or mobile number.';
     }
     if (!areaId) {
       errs.areaId = 'Please select an area.';
@@ -538,6 +557,7 @@ export function CustomerOnboardingPage() {
         targetCustomerId = draft.id;
       }
 
+      const trimmedPaymentTermNotes = paymentTermNotes.trim();
       const step2Payload: CompleteCustomerStep2Payload = {
         areaId,
         areaManagerId,
@@ -545,6 +565,8 @@ export function CustomerOnboardingPage() {
         loyaltyLevel,
         creditPeriod: creditDays,
         creditLimit,
+        paymentTermNotes:
+          trimmedPaymentTermNotes || (selectedCustomer?.paymentTermNotes ? '' : undefined),
         status: 'ACTIVE',
       };
 
@@ -1212,7 +1234,7 @@ export function CustomerOnboardingPage() {
                           <span className="text-[10.5px] text-slate-400 font-normal">Optional</span>
                         </label>
                         <Input
-                          placeholder="e.g. +94 11 278 1122"
+                          placeholder="e.g. 011 234 5678 or +94 11 234 5678"
                           value={secondaryPhone}
                           onChange={(e) => {
                             setSecondaryPhone(e.target.value);
