@@ -77,7 +77,7 @@ export function buildEntryNavigationState(
 }
 
 /**
- * Builds navigation state when a detail page navigates into a child route (e.g. /print, /edit, /stickers).
+ * Builds navigation state when a detail page navigates into a child route (e.g. /print, /edit).
  * CRITICAL: Preserves the existing `returnTo` / `returnLabel` and never overwrites them.
  */
 export function buildChildNavigationState(

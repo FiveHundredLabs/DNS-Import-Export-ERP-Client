@@ -19,8 +19,9 @@ import {
   CreditCard,
   User,
 } from 'lucide-react';
-import { whatsAppService } from '../../../services/WhatsAppService';
+import { openWhatsAppChat } from '../../../services/whatsappShare';
 import { cn } from '../../../utils/cn';
+import { toast } from 'sonner';
 
 interface CustomerPaymentCardProps {
   customer: Customer;
@@ -39,10 +40,13 @@ export function CustomerPaymentCard({
 
   const handleWhatsApp = (e: React.MouseEvent) => {
     e.stopPropagation();
-    whatsAppService.openChat(
+    const result = openWhatsAppChat(
       customer.phone,
-      `Hello ${customer.contactPerson}, this is your DNS ERP Sales Representative regarding outstanding invoices for ${customer.name}.`
+      `Hello ${customer.contactPerson}, this is your DNS Import & Export representative regarding outstanding invoices for ${customer.name}.`,
     );
+    if (!result.opened) {
+      toast.error(`No valid WhatsApp number is saved for ${customer.name}.`);
+    }
   };
 
   const handleCall = (e: React.MouseEvent) => {

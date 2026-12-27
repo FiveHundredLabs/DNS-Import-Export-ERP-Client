@@ -85,13 +85,13 @@ export function PurchaseOrderDetailPage() {
   const canStageReject = role === 'PURCHASING_MANAGER' && po?.status === 'PENDING_VERIFICATION' && !isCreator;
 
   // Managers and Directors have the authority to approve or reject at ANY approval stage (PENDING_VERIFICATION or PENDING_APPROVAL)
-  const canFinalApprove = isManagerOrDirector &&
-    (po?.status === 'PENDING_APPROVAL' || po?.status === 'PENDING_VERIFICATION') &&
-    (role === 'DIRECTOR' || !isCreator);
+  const canFinalApprove =
+    isManagerOrDirector &&
+    (po?.status === 'PENDING_APPROVAL' || po?.status === 'PENDING_VERIFICATION');
 
-  const canFinalReject = isManagerOrDirector &&
-    (po?.status === 'PENDING_APPROVAL' || po?.status === 'PENDING_VERIFICATION') &&
-    (role === 'DIRECTOR' || !isCreator);
+  const canFinalReject =
+    isManagerOrDirector &&
+    (po?.status === 'PENDING_APPROVAL' || po?.status === 'PENDING_VERIFICATION');
 
   const canApprove = canFinalApprove;
   const canReject = canStageReject || canFinalReject;

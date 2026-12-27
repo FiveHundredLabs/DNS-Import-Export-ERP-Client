@@ -36,6 +36,8 @@ interface StockRow {
   reservedQuantity: number;
   dispatchedQuantity: number;
   deliveredQuantity: number;
+  soldQuantity: number;
+  scrapOffQuantity: number;
   availableForSale: number;
   physicalStock: number;
   costPrice: number;
@@ -64,7 +66,9 @@ export function StockBalancePage() {
       const reservedQty = b.stages.reserved;
       const dispatchedQty = b.stages.dispatch;
       const deliveredQty = b.stages.delivered;
+      const soldQty = b.stages.sold ?? 0;
       const damagedQty = b.stages.damaged;
+      const scrapOffQty = b.stages.scrapOff ?? 0;
       return {
         id: b.id,
         productId: b.productId,
@@ -76,6 +80,8 @@ export function StockBalancePage() {
         reservedQuantity: reservedQty,
         dispatchedQuantity: dispatchedQty,
         deliveredQuantity: deliveredQty,
+        soldQuantity: soldQty,
+        scrapOffQuantity: scrapOffQty,
         availableForSale: availRaw,
         physicalStock: availRaw + reservedQty,
         costPrice: b.costPrice,
@@ -101,7 +107,18 @@ export function StockBalancePage() {
   };
 
   const handleExportCSV = () => {
-    const headers = ['SKU', 'Product Name', 'Category', 'Available Stock', 'Reserved', 'Dispatched', 'Delivered', 'Damaged'];
+    const headers = [
+      'SKU',
+      'Product Name',
+      'Category',
+      'Available',
+      'Reserved',
+      'Dispatched',
+      'Delivered',
+      'Sold',
+      'Damaged',
+      'Scrap Off',
+    ];
     const rows = filteredBalances.map(b => [
       b.sku,
       b.productName,
@@ -110,7 +127,9 @@ export function StockBalancePage() {
       b.reservedQuantity,
       b.dispatchedQuantity,
       b.deliveredQuantity,
+      b.soldQuantity,
       b.damagedQuantity,
+      b.scrapOffQuantity,
     ]);
     exportToCSV('stock-balance-current-page-export', headers, rows);
     toast.success('Current page exported successfully');
@@ -285,7 +304,7 @@ export function StockBalancePage() {
                           <span className="text-sm font-bold text-emerald-700 font-mono">{b.availableForSale}</span>
                         </div>
                         <div>
-                          <span className="text-[10px] text-muted-foreground block font-medium uppercase">Hold</span>
+                          <span className="text-[10px] text-muted-foreground block font-medium uppercase">Reserved</span>
                           <span className="text-xs font-semibold text-blue-700 font-mono">{b.reservedQuantity}</span>
                         </div>
                         <div>
@@ -297,8 +316,16 @@ export function StockBalancePage() {
                           <span className="text-xs font-semibold text-teal-700 font-mono">{b.deliveredQuantity}</span>
                         </div>
                         <div className="mt-1">
+                          <span className="text-[10px] text-muted-foreground block font-medium uppercase">Sold</span>
+                          <span className="text-xs font-semibold text-slate-700 font-mono">{b.soldQuantity}</span>
+                        </div>
+                        <div className="mt-1">
                           <span className="text-[10px] text-muted-foreground block font-medium uppercase">Damaged</span>
                           <span className="text-xs font-semibold text-rose-600 font-mono">{b.damagedQuantity}</span>
+                        </div>
+                        <div className="mt-1">
+                          <span className="text-[10px] text-muted-foreground block font-medium uppercase">Scrap Off</span>
+                          <span className="text-xs font-semibold text-slate-600 font-mono">{b.scrapOffQuantity}</span>
                         </div>
                       </div>
                     </div>
@@ -308,18 +335,20 @@ export function StockBalancePage() {
 
               {/* Desktop Table View (>= md) */}
               <div className="hidden md:block overflow-x-auto [scrollbar-width:thin]">
-                <Table className="min-w-[980px] w-full text-xs">
+                <Table className="min-w-[1140px] w-full text-xs">
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-24">SKU</TableHead>
                       <TableHead className="min-w-[180px]">Product Name</TableHead>
                       <TableHead className="w-28">Category</TableHead>
                       <TableHead className="w-20 text-right font-medium text-slate-700">In-house stock</TableHead>
+                      <TableHead className="w-24 text-right font-bold text-emerald-700">Available</TableHead>
                       <TableHead className="w-24 text-right font-semibold text-blue-700">Reserved</TableHead>
-                      <TableHead className="w-24 text-right font-bold text-emerald-700">Available Stock</TableHead>
                       <TableHead className="w-24 text-right font-semibold text-indigo-700">Dispatched</TableHead>
                       <TableHead className="w-24 text-right font-semibold text-teal-700">Delivered</TableHead>
+                      <TableHead className="w-20 text-right font-semibold text-slate-700">Sold</TableHead>
                       <TableHead className="w-24 text-right font-semibold text-rose-600">Damaged</TableHead>
+                      <TableHead className="w-24 text-right font-semibold text-slate-600">Scrap Off</TableHead>
                       <TableHead className="w-24 text-center">Status</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -334,6 +363,7 @@ export function StockBalancePage() {
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground truncate max-w-[120px]">{b.category}</TableCell>
                           <TableCell className="text-right font-mono font-medium text-slate-700 text-xs">{b.physicalStock}</TableCell>
+                          <TableCell className="text-right font-bold text-emerald-700 font-mono text-sm">{b.availableForSale}</TableCell>
                           <TableCell className="text-right font-mono">
                             {b.reservedQuantity > 0 ? (
                               <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-[10.5px] py-0 px-1.5 font-mono">
@@ -343,8 +373,6 @@ export function StockBalancePage() {
                               <span className="text-muted-foreground text-xs">0</span>
                             )}
                           </TableCell>
-                          <TableCell className="text-right font-bold text-emerald-700 font-mono text-sm">{b.availableForSale}</TableCell>
-
                           <TableCell className="text-right font-mono">
                             {b.dispatchedQuantity > 0 ? (
                               <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 text-[10.5px] py-0 px-1.5 font-mono">
@@ -364,9 +392,27 @@ export function StockBalancePage() {
                             )}
                           </TableCell>
                           <TableCell className="text-right font-mono">
+                            {b.soldQuantity > 0 ? (
+                              <Badge variant="outline" className="bg-slate-100 text-slate-700 border-slate-200 text-[10.5px] py-0 px-1.5 font-mono">
+                                {b.soldQuantity}
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-foreground text-xs">0</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-mono">
                             {b.damagedQuantity > 0 ? (
                               <Badge className="bg-rose-100 text-rose-800 border-rose-200 text-[10px] py-0 px-1 font-mono">
                                 {b.damagedQuantity}
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-foreground text-xs">0</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-mono">
+                            {b.scrapOffQuantity > 0 ? (
+                              <Badge variant="outline" className="bg-slate-100 text-slate-600 border-slate-300 text-[10.5px] py-0 px-1.5 font-mono">
+                                {b.scrapOffQuantity}
                               </Badge>
                             ) : (
                               <span className="text-muted-foreground text-xs">0</span>

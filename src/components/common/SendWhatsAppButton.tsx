@@ -45,7 +45,17 @@ export interface SendWhatsAppButtonProps {
   fallbackPhone?: string | null;
   /** Optional fallback recipient name for error dialogs */
   fallbackRecipientName?: string;
-  size?: 'default' | 'sm' | 'lg';
+  /** Optional custom button label (defaults to "Send WhatsApp") */
+  label?: string;
+  /** Render as a compact icon-only trigger (e.g. inside table rows or mobile cards) */
+  iconOnly?: boolean;
+  /** Prevent click events from bubbling to parent clickable rows/cards */
+  stopPropagation?: boolean;
+  /** Optional tooltip / accessible label */
+  title?: string;
+  /** Optional custom message formatter that receives the generated share metadata & public URL */
+  customMessageBuilder?: (share: CreatePublicShareResponse, publicUrl: string) => string;
+  size?: 'default' | 'sm' | 'lg' | 'icon-sm';
   disabled?: boolean;
   className?: string;
   fullWidth?: boolean;
@@ -64,6 +74,11 @@ export function SendWhatsAppButton({
   documentId,
   fallbackPhone,
   fallbackRecipientName,
+  label = 'Send WhatsApp',
+  iconOnly = false,
+  stopPropagation = false,
+  title,
+  customMessageBuilder,
   size = 'default',
   disabled = false,
   className,
@@ -92,18 +107,20 @@ export function SendWhatsAppButton({
         documentId,
       });
       const publicUrl = buildPublicDocumentUrl(share.publicPath);
-      const message = buildWhatsAppDocumentMessage({
-        documentType: share.documentType,
-        recipientName: share.recipientName || fallbackRecipientName || 'Valued Partner',
-        recipientCompanyName: share.recipientCompanyName,
-        documentNumber: share.documentNumber,
-        totalAmount: share.totalAmount,
-        publicUrl,
-        documentDate: share.documentDate,
-        dueDate: share.dueDate,
-        expectedDeliveryDate: share.expectedDeliveryDate,
-        paymentMethod: share.paymentMethod,
-      });
+      const message = customMessageBuilder
+        ? customMessageBuilder(share, publicUrl)
+        : buildWhatsAppDocumentMessage({
+            documentType: share.documentType,
+            recipientName: share.recipientName || fallbackRecipientName || 'Valued Partner',
+            recipientCompanyName: share.recipientCompanyName,
+            documentNumber: share.documentNumber,
+            totalAmount: share.totalAmount,
+            publicUrl,
+            documentDate: share.documentDate,
+            dueDate: share.dueDate,
+            expectedDeliveryDate: share.expectedDeliveryDate,
+            paymentMethod: share.paymentMethod,
+          });
 
       const rawPhone = share.recipientPhone || fallbackPhone || '';
       const normalized = normalizeWhatsAppNumber(rawPhone);
@@ -162,7 +179,12 @@ export function SendWhatsAppButton({
         type="button"
         size={size}
         disabled={disabled || loading}
-        onClick={() => void handleClick()}
+        title={title || (iconOnly ? label : undefined)}
+        aria-label={title || label}
+        onClick={(e) => {
+          if (stopPropagation) e.stopPropagation();
+          void handleClick();
+        }}
         className={cn(
           'inline-flex items-center justify-center gap-2 rounded-lg bg-[#25D366] text-white font-semibold shadow-xs transition-all hover:bg-[#1EBE5D] active:bg-[#19A751] focus-visible:ring-2 focus-visible:ring-[#25D366]/40 disabled:opacity-60 cursor-pointer whitespace-nowrap',
           fullWidth && 'w-full',
@@ -174,7 +196,7 @@ export function SendWhatsAppButton({
         ) : (
           <WhatsAppIcon className="h-4 w-4" />
         )}
-        <span>{loading ? 'Preparing…' : 'Send WhatsApp'}</span>
+        {!iconOnly && <span>{loading ? 'Preparing…' : label}</span>}
       </Button>
 
       <Dialog

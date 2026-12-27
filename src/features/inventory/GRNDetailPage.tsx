@@ -9,7 +9,7 @@ import { Skeleton } from '../../components/ui/skeleton';
 import { Input } from '../../components/ui/input';
 import { useGRN } from '../../hooks/useGRN';
 import { grnsApi } from '../../api/grns/grns.api';
-import { useGrnCosting } from '../../api/grns/grns.hooks';
+import { grnKeys, useGrnActivity, useGrnCosting } from '../../api/grns/grns.hooks';
 import { purchaseOrderQueryKeys } from '../../hooks/usePurchaseOrders';
 import { useAuth } from '../../hooks/useAuth';
 import { getOriginalReturnTo, getReturnLabel } from '../../utils/navigationContext';
@@ -21,6 +21,7 @@ import { GRN, GRNItem, ElectricalProductCategory } from '../../types/inventory';
 import { toast } from 'sonner';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { GRNStockManagerVerificationPanel } from './components/GRNStockManagerVerificationPanel';
+import { GRNActivityTimeline } from './components/GRNActivityTimeline';
 import { PrintableGRN } from './PrintableGRN';
 import { getGrnCostingExpenses } from './utils/grnDocumentNotes';
 import { cn } from '../../utils/cn';
@@ -64,6 +65,7 @@ import {
   Send,
   FileEdit,
   Lock,
+  History,
 } from 'lucide-react';
 
 interface GRNDetailPageProps {
@@ -108,6 +110,10 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
     grn?.backendManaged && (grn.status === 'COSTED' || grn.status === 'PRICED'),
   );
   const costingQuery = useGrnCosting(costingIsAvailable ? id : undefined);
+  const activityQuery = useGrnActivity(
+    grn?.backendManaged ? id : undefined,
+    Boolean(grn?.backendManaged && id),
+  );
   const landedCostByGrnProductId = useMemo(
     () => new Map<string, number>(
       (costingQuery.data?.breakdown ?? []).map((line) => [
@@ -118,8 +124,8 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
     [costingQuery.data],
   );
 
-  // Active workspace tab: 'items' | 'inspection' | 'logistics' | 'attachments'
-  const [activeTab, setActiveTab] = useState<'items' | 'inspection' | 'logistics' | 'attachments'>('items');
+  // Active workspace tab: 'items' | 'activity'
+  const [activeTab, setActiveTab] = useState<'items' | 'activity'>('items');
 
   // Product category filter for the items table
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'GENERAL_ELECTRICAL' | 'SERIAL_TRACKED' | 'WIRES_CABLES' | 'DAMAGED'>('ALL');
@@ -149,6 +155,10 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
     await refetchGRNs();
     if (grn?.backendManaged) {
       await queryClient.invalidateQueries({ queryKey: purchaseOrderQueryKeys.all });
+      if (id) {
+        await queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
+        await queryClient.invalidateQueries({ queryKey: grnKeys.unitsPrefix(id) });
+      }
     }
   };
 
@@ -468,11 +478,6 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
                     GRN Number: {grn.grnNumber || grn.id}
                   </h1>
                   <StatusBadge status={grn.status} />
-                  {user?.role === 'DIRECTOR' && (
-                    <Badge variant="outline" className="text-xs bg-indigo-50 text-indigo-700 border-indigo-300 font-mono">
-                      READ-ONLY VIEW
-                    </Badge>
-                  )}
                   <Badge variant="outline" className="text-xs bg-slate-50 text-slate-700 border-slate-300 font-medium">
                     PO: {grn.purchaseOrderNumber || grn.poNumber || 'PO-2025-001'}
                   </Badge>
@@ -668,6 +673,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
       {/* Stock Manager Verification Workspace (UI Reference Standard) */}
       <GRNStockManagerVerificationPanel
         grn={grn}
+        grnId={grn.backendManaged ? grn.id : undefined}
         currentUser={user}
         onApprove={handleStockManagerApprove}
         onReject={handleStockManagerReject}
@@ -875,7 +881,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
             type="button"
             onClick={() => setActiveTab('items')}
             className={cn(
-              'flex items-center gap-2 py-2.5 px-4 text-xs font-semibold border-b-2 transition-all whitespace-nowrap',
+              'flex items-center gap-2 py-2.5 px-4 text-xs font-semibold border-b-2 transition-all whitespace-nowrap cursor-pointer',
               activeTab === 'items'
                 ? 'border-primary text-primary bg-primary/5 rounded-t-lg'
                 : 'border-transparent text-slate-500 hover:text-slate-900 hover:border-slate-300'
@@ -885,7 +891,22 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
             <span>Received Items &amp; Quantity Verification ({preparedItems.length})</span>
           </button>
 
-          
+          <button
+            type="button"
+            onClick={() => setActiveTab('activity')}
+            className={cn(
+              'flex items-center gap-2 py-2.5 px-4 text-xs font-semibold border-b-2 transition-all whitespace-nowrap cursor-pointer',
+              activeTab === 'activity'
+                ? 'border-primary text-primary bg-primary/5 rounded-t-lg'
+                : 'border-transparent text-slate-500 hover:text-slate-900 hover:border-slate-300'
+            )}
+          >
+            <History className="h-4 w-4" />
+            <span>
+              Activity Timeline
+              {activityQuery.data ? ` (${activityQuery.data.length})` : ''}
+            </span>
+          </button>
         </div>
 
         {/* ── TAB 1: RECEIVED ITEMS & QUANTITY VERIFICATION ── */}
@@ -1140,7 +1161,23 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
           </Card>
         )}
 
-        
+        {/* ── TAB 2: GRN ACTIVITY TIMELINE ── */}
+        {activeTab === 'activity' && (
+          <GRNActivityTimeline
+            records={activityQuery.data}
+            isLoading={grn.backendManaged ? activityQuery.isPending : false}
+            isError={grn.backendManaged ? activityQuery.isError : false}
+            error={activityQuery.error}
+            onRetry={
+              grn.backendManaged
+                ? () => {
+                    void activityQuery.refetch();
+                  }
+                : undefined
+            }
+            grnNumber={grn.grnNumber || grn.id}
+          />
+        )}
       </div>
 
       {/* ───────────────────────────────────────────────────────────────────────── */}

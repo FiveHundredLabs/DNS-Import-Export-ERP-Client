@@ -1,7 +1,7 @@
 import { documentTable, downloadExportFile, type ExportDocument } from './documentExport';
 import { buildPdf } from './documentExport/pdf';
 import { printerService } from './PrinterService';
-import { whatsAppService } from './WhatsAppService';
+import { openWhatsAppChat } from './whatsappShare';
 
 export interface CollectionReceiptLine {
   invoiceId: string;
@@ -174,7 +174,7 @@ export async function shareCollectionReceiptOnWhatsApp(
   // Desktop / Fallback: Download PDF + open customer's WhatsApp chat pre-filled with receipt summary
   downloadExportFile(blob, fileName);
   if (phone) {
-    whatsAppService.openChat(phone, summaryMessage);
+    openWhatsAppChat(phone, summaryMessage);
   }
   return 'opened_chat';
 }

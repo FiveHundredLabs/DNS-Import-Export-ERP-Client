@@ -16,12 +16,34 @@ vi.mock('../hooks/useAuth', () => ({
 afterEach(() => vi.restoreAllMocks());
 
 describe('GRN Unit Barcode Pagination', () => {
-  it('GRNDetailPage: keeps barcode inspection in the verification section and does not duplicate it in intake details', async () => {
-    vi.spyOn(grnsApi, 'getById').mockResolvedValue(MOCK_GRNS[0]);
+  it('GRNDetailPage: keeps barcode inspection in the verification section using persisted backend units and does not duplicate it in intake details', async () => {
+    const backendGrn = {
+      ...MOCK_GRNS[0],
+      id: 'grn-uuid-450',
+      grnNumber: 'GRN-2025-001',
+      backendManaged: true,
+    };
+    const page1Units = Array.from({ length: 50 }, (_, idx) => ({
+      id: `u-${idx + 1}`,
+      barcode: `REALBC${String(idx + 1).padStart(10, '0')}`,
+      productId: backendGrn.items[0].productId,
+      grnProductId: 'gp-1',
+      serialNumber: `REALSN-${String(idx + 1).padStart(4, '0')}`,
+      isDamaged: false,
+      status: 'AVAILABLE',
+      createdAt: '2026-12-25T10:00:00.000Z',
+    }));
+
+    vi.spyOn(grnsApi, 'getById').mockResolvedValue(backendGrn);
+    vi.spyOn(grnsApi, 'getActivity').mockResolvedValue([]);
+    vi.spyOn(grnsApi, 'getUnits').mockResolvedValue({
+      data: page1Units,
+      meta: { total: 450, page: 1, pageSize: 50, totalPages: 9, damagedCount: 0, goodCount: 450 },
+    });
 
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={['/inventory/grn/GRN-2025-001']}>
+        <MemoryRouter initialEntries={['/inventory/grn/grn-uuid-450']}>
           <Routes>
             <Route path="/inventory/grn/:id" element={<GRNDetailPage />} />
           </Routes>
@@ -35,12 +57,18 @@ describe('GRN Unit Barcode Pagination', () => {
       expect(screen.getAllByText(/Schneider Acti9 32A Double Pole MCB/i).length).toBeGreaterThan(0);
     });
 
-    // Barcode and serial inspection is available in the verification section above.
+    // Barcode and serial inspection is available in the verification section above and loads persisted backend units.
     fireEvent.click(screen.getAllByRole('button', { name: /Show Barcode & Details/i })[0]);
     await waitFor(() => {
-      expect(screen.getByText(/450 \/ 450 Units Barcoded & Serialized/i)).toBeInTheDocument();
+      expect(screen.getByText(/450 \/ 450 Persisted Units/i)).toBeInTheDocument();
       expect(screen.getByText(/1 - 50 of 450 units/i)).toBeInTheDocument();
+      expect(screen.getByText('REALBC0000000001')).toBeInTheDocument();
     });
+    expect(grnsApi.getUnits).toHaveBeenCalledWith(
+      'grn-uuid-450',
+      expect.objectContaining({ productId: backendGrn.items[0].productId, page: 1, pageSize: 50 }),
+      expect.anything(),
+    );
 
     // The former per-row barcode expander is redundant and is no longer rendered.
     expect(screen.queryByTitle(/Expand barcodes/i)).not.toBeInTheDocument();

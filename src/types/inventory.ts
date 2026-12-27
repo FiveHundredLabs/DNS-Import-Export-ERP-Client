@@ -92,6 +92,7 @@ export interface UnitBarcodeRecord {
   barcode?: string;
   serialNumber?: string;
   status: 'PENDING_LABEL' | 'LABELED';
+  persistedStatus?: string;
   labeledAt?: string;
   isDamaged?: boolean;
 }
@@ -124,6 +125,7 @@ export interface GRNItem {
   rejectionReason?: string;
   unitBarcodes?: string[];
   unitRecords?: UnitBarcodeRecord[];
+  persistedUnitsCount?: number;
   barcodesConfirmed?: boolean;
   barcodesConfirmedAt?: string;
 }

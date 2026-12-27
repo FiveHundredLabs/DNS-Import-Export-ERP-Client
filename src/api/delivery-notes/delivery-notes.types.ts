@@ -19,6 +19,7 @@ export interface DeliveryNoteQuery {
   limit?: number;
   orderId?: string;
   status?: DeliveryNoteStatus;
+  statuses?: string;
   search?: string;
 }
 
@@ -106,7 +107,15 @@ export interface DeliveryNoteApi {
     }>;
   };
   creator?: { id: string; fullName?: string | null; email?: string | null } | null;
+  rejectionSubmitter?: { id: string; fullName?: string | null; email?: string | null } | null;
+  rejectionReviewer?: { id: string; fullName?: string | null; email?: string | null } | null;
   deliveryNoteUnits?: DeliveryNoteUnitApi[];
+  unitCounts?: {
+    total: number;
+    dispatched: number;
+    delivered: number;
+    rejected: number;
+  };
   _count?: { deliveryNoteUnits: number };
 }
 

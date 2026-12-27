@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DocumentExportActions } from '../../components/common/DocumentExportActions';
 import { posDayEndDocument } from './posExportDocuments';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { posService } from '../../services/POSService';
+import { apiGet, extractErrorMessage } from '../../api/client';
 import { DayEndClosingSummary } from '../../types/pos';
 import { formatCurrency } from '../../utils/formatters';
 
@@ -93,7 +94,14 @@ export function DayEndPOSReportContent({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {summary.terminalSummaries.map((terminal) => (
+                  {summary.terminalSummaries.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
+                        No POS terminal sessions recorded for {reportDate}.
+                      </td>
+                    </tr>
+                  ) : (
+                    summary.terminalSummaries.map((terminal) => (
                     <tr key={terminal.terminalId} className="hover:bg-slate-50/60">
                       <td className="px-4 py-2.5 font-mono font-bold text-slate-900">{terminal.terminalCode}</td>
                       <td className="px-4 py-2.5">{terminal.terminalName}</td>
@@ -112,7 +120,8 @@ export function DayEndPOSReportContent({
                         )}
                       </td>
                     </tr>
-                  ))}
+                    ))
+                  )}
                 </tbody>
               </table>
             </CardContent>
@@ -136,7 +145,14 @@ export function DayEndPOSReportContent({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {summary.cashierSummaries.map((cashier) => (
+                  {summary.cashierSummaries.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-6 text-center text-slate-400">
+                        No cashier shift activity recorded for {reportDate}.
+                      </td>
+                    </tr>
+                  ) : (
+                    summary.cashierSummaries.map((cashier) => (
                     <tr key={cashier.cashierId} className="hover:bg-slate-50/60">
                       <td className="px-4 py-2.5 font-semibold text-slate-900">{cashier.cashierName}</td>
                       <td className="px-4 py-2.5 text-center">{cashier.shiftsCount}</td>
@@ -150,7 +166,8 @@ export function DayEndPOSReportContent({
                         )}
                       </td>
                     </tr>
-                  ))}
+                    ))
+                  )}
                 </tbody>
               </table>
             </CardContent>
@@ -162,29 +179,64 @@ export function DayEndPOSReportContent({
 }
 
 export function DayEndPOSReportPage() {
-  const [reportDate, setReportDate] = useState(new Date().toISOString().slice(0, 10));
+  const [reportDate, setReportDate] = useState(
+    () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(new Date())
+  );
   const [summary, setSummary] = useState<DayEndClosingSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadSummary = useCallback(async (date: string, signal?: AbortSignal) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await apiGet<DayEndClosingSummary>(
+        `/reports/sales/pos-day-end?date=${encodeURIComponent(date)}`,
+        { signal, suppressErrorToast: true }
+      );
+      if (!signal?.aborted) {
+        setSummary(result);
+      }
+    } catch (err) {
+      if (!signal?.aborted) {
+        setSummary(null);
+        setError(extractErrorMessage(err, 'Failed to load POS day-end summary.'));
+      }
+    } finally {
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    posService.getDayEndClosingReport(reportDate)
-      .then((result) => {
-        if (isMounted) setSummary(result);
-      })
-      .catch((error) => {
-        console.error('Failed to load day-end summary:', error);
-        if (isMounted) setSummary(null);
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, [reportDate]);
+    const controller = new AbortController();
+    void loadSummary(reportDate, controller.signal);
+    return () => controller.abort();
+  }, [reportDate, loadSummary]);
 
   return (
-    <DayEndPOSReportContent
-      reportDate={reportDate}
-      onReportDateChange={setReportDate}
-      summary={summary}
-    />
+    <div className="space-y-4">
+      <DayEndPOSReportContent
+        reportDate={reportDate}
+        onReportDateChange={setReportDate}
+        summary={summary}
+      />
+      {loading && (
+        <p role="status" className="text-xs text-slate-500">
+          Loading live POS day-end figures...
+        </p>
+      )}
+      {error && !loading && (
+        <Card className="border-rose-200 bg-rose-50/40 p-4 flex items-center justify-between gap-3">
+          <p role="alert" className="text-xs text-rose-700 font-medium">
+            {error}
+          </p>
+          <Button size="sm" variant="outline" onClick={() => void loadSummary(reportDate)}>
+            Retry
+          </Button>
+        </Card>
+      )}
+    </div>
   );
 }

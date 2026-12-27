@@ -46,7 +46,8 @@ describe('Purchasing Officer Role & Workflow Test Suite', () => {
       expect(hasPermission('PURCHASING_OFFICER', 'purchasing:po_create')).toBe(true);
       expect(hasPermission('PURCHASING_OFFICER', 'purchasing:po_edit')).toBe(true);
       expect(hasPermission('PURCHASING_OFFICER', 'purchasing:grn_view')).toBe(true);
-      expect(hasPermission('PURCHASING_OFFICER', 'purchasing:reports')).toBe(true);
+      // Purchasing Reports are restricted to DIRECTOR, MANAGER, and PURCHASING_MANAGER in backend @Roles(...)
+      expect(hasPermission('PURCHASING_OFFICER', 'purchasing:reports')).toBe(false);
       expect(hasPermission('PURCHASING_OFFICER', 'products:view')).toBe(true);
     });
 
@@ -73,7 +74,7 @@ describe('Purchasing Officer Role & Workflow Test Suite', () => {
       expect(canAccessRoute('PURCHASING_OFFICER', '/purchasing/orders')).toBe(true);
       expect(canAccessRoute('PURCHASING_OFFICER', '/purchasing/orders/new')).toBe(true);
       expect(canAccessRoute('PURCHASING_OFFICER', '/purchasing/grn')).toBe(true);
-      expect(canAccessRoute('PURCHASING_OFFICER', '/purchasing/reports')).toBe(true);
+      expect(canAccessRoute('PURCHASING_OFFICER', '/purchasing/reports')).toBe(false);
       expect(canAccessRoute('PURCHASING_OFFICER', '/purchasing/returns')).toBe(true);
 
       // Blocked routes

@@ -4,6 +4,7 @@ import type {
   CapitalizeGrnResponse,
   CreateGrnPayload,
   GrnActionPayload,
+  GrnActivityRecord,
   GrnApiRecord,
   GrnCostingCalculationResponse,
   GrnListQueryParams,
@@ -76,7 +77,8 @@ function mapGrnProduct(record: GrnProductApiRecord, batch?: GrnStockBatchItem): 
     serialNumbers,
     unitBarcodes,
     unitRecords,
-    barcodesConfirmed: unitBarcodes.length > 0,
+    persistedUnitsCount: record._count?.units,
+    barcodesConfirmed: (record._count?.units ?? unitBarcodes.length) > 0,
     uom: record.uom || record.product?.unitOfMeasure || 'PCS',
     hasSerialNumber: record.product?.hasSerialNumber,
     cableSpecs: record.cableSpecs as GRNItem['cableSpecs'],
@@ -124,6 +126,27 @@ export function mapGrn(record: GrnApiRecord): GRN {
     verifiedByName: record.verifiedByName ?? undefined,
     approvedById: record.approvedById ?? undefined,
     approvedByName: record.approvedByName ?? undefined,
+    approvedAt: record.approvedAt ?? undefined,
+    rejectedReason: record.rejectionReason ?? undefined,
+    stockManagerApproval:
+      record.status === 'PENDING_STOCK_MANAGER_APPROVAL'
+        ? { status: 'PENDING' }
+        : record.status === 'STOCK_MANAGER_REJECTED'
+          ? {
+              status: 'REJECTED',
+              rejectedById: record.verifiedById ?? undefined,
+              rejectedByName: record.verifiedByName ?? undefined,
+              rejectedAt: record.updatedAt ?? undefined,
+              remarks: record.rejectionReason ?? undefined,
+            }
+          : record.verifiedById || record.verifiedByName
+            ? {
+                status: 'APPROVED',
+                approvedById: record.verifiedById ?? undefined,
+                approvedByName: record.verifiedByName ?? undefined,
+                approvedAt: record.updatedAt ?? undefined,
+              }
+            : undefined,
     notes: record.notes ?? undefined,
     backendManaged: true,
     costing: (record.costing as any) ?? undefined,
@@ -249,4 +272,10 @@ export const grnsApi = {
       { signal, suppressErrorToast: true },
     );
   },
+
+  getActivity: (id: string, signal?: AbortSignal): Promise<GrnActivityRecord[]> =>
+    apiGet<GrnActivityRecord[]>(`/grns/${encodeURIComponent(id)}/activity`, {
+      signal,
+      suppressErrorToast: true,
+    }),
 };

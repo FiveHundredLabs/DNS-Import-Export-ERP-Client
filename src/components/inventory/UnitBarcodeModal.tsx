@@ -93,10 +93,6 @@ export function UnitBarcodeModal({
     }
   }, [initialProductId]);
 
-  const summary = useMemo(() => {
-    return unitBarcodeService.getSummary(activeItems);
-  }, [activeItems]);
-
   // Paginated backend units query when grnId is provided
   const grnUnitsQuery = useGrnUnits(
     grnId,
@@ -108,6 +104,25 @@ export function UnitBarcodeModal({
     },
     isOpen && Boolean(grnId),
   );
+
+  const summary = useMemo(() => {
+    const base = unitBarcodeService.getSummary(activeItems);
+    if (!grnId) return base;
+    const knownPersistedFromItems = activeItems.reduce(
+      (sum, item) => sum + (typeof item.persistedUnitsCount === 'number' ? item.persistedUnitsCount : 0),
+      0,
+    );
+    const serverTotalAll =
+      selectedProductFilter === 'ALL' && conditionFilter === 'ALL'
+        ? grnUnitsQuery.data?.meta?.total
+        : undefined;
+    const generatedBarcodes =
+      serverTotalAll ?? (knownPersistedFromItems > 0 ? knownPersistedFromItems : base.generatedBarcodes);
+    return {
+      ...base,
+      generatedBarcodes,
+    };
+  }, [activeItems, grnId, selectedProductFilter, conditionFilter, grnUnitsQuery.data?.meta?.total]);
 
   // Flattened unit list for sticker printing / viewing (used for non-backend drafts/tests)
   const allStickers = useMemo(() => {
@@ -657,7 +672,7 @@ export function UnitBarcodeModal({
                   Unit Barcode Stickers Preview
                 </span>
                 <span className="text-[11px] text-slate-500">
-                  Showing {allStickers.length === 0 ? 0 : startIndex + 1}–{endIndex} of {allStickers.length} stickers
+                  Showing {allStickers.length === 0 ? 0 : startIndex + 1}–{endIndex} of {totalStickers} stickers
                   {selectedProductFilter !== 'ALL' && ' (Filtered by Product)'}
                 </span>
               </div>
@@ -681,9 +696,17 @@ export function UnitBarcodeModal({
               </div>
             )}
 
-            {allStickers.length === 0 ? (
+            {grnId && grnUnitsQuery.isPending ? (
+              <div role="status" className="text-center py-10 border border-slate-200 rounded-xl text-slate-500 text-xs">
+                Loading persisted unit barcodes…
+              </div>
+            ) : grnId && grnUnitsQuery.isError ? (
+              <div role="alert" className="text-center py-10 border border-rose-200 bg-rose-50/70 rounded-xl text-rose-700 text-xs">
+                Persisted unit barcodes could not be loaded for this GRN.
+              </div>
+            ) : allStickers.length === 0 ? (
               <div className="text-center py-10 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 text-xs">
-                No unit barcode stickers found for the selected filter.
+                No persisted unit barcode stickers found for the selected filter.
               </div>
             ) : (
               <>
