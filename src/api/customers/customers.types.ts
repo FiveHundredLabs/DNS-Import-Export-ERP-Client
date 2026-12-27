@@ -84,6 +84,7 @@ export interface CompleteCustomerStep2Payload {
   loyaltyLevel: CustomerLoyaltyLevel;
   creditPeriod?: number;
   creditLimit?: number;
+  paymentTermNotes?: string;
   status: 'ACTIVE' | 'INACTIVE' | 'REJECT';
 }
 

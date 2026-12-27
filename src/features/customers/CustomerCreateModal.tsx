@@ -237,8 +237,19 @@ export function CustomerCreateModal({
       errs.whatsappNumber = 'Please enter a valid WhatsApp phone number.';
     }
 
-    if (secondaryPhone.trim() && !checkPhone(secondaryPhone)) {
-      errs.secondaryPhone = 'Please enter a valid secondary/landline phone number.';
+    const checkSecondaryPhone = (ph: string) => {
+      const sanitized = ph.trim().replace(/[\s-]/g, '');
+      return (
+        /^(?:\+94|94|0)?7[0-9]{8}$/.test(sanitized) ||
+        /^(?:\+94|94|0)(?:11|21|23|24|25|26|27|31|32|33|34|35|36|37|38|41|45|47|51|52|54|55|57|63|65|66|67|81|91)[0-9]{7}$/.test(
+          sanitized,
+        )
+      );
+    };
+
+    if (secondaryPhone.trim() && !checkSecondaryPhone(secondaryPhone)) {
+      errs.secondaryPhone =
+        'Please enter a valid Sri Lankan landline (e.g. 011 234 5678 or +94 11 234 5678) or mobile number.';
     }
 
     if (email.trim()) {
@@ -606,7 +617,7 @@ export function CustomerCreateModal({
                       setFieldErrors((prev) => ({ ...prev, secondaryPhone: undefined }));
                   }}
                   error={fieldErrors.secondaryPhone}
-                  placeholder="011 234 5678"
+                  placeholder="e.g. 011 234 5678 or +94 11 234 5678"
                   className="bg-white"
                 />
               </div>
