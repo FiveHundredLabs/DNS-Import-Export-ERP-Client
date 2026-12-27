@@ -134,8 +134,8 @@ const sampleItems: ApprovalItem[] = [
     urgency: 'NORMAL',
     requestedBy: { id: 'sk-1', name: 'Stock Keeper', role: 'STOCK_KEEPER' },
     requestedAt: '2026-12-25T10:15:00.000Z',
-    allowedActions: ['APPROVE', 'REJECT', 'VIEW_DETAILS'],
-    metadata: {},
+    allowedActions: ['VIEW_DETAILS'],
+    metadata: { status: 'SUBMITTED', requiresWorkflowCompletion: true },
   },
   {
     id: 'pos-1',
@@ -192,6 +192,21 @@ describe('Approvals Engine, My Approvals & RBAC Improvements (FEAT-011, FEAT-012
       expect(getApprovalDocumentLink({ id: 'inv-1', entityType: 'INVOICE' })).toBe('/invoices/inv-1');
       expect(getApprovalDocumentLink({ id: 'po-1', entityType: 'PURCHASE_ORDER' })).toBe('/purchasing/orders/po-1');
       expect(getApprovalDocumentLink({ id: 'grn-1', entityType: 'GRN' })).toBe('/inventory/grn/grn-1');
+      expect(
+        getApprovalDocumentLink({
+          id: 'grn-2',
+          entityType: 'GRN',
+          stageNumber: 2,
+          metadata: { status: 'SUBMITTED' },
+        }),
+      ).toBe('/finance/ap/bills?queue=COSTING&grnId=grn-2&view=detail');
+      expect(
+        getApprovalDocumentLink({
+          id: 'cust-step1',
+          entityType: 'CUSTOMER',
+          metadata: { requiresOnboardingStep2: true },
+        }),
+      ).toBe('/customers/onboarding/cust-step1');
       expect(getApprovalDocumentLink({ id: 'pos-1', entityType: 'POS_VARIANCE' })).toBe(
         '/pos?tab=RECONCILIATION&sessionId=pos-1',
       );
@@ -327,27 +342,34 @@ describe('Approvals Engine, My Approvals & RBAC Improvements (FEAT-011, FEAT-012
       // Finance Exclusive lock must be completely removed for Director & Manager
       expect(screen.queryByText(/Finance Exclusive|Finance Manager Exclusive/i)).not.toBeInTheDocument();
 
-      // Clicking Approve on Stage 2 GRN opens confirmation modal with impact notice and does NOT call API immediately
-      const grnRowApproveButtons = screen.getAllByRole('button', { name: /^Approve$/i });
-      fireEvent.click(grnRowApproveButtons[4]); // index 4 corresponds to grn-1 in sampleItems
+      // Stage 2 GRN shows View action linking directly to Finance Costing & Pricing (no inline Approve/Reject)
+      const grnViewLinks = screen.getAllByRole('link', { name: /^View$/i });
+      expect(grnViewLinks.length).toBeGreaterThan(0);
+      expect(grnViewLinks[0]).toHaveAttribute(
+        'href',
+        '/finance/ap/bills?queue=COSTING&grnId=grn-1&view=detail',
+      );
+
+      // Clicking Approve on direct-approval Purchase Order opens confirmation modal and does NOT call API immediately
+      const rowApproveButtons = screen.getAllByRole('button', { name: /^Approve$/i });
+      fireEvent.click(rowApproveButtons[3]); // index 3 corresponds to po-1 (grn-1 has View only)
 
       expect(execAdminSpy).not.toHaveBeenCalled();
       expect(await screen.findByRole('heading', { name: 'Confirm Final Approval' })).toBeInTheDocument();
-      expect(screen.getByText(/Purchase Order Receipt & Costing Handoff/i)).toBeInTheDocument();
 
       const confirmBtn = screen.getByTestId('approval-final-confirm-btn');
       expect(confirmBtn).toBeDisabled();
 
       fireEvent.change(screen.getByPlaceholderText(/Enter approval remarks/i), {
-        target: { value: 'Director commercial GRN approval verified' },
+        target: { value: 'Director PO approval verified' },
       });
       expect(confirmBtn).not.toBeDisabled();
       fireEvent.click(confirmBtn);
 
       await waitFor(() => {
-        expect(execAdminSpy).toHaveBeenCalledWith('GRN', 'grn-1', {
+        expect(execAdminSpy).toHaveBeenCalledWith('PURCHASE_ORDER', 'po-1', {
           action: 'APPROVE',
-          comment: 'Director commercial GRN approval verified',
+          comment: 'Director PO approval verified',
           rejectionReason: undefined,
         });
       });
@@ -449,7 +471,106 @@ describe('Approvals Engine, My Approvals & RBAC Improvements (FEAT-011, FEAT-012
 
       expect(screen.queryByRole('button', { name: /^Approve$/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Reject$/i })).not.toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: /Review & Decide/i }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: /^View$/i }).length).toBeGreaterThan(0);
+    });
+
+    it('replaces inline Approve/Reject with View for GRN Stage 2, Step-1-incomplete Customer Onboarding, and Price-Confirmation Orders', async () => {
+      mockAuthRole = 'DIRECTOR';
+
+      const workflowStepItems: ApprovalItem[] = [
+        sampleItems[4], // GRN Stage 2 (SUBMITTED)
+        {
+          ...sampleItems[0],
+          id: 'cust-step1',
+          referenceNumber: 'CUST-NEW',
+          currentStage: 'Sales Manager Onboarding Review',
+          stageNumber: 1,
+          allowedActions: ['VIEW_DETAILS'],
+          metadata: { requiresOnboardingStep2: true, requiresWorkflowCompletion: true },
+        },
+        {
+          ...sampleItems[1],
+          id: 'ord-price-confirm',
+          referenceNumber: 'ORD-PRICE-01',
+          allowedActions: ['VIEW_DETAILS'],
+          metadata: { requiresPriceConfirmation: true, requiresWorkflowCompletion: true },
+        },
+      ];
+
+      vi.spyOn(approvalsApi, 'getEngineOverview').mockResolvedValue({
+        totalActivePipeline: 3,
+        customerCreditQueue: 1,
+        purchaseOrderQueue: 0,
+        stockIntakeQueue: 0,
+        financeSignOffQueue: 1,
+        salesOrderQueue: 1,
+        invoiceQueue: 0,
+        posVarianceQueue: 0,
+        commissionQueue: 0,
+        byModule: { CUSTOMER: 1, GRN: 1, ORDER: 1 },
+        overdueCount: 0,
+      });
+      vi.spyOn(approvalsApi, 'getEngineRequests').mockResolvedValue({
+        data: workflowStepItems,
+        meta: { total: 3, page: 1, pageSize: 15 },
+      });
+
+      renderWithQuery(
+        <Routes>
+          <Route path="/admin/approval-engine" element={<ApprovalEnginePage />} />
+        </Routes>,
+        ['/admin/approval-engine'],
+      );
+
+      await waitFor(() => {
+        expect(screen.getAllByText('GRN-20261225-0001').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('CUST-NEW').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('ORD-PRICE-01').length).toBeGreaterThan(0);
+      });
+
+      expect(screen.queryByRole('button', { name: /^Approve$/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Admin Approve$/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Reject$/i })).not.toBeInTheDocument();
+
+      const viewLinks = screen.getAllByRole('link', { name: /^View$/i });
+      const hrefs = viewLinks.map((el) => el.getAttribute('href'));
+      expect(hrefs).toContain('/finance/ap/bills?queue=COSTING&grnId=grn-1&view=detail');
+      expect(hrefs).toContain('/customers/onboarding/cust-step1');
+      expect(hrefs).toContain('/orders/ord-price-confirm');
+    });
+
+    it('hides inline Approve/Reject and shows View in My Approvals for GRN Stage 2 Finance items even if backend metadata omits allowedActions override', async () => {
+      mockAuthRole = 'FINANCE_MANAGER';
+
+      vi.spyOn(approvalsApi, 'getMyApprovalCounts').mockResolvedValue({
+        total: 1,
+        byModule: { GRN: 1 },
+      });
+      vi.spyOn(approvalsApi, 'getMyPendingApprovals').mockResolvedValue({
+        data: [sampleItems[4]],
+        meta: { total: 1, page: 1, pageSize: 15 },
+      });
+
+      renderWithQuery(
+        <Routes>
+          <Route path="/approvals/my-approvals" element={<MyApprovalsPage />} />
+          <Route path="/finance/ap/bills" element={<div>Finance Costing Page</div>} />
+        </Routes>,
+        ['/approvals/my-approvals'],
+      );
+
+      await waitFor(() => {
+        expect(screen.getAllByText('GRN-20261225-0001').length).toBeGreaterThan(0);
+      });
+
+      expect(screen.queryByRole('button', { name: /^Approve$/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Reject$/i })).not.toBeInTheDocument();
+
+      const viewButtons = screen.getAllByRole('button', { name: /^View$/i });
+      expect(viewButtons.length).toBeGreaterThan(0);
+      fireEvent.click(viewButtons[0]);
+
+      expect(await screen.findByText('Finance Costing Page')).toBeInTheDocument();
     });
   });
 });
