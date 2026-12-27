@@ -254,6 +254,36 @@ export interface UpdateCommercialTermsPayload {
 export interface CustomerApprovalActionPayload {
   comments?: string;
   reason?: string;
+  updates?: UpdateCustomerPayload;
+}
+
+export type CustomerActivityCategory =
+  | 'ACCOUNT'
+  | 'QUOTATION'
+  | 'ORDER'
+  | 'INVOICE'
+  | 'PAYMENT'
+  | 'WARRANTY';
+
+export interface CustomerActivityItem {
+  id: string;
+  category: CustomerActivityCategory;
+  type: string;
+  title: string;
+  summary: string;
+  author: string;
+  authorRole: string | null;
+  date: string;
+  referenceNumber: string | null;
+  entityPath: string | null;
+}
+
+export interface CustomerActivitiesResponse {
+  data: CustomerActivityItem[];
+  meta: {
+    total: number;
+    limit: number;
+  };
 }
 
 export interface UpdateCustomerStatusPayload {

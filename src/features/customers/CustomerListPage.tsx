@@ -5,15 +5,18 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { CustomerTable } from './CustomerTable';
 import { CustomerCreateModal } from './CustomerCreateModal';
 import { PageHeader } from '../../components/common/PageHeader';
+import { PaginationControls } from '../../components/common/PaginationControls';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
-import { Plus, Search, Users, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Search, Users, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { Customer, CustomerApprovalStage } from '../../types/customer';
 import { useAuth } from '../../hooks/useAuth';
+import { extractErrorMessage } from '../../api/client';
+import { toast } from 'sonner';
 
 export function CustomerListPage() {
   const navigate = useNavigate();
@@ -24,12 +27,13 @@ export function CustomerListPage() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('edit');
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   // Strictly filter for customers who have completed the onboarding process (approvalStage: APPROVED)
   const initialFilters = useMemo(() => {
     return {
       page: 1,
-      pageSize: 50,
+      pageSize: 20,
       salesRepId: role === 'SALES_REP' ? currentUser.id : undefined,
       areaId: role === 'AREA_MANAGER' ? currentUser.areaId : undefined,
       approvalStage: 'APPROVED' as CustomerApprovalStage,
@@ -40,12 +44,24 @@ export function CustomerListPage() {
     customers,
     loading,
     error,
+    filters,
+    total,
+    totalPages,
     refetch,
     createCustomer,
     updateCustomer,
+    updateCustomerStatus,
     deleteCustomer,
     setFilters,
   } = useCustomers(initialFilters);
+
+  // Clamp current page if totalPages shrinks (e.g., after deleting the last record on a later page)
+  useEffect(() => {
+    const currentPage = filters?.page ?? 1;
+    if (!loading && (totalPages ?? 1) >= 1 && currentPage > (totalPages ?? 1)) {
+      setFilters((prev) => ({ ...prev, page: totalPages ?? 1 }));
+    }
+  }, [loading, filters?.page, totalPages, setFilters]);
 
   // Guarantee only approved (fully onboarded) customers are shown in Customer Master
   const approvedCustomers = useMemo(() => {
@@ -80,8 +96,34 @@ export function CustomerListPage() {
     setSearchTerm(q);
   };
 
-  const canCreate = hasPermission('customers:create');
+  const handlePageChange = (page: number) => {
+    setFilters((prev) => ({ ...prev, page }));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handlePageSizeChange = (pageSize: number) => {
+    setFilters((prev) => ({ ...prev, page: 1, pageSize }));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleToggleStatus = async (customer: Customer, nextStatus: 'ACTIVE' | 'INACTIVE') => {
+    setStatusError(null);
+    try {
+      await updateCustomerStatus(customer.id, { status: nextStatus });
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(
+        err,
+        nextStatus === 'INACTIVE'
+          ? 'Customer cannot be deactivated while active invoices or active sales orders exist.'
+          : 'Failed to update customer status.',
+      );
+      setStatusError(msg);
+      toast.error(msg);
+    }
+  };
+
   const canEdit = hasPermission('customers:edit');
+  const canManageStatus = role === 'DIRECTOR' || role === 'MANAGER' || role === 'SALES_MANAGER';
 
   return (
     <div className="space-y-6">
@@ -141,6 +183,29 @@ export function CustomerListPage() {
         </div>
       </div>
 
+      {statusError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 shadow-2xs"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold text-rose-950">Unable to Update Customer Status</p>
+              <p className="mt-0.5 leading-relaxed">{statusError}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusError(null)}
+            className="text-rose-500 hover:text-rose-800 p-1 rounded-md cursor-pointer"
+            aria-label="Dismiss status error"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {/* Customer Master Table or Empty/Loading States */}
       {loading ? (
         <TableLoadingSkeleton />
@@ -153,20 +218,35 @@ export function CustomerListPage() {
           description="Try adjusting your search criteria or clear active filters."
         />
       ) : (
-        <CustomerTable
-          customers={approvedCustomers}
-          onView={(c) => navigate(`/customers/${c.id}`, { state: { from: location.pathname + location.search } })}
-          onEdit={
-            canEdit
-              ? (c) => {
-                  setEditingCustomer(c);
-                  setModalMode('edit');
-                  setCreateModalOpen(true);
-                }
-              : undefined
-          }
-          onDelete={(c) => deleteCustomer(c.id)}
-        />
+        <div className="space-y-4">
+          <CustomerTable
+            customers={approvedCustomers}
+            onView={(c) => navigate(`/customers/${c.id}`, { state: { from: location.pathname + location.search } })}
+            onEdit={
+              canEdit
+                ? (c) => {
+                    setEditingCustomer(c);
+                    setModalMode('edit');
+                    setCreateModalOpen(true);
+                  }
+                : undefined
+            }
+            onToggleStatus={canManageStatus ? handleToggleStatus : undefined}
+            onDelete={(c) => deleteCustomer(c.id)}
+          />
+
+          <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-2 shadow-2xs">
+            <PaginationControls
+              currentPage={filters?.page ?? 1}
+              totalItems={total ?? approvedCustomers.length}
+              pageSize={filters?.pageSize ?? 20}
+              onPageChange={handlePageChange}
+              onPageSizeChange={handlePageSizeChange}
+              pageSizeOptions={[10, 20, 50, 100]}
+              label="customers"
+            />
+          </div>
+        </div>
       )}
 
       {/* Customer Edit Drawer */}

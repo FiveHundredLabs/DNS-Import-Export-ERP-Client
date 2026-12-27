@@ -139,10 +139,6 @@ export class CustomerService {
       const rejected = await customersApi.rejectCustomer(id);
       return mapBackendCustomer(rejected);
     }
-    if (updates.approvalStage === 'APPROVED') {
-      const approved = await customersApi.approveCustomer(id);
-      return mapBackendCustomer(approved);
-    }
 
     const payload: UpdateCustomerPayload = {};
     if (updates.displayName || updates.name) payload.displayName = updates.displayName || updates.name;
@@ -186,6 +182,14 @@ export class CustomerService {
     }
     if (updates.commercialTerms?.paymentTermNotes !== undefined) {
       payload.paymentTermNotes = updates.commercialTerms.paymentTermNotes;
+    }
+
+    if (updates.approvalStage === 'APPROVED') {
+      const approved = await customersApi.approveCustomer(
+        id,
+        Object.keys(payload).length > 0 ? { updates: payload } : undefined,
+      );
+      return mapBackendCustomer(approved);
     }
 
     const updated = await customersApi.updateCustomer(id, payload);

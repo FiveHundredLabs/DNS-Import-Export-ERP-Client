@@ -8,6 +8,7 @@ import type {
   CustomerApprovalActionPayload,
   UpdateCustomerStatusPayload,
   CustomerFinancialsResponse,
+  CustomerActivitiesResponse,
   CustomerOutstandingItem,
   CustomerCollectionsOverviewItem,
   CustomerCollectionsOverviewQuery,
@@ -44,7 +45,7 @@ export const customersApi = {
       data: result.data,
       meta: {
         ...result.meta,
-        totalPages: Math.ceil(result.meta.total / (result.meta.pageSize || 20)),
+        totalPages: Math.max(1, Math.ceil(result.meta.total / (result.meta.pageSize || 20))),
       },
     };
   },
@@ -61,6 +62,36 @@ export const customersApi = {
       signal,
       suppressErrorToast: true,
     });
+  },
+
+  getCustomerActivities: async (
+    id: string,
+    limit = 50,
+    signal?: AbortSignal,
+  ): Promise<CustomerActivitiesResponse> => {
+    const response = await apiClient.get(`/customers/${id}/activities`, {
+      params: { limit },
+      signal,
+      suppressErrorToast: true,
+    });
+    const raw = response.data as Record<string, any>;
+    const payload =
+      raw?.data && !Array.isArray(raw.data) && Array.isArray(raw.data.data)
+        ? raw.data
+        : raw;
+    const items = Array.isArray(payload?.data)
+      ? payload.data
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : [];
+    const rawMeta = payload?.meta ?? raw?.meta ?? {};
+    return {
+      data: items,
+      meta: {
+        total: Number(rawMeta.total ?? items.length) || 0,
+        limit: Number(rawMeta.limit ?? limit) || limit,
+      },
+    };
   },
 
   getOutstandingsGrouped: async (
@@ -195,7 +226,11 @@ export const customersApi = {
     signal?: AbortSignal,
   ): Promise<Customer> => {
     const reason = payload?.reason ?? payload?.comments;
-    const body = reason !== undefined ? { reason } : {};
+    const body: Record<string, unknown> = {};
+    if (reason !== undefined) body.reason = reason;
+    if (payload?.updates && Object.keys(payload.updates).length > 0) {
+      body.updates = payload.updates;
+    }
     return apiPost<Customer>(`/customers/${id}/approve`, body, {
       signal,
       successMessage: 'Customer approved successfully',
@@ -222,6 +257,7 @@ export const customersApi = {
   ): Promise<Customer> => {
     return apiPatch<Customer>(`/customers/${id}/status`, payload, {
       signal,
+      suppressErrorToast: true,
       successMessage: `Customer status updated to ${payload.status}`,
     });
   },
