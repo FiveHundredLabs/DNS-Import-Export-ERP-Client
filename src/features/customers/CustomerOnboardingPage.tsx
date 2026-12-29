@@ -10,6 +10,7 @@ import {
   useCustomer,
   useCreateCustomerStep1,
   useCompleteCustomerStep2,
+  useEvaluateOnboardingTerms,
   useRejectCustomer,
 } from '../../api/customers/customers.hooks';
 import { CreateCustomerStep1Payload, CompleteCustomerStep2Payload } from '../../api/customers/customers.types';
@@ -288,10 +289,11 @@ export function CustomerOnboardingPage() {
   const [paymentTermNotes, setPaymentTermNotes] = useState('');
 
   const isManagementRole = role === 'DIRECTOR' || role === 'MANAGER';
+  const isSalesManager = role === 'SALES_MANAGER';
   const canViewCreditTermsConfig = isManagementRole;
   const { data: backendCreditConfig } = useCreditTermsConfig({ enabled: canViewCreditTermsConfig });
-  const defaultCreditDays = backendCreditConfig?.defaultCreditDays ?? 30;
-  const defaultCreditLimit = backendCreditConfig?.defaultCreditLimit ?? 500000;
+  const defaultCreditDays = Number(backendCreditConfig?.defaultCreditDays ?? 30);
+  const defaultCreditLimit = Number(backendCreditConfig?.defaultCreditLimit ?? 500000);
   const defaultConfig = {
     defaultCreditDays,
     defaultCreditLimit,
@@ -299,11 +301,60 @@ export function CustomerOnboardingPage() {
     maxDiscountPercentage: 10,
   };
 
+  // Debounced server-side policy check for Sales Managers (evaluates against live CreditTermsConfig without exposing settings)
+  const [debouncedTerms, setDebouncedTerms] = useState({
+    creditDays,
+    creditLimit,
+    loyaltyLevel,
+  });
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedTerms({ creditDays, creditLimit, loyaltyLevel });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [creditDays, creditLimit, loyaltyLevel]);
+
+  const { data: salesManagerTermsEvaluation } = useEvaluateOnboardingTerms(
+    {
+      creditPeriod: Number.isFinite(debouncedTerms.creditDays) ? debouncedTerms.creditDays : 0,
+      creditLimit: Number.isFinite(debouncedTerms.creditLimit) ? debouncedTerms.creditLimit : 0,
+      loyaltyLevel: debouncedTerms.loyaltyLevel,
+    },
+    { enabled: isSalesManager && step === 2 },
+  );
+
   const exceedsConfiguredCreditDays =
     Boolean(backendCreditConfig) && creditDays > defaultCreditDays;
   const exceedsConfiguredCreditLimit =
     Boolean(backendCreditConfig) && creditLimit > defaultCreditLimit;
   const isElevatedLoyalty = loyaltyLevel !== 'NEW';
+  const salesManagerExceedsCreditDays =
+    isSalesManager && Boolean(salesManagerTermsEvaluation?.exceedsCreditDays);
+  const salesManagerExceedsCreditLimit =
+    isSalesManager && Boolean(salesManagerTermsEvaluation?.exceedsCreditLimit);
+  const salesManagerRequiresApproval =
+    isSalesManager &&
+    (isElevatedLoyalty ||
+      salesManagerExceedsCreditDays ||
+      salesManagerExceedsCreditLimit ||
+      Boolean(salesManagerTermsEvaluation?.requiresManagementApproval));
+
+  const salesManagerApprovalReasons = useMemo(() => {
+    const reasons: string[] = [];
+    if (salesManagerExceedsCreditDays) {
+      reasons.push('requested credit days exceed the configured default limit');
+    }
+    if (salesManagerExceedsCreditLimit) {
+      reasons.push('requested credit limit exceeds the configured default limit');
+    }
+    if (isElevatedLoyalty) {
+      reasons.push(
+        `loyalty level (${LOYALTY_TIER_DETAILS[loyaltyLevel].label}) is above New (Level 1)`,
+      );
+    }
+    return reasons;
+  }, [salesManagerExceedsCreditDays, salesManagerExceedsCreditLimit, isElevatedLoyalty, loyaltyLevel]);
+
   const managementExceedsStandardConfig =
     isManagementRole &&
     (exceedsConfiguredCreditDays || exceedsConfiguredCreditLimit || isElevatedLoyalty);
@@ -1436,14 +1487,18 @@ export function CustomerOnboardingPage() {
                     <p className="text-xs text-slate-600">
                       The server checks the current credit policy and loyalty level when you submit. Credit terms exceeding system defaults or any loyalty level other than New (Level 1) will require Manager or Director approval before activation.
                     </p>
-                    {isElevatedLoyalty && (
+                    {salesManagerRequiresApproval && (
                       <div
                         data-testid="sales-manager-approval-notice"
                         className="px-3.5 py-2.5 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 flex items-start gap-2 text-xs"
                       >
                         <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                         <p className="leading-relaxed">
-                          <span className="font-semibold">Director / Manager Approval Required:</span> Selecting <span className="font-semibold">{LOYALTY_TIER_DETAILS[loyaltyLevel].label}</span> requires Manager or Director approval. Submitting will route this onboarding request for approval without activating the customer yet.
+                          <span className="font-semibold">Director / Manager Approval Required:</span>{' '}
+                          {salesManagerApprovalReasons.length > 0
+                            ? `${salesManagerApprovalReasons.join('; ')}. `
+                            : 'Entered commercial terms exceed the standard policy. '}
+                          Submitting will route this onboarding request for Manager/Director approval without activating the customer yet.
                         </p>
                       </div>
                     )}
@@ -1638,7 +1693,9 @@ export function CustomerOnboardingPage() {
                             setErrors((p) => ({ ...p, creditDays: '' }));
                           }}
                           className={`font-mono text-xs font-bold ${
-                            exceedsConfiguredCreditDays
+                            salesManagerExceedsCreditDays
+                              ? 'border-amber-400 bg-amber-50/30 text-amber-900'
+                              : exceedsConfiguredCreditDays
                               ? 'border-blue-300 bg-blue-50/20'
                               : ''
                           } ${!canEditStep2 ? 'bg-slate-50 cursor-not-allowed' : ''}`}
@@ -1686,7 +1743,9 @@ export function CustomerOnboardingPage() {
                             setErrors((p) => ({ ...p, creditLimit: '' }));
                           }}
                           className={`font-mono text-xs font-bold ${
-                            exceedsConfiguredCreditLimit
+                            salesManagerExceedsCreditLimit
+                              ? 'border-amber-400 bg-amber-50/30 text-amber-900'
+                              : exceedsConfiguredCreditLimit
                               ? 'border-blue-300 bg-blue-50/20'
                               : ''
                           } ${!canEditStep2 ? 'bg-slate-50 cursor-not-allowed' : ''}`}
@@ -1781,12 +1840,12 @@ export function CustomerOnboardingPage() {
                         disabled={submitting}
                         size="sm"
                         className={`gap-2 text-xs font-bold px-6 h-9 shadow-xs text-white ${
-                          !isManagementRole && isElevatedLoyalty
+                          salesManagerRequiresApproval
                             ? 'bg-amber-600 hover:bg-amber-700'
                             : 'bg-emerald-600 hover:bg-emerald-700'
                         }`}
                       >
-                        {!isManagementRole && isElevatedLoyalty ? (
+                        {salesManagerRequiresApproval ? (
                           <Send className="w-3.5 h-3.5" />
                         ) : (
                           <Check className="w-4 h-4" />
@@ -1795,7 +1854,7 @@ export function CustomerOnboardingPage() {
                           ? 'Processing...'
                           : isManagementRole
                           ? 'Approve & Create'
-                          : isElevatedLoyalty
+                          : salesManagerRequiresApproval
                           ? 'Submit for Approval'
                           : 'Submit Commercial Terms'}
                       </Button>

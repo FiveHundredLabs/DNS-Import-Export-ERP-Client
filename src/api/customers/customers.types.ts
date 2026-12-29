@@ -88,6 +88,22 @@ export interface CompleteCustomerStep2Payload {
   status: 'ACTIVE' | 'INACTIVE' | 'REJECT';
 }
 
+export interface EvaluateOnboardingTermsParams {
+  creditPeriod?: number;
+  creditLimit?: number;
+  loyaltyLevel?: CustomerLoyaltyLevel;
+}
+
+export interface OnboardingTermsEvaluationResponse {
+  exceedsCreditDays: boolean;
+  exceedsCreditLimit: boolean;
+  isElevatedLoyalty: boolean;
+  exceedsStandardConfig: boolean;
+  requiresManagementApproval: boolean;
+  targetApprovalStage: CustomerApprovalStage;
+  reasons: string[];
+}
+
 export interface UpdateCustomerPayload {
   contactPerson?: string;
   companyName?: string;
