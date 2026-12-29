@@ -346,7 +346,6 @@ export class ThermalPrinterService implements IPrinterService {
             <div class="row"><span>Rcpt No:</span><span>${data.receiptNumber}</span></div>
             <div class="row"><span>Date:</span><span>${data.dateTime}</span></div>
             <div class="row"><span>Customer:</span><span>${data.customerName}</span></div>
-            <div class="row"><span>Officer:</span><span>${data.cashierOrRepName}</span></div>
             <div class="divider"></div>
             <div class="row bold"><span>Payment Method:</span><span>${data.paymentMethod}</span></div>
             ${data.chequeNumber ? `<div class="row"><span>Cheque No:</span><span>${data.chequeNumber}</span></div>` : ''}

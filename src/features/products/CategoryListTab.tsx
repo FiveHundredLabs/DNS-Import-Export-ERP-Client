@@ -16,6 +16,12 @@ import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } fr
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
+import {
+  submitFormOnCtrlEnter,
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../hooks/useKeyboardShortcuts';
 import { Search, Plus, Edit2, Power, RefreshCw, FolderTree, AlertCircle, Trash2 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { toast } from 'sonner';
@@ -70,6 +76,31 @@ export function CategoryListTab() {
     setFormError(null);
     setAddModalOpen(true);
   };
+
+  const categoryShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      { keys: ['Alt', 'A'], description: 'Open Add Category dialog' },
+      { keys: ['Ctrl', 'Enter'], description: 'Submit category form when dialog is open' },
+      { keys: ['Esc'], description: 'Close open dialog' },
+    ],
+    [],
+  );
+
+  usePageShortcuts(categoryShortcuts, 'Categories', canManage);
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'a',
+        alt: true,
+        allowInInputs: true,
+        enabled:
+          canManage && !addModalOpen && !editCategory && !statusTargetCategory && !categoryToDelete,
+        handler: handleOpenAdd,
+      },
+    ],
+    canManage,
+  );
 
   const handleOpenEdit = (cat: Category) => {
     setEditCategory(cat);
@@ -184,12 +215,13 @@ export function CategoryListTab() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-1.5">
+          <Button variant="outline" size="sm" onClick={() => refetch()} shortcut={['Alt', 'R']} shortcutLabel="Refresh" className="gap-1.5">
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </Button>
           {canManage && (
-            <Button size="sm" onClick={handleOpenAdd} className="gap-1.5">
-              <Plus className="h-4 w-4" /> Add Category
+            <Button size="sm" onClick={handleOpenAdd} shortcut={['Alt', 'A']} shortcutLabel="Add Category" className="gap-1.5">
+              <Plus className="h-4 w-4" />
+              <span>Add Category</span>
             </Button>
           )}
         </div>
@@ -307,7 +339,7 @@ export function CategoryListTab() {
             Register a product category. Categories are used to group products and assign standard accounting classifications.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSaveAdd} className="space-y-4 py-2">
+        <form onSubmit={handleSaveAdd} onKeyDown={submitFormOnCtrlEnter} className="space-y-4 py-2">
           {formError && (
             <div className="flex items-center gap-2 p-2.5 rounded-lg bg-rose-50 text-rose-700 text-xs">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -349,7 +381,12 @@ export function CategoryListTab() {
             <Button type="button" variant="outline" onClick={() => setAddModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={createCategoryMutation.isPending}>
+            <Button
+              type="submit"
+              disabled={createCategoryMutation.isPending}
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Create Category"
+            >
               {createCategoryMutation.isPending ? 'Saving...' : 'Create Category'}
             </Button>
           </DialogFooter>
@@ -364,7 +401,7 @@ export function CategoryListTab() {
             Update category details. Existing product associations will remain intact.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSaveEdit} className="space-y-4 py-2">
+        <form onSubmit={handleSaveEdit} onKeyDown={submitFormOnCtrlEnter} className="space-y-4 py-2">
           {formError && (
             <div className="flex items-center gap-2 p-2.5 rounded-lg bg-rose-50 text-rose-700 text-xs">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -406,7 +443,12 @@ export function CategoryListTab() {
             <Button type="button" variant="outline" onClick={() => setEditCategory(null)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={updateCategoryMutation.isPending}>
+            <Button
+              type="submit"
+              disabled={updateCategoryMutation.isPending}
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Save Changes"
+            >
               {updateCategoryMutation.isPending ? 'Saving...' : 'Save Changes'}
             </Button>
           </DialogFooter>

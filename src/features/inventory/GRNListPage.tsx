@@ -51,7 +51,6 @@ export function GRNListPage() {
   const [search, setSearch] = useState('');
 
   const isStockKeeper = role === 'STOCK_KEEPER';
-  const isDirector = role === 'DIRECTOR';
   const isManager = role === 'MANAGER';
 
   const handleSubmitDraft = async (grnId: string) => {
@@ -179,14 +178,12 @@ export function GRNListPage() {
           { label: 'GRN Registry' },
         ]}
         actions={
-          isDirector ? (
-            <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 text-xs font-mono py-1 px-3">
-              Read-Only View
-            </Badge>
-          ) : isStockKeeper || isManager || role === 'STOCK_MANAGER' ? (
+          isStockKeeper || isManager || role === 'STOCK_MANAGER' || role === 'DIRECTOR' ? (
             <Button
               size="sm"
               onClick={() => navigate('/inventory/grn/new')}
+              shortcut={['Alt', 'Shift', 'G']}
+              shortcutLabel="New GRN Intake"
               className="gap-1.5 text-xs font-semibold shadow-xs h-9 px-4"
             >
               <PlusCircle className="h-4 w-4" />

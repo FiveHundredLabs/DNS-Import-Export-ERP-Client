@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useProducts,
@@ -10,12 +10,15 @@ import { useBrands } from '../../api/brands/brands.hooks';
 import { useCategories } from '../../api/categories/categories.hooks';
 import { useDebounce } from '../../hooks/useDebounce';
 import { productService } from '../../services/ProductService';
-import { CreateProductPayload } from '../../api/products/products.types';
+import {
+  CreateProductPayload,
+  PRODUCT_UNIT_OF_MEASURES,
+} from '../../api/products/products.types';
 import { ProductTable } from './ProductTable';
 import { ProductCreateModal } from './ProductCreateModal';
-import { ProductPriceProposalModal } from './ProductPriceProposalModal';
 import { BatchPricingHistoryModal } from './BatchPricingHistoryModal';
 import { ProductEditModal } from './ProductEditModal';
+import { ProductDeleteDialog } from './ProductDeleteDialog';
 import { ProductFloorPercentageModal } from './ProductFloorPercentageModal';
 import { BrandListTab } from './BrandListTab';
 import { CategoryListTab } from './CategoryListTab';
@@ -33,6 +36,11 @@ import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
 import {
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../hooks/useKeyboardShortcuts';
+import {
   Plus,
   Search,
   Package,
@@ -42,24 +50,14 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { Product, UnitOfMeasure } from '../../types/product';
+import { Product } from '../../types/product';
 import { useAuth } from '../../hooks/useAuth';
 import { buildEntryNavigationState } from '../../utils/navigationContext';
-
-const DEFAULT_UOMS: UnitOfMeasure[] = [
-  { id: 'PCS', name: 'Pieces', code: 'PCS', symbol: 'pcs', createdAt: '', updatedAt: '' },
-  { id: 'BOX', name: 'Boxes', code: 'BOX', symbol: 'box', createdAt: '', updatedAt: '' },
-  { id: 'SET', name: 'Sets', code: 'SET', symbol: 'set', createdAt: '', updatedAt: '' },
-  { id: 'MTR', name: 'Meters', code: 'MTR', symbol: 'm', createdAt: '', updatedAt: '' },
-  { id: 'ROLL', name: 'Rolls', code: 'ROLL', symbol: 'roll', createdAt: '', updatedAt: '' },
-  { id: 'PKT', name: 'Packets', code: 'PKT', symbol: 'pkt', createdAt: '', updatedAt: '' },
-  { id: 'KG', name: 'Kilograms', code: 'KG', symbol: 'kg', createdAt: '', updatedAt: '' },
-  { id: 'LTR', name: 'Liters', code: 'LTR', symbol: 'l', createdAt: '', updatedAt: '' },
-];
 
 export function ProductListPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { role, hasPermission } = useAuth();
 
@@ -72,10 +70,9 @@ export function ProductListPage() {
   const [pageSize, setPageSize] = useState(10);
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [proposalModalOpen, setProposalModalOpen] = useState(false);
-  const [selectedProductForProposal, setSelectedProductForProposal] = useState<Product | null>(null);
   const [selectedProductForBatchPricing, setSelectedProductForBatchPricing] = useState<Product | null>(null);
   const [selectedProductForEdit, setSelectedProductForEdit] = useState<Product | null>(null);
+  const [selectedProductForDelete, setSelectedProductForDelete] = useState<Product | null>(null);
   const [selectedProductForFloorPct, setSelectedProductForFloorPct] = useState<Product | null>(null);
 
   // Reset to page 1 when debounced search changes
@@ -125,9 +122,48 @@ export function ProductListPage() {
     setPage(1);
   };
 
-  // Strictly enforce that ONLY DIRECTOR and MANAGER can create and edit products
+  // Strictly enforce that ONLY DIRECTOR and MANAGER can create, edit, and soft-delete products
   const canCreate = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:create');
   const canEdit = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:edit');
+  const canDelete = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:delete');
+
+  useEffect(() => {
+    if (canCreate && searchParams.get('action') === 'new') {
+      setActiveTab('products');
+      setCreateModalOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    }
+  }, [canCreate, searchParams, setSearchParams]);
+
+  const productShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      ...(canCreate
+        ? [
+            { keys: ['Alt', 'A'], description: 'Open Add Product dialog' },
+            { keys: ['Ctrl', 'Enter'], description: 'Submit product form when modal is open' },
+          ]
+        : []),
+      { keys: ['Esc'], description: 'Close open dialog' },
+    ],
+    [canCreate],
+  );
+
+  usePageShortcuts(productShortcuts, 'Product Master', activeTab === 'products');
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'a',
+        alt: true,
+        allowInInputs: true,
+        enabled: activeTab === 'products' && canCreate && !createModalOpen,
+        handler: () => setCreateModalOpen(true),
+      },
+    ],
+    activeTab === 'products' && canCreate,
+  );
 
   return (
     <div className="space-y-5">
@@ -147,13 +183,22 @@ export function ProductListPage() {
                 size="sm"
                 onClick={() => refetch()}
                 disabled={isFetching}
+                shortcut={['Alt', 'R']}
+                shortcutLabel="Refresh"
                 className="gap-1.5"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Refresh
               </Button>
               {canCreate && (
-                <Button size="sm" onClick={() => setCreateModalOpen(true)} className="gap-1.5">
-                  <Plus className="h-4 w-4" /> Add Product
+                <Button
+                  size="sm"
+                  onClick={() => setCreateModalOpen(true)}
+                  shortcut={['Alt', 'A']}
+                  shortcutLabel="Add Product"
+                  className="gap-1.5"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add Product</span>
                 </Button>
               )}
             </>
@@ -257,6 +302,7 @@ export function ProductListPage() {
                 }
                 onViewBatchPricing={(p) => setSelectedProductForBatchPricing(p)}
                 onEdit={canEdit ? (p) => setSelectedProductForEdit(p) : undefined}
+                onDelete={canDelete ? (p) => setSelectedProductForDelete(p) : undefined}
                 onUpdateFloorPercentage={canEdit ? (p) => setSelectedProductForFloorPct(p) : undefined}
               />
 
@@ -322,9 +368,10 @@ export function ProductListPage() {
         <ProductCreateModal
           open={createModalOpen}
           onOpenChange={setCreateModalOpen}
-          uoms={DEFAULT_UOMS}
+          uoms={PRODUCT_UNIT_OF_MEASURES}
           existingProducts={products}
           onCreate={async (product: any) => {
+            const warrantyMonths = product.warrantyPeriodMonths || 0;
             const payload: CreateProductPayload = {
               name: product.name,
               sku: product.sku || undefined,
@@ -332,8 +379,9 @@ export function ProductListPage() {
               description: product.description || undefined,
               categoryId: product.categoryId,
               brandId: product.brandId || undefined,
-              unitOfMeasure: (product.uomCode || 'PCS') as any,
-              warrantyPeriod: product.warrantyPeriodMonths || 0,
+              unitOfMeasure: (product.uomCode || 'PCS') as CreateProductPayload['unitOfMeasure'],
+              hasWarranty: warrantyMonths > 0,
+              warrantyPeriod: warrantyMonths,
               costPrice: product.pricing?.costPrice ?? 0,
               sellingPrice: product.pricing?.currentSellingPrice ?? 0,
               minimumSellingPrice: product.pricing?.minimumSellingPrice ?? 0,
@@ -375,6 +423,19 @@ export function ProductListPage() {
           }}
           onSuccess={() => {
             queryClient.invalidateQueries({ queryKey: productQueryKeys.lists() });
+          }}
+        />
+      )}
+
+      {/* Product Soft Delete Confirmation Dialog */}
+      {selectedProductForDelete && (
+        <ProductDeleteDialog
+          product={selectedProductForDelete}
+          open={Boolean(selectedProductForDelete)}
+          onOpenChange={(open) => {
+            if (!open) {
+              setSelectedProductForDelete(null);
+            }
           }}
         />
       )}

@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ArrowUpDown,
   Building2,
@@ -45,6 +46,11 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { PageHeader } from '../../components/common/PageHeader';
 import { PaginationControls } from '../../components/common/PaginationControls';
+import {
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../hooks/useKeyboardShortcuts';
 import { Input } from '../../components/ui/input';
 import { SupplierFormDialog } from './SupplierFormDialog';
 
@@ -92,10 +98,20 @@ export function SupplierManagementPage({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(24);
   const [formOpen, setFormOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [supplierToEdit, setSupplierToEdit] = useState<Supplier | null>(null);
   const [supplierToEditId, setSupplierToEditId] = useState<string | undefined>();
-  const [supplierToInspectId, setSupplierToInspectId] = useState<string | undefined>();
+  const [supplierToInspectId, setSupplierToInspectId] = useState<string | undefined>(
+    () => searchParams.get('supplierId') || undefined,
+  );
   const [supplierToDelete, setSupplierToDelete] = useState<Supplier | null>(null);
+
+  useEffect(() => {
+    const paramSupplierId = searchParams.get('supplierId');
+    if (paramSupplierId && paramSupplierId !== supplierToInspectId) {
+      setSupplierToInspectId(paramSupplierId);
+    }
+  }, [searchParams, supplierToInspectId]);
 
   const debouncedSearch = useDebounce(searchInput, 350);
   const params: SupplierListParams = {
@@ -210,6 +226,40 @@ export function SupplierManagementPage({
     ? extractErrorMessage(supplierQuery.error, 'Could not load suppliers.')
     : null;
 
+  const supplierShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      { keys: ['Alt', 'A'], description: 'Open New Supplier dialog' },
+      { keys: ['Ctrl', 'Enter'], description: 'Submit supplier form when dialog is open' },
+      { keys: ['Esc'], description: 'Close open dialog' },
+    ],
+    [],
+  );
+
+  useEffect(() => {
+    if (canManage && searchParams.get('action') === 'new') {
+      setSupplierToEdit(null);
+      setFormOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    }
+  }, [canManage, searchParams, setSearchParams]);
+
+  usePageShortcuts(supplierShortcuts, 'Suppliers', canManage);
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'a',
+        alt: true,
+        allowInInputs: true,
+        enabled: canManage && !formOpen && !supplierToDelete && !supplierToInspectId,
+        handler: openCreate,
+      },
+    ],
+    canManage,
+  );
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -219,9 +269,9 @@ export function SupplierManagementPage({
         badge={<Badge variant="outline">Shared supplier master</Badge>}
         actions={
           canManage ? (
-            <Button onClick={openCreate} className="gap-2">
+            <Button onClick={openCreate} shortcut={['Alt', 'A']} shortcutLabel="New supplier" className="gap-1.5">
               <Plus className="h-4 w-4" />
-              New supplier
+              <span>New supplier</span>
             </Button>
           ) : null
         }
@@ -236,7 +286,7 @@ export function SupplierManagementPage({
           <Input
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search name, code, contact, email, TIN, or VAT"
+            placeholder="Search name, code, contact, phone, WhatsApp, city, country, or email"
             className="pl-9"
             aria-label="Search suppliers"
           />
@@ -344,6 +394,12 @@ export function SupplierManagementPage({
                           <span className="break-all">{supplier.email}</span>
                         </div>
                       )}
+                      {(supplier.city || supplier.country) && (
+                        <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <span>{[supplier.city, supplier.country].filter(Boolean).join(', ')}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="text-slate-800">{displayValue(supplier.contactPerson)}</div>
@@ -351,6 +407,11 @@ export function SupplierManagementPage({
                         <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
                           <Phone className="h-3.5 w-3.5 shrink-0" />
                           <span>{supplier.phone}</span>
+                        </div>
+                      )}
+                      {supplier.whatsappNumber && (
+                        <div className="mt-0.5 text-xs text-emerald-700">
+                          WA: {supplier.whatsappNumber}
                         </div>
                       )}
                     </td>
@@ -470,7 +531,20 @@ export function SupplierManagementPage({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(supplierToInspectId)} onOpenChange={(open) => !open && setSupplierToInspectId(undefined)} size="2xl">
+      <Dialog
+        open={Boolean(supplierToInspectId)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSupplierToInspectId(undefined);
+            if (searchParams.has('supplierId')) {
+              const next = new URLSearchParams(searchParams);
+              next.delete('supplierId');
+              setSearchParams(next, { replace: true });
+            }
+          }
+        }}
+        size="2xl"
+      >
         <DialogContent>
           <DialogHeader>
             <div className="flex flex-wrap items-center gap-2">
@@ -502,12 +576,15 @@ export function SupplierManagementPage({
                 <dl className="grid gap-4 sm:grid-cols-2">
                   <SupplierInfo label="Supplier code" value={inspectedSupplier.supplierCode} />
                   <SupplierInfo label="Contact person" value={inspectedSupplier.contactPerson} />
+                  <SupplierInfo label="Primary phone" value={inspectedSupplier.phone} />
+                  <SupplierInfo label="WhatsApp number" value={inspectedSupplier.whatsappNumber} />
                   <SupplierInfo label="Email" value={inspectedSupplier.email} />
-                  <SupplierInfo label="Phone" value={inspectedSupplier.phone} />
                   <SupplierInfo label="Payment terms" value={inspectedSupplier.paymentTerms} />
                   <SupplierInfo label="TIN" value={inspectedSupplier.taxNumber} />
                   <SupplierInfo label="VAT number" value={inspectedSupplier.vatNumber} />
-                  <SupplierInfo label="Registration address" value={inspectedSupplier.address} />
+                  <SupplierInfo label="Address" value={inspectedSupplier.address} />
+                  <SupplierInfo label="City" value={inspectedSupplier.city} />
+                  <SupplierInfo label="Country" value={inspectedSupplier.country} />
                 </dl>
               </section>
               <section className="space-y-3 border-t border-slate-200 pt-4">

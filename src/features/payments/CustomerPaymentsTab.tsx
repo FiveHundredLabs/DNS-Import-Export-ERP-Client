@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { extractErrorMessage } from '../../api/client';
-import { whatsAppService } from '../../services/WhatsAppService';
+import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 
 interface CustomerPaymentsTabProps {
   onSelectCustomer?: (customer: Customer) => void;
@@ -120,7 +120,6 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
   const { areas } = useAreas();
   const { users } = useUsers();
 
-  const isDirector = role === 'DIRECTOR';
   const isAreaManager = role === 'AREA_MANAGER';
   const isRep = role === 'SALES_REP';
   const isMobileFieldRole = isRep || isAreaManager;
@@ -185,7 +184,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
     partiallyPaid: 0,
     fullyPaid: 0,
   };
-  const canCollect = !isDirector && !financeView && (data?.permissions?.canCollect ?? true);
+  const canCollect = !financeView && (data?.permissions?.canCollect ?? true);
   const meta = data?.meta ?? { total: 0, page: 1, limit: 20, totalPages: 1 };
 
   const salesReps = useMemo(
@@ -232,12 +231,6 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
         <div className="flex items-center gap-2 text-slate-700">
           <Users className="h-4 w-4 text-primary shrink-0" />
           <span>
-            {isDirector && (
-              <>
-                <strong>Director View (Read-Only):</strong> Viewing all customer balances and
-                collector records. Payment collection is disabled for Director.
-              </>
-            )}
             {isAreaManager && (
               <>
                 <strong>Area Manager Territory:</strong> Showing customers assigned to{' '}
@@ -249,7 +242,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                 <strong>Sales Rep Territory:</strong> Showing only customers assigned to you.
               </>
             )}
-            {!isDirector && !isAreaManager && !isRep && (
+            {!isAreaManager && !isRep && (
               <>
                 <strong>All Customers:</strong>{' '}
                 {financeView ? 'Review customer balances and collection history. Record Finance payments in Income & Collections.' : 'Full access to view balances and collect payments.'}
@@ -538,7 +531,6 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
             )}
           >
             {customers.map((c) => {
-              const whatsappPhone = c.whatsappNumber || c.primaryContactNumber;
               const primaryStatus = getPrimaryCollectionStatus(c.collectionStatuses);
               return (
                 <Card
@@ -617,24 +609,16 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {whatsappPhone && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            whatsAppService.openChat(
-                              whatsappPhone,
-                              `Hello ${c.displayName || c.companyName}, your current outstanding balance with DNS Import & Export is LKR ${c.totalOutstanding.toLocaleString('en-LK', { minimumFractionDigits: 2 })}.`,
-                            );
-                          }}
-                          className="h-9 px-2.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
-                          title="Message on WhatsApp"
-                        >
-                          <MessageSquare className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
+                      <SendWhatsAppButton
+                        documentType="CUSTOMER_STATEMENT"
+                        documentId={c.id}
+                        fallbackRecipientName={c.displayName || c.companyName}
+                        iconOnly
+                        stopPropagation
+                        size="sm"
+                        className="h-9 px-2.5"
+                        title="Send WhatsApp Account Statement"
+                      />
                       <Button
                         type="button"
                         size="sm"

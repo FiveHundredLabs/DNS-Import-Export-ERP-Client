@@ -85,13 +85,13 @@ export function PurchaseOrderDetailPage() {
   const canStageReject = role === 'PURCHASING_MANAGER' && po?.status === 'PENDING_VERIFICATION' && !isCreator;
 
   // Managers and Directors have the authority to approve or reject at ANY approval stage (PENDING_VERIFICATION or PENDING_APPROVAL)
-  const canFinalApprove = isManagerOrDirector &&
-    (po?.status === 'PENDING_APPROVAL' || po?.status === 'PENDING_VERIFICATION') &&
-    (role === 'DIRECTOR' || !isCreator);
+  const canFinalApprove =
+    isManagerOrDirector &&
+    (po?.status === 'PENDING_APPROVAL' || po?.status === 'PENDING_VERIFICATION');
 
-  const canFinalReject = isManagerOrDirector &&
-    (po?.status === 'PENDING_APPROVAL' || po?.status === 'PENDING_VERIFICATION') &&
-    (role === 'DIRECTOR' || !isCreator);
+  const canFinalReject =
+    isManagerOrDirector &&
+    (po?.status === 'PENDING_APPROVAL' || po?.status === 'PENDING_VERIFICATION');
 
   const canApprove = canFinalApprove;
   const canReject = canStageReject || canFinalReject;
@@ -135,7 +135,6 @@ export function PurchaseOrderDetailPage() {
           <SendWhatsAppButton
             documentType="PURCHASE_ORDER"
             documentId={po.id}
-            fallbackPhone={po.supplierPhone}
             fallbackRecipientName={po.supplierContactPerson || po.supplierName}
           />
         )}
@@ -305,6 +304,9 @@ export function PurchaseOrderDetailPage() {
           {po.supplierCode && <p className="text-slate-500">Code: {po.supplierCode}</p>}
           {po.supplierContactPerson && <p className="text-slate-600">Contact: {po.supplierContactPerson}</p>}
           {po.supplierPhone && <p className="text-slate-600">Phone: {po.supplierPhone}</p>}
+          {po.supplierWhatsappNumber && (
+            <p className="text-emerald-700">WhatsApp: {po.supplierWhatsappNumber}</p>
+          )}
           {po.supplierEmail && <p className="break-all text-slate-600">{po.supplierEmail}</p>}
           {po.supplierAddress && <p className="whitespace-pre-line text-slate-600">{po.supplierAddress}</p>}
         </CardContent></Card>

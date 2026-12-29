@@ -149,6 +149,7 @@ export interface VatSummaryReportResponse {
 
 export interface GeneralLedgerQueryParams {
   accountId: string;
+  sortOrder?: 'asc' | 'desc';
   startDate?: string;
   endDate?: string;
   fiscalPeriodId?: string;

@@ -27,12 +27,11 @@ type HubTab = 'registration' | 'claims' | 'history' | 'overview' | 'notes';
 export function WarrantyHubPage() {
   const { role } = useAuth();
   const isSalesRepOrArea = role === 'SALES_REP' || role === 'AREA_MANAGER';
-  const isDirector = role === 'DIRECTOR';
-  const isManagerOrSalesMgr = role === 'MANAGER' || role === 'SALES_MANAGER';
+  const canManageWarranty =
+    role === 'DIRECTOR' || role === 'MANAGER' || role === 'SALES_MANAGER';
 
   const [activeTab, setActiveTab] = useState<HubTab>(() => {
     if (isSalesRepOrArea) return 'overview';
-    if (isDirector) return 'history';
     return 'registration';
   });
   const [liveReplacementOpen, setLiveReplacementOpen] = useState(false);
@@ -60,7 +59,7 @@ export function WarrantyHubPage() {
   }
 
   const tabs: Array<{ id: HubTab; label: string; icon: React.ComponentType<{ className?: string }> }> =
-    isManagerOrSalesMgr
+    canManageWarranty
       ? [
           { id: 'registration', label: '1. Warranty Registration', icon: Barcode },
           { id: 'claims', label: '2. Warranty Claims', icon: ShieldAlert },
@@ -76,7 +75,7 @@ export function WarrantyHubPage() {
 
   return (
     <div className="p-3 sm:p-6 max-w-7xl mx-auto space-y-4">
-      {(role === 'MANAGER' || role === 'SHOWROOM_MANAGER') && (
+      {(role === 'DIRECTOR' || role === 'MANAGER' || role === 'SHOWROOM_MANAGER') && (
         <div className="flex justify-end">
           <Button variant="outline" onClick={() => setLiveReplacementOpen(true)}>Issue approved replacement</Button>
         </div>
@@ -86,21 +85,11 @@ export function WarrantyHubPage() {
       )}
       <PageHeader
         title="Warranty Management"
-        subtitle={
-          isDirector
-            ? 'Executive read-only visibility across warranty registrations, claims, and replacement issuance.'
-            : 'Register customer warranty notes by barcode, process warranty claims, and track replacement issuance.'
-        }
+        subtitle="Register customer warranty notes by barcode, process warranty claims, and track replacement issuance."
         badge={
-          isDirector ? (
-            <Badge variant="info" className="text-xs gap-1">
-              <ShieldCheck className="h-3.5 w-3.5" /> Read-Only
-            </Badge>
-          ) : (
-            <Badge variant="outline" className="text-xs gap-1">
-              <ShieldCheck className="h-3.5 w-3.5 text-primary" /> Warranty Desk
-            </Badge>
-          )
+          <Badge variant="outline" className="text-xs gap-1">
+            <ShieldCheck className="h-3.5 w-3.5 text-primary" /> Warranty Desk
+          </Badge>
         }
       />
 
@@ -127,11 +116,11 @@ export function WarrantyHubPage() {
         })}
       </div>
 
-      {activeTab === 'registration' && isManagerOrSalesMgr && (
+      {activeTab === 'registration' && canManageWarranty && (
         <WarrantyRegistrationView initialBarcode={prefilledBarcode} />
       )}
 
-      {activeTab === 'claims' && isManagerOrSalesMgr && <WarrantyClaimsView />}
+      {activeTab === 'claims' && canManageWarranty && <WarrantyClaimsView />}
 
       {activeTab === 'history' && <WarrantyClaimHistoryView />}
 
@@ -139,7 +128,7 @@ export function WarrantyHubPage() {
         <SalesRepWarrantyPage
           embedded
           onRegisterBarcode={
-            isManagerOrSalesMgr
+            canManageWarranty
               ? (barcode) => {
                   setPrefilledBarcode(barcode);
                   setActiveTab('registration');

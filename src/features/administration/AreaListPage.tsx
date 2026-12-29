@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { Dialog, DialogHeader, DialogTitle, DialogFooter } from '../../components/ui/dialog';
 import { PageHeader } from '../../components/common/PageHeader';
+import { UserAvatar } from '../../components/common/UserAvatar';
 import { formatCurrency } from '../../utils/formatters';
 
 export function AreaListPage() {
@@ -99,7 +100,7 @@ export function AreaListPage() {
 
   const areaManagers = useMemo(() => {
     return users.filter((u) => {
-      const code = (typeof u.role === 'object' && u.role ? u.role.code : u.role) || (u as any).roleCode;
+      const code = u.role;
       return code === 'AREA_MANAGER';
     });
   }, [users]);
@@ -145,7 +146,7 @@ export function AreaListPage() {
 
   const salesReps = useMemo(() => {
     return users.filter((u) => {
-      const code = (typeof u.role === 'object' && u.role ? u.role.code : u.role) || (u as any).roleCode;
+      const code = u.role;
       return code === 'SALES_REP';
     });
   }, [users]);
@@ -193,7 +194,14 @@ export function AreaListPage() {
   // Compute combined team info (Area Managers & Sales Reps) for any given area
   const getAreaTeam = useCallback(
     (area?: Area | null) => {
-      if (!area) return { managers: [] as AreaUser[], salesReps: [] as AreaUser[], primaryManagerName: undefined };
+      if (!area) {
+        return {
+          managers: [] as AreaUser[],
+          salesReps: [] as AreaUser[],
+          primaryManagerName: undefined,
+          primaryManagerAvatar: undefined,
+        };
+      }
 
       const assignedUsers = users.filter((u) => u.areaId === area.id);
 
@@ -212,6 +220,7 @@ export function AreaListPage() {
         fullName: m.fullName,
         displayName: m.displayName || m.fullName,
         email: m.email,
+        profileImage: m.profileImage || null,
         role: { code: 'AREA_MANAGER', name: 'Area Manager' },
       }));
 
@@ -221,12 +230,20 @@ export function AreaListPage() {
         fullName: u.fullName || u.name,
         displayName: u.displayName || u.name,
         email: u.email,
+        profileImage: u.avatarUrl || u.avatar || null,
         role: { code: 'AREA_MANAGER', name: 'Area Manager' },
       }));
 
       const managersMap = new Map<string, AreaUser>();
       [...backendManagers, ...userListManagers].forEach((m) => {
-        if (m && m.id) managersMap.set(m.id, m);
+        if (m && m.id) {
+          const prev = managersMap.get(m.id);
+          managersMap.set(m.id, {
+            ...prev,
+            ...m,
+            profileImage: m.profileImage || prev?.profileImage || null,
+          });
+        }
       });
       const allManagers = Array.from(managersMap.values());
 
@@ -236,6 +253,7 @@ export function AreaListPage() {
         fullName: r.fullName,
         displayName: r.displayName || r.fullName,
         email: r.email,
+        profileImage: r.profileImage || null,
         role: { code: 'SALES_REP', name: 'Sales Rep' },
       }));
 
@@ -245,12 +263,20 @@ export function AreaListPage() {
         fullName: u.fullName || u.name,
         displayName: u.displayName || u.name,
         email: u.email,
+        profileImage: u.avatarUrl || u.avatar || null,
         role: { code: 'SALES_REP', name: 'Sales Rep' },
       }));
 
       const repsMap = new Map<string, AreaUser>();
       [...backendReps, ...userListReps].forEach((r) => {
-        if (r && r.id) repsMap.set(r.id, r);
+        if (r && r.id) {
+          const prev = repsMap.get(r.id);
+          repsMap.set(r.id, {
+            ...prev,
+            ...r,
+            profileImage: r.profileImage || prev?.profileImage || null,
+          });
+        }
       });
       const allReps = Array.from(repsMap.values());
 
@@ -260,11 +286,13 @@ export function AreaListPage() {
         (area.areaManagerName && area.areaManagerName !== 'Unassigned'
           ? area.areaManagerName
           : undefined);
+      const primaryManagerAvatar = allManagers[0]?.profileImage || undefined;
 
       return {
         managers: allManagers,
         salesReps: allReps,
         primaryManagerName,
+        primaryManagerAvatar,
       };
     },
     [users],
@@ -510,7 +538,7 @@ export function AreaListPage() {
               </TableRow>
             ) : (
               filteredAreas.map((area) => {
-                const { salesReps, primaryManagerName } = getAreaTeam(area);
+                const { salesReps, primaryManagerName, primaryManagerAvatar } = getAreaTeam(area);
                 const displayCustomerCount = area.customerCount ?? (area.customers ? area.customers.length : 0);
                 const isActive = (area.status || 'ACTIVE') === 'ACTIVE';
 
@@ -536,9 +564,12 @@ export function AreaListPage() {
                           className="flex items-center gap-2 text-sm font-medium text-slate-700 hover:text-indigo-600 transition-colors text-left cursor-pointer group/mgr"
                           title="Click to view assigned team details"
                         >
-                          <div className="h-6 w-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold group-hover/mgr:bg-indigo-600 group-hover/mgr:text-white transition-colors">
-                            {primaryManagerName.charAt(0)}
-                          </div>
+                          <UserAvatar
+                            src={primaryManagerAvatar}
+                            name={primaryManagerName}
+                            initialsCount={1}
+                            className="h-6 w-6 bg-indigo-100 text-indigo-700 text-xs group-hover/mgr:bg-indigo-600 group-hover/mgr:text-white transition-colors"
+                          />
                           <span className="group-hover/mgr:underline">{primaryManagerName}</span>
                         </button>
                       ) : (
@@ -973,9 +1004,12 @@ export function AreaListPage() {
                       className="p-3 rounded-xl border border-indigo-100 bg-indigo-50/40 flex items-center justify-between"
                     >
                       <div className="flex items-center gap-2.5">
-                        <div className="h-9 w-9 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
-                          {(mgr.displayName || mgr.fullName).charAt(0)}
-                        </div>
+                        <UserAvatar
+                          src={mgr.profileImage}
+                          name={mgr.displayName || mgr.fullName}
+                          initialsCount={1}
+                          className="h-9 w-9 bg-indigo-600 text-white text-xs"
+                        />
                         <div>
                           <div className="font-bold text-xs text-slate-900">{mgr.displayName || mgr.fullName}</div>
                           {mgr.fullName !== mgr.displayName && (
@@ -1014,9 +1048,12 @@ export function AreaListPage() {
                       className="p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50/80 transition-colors flex items-center justify-between"
                     >
                       <div className="flex items-center gap-2.5">
-                        <div className="h-8 w-8 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-xs font-bold shrink-0">
-                          {(rep.displayName || rep.fullName).charAt(0)}
-                        </div>
+                        <UserAvatar
+                          src={rep.profileImage}
+                          name={rep.displayName || rep.fullName}
+                          initialsCount={1}
+                          className="h-8 w-8 bg-emerald-100 text-emerald-800 text-xs"
+                        />
                         <div>
                           <div className="font-semibold text-xs text-slate-900">{rep.displayName || rep.fullName}</div>
                           {rep.fullName !== rep.displayName && (

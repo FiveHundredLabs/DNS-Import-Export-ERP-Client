@@ -11,9 +11,14 @@ import {
   useUpdateCommercialTerms,
   useApproveCustomer,
   useRejectCustomer,
+  useUpdateCustomerStatus,
   useDeleteCustomer,
 } from '../api/customers/customers.hooks';
-import { ListCustomersParams, UpdateCustomerPayload } from '../api/customers/customers.types';
+import {
+  ListCustomersParams,
+  UpdateCustomerPayload,
+  UpdateCustomerStatusPayload,
+} from '../api/customers/customers.types';
 
 export function useCustomers(initialFilters?: ListCustomersParams) {
   const queryClient = useQueryClient();
@@ -35,6 +40,7 @@ export function useCustomers(initialFilters?: ListCustomersParams) {
   const updateCommercialTermsMutation = useUpdateCommercialTerms();
   const approveCustomerMutation = useApproveCustomer();
   const rejectCustomerMutation = useRejectCustomer();
+  const updateStatusMutation = useUpdateCustomerStatus();
   const deleteCustomerMutation = useDeleteCustomer();
 
   const customers = useMemo<Customer[]>(() => {
@@ -143,10 +149,6 @@ export function useCustomers(initialFilters?: ListCustomersParams) {
         await rejectCustomerMutation.mutateAsync({ id });
         return;
       }
-      if (updates.approvalStage === 'APPROVED') {
-        await approveCustomerMutation.mutateAsync({ id });
-        return;
-      }
 
       const payload: UpdateCustomerPayload = {};
       if (updates.displayName || updates.name) payload.displayName = updates.displayName || updates.name;
@@ -192,6 +194,14 @@ export function useCustomers(initialFilters?: ListCustomersParams) {
         payload.paymentTermNotes = updates.commercialTerms.paymentTermNotes;
       }
 
+      if (updates.approvalStage === 'APPROVED') {
+        await approveCustomerMutation.mutateAsync({
+          id,
+          payload: Object.keys(payload).length > 0 ? { updates: payload } : undefined,
+        });
+        return;
+      }
+
       await updateCustomerMutation.mutateAsync({ id, payload });
     },
     [approveCustomerMutation, rejectCustomerMutation, updateCustomerMutation],
@@ -222,6 +232,13 @@ export function useCustomers(initialFilters?: ListCustomersParams) {
     [approveCustomerMutation, rejectCustomerMutation],
   );
 
+  const updateCustomerStatus = useCallback(
+    async (id: string, payload: UpdateCustomerStatusPayload) => {
+      return updateStatusMutation.mutateAsync({ id, payload });
+    },
+    [updateStatusMutation],
+  );
+
   const deleteCustomer = useCallback(
     async (id: string) => {
       await deleteCustomerMutation.mutateAsync(id);
@@ -240,6 +257,7 @@ export function useCustomers(initialFilters?: ListCustomersParams) {
     refetch,
     createCustomer,
     updateCustomer,
+    updateCustomerStatus,
     setCommercialTerms,
     finalizeApproval,
     deleteCustomer,

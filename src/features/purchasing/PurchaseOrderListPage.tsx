@@ -85,8 +85,9 @@ export function PurchaseOrderListPage() {
         subtitle="Create and track supplier orders through verification, approval, and supplier issue."
         breadcrumbs={[{ label: 'Purchasing', href: '/purchasing' }, { label: 'Purchase Orders' }]}
         actions={canManageOrders ? (
-          <Button onClick={() => navigate('/purchasing/orders/new')} className="gap-2">
-            <Plus className="h-4 w-4" /> New Purchase Order
+          <Button onClick={() => navigate('/purchasing/orders/new')} shortcut={['Alt', 'Shift', 'P']} shortcutLabel="New Purchase Order" className="gap-2">
+            <Plus className="h-4 w-4" />
+            <span>New Purchase Order</span>
           </Button>
         ) : undefined}
       />
@@ -199,7 +200,7 @@ export function PurchaseOrderListPage() {
                                   confirmText="Verify PO"
                                   disabled={actionLoading}
                                   onConfirm={async () => {
-                                    await verifyPO(po.id);
+                                    await verifyPO(po.id, '');
                                     toast.success(`${po.poNumber} verified and forwarded.`);
                                   }}
                                 >
@@ -220,7 +221,7 @@ export function PurchaseOrderListPage() {
                                   confirmText="Approve PO"
                                   disabled={actionLoading}
                                   onConfirm={async () => {
-                                    await approvePO(po.id, undefined, role === 'DIRECTOR');
+                                    await approvePO(po.id, '', role === 'DIRECTOR');
                                     toast.success(`${po.poNumber} approved.`);
                                   }}
                                 >

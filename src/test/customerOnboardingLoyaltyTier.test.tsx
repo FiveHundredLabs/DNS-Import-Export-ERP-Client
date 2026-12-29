@@ -1,11 +1,10 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { CustomerOnboardingPage, LOYALTY_TIER_DEFAULTS } from '../features/customers/CustomerOnboardingPage';
+import { CustomerOnboardingPage } from '../features/customers/CustomerOnboardingPage';
 import { Sidebar } from '../components/common/Sidebar';
-import { creditTermsConfigService } from '../services/CreditTermsConfigService';
 import * as authHook from '../hooks/useAuth';
 
 function renderWithProviders(ui: React.ReactElement) {
@@ -33,16 +32,9 @@ vi.mock('sonner', () => ({
   },
 }));
 
-describe('Customer Onboarding — Step 2 Classification Removal & Loyalty Tier Auto-Commercials', () => {
+describe('Customer onboarding loyalty and credit terms', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    creditTermsConfigService.resetToDefaults({
-      id: 'usr-dir',
-      name: 'Director User',
-      role: 'DIRECTOR',
-      email: 'director@dns.lk',
-    } as any);
-
     // Mock as SALES_MANAGER who can access Step 2 directly
     vi.spyOn(authHook, 'useAuth').mockReturnValue({
       currentUser: {
@@ -86,79 +78,48 @@ describe('Customer Onboarding — Step 2 Classification Removal & Loyalty Tier A
     expect(screen.queryByText(/Field rep responsible for routine orders and collections/i)).not.toBeInTheDocument();
   });
 
-  it('automatically sets credit days and credit limit when Sales Manager selects Premium tier', async () => {
+  function openCommercialStep() {
     renderWithProviders(<CustomerOnboardingPage />);
-
-    // Switch to Step 2
     fireEvent.click(screen.getByRole('button', { name: /Step 2: Commercial & Routing/i }));
+    return screen.getByTestId('loyalty-tier-select');
+  }
 
-    // Initially NEW: 30 days, 500,000 limit (Normal Approval)
-    expect(screen.getByText(/Standard Policy Terms Applied/i)).toBeInTheDocument();
-
-    const creditDaysInput = screen.getByDisplayValue('30') as HTMLInputElement;
-    const creditLimitInput = screen.getByDisplayValue('500000') as HTMLInputElement;
-    expect(creditDaysInput).toBeInTheDocument();
-    expect(creditLimitInput).toBeInTheDocument();
-
-    // Open Loyalty Tier select dropdown and click "Premium (Level 2)"
-    const loyaltyTrigger = screen.getByTestId('loyalty-tier-select');
-    fireEvent.click(loyaltyTrigger);
-    fireEvent.click(screen.getByText('Premium (Level 2)'));
-
-    // Verify inputs were auto-updated to Premium defaults (45 days, LKR 1,500,000)
-    await waitFor(() => {
-      expect(screen.getByDisplayValue('45')).toBeInTheDocument();
-      expect(screen.getByDisplayValue('1500000')).toBeInTheDocument();
-    });
-
-    // Verify Special Director Approval Required is triggered because 45 > 30 and 1.5M > 1M
-    expect(screen.getAllByText(/Special Director Approval Required/i).length).toBeGreaterThan(0);
+  it('keeps the entered credit days when Premium is selected', () => {
+    const tier = openCommercialStep();
+    const creditDays = screen.getByDisplayValue('30');
+    fireEvent.change(creditDays, { target: { value: '37' } });
+    fireEvent.change(tier, { target: { value: 'PREMIUM' } });
+    expect(tier).toHaveValue('PREMIUM');
+    expect(creditDays).toHaveValue(37);
   });
 
-  it('automatically sets credit days and credit limit when Sales Manager selects Platinum tier', async () => {
-    renderWithProviders(<CustomerOnboardingPage />);
-
-    // Switch to Step 2
-    fireEvent.click(screen.getByRole('button', { name: /Step 2: Commercial & Routing/i }));
-
-    // Open Loyalty Tier select and click "Platinum (Level 3)"
-    const loyaltyTrigger = screen.getByTestId('loyalty-tier-select');
-    fireEvent.click(loyaltyTrigger);
-    fireEvent.click(screen.getByText('Platinum (Level 3)'));
-
-    // Verify inputs were auto-updated to Platinum defaults (60 days, LKR 3,000,000)
-    await waitFor(() => {
-      expect(screen.getByDisplayValue('60')).toBeInTheDocument();
-      expect(screen.getByDisplayValue('3000000')).toBeInTheDocument();
-    });
-
-    // Verify Special Approval is flagged
-    expect(screen.getAllByText(/Special Director Approval Required/i).length).toBeGreaterThan(0);
+  it('keeps the entered credit limit and leaves approval routing to the server when selecting Platinum', () => {
+    const tier = openCommercialStep();
+    const creditLimit = screen.getByDisplayValue('500000');
+    fireEvent.change(creditLimit, { target: { value: '615000' } });
+    fireEvent.change(tier, { target: { value: 'PLATINUM' } });
+    expect(tier).toHaveValue('PLATINUM');
+    expect(creditLimit).toHaveValue(615000);
+    expect(screen.getByText(/server checks the current credit policy/i)).toBeInTheDocument();
   });
 
-  it('resets back to Normal Approval when switched back to New tier', async () => {
-    renderWithProviders(<CustomerOnboardingPage />);
+  it('keeps the edited terms when switching back to New', () => {
+    const tier = openCommercialStep();
+    fireEvent.change(tier, { target: { value: 'PREMIUM' } });
+    const creditDays = screen.getByDisplayValue('30');
+    const creditLimit = screen.getByDisplayValue('500000');
+    fireEvent.change(creditDays, { target: { value: '18' } });
+    fireEvent.change(creditLimit, { target: { value: '200000' } });
+    fireEvent.change(tier, { target: { value: 'NEW' } });
+    expect(tier).toHaveValue('NEW');
+    expect(creditDays).toHaveValue(18);
+    expect(creditLimit).toHaveValue(200000);
+  });
 
-    // Switch to Step 2
-    fireEvent.click(screen.getByRole('button', { name: /Step 2: Commercial & Routing/i }));
-
-    const loyaltyTrigger = screen.getByTestId('loyalty-tier-select');
-
-    // Change to PREMIUM
-    fireEvent.click(loyaltyTrigger);
-    fireEvent.click(screen.getByText('Premium (Level 2)'));
-    await waitFor(() => {
-      expect(screen.getAllByText(/Special Director Approval Required/i).length).toBeGreaterThan(0);
-    });
-
-    // Change back to NEW
-    fireEvent.click(loyaltyTrigger);
-    fireEvent.click(screen.getByText('New (Level 1)'));
-    await waitFor(() => {
-      expect(screen.getByDisplayValue('30')).toBeInTheDocument();
-      expect(screen.getByDisplayValue('500000')).toBeInTheDocument();
-      expect(screen.getByText(/Standard Policy Terms Applied/i)).toBeInTheDocument();
-    });
+  it('requires an Area Manager before submitting commercial terms', () => {
+    openCommercialStep();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Commercial Terms' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Select an Area Manager');
   });
 
   it('highlights ONLY Customer Onboarding as active in the sidebar when on /customers/onboarding (Customer Master remains inactive)', () => {

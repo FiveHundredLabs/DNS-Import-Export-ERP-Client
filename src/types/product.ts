@@ -1,7 +1,7 @@
 import { BaseEntity } from './common';
 export type { StockBatch, StockBatchStatus, PriceStrategyType, ProductSellingPriceHistory } from './inventory';
 
-export type ProductStatus = 'ACTIVE' | 'INACTIVE' | 'DISCONTINUED';
+export type ProductStatus = 'ACTIVE' | 'INACTIVE' | 'DELETED';
 
 export type ApprovalStatus = 'APPROVED' | 'PENDING_APPROVAL' | 'REJECTED';
 
@@ -59,6 +59,7 @@ export interface Product extends BaseEntity {
   approvalStatus: ApprovalStatus;
   stockOnHand: number;
   damagedStock: number;
+  lowStockAlertLevel?: number;
   requiresSerialNumber?: boolean;
 }
 

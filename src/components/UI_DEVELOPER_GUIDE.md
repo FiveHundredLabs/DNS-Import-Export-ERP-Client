@@ -4,13 +4,13 @@ Welcome to the DNS Distribution ERP UI system. This guide is written for fronten
 
 ---
 
-## 1. Centralized System Styles (`src/styles.css`)
+## 1. Centralized System Styles (`src/globals.css`)
 
-All system styles, CSS variables, typography rules, form controls, and component overrides are organized in a **single source of truth**:
+All system styles, CSS variables, typography rules, form controls, reusable `.erp-*` component classes, print styles, and module styles are organized in a **single source of truth**:
 
-> **File location:** [`src/styles.css`](file:///d:/projects/500-labs/DNS-Import-Export-ERP-Client/src/styles.css) (with [`src/index.css`](file:///d:/projects/500-labs/DNS-Import-Export-ERP-Client/src/index.css) as a forwarder)
+> **File location:** `src/globals.css` (with `src/index.css` and `src/styles.css` as backward-compatible forwarders)
 
-### Table of Contents inside `styles.css`:
+### Table of Contents inside `globals.css`:
 1. **Google Fonts Import**: Google Sans Flex (UI text) & JetBrains Mono (SKUs, serials, currencies, numbers).
 2. **Tailwind Directives**: `@tailwind base`, `@tailwind components`, `@tailwind utilities`.
 3. **Design Tokens & Theme Variables**: Dynamic primary colors (`--primary`, `--primary-hover`, `--primary-active`, `--primary-light`, `--primary-border`, `--primary-text`, `--primary-ring`), plus light/dark tokens.

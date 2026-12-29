@@ -33,7 +33,7 @@ export function DeliveryNoteListPage() {
   const [page, setPage] = useState(1);
   const debouncedSearch = useDebounce(search.trim(), 350);
   const query = useDeliveryNotes({ page, limit: 20, search: debouncedSearch || undefined, status: status || undefined });
-  const canCreate = rawUser?.role === 'STOCK_KEEPER' || rawUser?.role === 'STOCK_MANAGER';
+  const canCreate = ['STOCK_KEEPER', 'STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(rawUser?.role ?? '');
   const result = query.data;
 
   return (
@@ -42,7 +42,7 @@ export function DeliveryNoteListPage() {
         title="Delivery Notes"
         subtitle="Dispatch, confirm, and review customer delivery outcomes."
         breadcrumbs={[{ label: 'Inventory', href: '/inventory' }, { label: 'Delivery Notes' }]}
-        actions={canCreate ? <Button onClick={() => navigate('/inventory/delivery-notes/new')}><Plus className="mr-2 h-4 w-4" />Create Delivery Note</Button> : undefined}
+        actions={canCreate ? <Button onClick={() => navigate('/inventory/delivery-notes/new')} shortcut={['Alt', 'Shift', 'D']} shortcutLabel="Create Delivery Note" className="gap-2"><Plus className="h-4 w-4" /><span>Create Delivery Note</span></Button> : undefined}
       />
 
       <Card>

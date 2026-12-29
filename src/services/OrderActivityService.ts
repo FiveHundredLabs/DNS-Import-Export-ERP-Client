@@ -293,6 +293,7 @@ export class OrderActivityService {
         invoiceDetails: {
           invoiceId: order.invoiceId,
           invoiceNumber: order.invoiceNumber,
+          unitCount: order.items.reduce((count, item) => count + item.issuedQuantity, 0),
           totalAmount: order.totalAmount,
           issuedAt: invTime,
           issuedByName: 'Kamal Perera',
@@ -748,6 +749,7 @@ export class OrderActivityService {
       invoiceNumber: string;
       totalAmount: number;
       orderStatus?: OrderStatus;
+      unitCount?: number;
     },
     currentUser: User
   ): Promise<SalesOrder> {
@@ -759,6 +761,7 @@ export class OrderActivityService {
     const invoiceDetails: InvoiceIssuanceDetail = {
       invoiceId: invoiceData.invoiceId,
       invoiceNumber: invoiceData.invoiceNumber,
+      unitCount: invoiceData.unitCount ?? 0,
       totalAmount: invoiceData.totalAmount,
       issuedAt: now,
       issuedByName: currentUser.name,

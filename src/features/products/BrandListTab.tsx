@@ -10,6 +10,12 @@ import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } fr
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
+import {
+  submitFormOnCtrlEnter,
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../hooks/useKeyboardShortcuts';
 import { Search, Plus, Edit2, Power, RefreshCw, Tag, AlertCircle, Trash2 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { toast } from 'sonner';
@@ -54,6 +60,30 @@ export function BrandListTab() {
     setFormError(null);
     setAddModalOpen(true);
   };
+
+  const brandShortcuts: ShortcutItem[] = useMemo(
+    () => [
+      { keys: ['Alt', 'A'], description: 'Open Add Brand dialog' },
+      { keys: ['Ctrl', 'Enter'], description: 'Submit brand form when dialog is open' },
+      { keys: ['Esc'], description: 'Close open dialog' },
+    ],
+    [],
+  );
+
+  usePageShortcuts(brandShortcuts, 'Brands', canManage);
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: 'a',
+        alt: true,
+        allowInInputs: true,
+        enabled: canManage && !addModalOpen && !editBrand && !statusTargetBrand && !brandToDelete,
+        handler: handleOpenAdd,
+      },
+    ],
+    canManage,
+  );
 
   const handleOpenEdit = (brand: Brand) => {
     setEditBrand(brand);
@@ -159,12 +189,13 @@ export function BrandListTab() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-1.5">
+          <Button variant="outline" size="sm" onClick={() => refetch()} shortcut={['Alt', 'R']} shortcutLabel="Refresh" className="gap-1.5">
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </Button>
           {canManage && (
-            <Button size="sm" onClick={handleOpenAdd} className="gap-1.5">
-              <Plus className="h-4 w-4" /> Add Brand
+            <Button size="sm" onClick={handleOpenAdd} shortcut={['Alt', 'A']} shortcutLabel="Add Brand" className="gap-1.5">
+              <Plus className="h-4 w-4" />
+              <span>Add Brand</span>
             </Button>
           )}
         </div>
@@ -275,7 +306,7 @@ export function BrandListTab() {
             Register an authoritative product brand. Brands are used for product categorization and SKU generation prefix.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSaveAdd} className="space-y-4 py-2">
+        <form onSubmit={handleSaveAdd} onKeyDown={submitFormOnCtrlEnter} className="space-y-4 py-2">
           {formError && (
             <div className="flex items-center gap-2 p-2.5 rounded-lg bg-rose-50 text-rose-700 text-xs">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -297,7 +328,12 @@ export function BrandListTab() {
             <Button type="button" variant="outline" onClick={() => setAddModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={createBrandMutation.isPending}>
+            <Button
+              type="submit"
+              disabled={createBrandMutation.isPending}
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Create Brand"
+            >
               {createBrandMutation.isPending ? 'Saving...' : 'Create Brand'}
             </Button>
           </DialogFooter>
@@ -312,7 +348,7 @@ export function BrandListTab() {
             Update the brand display name. Associated products will automatically reflect the updated brand name.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSaveEdit} className="space-y-4 py-2">
+        <form onSubmit={handleSaveEdit} onKeyDown={submitFormOnCtrlEnter} className="space-y-4 py-2">
           {formError && (
             <div className="flex items-center gap-2 p-2.5 rounded-lg bg-rose-50 text-rose-700 text-xs">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -334,7 +370,12 @@ export function BrandListTab() {
             <Button type="button" variant="outline" onClick={() => setEditBrand(null)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={updateBrandMutation.isPending}>
+            <Button
+              type="submit"
+              disabled={updateBrandMutation.isPending}
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Save Changes"
+            >
               {updateBrandMutation.isPending ? 'Saving...' : 'Save Changes'}
             </Button>
           </DialogFooter>

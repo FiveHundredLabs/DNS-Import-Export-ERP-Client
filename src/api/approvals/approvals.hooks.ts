@@ -39,6 +39,50 @@ export function useApprovalEngineRequests(params?: ApprovalQueryParams, enabled 
   });
 }
 
+function invalidateRelatedDomainQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+  entityType: string,
+  entityId: string,
+) {
+  queryClient.invalidateQueries({ queryKey: approvalQueryKeys.all });
+  queryClient.removeQueries({
+    queryKey: approvalQueryKeys.enginePipeline(entityType, entityId),
+  });
+
+  switch (entityType.toUpperCase()) {
+    case 'GRN':
+      queryClient.invalidateQueries({ queryKey: ['grns'] });
+      queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      break;
+    case 'PURCHASE_ORDER':
+      queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
+      break;
+    case 'ORDER':
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      break;
+    case 'INVOICE':
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      queryClient.invalidateQueries({ queryKey: ['finance'] });
+      break;
+    case 'CUSTOMER':
+      queryClient.invalidateQueries({ queryKey: ['customers'] });
+      break;
+    case 'POS_VARIANCE':
+      queryClient.invalidateQueries({ queryKey: ['pos'] });
+      queryClient.invalidateQueries({ queryKey: ['finance'] });
+      break;
+    case 'COMMISSION_PERIOD':
+      queryClient.invalidateQueries({ queryKey: ['commissions'] });
+      break;
+    default:
+      break;
+  }
+}
+
 export function useExecuteAdminApprovalAction() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -52,10 +96,7 @@ export function useExecuteAdminApprovalAction() {
       payload: ApprovalActionPayload;
     }) => approvalsApi.executeAdminAction(entityType, entityId, payload),
     onSuccess: (_data, { entityType, entityId }) => {
-      queryClient.invalidateQueries({ queryKey: approvalQueryKeys.all });
-      queryClient.removeQueries({
-        queryKey: approvalQueryKeys.enginePipeline(entityType, entityId),
-      });
+      invalidateRelatedDomainQueries(queryClient, entityType, entityId);
     },
   });
 }
@@ -76,5 +117,23 @@ export function useMyPendingApprovals(params?: ApprovalQueryParams, enabled = tr
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 15_000,
+  });
+}
+
+export function useExecuteRoleApprovalAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      entityType,
+      entityId,
+      payload,
+    }: {
+      entityType: string;
+      entityId: string;
+      payload: ApprovalActionPayload;
+    }) => approvalsApi.executeRoleAction(entityType, entityId, payload),
+    onSuccess: (_data, { entityType, entityId }) => {
+      invalidateRelatedDomainQueries(queryClient, entityType, entityId);
+    },
   });
 }

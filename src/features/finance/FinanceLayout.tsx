@@ -1,7 +1,6 @@
 import { Suspense, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { PageLoadingFallback } from '../../components/common/PageLoadingFallback';
-import './financeWorkspace.css';
 
 function submitWithShortcut(event: KeyboardEvent<HTMLElement>) {
   if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing ||

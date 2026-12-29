@@ -771,16 +771,15 @@ class AccountsPayableService {
       accounts.find((a) => a.code === '2020');
 
     // Landed Cost & Clearing Accruals account (2015)
-    const landedAccrualAcc =
-      accounts.find((a) => a.code === '2015') ||
-      accounts.find((a) => a.name.toLowerCase().includes('landed cost')) ||
-      apAcc;
-
     if (!inventoryAcc || !apAcc) {
       throw new Error(
         'Required General Ledger control accounts (1030/1100 Inventory, 2010 Accounts Payable) not found.'
       );
     }
+    const landedAccrualAcc =
+      accounts.find((a) => a.code === '2015') ||
+      accounts.find((a) => a.name.toLowerCase().includes('landed cost')) ||
+      apAcc;
 
     const lines = [
       {
@@ -901,10 +900,10 @@ class AccountsPayableService {
 
     // Also settle any advances previously mapped to this GRN that were awaiting bill creation
     const pendingAdvances = this.advances.filter((a) =>
-      a.appliedTo.some((app) => app.grnId === grn.id && !app.billId)
+      a.appliedTo?.some((app) => app.grnId === grn.id && !app.billId)
     );
     for (const adv of pendingAdvances) {
-      for (const app of adv.appliedTo) {
+      for (const app of adv.appliedTo ?? []) {
         if (app.grnId === grn.id && !app.billId) {
           app.billId = newBill.id;
           app.billNumber = newBill.billNumber;
@@ -1108,7 +1107,7 @@ class AccountsPayableService {
       id: `adv-${Date.now()}`,
       advanceNumber: `ADV-2026-${Math.floor(100 + Math.random() * 900)}`,
       supplierId: params.supplierId,
-      supplierName: params.supplierName,
+      supplierName: params.supplierName ?? 'Unknown supplier',
       purchaseOrderId:
         params.purchaseOrderId || (params.purchaseOrderNumber ? params.purchaseOrderNumber : undefined),
       purchaseOrderNumber:

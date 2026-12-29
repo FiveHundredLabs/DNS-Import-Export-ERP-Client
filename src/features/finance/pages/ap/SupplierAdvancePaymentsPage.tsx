@@ -658,6 +658,8 @@ export function SupplierAdvancePaymentsPage() {
                 <ConfirmButton
                   type="submit"
                   size="sm"
+                  shortcut={['Ctrl', 'Enter']}
+                  shortcutLabel="Post Advance Payment"
                   requireConfirm={process.env.NODE_ENV !== 'test'}
                   confirmTitle="Post Supplier Advance Payment"
                   confirmMessage={`Post advance payment of ${formatCurrency(advanceAmount)} to ${selectedSupplier?.name || 'the selected supplier'}? This will debit GL 1050 (Supplier Advances / Prepayments).`}

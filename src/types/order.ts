@@ -1,6 +1,8 @@
 import { BaseEntity } from './common';
 import { UserRole } from './auth';
 
+export type OrderApproverRole = 'AREA_MANAGER' | 'SALES_MANAGER' | 'MANAGER' | 'DIRECTOR';
+
 export type OrderStatus =
   | 'DRAFT'
   | 'PREPARED'
@@ -289,8 +291,8 @@ export interface SalesOrder extends BaseEntity {
   status: OrderStatus;
   isSpecialApproval: boolean;
   specialApprovalReasons: string[];
-  targetApproverRole: 'SALES_MANAGER' | 'MANAGER' | 'DIRECTOR';
-  currentApproverRole?: 'SALES_MANAGER' | 'MANAGER' | 'DIRECTOR';
+  targetApproverRole: OrderApproverRole;
+  currentApproverRole?: OrderApproverRole;
   currentApprovalOwnerRole?: UserRole | string;
   currentApprovalOwnerName?: string;
   approvalRequestId?: string;
@@ -317,7 +319,19 @@ export interface SalesOrder extends BaseEntity {
     orderProductId: string | null;
     originalBatchId: string | null;
     originalBatchNumber: string | null;
+    returnCondition?: 'REUSABLE' | 'DAMAGED' | null;
     rejectionReason: string | null;
+  }>;
+  reservedReplacementBatches?: Array<{
+    deliveryNoteId: string;
+    deliveryNoteNumber: string;
+    productId: string;
+    productName: string;
+    sku: string;
+    batchId: string;
+    batchNumber: string;
+    quantity: number;
+    status: string;
   }>;
   replacementStockIssues?: Array<{
     productId: string;

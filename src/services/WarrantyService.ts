@@ -1027,10 +1027,10 @@ export class WarrantyService {
       followUp = {
         customerId,
         customerName: customer ? customer.name : 'Unknown Dealer',
-        totalUnitsSold: customer ? customer.warrantyNotesExpected : 0,
-        warrantyNotesReceived: customer ? customer.warrantyNotesReceived : 0,
+        totalUnitsSold: customer?.warrantyNotesExpected ?? 0,
+        warrantyNotesReceived: customer?.warrantyNotesReceived ?? 0,
         pendingNotesCount: customer
-          ? calculatePendingWarrantyNotes(customer.warrantyNotesExpected, customer.warrantyNotesReceived)
+          ? calculatePendingWarrantyNotes(customer.warrantyNotesExpected ?? 0, customer.warrantyNotesReceived ?? 0)
           : 0,
         followUpNotes: [],
       };

@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Decimal from 'decimal.js';
+import * as auth from '../hooks/useAuth';
+import { financeManagerAuth, renderFinance, stubFinanceReads } from './financeUiFixtures';
 
 import { CurrencyInput } from '../features/finance/components/CurrencyInput';
 import { ChartOfAccountsPage } from '../features/finance/pages/ChartOfAccountsPage';
@@ -332,28 +334,19 @@ describe('DNS ERP Finance Module: Complete UI/UX Specification Test Suite', () =
 
   describe('5. Universal Ledger & Manual Journals', () => {
     it('5.1 Manual Journal Entry enforces out of balance warning banner and button disabling', async () => {
-      render(
-        <MemoryRouter>
-          <ManualJournalPage />
-        </MemoryRouter>
-      );
-
-      expect(screen.getByText('Manual Journal Entry')).toBeDefined();
-
-      const postJournalBtn = screen.getByRole('button', { name: /post journal/i });
-      expect(postJournalBtn.hasAttribute('disabled')).toBe(true);
-
-      // Check templates library is visible
-      expect(screen.getByText('Templates Library')).toBeDefined();
-      const depTemplates = screen.getAllByText('Monthly Depreciation');
-      expect(depTemplates.length).toBeGreaterThan(0);
-
-      // 5.2 Click "Monthly Depreciation" template: instantly populates lines
-      fireEvent.click(depTemplates[depTemplates.length - 1]);
-
-      await waitFor(() => {
-        expect(screen.getByDisplayValue(/Monthly straight-line depreciation/i)).toBeDefined();
-      });
+      const session = vi.spyOn(auth, 'useAuth').mockReturnValue(financeManagerAuth as ReturnType<typeof auth.useAuth>);
+      stubFinanceReads();
+      try {
+        renderFinance(<ManualJournalPage />);
+        expect(screen.getByRole('heading', { name: /Manual Journal Entry/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Post Journal' })).toBeDisabled();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Journal Templates' }));
+        expect(await screen.findByText('Operating Expense Payment')).toBeInTheDocument();
+        expect(screen.queryByText('Payroll & Statutory Accrual')).not.toBeInTheDocument();
+      } finally {
+        session.mockRestore();
+      }
     });
   });
 

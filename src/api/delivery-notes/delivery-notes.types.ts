@@ -19,6 +19,7 @@ export interface DeliveryNoteQuery {
   limit?: number;
   orderId?: string;
   status?: DeliveryNoteStatus;
+  statuses?: string;
   search?: string;
 }
 
@@ -37,6 +38,7 @@ export interface DeliveryNoteUnitApi {
   orderProductId?: string | null;
   replacementStatus?: DeliveryReplacementStatus | null;
   replacementBatchId?: string | null;
+  replacementBatch?: { id: string; batchNumber: string } | null;
   replacesReturnUnitId?: string | null;
   returnCondition?: UnitReturnCondition | null;
   rejectionReason?: string | null;
@@ -48,6 +50,7 @@ export interface DeliveryNoteUnitApi {
     serialNumber?: string | null;
     status: string;
     stockBatchId?: string | null;
+    stockBatch?: { id: string; batchNumber: string } | null;
     product: { id: string; name: string; sku: string; unitOfMeasure?: string | null };
   };
 }
@@ -104,7 +107,15 @@ export interface DeliveryNoteApi {
     }>;
   };
   creator?: { id: string; fullName?: string | null; email?: string | null } | null;
+  rejectionSubmitter?: { id: string; fullName?: string | null; email?: string | null } | null;
+  rejectionReviewer?: { id: string; fullName?: string | null; email?: string | null } | null;
   deliveryNoteUnits?: DeliveryNoteUnitApi[];
+  unitCounts?: {
+    total: number;
+    dispatched: number;
+    delivered: number;
+    rejected: number;
+  };
   _count?: { deliveryNoteUnits: number };
 }
 
@@ -189,7 +200,11 @@ export interface ReviewRejectionRequest {
 }
 
 export interface DeliveryReplacementDecisionRequest {
-  returnUnitIds: string[];
+  returnUnitIds?: string[];
+  productId?: string;
+  originalBatchId?: string;
+  returnCondition?: UnitReturnCondition;
+  quantity?: number;
   remarks?: string;
 }
 

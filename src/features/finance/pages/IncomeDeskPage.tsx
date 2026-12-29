@@ -1,3 +1,4 @@
+import { FileMinus, Plus } from 'lucide-react';
 import { useDebounce } from '../../../hooks/useDebounce';
 import { Input } from '../../../components/ui/input';
 import { Select } from '../../../components/ui/select';
@@ -47,9 +48,17 @@ export function IncomeDeskPage({ defaultTab }: { defaultTab?: 'handovers' | 'rec
         backLabel={formOpen ? 'Income & Collections' : 'Finance Overview'}
         breadcrumbs={[{ label: 'Finance', href: '/finance' }, { label: 'Income & Collections', href: formOpen ? tabReturn : undefined }, ...(formOpen ? [{ label: formTitle }] : [])]}
         actions={!formOpen && tab !== 'showroom-postings' && (
-          <FinanceLink fromLabel="Income & Collections" to={`${from}&view=new`}>
-            {other ? 'Record other receipt' : 'Record customer invoice payment'}
-          </FinanceLink>
+          <>
+            {tab === 'receipts' && !isFinanceOfficer && (
+              <FinanceLink variant="outline" fromLabel="Customer invoice payments" to="/finance/ar/bad-debt-write-offs">
+                <FileMinus className="mr-2 size-4" aria-hidden /> Bad Debt Write-Offs
+              </FinanceLink>
+            )}
+            <FinanceLink fromLabel="Income & Collections" to={`${from}&view=new`}>
+              <Plus className="mr-2 size-4" aria-hidden />
+              {other ? 'Record other receipt' : 'Record customer invoice payment'}
+            </FinanceLink>
+          </>
         )}
       />
 
@@ -75,13 +84,7 @@ export function IncomeDeskPage({ defaultTab }: { defaultTab?: 'handovers' | 'rec
       ) : formOpen ? (
         other ? <VoucherForm type="RECEIPT" registry={from} /> : <InvoiceReceiptForm embedded />
       ) : tab === 'receipts' ? (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">Payments against customer invoices.</p>
-            {!isFinanceOfficer && <FinanceLink variant="outline" fromLabel="Customer invoice payments" to={`${from}&view=apply`}>Apply recorded receipt to invoices</FinanceLink>}
-          </div>
-          <InvoiceReceipts />
-        </>
+        <InvoiceReceipts />
       ) : other ? (
         <>
           <p className="text-sm text-muted-foreground">Receipts without an invoice, including money received from outside parties.</p>

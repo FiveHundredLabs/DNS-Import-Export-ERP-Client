@@ -157,7 +157,19 @@ export interface OrderApiRecord {
     orderProductId: string | null;
     originalBatchId: string | null;
     originalBatchNumber: string | null;
+    returnCondition?: 'REUSABLE' | 'DAMAGED' | null;
     rejectionReason: string | null;
+  }>;
+  reservedReplacementBatches?: Array<{
+    deliveryNoteId: string;
+    deliveryNoteNumber: string;
+    productId: string;
+    productName: string;
+    sku: string;
+    batchId: string;
+    batchNumber: string;
+    quantity: number;
+    status: string;
   }>;
   replacementStockIssues?: Array<{
     productId: string;
@@ -428,6 +440,7 @@ export function mapOrder(record: OrderApiRecord): SalesOrder & {
     replacementPendingCount: record.replacementPendingCount ?? 0,
     replacementSummary: record.replacementSummary,
     pendingReplacementUnits: record.pendingReplacementUnits ?? [],
+    reservedReplacementBatches: record.reservedReplacementBatches ?? [],
     replacementStockIssues: record.replacementStockIssues ?? [],
     approvedById: record.approvedBy ?? undefined,
     approvedByName: record.approver?.fullName || record.approver?.email || undefined,

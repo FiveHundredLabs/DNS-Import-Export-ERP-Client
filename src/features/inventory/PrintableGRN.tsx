@@ -8,9 +8,7 @@ import type { CostedPriceItemInfo } from '../../services/PdfService';
 import { DOCUMENT_COMPANY } from '../../constants/documentCompany';
 import { printInvoiceDocument } from '../invoices/InvoicePrintDocument';
 import { getGrnCostingExpenses, getGrnReceivingRemarks } from './utils/grnDocumentNotes';
-import '../purchasing/purchasing-document.css';
-import '../invoices/invoice-document.css';
-import { Printer, X, ShieldCheck } from 'lucide-react';
+import { Printer } from 'lucide-react';
 
 export type { CostedPriceItemInfo };
 
@@ -60,7 +58,9 @@ export function PrintableGRN({ grn, open, onOpenChange, pricingData }: Printable
               <h1>Goods Received Note</h1>
               <strong>{grn.grnNumber || grn.id}</strong>
               <small>Received · {grn.receivedDate ? formatDate(grn.receivedDate) : '—'}</small>
-              <span className="procurement-status">{grn.status.replaceAll('_', ' ')}</span>
+              {grn.status !== 'APPROVED' && (
+                <span className="procurement-status">{grn.status.replaceAll('_', ' ')}</span>
+              )}
             </div>
           </header>
 
@@ -78,7 +78,6 @@ export function PrintableGRN({ grn, open, onOpenChange, pricingData }: Printable
                   <h2>Receiving Location</h2>
                   <strong>{grn.warehouseId || ''}</strong>
                   {grn.receivingLocationBay && <p>Bay · {grn.receivingLocationBay}</p>}
-                  {grn.receivedByName && <p>Received by · {grn.receivedByName}</p>}
                 </div>
               </section>
 
@@ -95,7 +94,7 @@ export function PrintableGRN({ grn, open, onOpenChange, pricingData }: Printable
               <div><dt>GRN Number</dt><dd>{grn.grnNumber || grn.id}</dd></div>
               <div><dt>Purchase Order</dt><dd>{grn.purchaseOrderNumber || grn.poNumber || ''}</dd></div>
               <div><dt>Page</dt><dd>{pageIndex + 1} of {pages.length}</dd></div>
-              <div><dt>Status</dt><dd>{grn.status.replaceAll('_', ' ')}</dd></div>
+              <div><dt>Received</dt><dd>{grn.receivedDate ? formatDate(grn.receivedDate) : '—'}</dd></div>
             </dl>
           )}
 
@@ -170,25 +169,6 @@ export function PrintableGRN({ grn, open, onOpenChange, pricingData }: Printable
               )}
               {grn.deliveryNotes && <div className="procurement-note"><strong>Delivery notes</strong><br />{grn.deliveryNotes}</div>}
               {grn.inspection?.notes && <div className="procurement-note"><strong>Inspection notes</strong><br />{grn.inspection.notes}</div>}
-
-              <section className="procurement-approval-grid" aria-label="GRN receipt and approval record">
-                <div className="procurement-approval-card">
-                  <h3>Received and recorded by</h3>
-                  <p>{grn.receivedByName || ''}</p>
-                  {grn.receivedDate && <small>{formatDate(grn.receivedDate)}</small>}
-                </div>
-                <div className="procurement-approval-card">
-                  <h3>Stock Manager approval</h3>
-                  <p>{grn.stockManagerApproval?.approvedByName || grn.approvedByName || ''}</p>
-                  {(grn.stockManagerApproval?.approvedAt || grn.approvedAt) && <small>{formatDate(grn.stockManagerApproval?.approvedAt || grn.approvedAt || '')} · Approved</small>}
-                  {!grn.stockManagerApproval?.approvedAt && !grn.approvedAt && <small>Approval not recorded</small>}
-                </div>
-              </section>
-              {grn.status === 'APPROVED' || grn.status === 'COSTED' || grn.status === 'PRICED' ? (
-                <p className="grn-approved-note"><ShieldCheck aria-hidden="true" /> Stock Manager approved · {grn.approvedAt ? formatDate(grn.approvedAt) : 'approval recorded'}</p>
-              ) : (
-                <p className="grn-draft-note">Preview · This GRN has not reached an approved status.</p>
-              )}
             </>
           )}
         </div>
@@ -228,9 +208,6 @@ export function PrintableGRN({ grn, open, onOpenChange, pricingData }: Printable
             <div className="flex items-center gap-2 pr-8">
               <Button type="button" onClick={() => void handlePrint()} className="gap-2">
                 <Printer className="h-4 w-4" /> Print / Save PDF
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} aria-label="Close GRN preview">
-                <X className="h-4 w-4" />
               </Button>
             </div>
           </DialogHeader>

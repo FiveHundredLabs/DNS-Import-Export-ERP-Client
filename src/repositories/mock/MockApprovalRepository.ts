@@ -184,7 +184,7 @@ export class MockApprovalRepository implements IApprovalRepository {
     }
 
     const fromStatus = app.status;
-    let newStatus = app.status;
+    let newStatus: ApprovalRequest['status'] = app.status;
     let newCurrentApprover = app.currentApproverRole;
 
     if (action === 'APPROVE') {

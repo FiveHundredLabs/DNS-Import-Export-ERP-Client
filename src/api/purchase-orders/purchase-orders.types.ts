@@ -19,7 +19,10 @@ export interface PurchaseOrderSupplier {
   contactPerson?: string | null;
   email?: string | null;
   phone?: string | null;
+  whatsappNumber?: string | null;
   address?: string | null;
+  city?: string | null;
+  country?: string | null;
   taxNumber?: string | null;
   vatNumber?: string | null;
 }
@@ -205,6 +208,13 @@ export function mapPurchaseOrder(record: PurchaseOrderApiRecord): PurchaseOrder 
     : Number(record.totalDiscountValue);
   const approverName = record.approver?.fullName || record.approver?.email;
   const verifierName = record.verifier?.fullName || record.verifier?.email;
+  const formattedSupplierAddress =
+    [
+      record.supplier?.address?.trim(),
+      [record.supplier?.city?.trim(), record.supplier?.country?.trim()].filter(Boolean).join(', '),
+    ]
+      .filter(Boolean)
+      .join('\n') || undefined;
   return {
     id: record.id,
     createdAt: record.createdAt,
@@ -216,7 +226,10 @@ export function mapPurchaseOrder(record: PurchaseOrderApiRecord): PurchaseOrder 
     supplierContactPerson: record.supplier?.contactPerson ?? undefined,
     supplierEmail: record.supplier?.email ?? undefined,
     supplierPhone: record.supplier?.phone ?? undefined,
-    supplierAddress: record.supplier?.address ?? undefined,
+    supplierWhatsappNumber: record.supplier?.whatsappNumber ?? undefined,
+    supplierAddress: formattedSupplierAddress,
+    supplierCity: record.supplier?.city ?? undefined,
+    supplierCountry: record.supplier?.country ?? undefined,
     supplierVatNumber: record.supplier?.vatNumber ?? record.supplier?.taxNumber ?? undefined,
     orderDate: record.orderDate,
     expectedDeliveryDate: record.expectedDeliveryDate ?? '',

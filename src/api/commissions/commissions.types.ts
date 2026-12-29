@@ -74,6 +74,7 @@ export interface CommissionPeriodRecord {
 
 export interface CommissionPeriodSchedule {
   recurringDayOfMonth: number | null;
+  isDefault?: boolean;
   updatedAt: string | null;
 }
 

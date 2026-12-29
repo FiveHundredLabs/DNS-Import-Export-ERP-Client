@@ -21,6 +21,8 @@ export interface CommercialTerms {
   creditLimit: number;
   creditDays: number;
   paymentTermNotes?: string;
+  defaultDiscountPercentage?: number;
+  maxDiscountPercentage?: number;
 }
 
 export interface CustomerFinancials {
@@ -68,13 +70,15 @@ export interface Customer extends BaseEntity {
   vatNumber?: string | null;
   creditPeriod?: number | null;
   creditLimit?: number | string | null;
-  commercialTerms?: CommercialTerms;
-  financials?: CustomerFinancials;
+  commercialTerms: CommercialTerms;
+  financials: CustomerFinancials;
   approvalStage: CustomerApprovalStage;
   status: CustomerStatus;
   loyaltyTier?: 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
   loyaltyLevel?: CustomerLoyaltyLevel;
   paymentTermNotes?: string | null;
+  warrantyNotesExpected?: number;
+  warrantyNotesReceived?: number;
 
   // Relations
   area?: {

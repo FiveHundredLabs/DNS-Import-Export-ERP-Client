@@ -34,7 +34,12 @@ export interface User {
   displayName?: string;
   roleId?: string;
   status?: string;
+  emailDeliveryStatus?: 'NOT_SENT' | 'SENT' | 'DELIVERED' | 'DELAYED' | 'BOUNCED' | 'COMPLAINED' | 'FAILED';
+  lastEmailSentAt?: string | null;
+  lastEmailEventAt?: string | null;
+  lastEmailError?: string | null;
   joinedDate?: string;
+  createdAt?: string;
   updatedAt?: string;
 }
 
@@ -51,6 +56,7 @@ export type Permission =
   | 'products:view'
   | 'products:create'
   | 'products:edit'
+  | 'products:delete'
   | 'products:price_approval'
   | 'customers:view'
   | 'customers:create'
@@ -65,6 +71,7 @@ export type Permission =
   | 'orders:approve_standard'
   | 'orders:approve_special'
   | 'orders:escalate'
+  | 'orders:close'
   | 'inventory:view'
   | 'inventory:grn_create'
   | 'inventory:grn_approve'

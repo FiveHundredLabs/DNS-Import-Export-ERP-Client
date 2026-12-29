@@ -16,6 +16,7 @@ import { useAreas } from '../../hooks/useAreas';
 import { useUsers } from '../../hooks/useUsers';
 import { useAuth } from '../../hooks/useAuth';
 import { useCreditTermsConfig } from '../../api/credit-terms/credit-terms.hooks';
+import { extractErrorMessage } from '../../api/client';
 import { formatCurrency } from '../../utils/formatters';
 import {
   AlertCircle,
@@ -148,7 +149,7 @@ export function CustomerCreateModal({
         setSecondaryPhone(editingCustomer.secondaryPhone || '');
         setEmail(editingCustomer.email || '');
         setAddress(editingCustomer.address || '');
-        setTinNumber(editingCustomer.taxNumber || '');
+        setTinNumber(editingCustomer.tinNumber || editingCustomer.taxNumber || '');
         setVatNumber(editingCustomer.vatNumber || '');
         setAreaId(editingCustomer.areaId || '');
         setAssignedRepId(editingCustomer.assignedRepId || '');
@@ -187,7 +188,7 @@ export function CustomerCreateModal({
       setError(null);
       setFieldErrors({});
     }
-  }, [open, editingCustomer, isAreaManager, isSalesRep, currentUser, defaultTerms]);
+  }, [open, editingCustomer, isAreaManager, isSalesRep, currentUser.id, currentUser.areaId, defaultTerms]);
 
   const selectedArea = areas.find((a) => a.id === areaId);
   const areaManagerName = selectedArea ? selectedArea.areaManagerName : '';
@@ -236,8 +237,19 @@ export function CustomerCreateModal({
       errs.whatsappNumber = 'Please enter a valid WhatsApp phone number.';
     }
 
-    if (secondaryPhone.trim() && !checkPhone(secondaryPhone)) {
-      errs.secondaryPhone = 'Please enter a valid secondary/landline phone number.';
+    const checkSecondaryPhone = (ph: string) => {
+      const sanitized = ph.trim().replace(/[\s-]/g, '');
+      return (
+        /^(?:\+94|94|0)?7[0-9]{8}$/.test(sanitized) ||
+        /^(?:\+94|94|0)(?:11|21|23|24|25|26|27|31|32|33|34|35|36|37|38|41|45|47|51|52|54|55|57|63|65|66|67|81|91)[0-9]{7}$/.test(
+          sanitized,
+        )
+      );
+    };
+
+    if (secondaryPhone.trim() && !checkSecondaryPhone(secondaryPhone)) {
+      errs.secondaryPhone =
+        'Please enter a valid Sri Lankan landline (e.g. 011 234 5678 or +94 11 234 5678) or mobile number.';
     }
 
     if (email.trim()) {
@@ -301,7 +313,9 @@ export function CustomerCreateModal({
       setError(null);
 
       const parsedCreditDays = Number(creditDays) || defaultTerms.defaultCreditDays;
-      const parsedCreditLimit = Number(creditLimit) || defaultTerms.defaultCreditLimit;
+      const parsedCreditLimit = Number.isFinite(Number(creditLimit))
+        ? Number(creditLimit)
+        : defaultTerms.defaultCreditLimit;
       const defaultDiscount = defaultTerms.defaultDiscountPercentage;
       const maxDiscount = defaultTerms.maxDiscountPercentage;
 
@@ -319,6 +333,7 @@ export function CustomerCreateModal({
               : 'BRONZE',
           areaId: selectedArea?.id || editingCustomer.areaId,
           areaName: selectedArea?.name || editingCustomer.areaName,
+          areaManagerId: selectedArea?.areaManagerId || editingCustomer.areaManagerId || undefined,
           assignedRepId: rep?.id || assignedRepId || editingCustomer.assignedRepId,
           assignedRepName: rep?.name || editingCustomer.assignedRepName,
           contactPerson: contactPerson.trim(),
@@ -327,6 +342,7 @@ export function CustomerCreateModal({
           secondaryPhone: secondaryPhone.trim() || undefined,
           email: email.trim(),
           address: address.trim(),
+          tinNumber: tinNumber.trim() || undefined,
           taxNumber: tinNumber.trim() || undefined,
           vatNumber: vatNumber.trim() || undefined,
           commercialTerms: {
@@ -339,6 +355,10 @@ export function CustomerCreateModal({
       } else {
         await onCreate({
           code: code.trim() || generateCustomerCode(),
+          displayName: displayName.trim(),
+          primaryContactNumber: primaryPhone.trim(),
+          registrationAddress: address.trim(),
+          customerType: 'DEALER',
           name: displayName.trim(),
           companyName: companyName.trim() || undefined,
           type: 'DEALER',
@@ -597,7 +617,7 @@ export function CustomerCreateModal({
                       setFieldErrors((prev) => ({ ...prev, secondaryPhone: undefined }));
                   }}
                   error={fieldErrors.secondaryPhone}
-                  placeholder="011 234 5678"
+                  placeholder="e.g. 011 234 5678 or +94 11 234 5678"
                   className="bg-white"
                 />
               </div>
@@ -898,6 +918,7 @@ export function CustomerCreateModal({
                 type="button"
                 size="sm"
                 dialogVariant="success"
+                beforeOpen={() => validate()}
                 confirmTitle="Approve Customer & Activate Account?"
                 confirmMessage={`Confirm sign-off and approval for "${displayName}" with ${creditDays} Allowed Credit Days and ${formatCurrency(creditLimit)} limit? This will activate the account for order processing.`}
                 confirmLabel="Approve Customer"
@@ -906,39 +927,55 @@ export function CustomerCreateModal({
                   if (!validate()) return;
                   const rep = users.find((r) => r.id === assignedRepId) || salesRepsInArea.find((r) => r.id === assignedRepId);
                   const parsedCreditDays = Number(creditDays) || defaultTerms.defaultCreditDays;
-                  const parsedCreditLimit = Number(creditLimit) || defaultTerms.defaultCreditLimit;
+                  const parsedCreditLimit = Number.isFinite(Number(creditLimit))
+                    ? Number(creditLimit)
+                    : defaultTerms.defaultCreditLimit;
 
-                  await onApprove(editingCustomer.id, {
-                    code: code || editingCustomer.code,
-                    name: displayName.trim(),
-                    companyName: companyName.trim() || undefined,
-                    loyaltyLevel,
-                    loyaltyTier:
-                      loyaltyLevel === 'PLATINUM'
-                        ? 'PLATINUM'
-                        : loyaltyLevel === 'PREMIUM'
-                        ? 'GOLD'
-                        : 'BRONZE',
-                    areaId: selectedArea?.id || editingCustomer.areaId,
-                    areaName: selectedArea?.name || editingCustomer.areaName,
-                    assignedRepId: rep?.id || assignedRepId || editingCustomer.assignedRepId,
-                    assignedRepName: rep?.name || editingCustomer.assignedRepName,
-                    contactPerson: contactPerson.trim(),
-                    phone: primaryPhone.trim(),
-                    whatsappNumber: whatsappNumber.trim() || undefined,
-                    secondaryPhone: secondaryPhone.trim() || undefined,
-                    email: email.trim(),
-                    address: address.trim(),
-                    taxNumber: tinNumber.trim() || undefined,
-                    vatNumber: vatNumber.trim() || undefined,
-                    commercialTerms: {
-                      creditLimit: parsedCreditLimit,
-                      creditDays: parsedCreditDays,
-                      defaultDiscountPercentage: defaultTerms.defaultDiscountPercentage,
-                      maxDiscountPercentage: defaultTerms.maxDiscountPercentage,
-                    },
-                  });
-                  onOpenChange(false);
+                  try {
+                    setSubmitting(true);
+                    setError(null);
+                    await onApprove(editingCustomer.id, {
+                      code: code || editingCustomer.code,
+                      name: displayName.trim(),
+                      displayName: displayName.trim(),
+                      companyName: companyName.trim() || undefined,
+                      loyaltyLevel,
+                      loyaltyTier:
+                        loyaltyLevel === 'PLATINUM'
+                          ? 'PLATINUM'
+                          : loyaltyLevel === 'PREMIUM'
+                          ? 'GOLD'
+                          : 'BRONZE',
+                      areaId: selectedArea?.id || editingCustomer.areaId,
+                      areaName: selectedArea?.name || editingCustomer.areaName,
+                      areaManagerId: selectedArea?.areaManagerId || editingCustomer.areaManagerId || undefined,
+                      assignedRepId: rep?.id || assignedRepId || editingCustomer.assignedRepId,
+                      assignedRepName: rep?.name || editingCustomer.assignedRepName,
+                      contactPerson: contactPerson.trim(),
+                      phone: primaryPhone.trim(),
+                      primaryContactNumber: primaryPhone.trim(),
+                      whatsappNumber: whatsappNumber.trim() || undefined,
+                      secondaryPhone: secondaryPhone.trim() || undefined,
+                      secondaryContactNumber: secondaryPhone.trim() || undefined,
+                      email: email.trim(),
+                      address: address.trim(),
+                      registrationAddress: address.trim(),
+                      tinNumber: tinNumber.trim() || undefined,
+                      taxNumber: tinNumber.trim() || undefined,
+                      vatNumber: vatNumber.trim() || undefined,
+                      commercialTerms: {
+                        creditLimit: parsedCreditLimit,
+                        creditDays: parsedCreditDays,
+                        defaultDiscountPercentage: defaultTerms.defaultDiscountPercentage,
+                        maxDiscountPercentage: defaultTerms.maxDiscountPercentage,
+                      },
+                    });
+                    onOpenChange(false);
+                  } catch (err: unknown) {
+                    setError(extractErrorMessage(err, 'Failed to approve customer'));
+                  } finally {
+                    setSubmitting(false);
+                  }
                 }}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 shadow-xs cursor-pointer gap-1.5"
               >

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertCircle, Check, Copy, ExternalLink, Loader2, Phone } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { publicDocumentsApi } from '../../api/public-documents/public-documents.api';
 import type {
@@ -14,14 +14,6 @@ import {
   normalizeWhatsAppNumber,
 } from '../../services/whatsappShare';
 import { Button } from '../ui/button';
-import { Input } from '../ui/input';
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '../ui/dialog';
 import { cn } from '../../utils/cn';
 
 /** Official WhatsApp emblem vector icon */
@@ -41,29 +33,46 @@ export function WhatsAppIcon({ className }: { className?: string }) {
 export interface SendWhatsAppButtonProps {
   documentType: PublicDocumentType;
   documentId: string;
-  /** Optional fallback phone number if already available in the current view */
-  fallbackPhone?: string | null;
-  /** Optional fallback recipient name for error dialogs */
+  /** Optional fallback recipient name for pre-composed message greetings */
   fallbackRecipientName?: string;
-  size?: 'default' | 'sm' | 'lg';
+  /** Optional custom button label (defaults to "Send WhatsApp") */
+  label?: string;
+  /** Render as a compact icon-only trigger (e.g. inside table rows or mobile cards) */
+  iconOnly?: boolean;
+  /** Prevent click events from bubbling to parent clickable rows/cards */
+  stopPropagation?: boolean;
+  /** Optional tooltip / accessible label */
+  title?: string;
+  /** Optional custom message formatter that receives the generated share metadata & public URL */
+  customMessageBuilder?: (share: CreatePublicShareResponse, publicUrl: string) => string;
+  size?: 'default' | 'sm' | 'lg' | 'icon-sm';
   disabled?: boolean;
   className?: string;
   fullWidth?: boolean;
   onShared?: (share: CreatePublicShareResponse) => void;
 }
 
-interface PendingShareState {
-  share: CreatePublicShareResponse;
-  publicUrl: string;
-  message: string;
-  originalPhone: string;
+function getMissingWhatsAppMessage(documentType: PublicDocumentType): string {
+  return documentType === 'PURCHASE_ORDER'
+    ? "The supplier's WhatsApp number has not been added."
+    : "The customer's WhatsApp number has not been added.";
+}
+
+function getInvalidWhatsAppMessage(documentType: PublicDocumentType): string {
+  return documentType === 'PURCHASE_ORDER'
+    ? "The supplier's saved WhatsApp number is invalid. Please update it in Supplier Management."
+    : "The customer's saved WhatsApp number is invalid. Please update it in Customer Master.";
 }
 
 export function SendWhatsAppButton({
   documentType,
   documentId,
-  fallbackPhone,
   fallbackRecipientName,
+  label = 'Send WhatsApp',
+  iconOnly = false,
+  stopPropagation = false,
+  title,
+  customMessageBuilder,
   size = 'default',
   disabled = false,
   className,
@@ -71,17 +80,6 @@ export function SendWhatsAppButton({
   onShared,
 }: SendWhatsAppButtonProps) {
   const [loading, setLoading] = useState(false);
-  const [pendingShare, setPendingShare] = useState<PendingShareState | null>(null);
-  const [manualPhone, setManualPhone] = useState('');
-  const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  const openWhatsAppTab = (normalizedPhone: string, message: string, share: CreatePublicShareResponse) => {
-    const url = buildWhatsAppChatUrl(normalizedPhone, message);
-    window.open(url, '_blank', 'noopener,noreferrer');
-    toast.success(`WhatsApp opened for ${share.recipientName}. Review and press Send.`);
-    onShared?.(share);
-  };
 
   const handleClick = async () => {
     if (disabled || loading || !documentId) return;
@@ -91,39 +89,39 @@ export function SendWhatsAppButton({
         documentType,
         documentId,
       });
-      const publicUrl = buildPublicDocumentUrl(share.publicPath);
-      const message = buildWhatsAppDocumentMessage({
-        documentType: share.documentType,
-        recipientName: share.recipientName || fallbackRecipientName || 'Valued Partner',
-        recipientCompanyName: share.recipientCompanyName,
-        documentNumber: share.documentNumber,
-        totalAmount: share.totalAmount,
-        publicUrl,
-        documentDate: share.documentDate,
-        dueDate: share.dueDate,
-        expectedDeliveryDate: share.expectedDeliveryDate,
-        paymentMethod: share.paymentMethod,
-      });
 
-      const rawPhone = share.recipientPhone || fallbackPhone || '';
-      const normalized = normalizeWhatsAppNumber(rawPhone);
-
-      if (normalized) {
-        openWhatsAppTab(normalized, message, share);
-      } else {
-        setPendingShare({
-          share,
-          publicUrl,
-          message,
-          originalPhone: rawPhone,
-        });
-        setManualPhone(rawPhone);
-        setPhoneError(
-          rawPhone
-            ? `The saved phone number "${rawPhone}" is not a valid WhatsApp number. Please enter a valid mobile number with country code (e.g. 0771234567 or +94771234567).`
-            : `No WhatsApp number is saved for ${share.recipientName || fallbackRecipientName || 'this recipient'}. Enter a valid number below to continue.`,
-        );
+      const rawWhatsappNumber = share.recipientPhone?.trim() || '';
+      if (!rawWhatsappNumber) {
+        toast.error(getMissingWhatsAppMessage(documentType));
+        return;
       }
+
+      const normalized = normalizeWhatsAppNumber(rawWhatsappNumber);
+      if (!normalized) {
+        toast.error(getInvalidWhatsAppMessage(documentType));
+        return;
+      }
+
+      const publicUrl = buildPublicDocumentUrl(share.publicPath);
+      const message = customMessageBuilder
+        ? customMessageBuilder(share, publicUrl)
+        : buildWhatsAppDocumentMessage({
+            documentType: share.documentType,
+            recipientName: share.recipientName || fallbackRecipientName || 'Valued Partner',
+            recipientCompanyName: share.recipientCompanyName,
+            documentNumber: share.documentNumber,
+            totalAmount: share.totalAmount,
+            publicUrl,
+            documentDate: share.documentDate,
+            dueDate: share.dueDate,
+            expectedDeliveryDate: share.expectedDeliveryDate,
+            paymentMethod: share.paymentMethod,
+          });
+
+      const url = buildWhatsAppChatUrl(normalized, message);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      toast.success(`WhatsApp opened for ${share.recipientName}. Review and press Send.`);
+      onShared?.(share);
     } catch (error) {
       toast.error(extractErrorMessage(error, 'Unable to prepare WhatsApp share link.'));
     } finally {
@@ -131,160 +129,29 @@ export function SendWhatsAppButton({
     }
   };
 
-  const handleConfirmManualPhone = () => {
-    if (!pendingShare) return;
-    const normalized = normalizeWhatsAppNumber(manualPhone);
-    if (!normalized) {
-      setPhoneError('Please enter a valid WhatsApp number (e.g. 0771234567 or +94771234567).');
-      return;
-    }
-    const current = pendingShare;
-    setPendingShare(null);
-    setPhoneError(null);
-    openWhatsAppTab(normalized, current.message, current.share);
-  };
-
-  const handleCopyLink = async () => {
-    if (!pendingShare) return;
-    try {
-      await navigator.clipboard.writeText(pendingShare.publicUrl);
-      setCopied(true);
-      toast.success('Public document link copied.');
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error('Unable to copy link automatically.');
-    }
-  };
-
   return (
-    <>
-      <Button
-        type="button"
-        size={size}
-        disabled={disabled || loading}
-        onClick={() => void handleClick()}
-        className={cn(
-          'inline-flex items-center justify-center gap-2 rounded-lg bg-[#25D366] text-white font-semibold shadow-xs transition-all hover:bg-[#1EBE5D] active:bg-[#19A751] focus-visible:ring-2 focus-visible:ring-[#25D366]/40 disabled:opacity-60 cursor-pointer whitespace-nowrap',
-          fullWidth && 'w-full',
-          className,
-        )}
-      >
-        {loading ? (
-          <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-        ) : (
-          <WhatsAppIcon className="h-4 w-4" />
-        )}
-        <span>{loading ? 'Preparing…' : 'Send WhatsApp'}</span>
-      </Button>
-
-      <Dialog
-        open={Boolean(pendingShare)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setPendingShare(null);
-            setPhoneError(null);
-          }
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#25D366]/15 text-[#169C49]">
-              <WhatsAppIcon className="h-4 w-4" />
-            </span>
-            <span>Enter Recipient WhatsApp Number</span>
-          </DialogTitle>
-          <DialogDescription className="text-xs text-slate-600">
-            A secure public document link has been generated for{' '}
-            <span className="font-mono font-semibold text-slate-800">
-              {pendingShare?.share.documentNumber}
-            </span>
-            . Enter a valid WhatsApp number for{' '}
-            <span className="font-semibold text-slate-800">
-              {pendingShare?.share.recipientName}
-            </span>{' '}
-            to open their chat.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4 py-2">
-          {phoneError && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-              <span>{phoneError}</span>
-            </div>
-          )}
-
-          <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
-            <span>WhatsApp Phone Number</span>
-            <div className="relative">
-              <Phone className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <Input
-                type="tel"
-                value={manualPhone}
-                onChange={(e) => {
-                  setManualPhone(e.target.value);
-                  if (phoneError) setPhoneError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleConfirmManualPhone();
-                  }
-                }}
-                placeholder="e.g. 077 123 4567 or +94 77 123 4567"
-                className="pl-9 font-mono text-sm"
-                autoFocus
-              />
-            </div>
-            <span className="block text-[11px] font-normal text-slate-500">
-              Sri Lankan local numbers (07X...) are automatically converted to +94 format.
-            </span>
-          </label>
-
-          {pendingShare && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Public Document Link
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyLink()}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                >
-                  {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                  {copied ? 'Copied' : 'Copy Link'}
-                </button>
-              </div>
-              <p className="break-all font-mono text-[11px] text-slate-700">
-                {pendingShare.publicUrl}
-              </p>
-            </div>
-          )}
-        </div>
-
-        <DialogFooter className="gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setPendingShare(null);
-              setPhoneError(null);
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            onClick={handleConfirmManualPhone}
-            className="gap-2 bg-[#25D366] text-white hover:bg-[#1EBE5D]"
-          >
-            <WhatsAppIcon className="h-4 w-4" />
-            <span>Open WhatsApp Chat</span>
-            <ExternalLink className="h-3.5 w-3.5" />
-          </Button>
-        </DialogFooter>
-      </Dialog>
-    </>
+    <Button
+      type="button"
+      size={size}
+      disabled={disabled || loading}
+      title={title || (iconOnly ? label : undefined)}
+      aria-label={title || label}
+      onClick={(e) => {
+        if (stopPropagation) e.stopPropagation();
+        void handleClick();
+      }}
+      className={cn(
+        'inline-flex items-center justify-center gap-2 rounded-lg bg-[#25D366] text-white font-semibold shadow-xs transition-all hover:bg-[#1EBE5D] active:bg-[#19A751] focus-visible:ring-2 focus-visible:ring-[#25D366]/40 disabled:opacity-60 cursor-pointer whitespace-nowrap',
+        fullWidth && 'w-full',
+        className,
+      )}
+    >
+      {loading ? (
+        <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+      ) : (
+        <WhatsAppIcon className="h-4 w-4" />
+      )}
+      {!iconOnly && <span>{loading ? 'Preparing…' : label}</span>}
+    </Button>
   );
 }

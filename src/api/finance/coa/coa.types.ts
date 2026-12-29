@@ -33,6 +33,7 @@ export interface FinanceAccount {
   isActive: boolean;
   description: string | null;
   currentBalance?: string;
+  protectedPostingWorkflow?: string | null;
   createdAt: string;
   updatedAt: string;
 }

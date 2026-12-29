@@ -237,7 +237,7 @@ export class CollectionSummaryService {
       }
 
       // Money Held Calculation (Business Rule: PENDING or REJECTED without Finance acceptance)
-      const isHeld = (p.status === 'PENDING_APPROVAL' || p.status === 'REJECTED') && p.status !== 'APPROVED';
+      const isHeld = p.status === 'PENDING_APPROVAL' || p.status === 'REJECTED';
       if (isHeld) {
         if (p.paymentMethod === 'CASH') {
           kpi.cashHeld += p.amount;
@@ -297,7 +297,7 @@ export class CollectionSummaryService {
       else if (p.paymentMethod === 'CHEQUE') row.chequeCollected += p.amount;
       else if (p.paymentMethod === 'BANK_TRANSFER') row.bankTransferCollected += p.amount;
 
-      const isHeld = (p.status === 'PENDING_APPROVAL' || p.status === 'REJECTED') && p.status !== 'APPROVED';
+      const isHeld = p.status === 'PENDING_APPROVAL' || p.status === 'REJECTED';
       if (isHeld) {
         if (p.paymentMethod === 'CASH') {
           row.cashHeld += p.amount;

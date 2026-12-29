@@ -43,10 +43,11 @@ describe('Purchasing report PDF and Excel exports', () => {
       expect(page).toContain(`(Page ${index + 1} of ${pages.length})`);
     });
     const content = pages.join('\n');
-    expect(content).toContain('(Period: 2026-01-01 to 2026-12-14)');
+    expect(pages[0]).toContain('(PERIOD)');
+    expect(pages[0]).toContain('(2026-01-01 to 2026-12-14)');
     expect(content).toContain('(Supplier 120)');
     expect(content).toContain('(148,140.00)');
-    expect(content).toContain('0.145 0.216 0.514 rg');
+    expect(content).toContain('0.15 0.22 0.51 rg');
   });
 
   it('creates a valid XLSX workbook with filtered data, identifiers, and numeric cells', () => {

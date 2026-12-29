@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { mapBackendCustomer } from '../../services/CustomerService';
 import { Customer } from '../../types/customer';
 import { Quotation } from '../../types/quotation';
 import { quotationService } from '../../services/QuotationService';
@@ -18,15 +19,19 @@ import type { WarrantyClaimRecord, WarrantyNoteRecord } from '../../api/warranty
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { ConfirmButton } from '../../components/ui/confirm-button';
+import { PaginationControls } from '../../components/common/PaginationControls';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatDateTime } from '../../utils/formatters';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/table';
 import { AmountDisplay } from '../../components/common/AmountDisplay';
+import { extractErrorMessage } from '../../api/client';
 import {
   Phone,
   Mail,
   MapPin,
   Clock,
+  AlertCircle,
   AlertTriangle,
   FileSpreadsheet,
   ShoppingCart,
@@ -42,34 +47,116 @@ import {
   CreditCard,
   Edit,
   CheckCircle2,
+  Power,
+  X,
+  RefreshCw,
+  ExternalLink,
 } from 'lucide-react';
-import { whatsAppService } from '../../services/WhatsAppService';
+import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 import {
   useApproveCustomer,
+  useCustomerActivities,
   useRejectCustomer,
   useUpdateCustomer,
+  useUpdateCustomerStatus,
 } from '../../api/customers/customers.hooks';
-import { UpdateCustomerPayload } from '../../api/customers/customers.types';
+import type {
+  CustomerActivityCategory,
+  UpdateCustomerPayload,
+} from '../../api/customers/customers.types';
 import { CustomerCreateModal } from './CustomerCreateModal';
 import { useAuth } from '../../hooks/useAuth';
 import { toast } from 'sonner';
+
+const PAYMENTS_PAGE_SIZE = 20;
+
+function buildUpdateCustomerPayload(updates: Partial<Customer>): UpdateCustomerPayload {
+  const payload: UpdateCustomerPayload = {};
+  if (updates.displayName || updates.name) payload.displayName = updates.displayName || updates.name;
+  if (updates.companyName !== undefined) payload.companyName = updates.companyName;
+  if (updates.contactPerson !== undefined) payload.contactPerson = updates.contactPerson;
+  if (updates.email !== undefined && updates.email.trim()) payload.email = updates.email.trim();
+  if (updates.primaryContactNumber || updates.phone) {
+    payload.primaryContactNumber = updates.primaryContactNumber || updates.phone;
+  }
+  if (updates.whatsappNumber !== undefined && updates.whatsappNumber.trim()) {
+    payload.whatsappNumber = updates.whatsappNumber.trim();
+  }
+  if (updates.secondaryContactNumber || updates.secondaryPhone) {
+    payload.secondaryContactNumber = updates.secondaryContactNumber || updates.secondaryPhone;
+  }
+  if (updates.registrationAddress || updates.address) {
+    payload.registrationAddress = updates.registrationAddress || updates.address;
+  }
+  if (updates.areaId) payload.areaId = updates.areaId;
+  if (updates.assignedRepId || updates.salesRepId) {
+    payload.salesRepId = (updates.assignedRepId || updates.salesRepId) ?? undefined;
+  }
+  if (updates.areaManagerId) payload.areaManagerId = updates.areaManagerId;
+  if (updates.loyaltyLevel) payload.loyaltyLevel = updates.loyaltyLevel;
+  if (updates.customerType || updates.type) {
+    payload.customerType = (updates.customerType || updates.type) as any;
+  }
+  if (updates.tinNumber || updates.taxNumber) {
+    payload.tinNumber = updates.tinNumber || updates.taxNumber;
+  }
+  if (updates.vatNumber !== undefined) payload.vatNumber = updates.vatNumber ?? undefined;
+  if (updates.commercialTerms?.creditDays !== undefined) {
+    payload.creditPeriod = updates.commercialTerms.creditDays;
+  } else if (updates.creditPeriod !== undefined && updates.creditPeriod !== null) {
+    payload.creditPeriod = updates.creditPeriod;
+  }
+  if (updates.commercialTerms?.creditLimit !== undefined) {
+    payload.creditLimit = updates.commercialTerms.creditLimit;
+  } else if (updates.creditLimit !== undefined && updates.creditLimit !== null) {
+    payload.creditLimit = Number(updates.creditLimit);
+  }
+  if (updates.commercialTerms?.paymentTermNotes !== undefined) {
+    payload.paymentTermNotes = updates.commercialTerms.paymentTermNotes;
+  }
+  return payload;
+}
+
+function getActivityCategoryStyle(category: CustomerActivityCategory): {
+  label: string;
+  badgeClass: string;
+} {
+  switch (category) {
+    case 'ACCOUNT':
+      return { label: 'Account', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' };
+    case 'QUOTATION':
+      return { label: 'Quotation', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+    case 'ORDER':
+      return { label: 'Sales Order', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' };
+    case 'INVOICE':
+      return { label: 'Invoice', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' };
+    case 'PAYMENT':
+      return { label: 'Payment', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    case 'WARRANTY':
+      return { label: 'Warranty', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' };
+  }
+}
 
 export function CustomerHubView({ customer: initialCustomer }: { customer: Customer }) {
   const navigate = useNavigate();
   const { role, hasPermission } = useAuth();
   const canApprove = role === 'SALES_MANAGER' || role === 'MANAGER' || role === 'DIRECTOR';
   const canEdit = hasPermission('customers:edit');
+  const canManageStatus = role === 'DIRECTOR' || role === 'MANAGER' || role === 'SALES_MANAGER';
 
   const updateCustomerMutation = useUpdateCustomer();
   const approveCustomerMutation = useApproveCustomer();
   const rejectCustomerMutation = useRejectCustomer();
+  const updateCustomerStatusMutation = useUpdateCustomerStatus();
 
   const [customer, setCustomer] = useState<Customer>(initialCustomer);
   const [isEditDrawerOpen, setIsEditDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState<'edit' | 'approve'>('edit');
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   useEffect(() => {
     setCustomer(initialCustomer);
+    setStatusError(null);
   }, [initialCustomer]);
 
   const handleUpdateCustomer = async (id: string, updates: Partial<Customer>) => {
@@ -78,81 +165,68 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
       return;
     }
     try {
-      const payload: UpdateCustomerPayload = {};
-      if (updates.displayName || updates.name) payload.displayName = updates.displayName || updates.name;
-      if (updates.companyName !== undefined) payload.companyName = updates.companyName;
-      if (updates.contactPerson !== undefined) payload.contactPerson = updates.contactPerson;
-      if (updates.email !== undefined && updates.email.trim()) payload.email = updates.email.trim();
-      if (updates.primaryContactNumber || updates.phone) {
-        payload.primaryContactNumber = updates.primaryContactNumber || updates.phone;
-      }
-      if (updates.whatsappNumber !== undefined && updates.whatsappNumber.trim()) {
-        payload.whatsappNumber = updates.whatsappNumber.trim();
-      }
-      if (updates.secondaryContactNumber || updates.secondaryPhone) {
-        payload.secondaryContactNumber = updates.secondaryContactNumber || updates.secondaryPhone;
-      }
-      if (updates.registrationAddress || updates.address) {
-        payload.registrationAddress = updates.registrationAddress || updates.address;
-      }
-      if (updates.areaId) payload.areaId = updates.areaId;
-      if (updates.assignedRepId || updates.salesRepId) {
-        payload.salesRepId = (updates.assignedRepId || updates.salesRepId) ?? undefined;
-      }
-      if (updates.areaManagerId) payload.areaManagerId = updates.areaManagerId;
-      if (updates.loyaltyLevel) payload.loyaltyLevel = updates.loyaltyLevel;
-      if (updates.customerType || updates.type) {
-        payload.customerType = (updates.customerType || updates.type) as any;
-      }
-      if (updates.tinNumber || updates.taxNumber) {
-        payload.tinNumber = updates.tinNumber || updates.taxNumber;
-      }
-      if (updates.vatNumber !== undefined) payload.vatNumber = updates.vatNumber ?? undefined;
-      if (updates.commercialTerms?.creditDays !== undefined) {
-        payload.creditPeriod = updates.commercialTerms.creditDays;
-      } else if (updates.creditPeriod !== undefined && updates.creditPeriod !== null) {
-        payload.creditPeriod = updates.creditPeriod;
-      }
-      if (updates.commercialTerms?.creditLimit !== undefined) {
-        payload.creditLimit = updates.commercialTerms.creditLimit;
-      } else if (updates.creditLimit !== undefined && updates.creditLimit !== null) {
-        payload.creditLimit = Number(updates.creditLimit);
-      }
-      if (updates.commercialTerms?.paymentTermNotes !== undefined) {
-        payload.paymentTermNotes = updates.commercialTerms.paymentTermNotes;
-      }
-
+      const payload = buildUpdateCustomerPayload(updates);
       const updated = await updateCustomerMutation.mutateAsync({ id, payload });
+      const mapped = mapBackendCustomer(updated);
       setCustomer((prev) => ({
         ...prev,
-        ...updated,
-        code: updated.customerCode || prev.code,
-        name: updated.displayName || prev.name,
-        phone: updated.primaryContactNumber || prev.phone,
-        address: updated.registrationAddress || prev.address,
-        areaName: updated.area?.areaName || prev.areaName,
-        assignedRepName: updated.salesRep?.fullName || prev.assignedRepName,
+        ...mapped,
+        financials: prev.financials,
+        commercialTerms: { ...prev.commercialTerms, ...mapped.commercialTerms },
       }));
       setIsEditDrawerOpen(false);
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to update customer');
-      console.error('Failed to update customer:', err);
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Failed to update customer');
+      toast.error(msg);
+      throw err;
     }
   };
 
-  const handleApproveCustomer = async (id: string, _updates: Partial<Customer>) => {
+  const handleApproveCustomer = async (id: string, updates: Partial<Customer>) => {
     try {
-      const approved = await approveCustomerMutation.mutateAsync({ id });
+      const payload = buildUpdateCustomerPayload(updates);
+      const approved = await approveCustomerMutation.mutateAsync({
+        id,
+        payload: Object.keys(payload).length > 0 ? { updates: payload } : undefined,
+      });
+      const mapped = mapBackendCustomer(approved);
       setCustomer((prev) => ({
         ...prev,
-        ...approved,
-        approvalStage: approved.approvalStage as any,
-        status: approved.status as any,
+        ...mapped,
+        financials: prev.financials,
+        commercialTerms: { ...prev.commercialTerms, ...mapped.commercialTerms },
       }));
       setIsEditDrawerOpen(false);
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to approve customer');
-      console.error('Failed to approve customer:', err);
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Failed to approve customer');
+      toast.error(msg);
+      throw err;
+    }
+  };
+
+  const handleToggleCustomerStatus = async (nextStatus: 'ACTIVE' | 'INACTIVE') => {
+    setStatusError(null);
+    try {
+      const updated = await updateCustomerStatusMutation.mutateAsync({
+        id: customer.id,
+        payload: { status: nextStatus },
+      });
+      const mapped = mapBackendCustomer(updated);
+      setCustomer((prev) => ({
+        ...prev,
+        ...mapped,
+        financials: prev.financials,
+        commercialTerms: { ...prev.commercialTerms, ...mapped.commercialTerms },
+      }));
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(
+        err,
+        nextStatus === 'INACTIVE'
+          ? 'Customer cannot be set to INACTIVE while active invoices or active sales orders exist.'
+          : 'Failed to update customer status.',
+      );
+      setStatusError(msg);
+      toast.error(msg);
     }
   };
 
@@ -162,11 +236,12 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
         id,
         payload: reason ? { reason } : undefined,
       });
+      const mapped = mapBackendCustomer(rejected);
       setCustomer((prev) => ({
         ...prev,
-        ...rejected,
-        approvalStage: rejected.approvalStage as any,
-        status: rejected.status as any,
+        ...mapped,
+        financials: prev.financials,
+        commercialTerms: { ...prev.commercialTerms, ...mapped.commercialTerms },
       }));
       setIsEditDrawerOpen(false);
     } catch (err: any) {
@@ -182,6 +257,10 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
   const [invoicesLoading, setInvoicesLoading] = useState(true);
   const [customerPayments, setCustomerPayments] = useState<Payment[]>([]);
   const [paymentsLoading, setPaymentsLoading] = useState(true);
+  const [paymentsPage, setPaymentsPage] = useState(1);
+  const [paymentsTotal, setPaymentsTotal] = useState(0);
+  const activitiesQuery = useCustomerActivities(customer.id, 50);
+  const customerActivities = activitiesQuery.data?.data ?? [];
   const [customerWarranties, setCustomerWarranties] = useState<WarrantyNoteRecord[]>([]);
   const [warrantiesLoading, setWarrantiesLoading] = useState(true);
   const [customerClaims, setCustomerClaims] = useState<WarrantyClaimRecord[]>([]);
@@ -260,23 +339,34 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
   }, [customer.id]);
 
   useEffect(() => {
+    setPaymentsPage(1);
+  }, [customer.id]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     async function loadPayments() {
       try {
         setPaymentsLoading(true);
-        const res = await invoicePaymentsApi.list({ limit: 50 });
+        const res = await invoicePaymentsApi.list(
+          { customerId: customer.id, page: paymentsPage, limit: PAYMENTS_PAGE_SIZE },
+          controller.signal,
+        );
         const raw = res.data ?? res.items ?? [];
-        const forCustomer = raw
-          .filter((p) => p.invoice?.customerId === customer.id)
-          .map(mapInvoicePaymentToUiPayment);
-        setCustomerPayments(forCustomer);
+        setCustomerPayments(raw.map(mapInvoicePaymentToUiPayment));
+        setPaymentsTotal(res.meta?.total ?? raw.length);
       } catch (err) {
-        console.error('Failed to load customer payments', err);
+        if (!controller.signal.aborted) {
+          console.error('Failed to load customer payments', err);
+        }
       } finally {
-        setPaymentsLoading(false);
+        if (!controller.signal.aborted) {
+          setPaymentsLoading(false);
+        }
       }
     }
-    loadPayments();
-  }, [customer.id]);
+    void loadPayments();
+    return () => controller.abort();
+  }, [customer.id, paymentsPage]);
 
   useEffect(() => {
     async function loadWarrantiesAndClaims() {
@@ -304,16 +394,7 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
     loadWarrantiesAndClaims();
   }, [customer.id]);
 
-  const handleShareBalanceViaWhatsApp = () => {
-    whatsAppService.shareDocument({
-      phoneNumber: customer.phone,
-      customerName: customer.contactPerson,
-      documentType: 'INVOICE',
-      documentNumber: 'ACC-STATEMENT',
-      totalAmount: customer.financials.totalOutstanding,
-      downloadUrl: `https://portal.dnserp.com/statement/${customer.code}`,
-    });
-  };
+  const canShareStatement = customer.status !== 'DRAFT' && customer.status !== 'REJECT';
 
   const filteredInvoices = customerInvoices.filter((inv) => {
     if (invoiceFilter === 'ALL') return true;
@@ -334,8 +415,6 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
     }
     return true;
   });
-
-  const mockActivities: Array<{ id: string; type: string; date: string; author: string; summary: string }> = [];
 
   return (
     <div className="space-y-6">
@@ -392,6 +471,20 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
             >
               {customer.approvalStage}
             </Badge>
+            <Badge
+              variant={
+                customer.status === 'ACTIVE'
+                  ? 'success'
+                  : customer.status === 'SUSPENDED' || customer.status === 'REJECT'
+                    ? 'destructive'
+                    : 'outline'
+              }
+              className={`whitespace-nowrap shrink-0 ${
+                customer.status === 'INACTIVE' ? 'bg-slate-100 text-slate-600 border-slate-300' : ''
+              }`}
+            >
+              {customer.status}
+            </Badge>
           </div>
           <h2 className="text-xl font-semibold text-slate-900 mt-1">{customer.name}</h2>
           <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 mt-2">
@@ -444,6 +537,33 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
             </Button>
           )}
 
+          {canManageStatus && customer.approvalStage === 'APPROVED' && (
+            <ConfirmButton
+              size="sm"
+              variant="outline"
+              dialogVariant={customer.status === 'ACTIVE' ? 'warning' : 'success'}
+              confirmTitle={customer.status === 'ACTIVE' ? 'Deactivate Customer Account?' : 'Activate Customer Account?'}
+              confirmMessage={
+                customer.status === 'ACTIVE'
+                  ? `Set "${customer.name}" to INACTIVE? Customers with active invoices or active sales orders cannot be deactivated.`
+                  : `Reactivate "${customer.name}" so sales orders and invoices can be processed again?`
+              }
+              confirmLabel={customer.status === 'ACTIVE' ? 'Set Inactive' : 'Activate Customer'}
+              confirmVariant={customer.status === 'ACTIVE' ? 'destructive' : 'success'}
+              onConfirm={() =>
+                handleToggleCustomerStatus(customer.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')
+              }
+              className={`gap-1.5 text-xs font-medium cursor-pointer ${
+                customer.status === 'ACTIVE'
+                  ? 'text-amber-800 border-amber-300 hover:bg-amber-50'
+                  : 'text-emerald-700 border-emerald-300 hover:bg-emerald-50'
+              }`}
+            >
+              <Power className="h-3.5 w-3.5" />
+              <span>{customer.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}</span>
+            </ConfirmButton>
+          )}
+
           {role !== 'DIRECTOR' && (
             <Button
               size="sm"
@@ -464,14 +584,15 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
             </Button>
           )}
 
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleShareBalanceViaWhatsApp}
-            className="gap-1.5 text-xs text-emerald-700 border-emerald-300 hover:bg-emerald-50"
-          >
-            <Send className="h-3.5 w-3.5" /> WhatsApp Statement
-          </Button>
+          {canShareStatement && (
+            <SendWhatsAppButton
+              documentType="CUSTOMER_STATEMENT"
+              documentId={customer.id}
+              fallbackRecipientName={customer.contactPerson || customer.name}
+              label="WhatsApp Statement"
+              size="sm"
+            />
+          )}
 
           {(role === 'MANAGER' || role === 'SALES_MANAGER') && (
             <Button
@@ -485,6 +606,29 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
           )}
         </div>
       </div>
+
+      {statusError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 shadow-2xs"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold text-rose-950">Cannot Change Customer Status</p>
+              <p className="mt-0.5 leading-relaxed">{statusError}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusError(null)}
+            className="text-rose-500 hover:text-rose-800 p-1 rounded-md cursor-pointer"
+            aria-label="Dismiss status error"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Credit & Outstanding Matrix */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -545,9 +689,9 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
           <TabsTrigger value="invoices">Invoices ({customerInvoices.length})</TabsTrigger>
           <TabsTrigger value="orders">Orders ({customerOrders.length})</TabsTrigger>
           <TabsTrigger value="quotations">Quotations ({customerQuotations.length})</TabsTrigger>
-          <TabsTrigger value="payments">Payments ({customerPayments.length})</TabsTrigger>
+          <TabsTrigger value="payments">Payments ({paymentsTotal})</TabsTrigger>
           <TabsTrigger value="warranty">Warranty ({customerWarranties.length})</TabsTrigger>
-          <TabsTrigger value="activity">Field Activity</TabsTrigger>
+          <TabsTrigger value="activity">Field Activity ({customerActivities.length})</TabsTrigger>
         </TabsList>
 
         {/* 1. Overview Tab */}
@@ -1076,6 +1220,7 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                       <TableHeader>
                         <TableRow>
                           <TableHead>Receipt #</TableHead>
+                          <TableHead>Invoice #</TableHead>
                           <TableHead>Collected Date</TableHead>
                           <TableHead>Method</TableHead>
                           <TableHead className="text-right">Collected Amount</TableHead>
@@ -1094,6 +1239,9 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                                 {pay.receiptNumber}
                               </span>
                             </TableCell>
+                            <TableCell className="font-mono text-[13px] text-slate-600 tabular-nums">
+                              {pay.invoiceAllocations?.[0]?.invoiceNumber || '—'}
+                            </TableCell>
                             <TableCell className="text-[13px] text-slate-600">{formatDate(pay.collectedAt)}</TableCell>
                             <TableCell className="text-[13px] text-slate-600">
                               {pay.paymentMethod} {pay.chequeNumber && `(${pay.chequeNumber})`}
@@ -1109,6 +1257,18 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
                       </TableBody>
                     </Table>
                   </div>
+
+                  {paymentsTotal > PAYMENTS_PAGE_SIZE && (
+                    <div className="mt-4 pt-3 border-t border-slate-100">
+                      <PaginationControls
+                        currentPage={paymentsPage}
+                        totalItems={paymentsTotal}
+                        pageSize={PAYMENTS_PAGE_SIZE}
+                        onPageChange={setPaymentsPage}
+                        label="payments"
+                      />
+                    </div>
+                  )}
                 </>
               )}
             </CardContent>
@@ -1305,34 +1465,94 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
         {/* 7. Field Activity Tab */}
         <TabsContent value="activity">
           <Card>
-            <CardHeader>
-              <CardTitle className="text-base font-semibold">Field Representative Activity Log</CardTitle>
+            <CardHeader className="flex flex-row items-center justify-between pb-3">
+              <div>
+                <CardTitle className="text-base font-semibold">Customer &amp; Field Activity Log</CardTitle>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Chronological account, order, invoice, payment, and warranty history for {customer.name}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void activitiesQuery.refetch()}
+                disabled={activitiesQuery.isFetching}
+                className="h-8 gap-1.5 text-xs"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${activitiesQuery.isFetching ? 'animate-spin' : ''}`} />
+                Refresh
+              </Button>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
-                {mockActivities.length === 0 ? (
+                {activitiesQuery.isLoading ? (
+                  <div className="py-8 text-center text-slate-400 text-xs">
+                    Loading customer activity history...
+                  </div>
+                ) : activitiesQuery.isError ? (
+                  <div className="py-8 text-center space-y-2">
+                    <p className="text-xs text-rose-600 font-medium">
+                      {extractErrorMessage(activitiesQuery.error, 'Failed to load customer activity log.')}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void activitiesQuery.refetch()}
+                      className="text-xs"
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                ) : customerActivities.length === 0 ? (
                   <div className="py-8 text-center text-slate-500 text-xs">
-                    No field activities recorded for this customer yet.
+                    No customer activities recorded yet.
                   </div>
                 ) : (
-                  mockActivities.map((act) => (
-                    <div
-                      key={act.id}
-                      className="p-3 bg-white rounded-lg border border-slate-200 text-xs flex items-start gap-3"
-                    >
-                      <div className="p-2 rounded-md bg-primary-light text-primary mt-0.5">
-                        <Clock className="h-4 w-4" />
-                      </div>
-                      <div className="flex-1 space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold text-slate-900">{act.type.replace('_', ' ')}</span>
-                          <span className="text-xs text-slate-400">{formatDate(act.date)}</span>
+                  customerActivities.map((act) => {
+                    const style = getActivityCategoryStyle(act.category);
+                    return (
+                      <div
+                        key={act.id}
+                        className="p-3.5 bg-white rounded-xl border border-slate-200 text-xs flex items-start gap-3 hover:border-slate-300 transition-colors"
+                      >
+                        <div className="p-2 rounded-lg bg-primary-light text-primary mt-0.5 shrink-0">
+                          <Clock className="h-4 w-4" />
                         </div>
-                        <p className="text-slate-600">{act.summary}</p>
-                        <div className="text-xs text-slate-500 font-medium">Recorded by {act.author}</div>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-slate-900">{act.title}</span>
+                              <Badge variant="outline" className={`text-[10px] py-0 ${style.badgeClass}`}>
+                                {style.label}
+                              </Badge>
+                            </div>
+                            <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+                              {formatDateTime(act.date)}
+                            </span>
+                          </div>
+                          <p className="text-slate-600 leading-relaxed">{act.summary}</p>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                            <span className="text-[11px] text-slate-500 font-medium">
+                              Recorded by {act.author}
+                              {act.authorRole ? ` (${act.authorRole.replace(/_/g, ' ')})` : ''}
+                            </span>
+                            {act.entityPath && (
+                              <button
+                                type="button"
+                                onClick={() => navigate(act.entityPath!)}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                              >
+                                <span>View Record</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </CardContent>

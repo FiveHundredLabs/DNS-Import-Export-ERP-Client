@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Textarea } from '../../../../components/ui/textarea';
 import { formatCurrency, formatDate, formatDateTime } from '../../../../utils/formatters';
 import { cn } from '../../../../utils/cn';
-import { whatsAppService } from '../../../../services/WhatsAppService';
+import { openWhatsAppChat } from '../../../../services/whatsappShare';
 import {
   Search,
   ExternalLink,
@@ -229,6 +229,9 @@ export function ReceiptApprovalQueuePage() {
     bankName: r.bankName,
     chequeNumber: r.chequeNumber,
     notes: r.rejectionReason,
+    createdAt: r.collectedAt,
+    updatedAt: r.collectedAt,
+    invoiceAllocations: [] as Array<{ invoiceNumber: string; allocatedAmount: number }>,
   });
 
   return (
@@ -628,11 +631,10 @@ export function ReceiptApprovalQueuePage() {
                               {inv.invoiceNumber}
                             </td>
                             <td className="py-2.5 px-3 text-muted-foreground text-[11px]">
-                              <div>{formatDate(inv.issueDate)}</div>
-                              <div className="text-[10px] text-slate-400">Due {formatDate(inv.dueDate)}</div>
+                              <div>{formatDate(inv.date)}</div>
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono text-foreground">
-                              {formatCurrency(inv.totalAmount)}
+                              {formatCurrency(inv.originalAmount)}
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-600">
                               {formatCurrency(inv.balanceDue)}
@@ -642,7 +644,7 @@ export function ReceiptApprovalQueuePage() {
                                 variant="outline"
                                 className="text-[10px] font-mono border-amber-300 text-amber-800 bg-amber-50 py-0"
                               >
-                                {inv.balanceDue < inv.totalAmount ? 'PARTIAL' : 'UNPAID'}
+                                {inv.balanceDue < inv.originalAmount ? 'PARTIAL' : 'UNPAID'}
                               </Badge>
                             </td>
                           </tr>
@@ -735,7 +737,32 @@ export function ReceiptApprovalQueuePage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => whatsAppService.sharePaymentReceipt(asPaymentRecord(selectedReceipt))}
+                  onClick={() => {
+                    const paymentRecord = asPaymentRecord(selectedReceipt);
+                    const allocList = paymentRecord.invoiceAllocations
+                      .map((a) => `• Invoice ${a.invoiceNumber}: LKR ${a.allocatedAmount.toLocaleString()}`)
+                      .join('\n');
+                    const message = [
+                      `*DNS IMPORT & EXPORT (PVT) LTD*`,
+                      `*Payment Collection Receipt: ${paymentRecord.receiptNumber}*`,
+                      ``,
+                      `*Customer:* ${paymentRecord.customerName}`,
+                      `*Date:* ${new Date(paymentRecord.collectedAt).toLocaleDateString()}`,
+                      `*Payment Method:* ${paymentRecord.paymentMethod}`,
+                      ...(paymentRecord.chequeNumber
+                        ? [`*Cheque No:* ${paymentRecord.chequeNumber}${paymentRecord.bankName ? ` (${paymentRecord.bankName})` : ''}`]
+                        : []),
+                      `*Amount Collected:* LKR ${paymentRecord.amount.toLocaleString()}`,
+                      `*Status:* ${paymentRecord.status === 'APPROVED' ? 'Approved & Reconciled' : 'Pending Finance Verification'}`,
+                      ...(allocList ? [``, `*Invoice Allocations:*`, allocList] : []),
+                      ``,
+                      `Thank you for your prompt payment!`,
+                    ].join('\n');
+                    const result = openWhatsAppChat('', message);
+                    if (!result.opened) {
+                      toast.info('Open this receipt from Income & Collections to share with a verified public link and customer WhatsApp number.');
+                    }
+                  }}
                   className="h-7 text-xs gap-1.5 text-emerald-700 hover:text-emerald-800"
                 >
                   <Send className="h-3.5 w-3.5 text-emerald-600" />
@@ -1041,7 +1068,7 @@ export function ReceiptApprovalQueuePage() {
                     ) : (
                       customerOpenInvoices.map((inv) => {
                         const allocated = customAllocations[inv.id] || 0;
-                        const remaining = Math.max(0, inv.balance - allocated);
+                        const remaining = Math.max(0, inv.balanceDue - allocated);
 
                         return (
                           <tr key={inv.id} className="hover:bg-slate-50/60">
@@ -1050,19 +1077,19 @@ export function ReceiptApprovalQueuePage() {
                             </td>
                             <td className="py-2.5 px-3 text-slate-500">{inv.date}</td>
                             <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-700">
-                              {formatCurrency(inv.balance)}
+                              {formatCurrency(inv.balanceDue)}
                             </td>
                             <td className="py-2.5 px-3 text-right">
                               <input
                                 type="number"
                                 min="0"
-                                max={inv.balance}
+                                max={inv.balanceDue}
                                 value={allocated || ''}
                                 onChange={(e) => {
                                   const val = parseFloat(e.target.value) || 0;
                                   setCustomAllocations((prev) => ({
                                     ...prev,
-                                    [inv.id]: Math.min(val, inv.balance),
+                                    [inv.id]: Math.min(val, inv.balanceDue),
                                   }));
                                   setAutoFIFO(false);
                                 }}

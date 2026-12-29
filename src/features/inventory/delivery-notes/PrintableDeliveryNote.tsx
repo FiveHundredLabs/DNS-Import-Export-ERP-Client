@@ -11,8 +11,6 @@ import { deliveryNoteQueryKeys } from '../../../api/delivery-notes/delivery-note
 import type { DeliveryNoteApi, DeliveryNoteUnitApi } from '../../../api/delivery-notes/delivery-notes.types';
 import { formatDate } from '../../../utils/formatters';
 import { printInvoiceDocument } from '../../invoices/InvoicePrintDocument';
-import './delivery-note-document.css';
-import '../../invoices/invoice-document.css';
 
 interface PrintableDeliveryNoteProps {
   note: DeliveryNoteApi;
@@ -202,7 +200,6 @@ export function PrintableDeliveryNote({ note, open, onOpenChange }: PrintableDel
                 <p>Please verify the listed goods and unit identifiers at handover. Record any quantity or condition discrepancy before signing.</p>
               </section>
               <section className="delivery-signatures" aria-label="Delivery handover signatures">
-                <div><h3>Prepared / dispatched by</h3><strong>{note.creator?.fullName ?? ''}</strong><span>Signature</span><span>Date</span></div>
                 <div><h3>Delivery person</h3><strong>{note.deliveryPerson}</strong><span>Signature</span><span>Date</span></div>
                 <div><h3>Received by customer</h3><strong>{customer?.companyName ?? ''}</strong><span>Recipient name</span><span>Signature / date</span></div>
               </section>

@@ -413,6 +413,7 @@ export interface TeamWalletMember {
   fullName: string;
   displayName: string;
   email: string;
+  profileImage?: string | null;
   roleCode: string;
   roleName: string;
   areaId: string | null;

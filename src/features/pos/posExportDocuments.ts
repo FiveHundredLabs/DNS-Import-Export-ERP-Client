@@ -21,9 +21,9 @@ function amountTable(title: string, rows: AmountRow[], emphasized: string[]) {
 export function posDayEndDocument(summary: DayEndClosingSummary): ExportDocument {
   const date = summary.date.slice(0, 10);
   return {
-    title: 'POS Day-End Closing Preview',
+    title: 'POS Day-End Closing Report',
     filename: `POS_Day_End_${date}`,
-    details: [['Business date', date], ['Transactions', summary.totalTransactions], ['Data source', 'POS demo data']],
+    details: [['Business date', date], ['Transactions', summary.totalTransactions], ['Data source', 'Live PostgreSQL POS Ledger']],
     tables: [
       amountTable('Sales and Tender', [
         ['Gross sales', summary.grossSales], ['Discounts', summary.totalDiscounts], ['Net sales', summary.netSales],
@@ -59,14 +59,14 @@ export function posShiftDocument(summary: SessionSummary): ExportDocument {
   const { session, reconciliation } = summary;
   const counted = session.actualCash != null;
   return {
-    title: 'POS Shift Reconciliation Preview',
+    title: 'POS Shift Reconciliation',
     filename: `POS_Shift_${session.sessionNumber}`,
     details: [
       ['Shift', session.sessionNumber], ['Status', session.status.replace(/_/g, ' ')],
       ['Cashier', session.cashierName], ['Terminal', session.terminalCode],
       ['Opened (Colombo)', dateTime.format(new Date(session.openedAt))],
       ['Closed (Colombo)', session.closedAt && dateTime.format(new Date(session.closedAt))],
-      ['Data source', 'POS demo data'], ['Notes', session.notes],
+      ['Notes', session.notes],
     ],
     tables: [
       amountTable('Sales and Tender', [

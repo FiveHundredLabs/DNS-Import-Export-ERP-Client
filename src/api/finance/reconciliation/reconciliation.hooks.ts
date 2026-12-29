@@ -118,6 +118,20 @@ export function useAddBankAdjustment(sessionId: string) {
   });
 }
 
+export function useReverseBankAdjustment(sessionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ journalEntryId, reversalReason }: { journalEntryId: string; reversalReason: string }) =>
+      reconciliationApi.reverseAdjustment(sessionId, journalEntryId, reversalReason),
+    onSuccess: (workspace) => {
+      queryClient.setQueryData(reconciliationKeys.workspace(sessionId), workspace);
+      queryClient.invalidateQueries({ queryKey: coaKeys.accounts() });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'journals'] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'reports'] });
+    },
+  });
+}
+
 export function useCompleteReconciliation(sessionId: string) {
   const queryClient = useQueryClient();
   return useMutation({

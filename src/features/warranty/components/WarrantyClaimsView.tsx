@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   useCreateWarrantyClaim,
@@ -50,7 +50,9 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
 
   // Claim form state
   const [complaintReason, setComplaintReason] = useState('');
-  const [resolutionOption, setResolutionOption] = useState<'SAME' | 'DIFFERENT'>('SAME');
+  const [resolutionOption, setResolutionOption] = useState<
+    'SAME_BATCH' | 'DIFFERENT_BATCH' | 'DIFFERENT_PRODUCT'
+  >('SAME_BATCH');
   const [productSearch, setProductSearch] = useState('');
   const debouncedProductSearch = useDebounce(productSearch.trim(), 250);
   const [selectedReplacementProductId, setSelectedReplacementProductId] = useState('');
@@ -59,24 +61,115 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
   const [createdClaim, setCreatedClaim] = useState<WarrantyClaimRecord | null>(null);
 
   const { data: lookup, isLoading: lookupLoading } = useWarrantyClaimLookup(activeBarcode);
-  const { data: replProductsRes, isLoading: replProductsLoading } = useReplacementProducts(
-    debouncedProductSearch,
-    resolutionOption === 'DIFFERENT' && Boolean(lookup?.canClaim),
-  );
   const createClaimMutation = useCreateWarrantyClaim();
-  const replacementBatches = useQuery({
-    queryKey: ['orderable-batches', selectedReplacementProductId],
-    queryFn: ({ signal }) => productsApi.getOrderableBatches(selectedReplacementProductId, signal),
-    enabled: Boolean(selectedReplacementProductId && lookup?.canClaim),
+
+  // Always fetch live eligible batches for the defective unit's original product
+  const originalProductId = lookup?.product?.id ?? '';
+  const originalBatchId = lookup?.unit?.stockBatchId ?? null;
+  const originalProductBatchesQuery = useQuery({
+    queryKey: ['orderable-batches', originalProductId],
+    queryFn: ({ signal }) => productsApi.getOrderableBatches(originalProductId, signal),
+    enabled: Boolean(originalProductId && lookup?.canClaim),
+    staleTime: 10_000,
   });
 
-  // Default to Same Product when eligible unit loads
-  useEffect(() => {
-    if (lookup?.product?.id) {
-      setResolutionOption('SAME');
-      setSelectedReplacementProductId(lookup.product.id);
+  const {
+    originalBatchOption,
+    otherSameProductBatches,
+    option1Enabled,
+    option2Enabled,
+    option3Enabled,
+    originalStockResolved,
+  } = useMemo(() => {
+    const data = originalProductBatchesQuery.data;
+    if (!data) {
+      return {
+        originalBatchOption: null,
+        otherSameProductBatches: [],
+        option1Enabled: false,
+        option2Enabled: false,
+        option3Enabled: false,
+        originalStockResolved: false,
+      };
     }
-  }, [lookup?.product?.id]);
+    const productAvail = Math.max(0, data.product.totalAvailableQuantity ?? 0);
+    const eligible =
+      productAvail > 0
+        ? data.batches
+            .filter((b) => b.availableQuantity > 0)
+            .map((b) => ({
+              ...b,
+              usableQuantity: Math.min(b.availableQuantity, productAvail),
+            }))
+            .filter((b) => b.usableQuantity > 0)
+        : [];
+    const orig = originalBatchId ? (eligible.find((b) => b.id === originalBatchId) ?? null) : null;
+    const others = eligible.filter((b) => b.id !== originalBatchId);
+
+    const opt1 = Boolean(orig);
+    const opt2 = !opt1 && others.length > 0;
+    const opt3 = !opt1 && !opt2;
+
+    return {
+      originalBatchOption: orig,
+      otherSameProductBatches: others,
+      option1Enabled: opt1,
+      option2Enabled: opt2,
+      option3Enabled: opt3,
+      originalStockResolved: true,
+    };
+  }, [originalProductBatchesQuery.data, originalBatchId]);
+
+  const { data: replProductsRes, isLoading: replProductsLoading } = useReplacementProducts(
+    debouncedProductSearch,
+    option3Enabled && resolutionOption === 'DIFFERENT_PRODUCT' && Boolean(lookup?.canClaim),
+  );
+
+  // Fetch eligible batches for the selected different product (Option 3 only)
+  const differentProductBatchesQuery = useQuery({
+    queryKey: ['orderable-batches', selectedReplacementProductId],
+    queryFn: ({ signal }) => productsApi.getOrderableBatches(selectedReplacementProductId, signal),
+    enabled: Boolean(
+      option3Enabled &&
+        resolutionOption === 'DIFFERENT_PRODUCT' &&
+        selectedReplacementProductId &&
+        selectedReplacementProductId !== originalProductId &&
+        lookup?.canClaim,
+    ),
+    staleTime: 10_000,
+  });
+
+  // Automatically enforce the active priority option when original product stock resolves
+  useEffect(() => {
+    if (!lookup?.product?.id || !originalStockResolved) return;
+    if (option1Enabled && originalBatchOption) {
+      setResolutionOption('SAME_BATCH');
+      setSelectedReplacementProductId(lookup.product.id);
+      setSelectedReplacementBatchId(originalBatchOption.id);
+    } else if (option2Enabled) {
+      setResolutionOption('DIFFERENT_BATCH');
+      setSelectedReplacementProductId(lookup.product.id);
+      setSelectedReplacementBatchId((prev) =>
+        otherSameProductBatches.some((b) => b.id === prev)
+          ? prev
+          : (otherSameProductBatches[0]?.id ?? ''),
+      );
+    } else if (option3Enabled) {
+      setResolutionOption('DIFFERENT_PRODUCT');
+      if (selectedReplacementProductId === lookup.product.id) {
+        setSelectedReplacementProductId('');
+        setSelectedReplacementBatchId('');
+      }
+    }
+  }, [
+    lookup?.product?.id,
+    originalStockResolved,
+    option1Enabled,
+    option2Enabled,
+    option3Enabled,
+    originalBatchOption,
+    otherSameProductBatches,
+  ]);
 
   const handleBarcodeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,9 +207,9 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
       return;
     }
     const targetProductId =
-      resolutionOption === 'SAME' ? lookup.product?.id : selectedReplacementProductId;
-    if (!targetProductId) {
-      toast.error('Please select a replacement product with available stock.');
+      resolutionOption === 'DIFFERENT_PRODUCT' ? selectedReplacementProductId : lookup.product?.id;
+    if (!targetProductId || !selectedReplacementBatchId) {
+      toast.error('Please select a replacement product and eligible batch with available stock.');
       return;
     }
 
@@ -134,11 +227,26 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
       onClaimCreated?.(claim);
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Failed to create warranty claim.'));
+      void originalProductBatchesQuery.refetch();
+      if (resolutionOption === 'DIFFERENT_PRODUCT' && selectedReplacementProductId) {
+        void differentProductBatchesQuery.refetch();
+      }
     }
   };
 
-  const replacementProducts = replProductsRes?.data ?? [];
-  const sameProductAvailable = lookup?.product?.availableQuantity ?? 0;
+  const replacementProducts = (replProductsRes?.data ?? []).filter(
+    (p) => p.id !== originalProductId,
+  );
+  const differentProductEligibleBatches = useMemo(() => {
+    const data = differentProductBatchesQuery.data;
+    if (!data) return [];
+    const avail = Math.max(0, data.product.totalAvailableQuantity ?? 0);
+    if (avail <= 0) return [];
+    return data.batches
+      .filter((b) => b.availableQuantity > 0)
+      .map((b) => ({ ...b, usableQuantity: Math.min(b.availableQuantity, avail) }))
+      .filter((b) => b.usableQuantity > 0);
+  }, [differentProductBatchesQuery.data]);
 
   return (
     <div className="space-y-4">
@@ -466,127 +574,264 @@ export function WarrantyClaimsView({ onClaimCreated }: WarrantyClaimsViewProps) 
                   />
                 </div>
 
-                {/* Replacement Product Selection (No physical barcode selected at claim creation) */}
-                <div className="space-y-2.5">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Replacement Product Resolution * (1 unit reserved in StockBalance; physical
-                    barcode scanned at POS)
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Replacement Product Selection (3-tier priority: Same Batch -> Different Batch -> Different Product) */}
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Replacement Product Resolution * (1 unit reserved in StockBalance; physical
+                      barcode scanned at POS)
+                    </label>
+                    {originalProductBatchesQuery.isPending && (
+                      <span className="text-[11px] text-slate-500">Checking live batch stock…</span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                    {/* Option 1: Same Product, Same Batch */}
                     <button
                       type="button"
-                      disabled={sameProductAvailable <= 0}
+                      disabled={!option1Enabled}
+                      title={!option1Enabled ? 'No available stock in the original batch.' : undefined}
                       onClick={() => {
-                        setResolutionOption('SAME');
+                        if (!option1Enabled || !originalBatchOption) return;
+                        setResolutionOption('SAME_BATCH');
                         setSelectedReplacementProductId(lookup.product!.id);
-                        setSelectedReplacementBatchId('');
+                        setSelectedReplacementBatchId(originalBatchOption.id);
                       }}
                       className={cn(
-                        'p-3 rounded-lg border text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
-                        resolutionOption === 'SAME'
-                          ? 'border-primary ring-2 ring-primary/15 bg-primary/[0.03]'
-                          : 'border-slate-200 hover:bg-slate-50',
+                        'p-3 rounded-lg border text-left transition-all',
+                        option1Enabled
+                          ? 'cursor-pointer border-emerald-500 ring-2 ring-emerald-500/15 bg-emerald-50/40'
+                          : 'opacity-60 cursor-not-allowed border-slate-200 bg-slate-50/70',
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-slate-900">
-                          Option 1: Replace with Same Product
+                          Option 1: Same Product, Same Batch
                         </span>
-                        <Badge variant={sameProductAvailable > 0 ? 'success' : 'destructive'}>
-                          {sameProductAvailable} Available
+                        <Badge variant={option1Enabled ? 'success' : 'outline'} className="text-[10px] shrink-0">
+                          {option1Enabled
+                            ? `${originalBatchOption!.usableQuantity} Avail`
+                            : 'Unavailable'}
                         </Badge>
                       </div>
-                      <div className="text-[11px] text-slate-600 mt-1 truncate">
-                        {lookup.product.name} ({lookup.product.sku})
+                      <div className="text-[11px] text-slate-700 mt-1 truncate">
+                        {lookup.product.name} ·{' '}
+                        <span className="font-mono">
+                          {lookup.unit?.batchNumber ?? originalBatchOption?.batchNumber ?? 'Original Batch'}
+                        </span>
                       </div>
+                      {!option1Enabled && originalStockResolved && (
+                        <p className="text-[11px] text-amber-700 mt-1.5">
+                          No available stock in the original batch.
+                        </p>
+                      )}
                     </button>
 
+                    {/* Option 2: Same Product, Different Batch */}
                     <button
                       type="button"
+                      disabled={!option2Enabled}
+                      title={
+                        !option2Enabled
+                          ? option1Enabled
+                            ? 'Original batch has available stock (Option 1 is preferred).'
+                            : 'No available stock in any other batch of this product.'
+                          : undefined
+                      }
                       onClick={() => {
-                        setResolutionOption('DIFFERENT');
-                        setSelectedReplacementBatchId('');
+                        if (!option2Enabled) return;
+                        setResolutionOption('DIFFERENT_BATCH');
+                        setSelectedReplacementProductId(lookup.product!.id);
+                        setSelectedReplacementBatchId(otherSameProductBatches[0]?.id ?? '');
+                      }}
+                      className={cn(
+                        'p-3 rounded-lg border text-left transition-all',
+                        option2Enabled
+                          ? 'cursor-pointer border-primary ring-2 ring-primary/15 bg-primary/[0.03]'
+                          : 'opacity-60 cursor-not-allowed border-slate-200 bg-slate-50/70',
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900">
+                          Option 2: Same Product, Different Batch
+                        </span>
+                        <Badge variant={option2Enabled ? 'info' : 'outline'} className="text-[10px] shrink-0">
+                          {option2Enabled
+                            ? `${otherSameProductBatches.length} Batch${otherSameProductBatches.length === 1 ? '' : 'es'}`
+                            : 'Unavailable'}
+                        </Badge>
+                      </div>
+                      <div className="text-[11px] text-slate-700 mt-1 truncate">
+                        {lookup.product.name} ({lookup.product.sku})
+                      </div>
+                      {!option2Enabled && originalStockResolved && (
+                        <p className="text-[11px] text-slate-500 mt-1.5">
+                          {option1Enabled
+                            ? 'Original batch has available stock (Option 1 is preferred).'
+                            : 'No available stock in any other batch of this product.'}
+                        </p>
+                      )}
+                    </button>
+
+                    {/* Option 3: Different Product */}
+                    <button
+                      type="button"
+                      disabled={!option3Enabled}
+                      title={
+                        !option3Enabled
+                          ? "A replacement is available from the original product's stock."
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (!option3Enabled) return;
+                        setResolutionOption('DIFFERENT_PRODUCT');
                         if (selectedReplacementProductId === lookup.product?.id) {
                           setSelectedReplacementProductId('');
+                          setSelectedReplacementBatchId('');
                         }
                       }}
                       className={cn(
-                        'p-3 rounded-lg border text-left transition-all cursor-pointer',
-                        resolutionOption === 'DIFFERENT'
-                          ? 'border-primary ring-2 ring-primary/15 bg-primary/[0.03]'
-                          : 'border-slate-200 hover:bg-slate-50',
+                        'p-3 rounded-lg border text-left transition-all',
+                        option3Enabled
+                          ? 'cursor-pointer border-primary ring-2 ring-primary/15 bg-primary/[0.03]'
+                          : 'opacity-60 cursor-not-allowed border-slate-200 bg-slate-50/70',
                       )}
                     >
-                      <div className="text-xs font-bold text-slate-900">
-                        Option 2: Replace with Different Product
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900">
+                          Option 3: Different Product
+                        </span>
+                        <Badge variant={option3Enabled ? 'warning' : 'outline'} className="text-[10px] shrink-0">
+                          {option3Enabled ? 'Enabled' : 'Disabled'}
+                        </Badge>
                       </div>
                       <div className="text-[11px] text-slate-600 mt-1">
-                        Select another in-stock product for zero-charge replacement
+                        Select another in-stock product and eligible batch
                       </div>
+                      {!option3Enabled && originalStockResolved && (
+                        <p className="text-[11px] text-slate-500 mt-1.5">
+                          A replacement is available from the original product&apos;s stock.
+                        </p>
+                      )}
                     </button>
                   </div>
 
-                  {resolutionOption === 'DIFFERENT' && (
-                    <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-2.5">
-                      <input
-                        type="text"
-                        value={productSearch}
-                        onChange={(e) => setProductSearch(e.target.value)}
-                        placeholder="Search available replacement products by name, SKU, or barcode..."
-                        className="w-full h-9 px-3 text-xs rounded-lg border border-slate-300 bg-white"
-                      />
-                      {replProductsLoading ? (
-                        <div className="text-xs text-slate-500">Loading available products...</div>
-                      ) : replacementProducts.length === 0 ? (
-                        <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                          <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
-                          No products with available stock matched your search.
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
-                          {replacementProducts.map((p) => (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => { setSelectedReplacementProductId(p.id); setSelectedReplacementBatchId(''); }}
-                              className={cn(
-                                'p-2.5 rounded-lg border text-left text-xs transition-all cursor-pointer',
-                                selectedReplacementProductId === p.id
-                                  ? 'border-primary bg-white ring-2 ring-primary/15'
-                                  : 'border-slate-200 bg-white hover:bg-slate-50',
-                              )}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-slate-900 truncate">{p.name}</span>
-                                <Badge variant="success" className="text-[10px] shrink-0">
-                                  {p.availableQuantity} Avail
-                                </Badge>
-                              </div>
-                              <div className="text-[11px] font-mono text-slate-500">{p.sku}</div>
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                  {/* Option 1 Confirmation */}
+                  {option1Enabled && originalBatchOption && (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 px-3.5 py-2.5 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Reserved from original batch:{' '}
+                        <strong className="font-mono">{originalBatchOption.batchNumber}</strong> ·{' '}
+                        {originalBatchOption.usableQuantity} available
+                      </span>
+                      <Badge variant="success" className="text-[10px]">
+                        Preferred Match
+                      </Badge>
                     </div>
                   )}
-                </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-700">Replacement stock batch *</label>
-                  <select
-                    value={selectedReplacementBatchId}
-                    onChange={(event) => setSelectedReplacementBatchId(event.target.value)}
-                    disabled={!selectedReplacementProductId || replacementBatches.isPending}
-                    required
-                    className="w-full h-10 px-3 text-sm rounded-lg border border-slate-300 bg-white disabled:bg-slate-100"
-                  >
-                    <option value="">{replacementBatches.isPending ? 'Loading eligible batches…' : 'Select an eligible batch'}</option>
-                    {replacementBatches.data?.batches.filter((batch) => batch.availableQuantity > 0).map((batch) => (
-                      <option key={batch.id} value={batch.id}>{batch.batchNumber} · {batch.availableQuantity} available</option>
-                    ))}
-                  </select>
-                  {replacementBatches.data && replacementBatches.data.batches.filter((batch) => batch.availableQuantity > 0).length === 0 && (
-                    <p className="text-xs text-amber-700">No eligible batch currently has available stock. A warranty claim cannot be created until a batch is selected.</p>
+                  {/* Option 2 Alternative Batch Selector */}
+                  {option2Enabled && (
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Select Alternative Batch for {lookup.product.name} *
+                      </label>
+                      <select
+                        value={selectedReplacementBatchId}
+                        onChange={(event) => setSelectedReplacementBatchId(event.target.value)}
+                        required
+                        className="w-full h-10 px-3 text-sm rounded-lg border border-slate-300 bg-white"
+                      >
+                        <option value="">Select an eligible alternative batch</option>
+                        {otherSameProductBatches.map((batch) => (
+                          <option key={batch.id} value={batch.id}>
+                            {batch.batchNumber} · {batch.usableQuantity} available
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/* Option 3 Different Product + Batch Selector */}
+                  {option3Enabled && (
+                    <div className="space-y-3">
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-2.5">
+                        <input
+                          type="text"
+                          value={productSearch}
+                          onChange={(e) => setProductSearch(e.target.value)}
+                          placeholder="Search available replacement products by name, SKU, or barcode..."
+                          className="w-full h-9 px-3 text-xs rounded-lg border border-slate-300 bg-white"
+                        />
+                        {replProductsLoading ? (
+                          <div className="text-xs text-slate-500">Loading available products...</div>
+                        ) : replacementProducts.length === 0 ? (
+                          <div className="text-xs text-slate-500 flex items-center gap-1.5">
+                            <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
+                            No different products with available stock matched your search.
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
+                            {replacementProducts.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedReplacementProductId(p.id);
+                                  setSelectedReplacementBatchId('');
+                                }}
+                                className={cn(
+                                  'p-2.5 rounded-lg border text-left text-xs transition-all cursor-pointer',
+                                  selectedReplacementProductId === p.id
+                                    ? 'border-primary bg-white ring-2 ring-primary/15'
+                                    : 'border-slate-200 bg-white hover:bg-slate-50',
+                                )}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-slate-900 truncate">{p.name}</span>
+                                  <Badge variant="success" className="text-[10px] shrink-0">
+                                    {p.availableQuantity} Avail
+                                  </Badge>
+                                </div>
+                                <div className="text-[11px] font-mono text-slate-500">{p.sku}</div>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Replacement Stock Batch *
+                        </label>
+                        <select
+                          value={selectedReplacementBatchId}
+                          onChange={(event) => setSelectedReplacementBatchId(event.target.value)}
+                          disabled={!selectedReplacementProductId || differentProductBatchesQuery.isPending}
+                          required
+                          className="w-full h-10 px-3 text-sm rounded-lg border border-slate-300 bg-white disabled:bg-slate-100"
+                        >
+                          <option value="">
+                            {differentProductBatchesQuery.isPending
+                              ? 'Loading eligible batches…'
+                              : 'Select an eligible batch'}
+                          </option>
+                          {differentProductEligibleBatches.map((batch) => (
+                            <option key={batch.id} value={batch.id}>
+                              {batch.batchNumber} · {batch.usableQuantity} available
+                            </option>
+                          ))}
+                        </select>
+                        {selectedReplacementProductId &&
+                          differentProductBatchesQuery.data &&
+                          differentProductEligibleBatches.length === 0 && (
+                            <p className="text-xs text-amber-700">
+                              No eligible batch currently has available stock for the selected product.
+                            </p>
+                          )}
+                      </div>
+                    </div>
                   )}
                 </div>
 

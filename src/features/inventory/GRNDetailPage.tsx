@@ -9,7 +9,7 @@ import { Skeleton } from '../../components/ui/skeleton';
 import { Input } from '../../components/ui/input';
 import { useGRN } from '../../hooks/useGRN';
 import { grnsApi } from '../../api/grns/grns.api';
-import { useGrnCosting } from '../../api/grns/grns.hooks';
+import { grnKeys, useGrnActivity, useGrnCosting } from '../../api/grns/grns.hooks';
 import { purchaseOrderQueryKeys } from '../../hooks/usePurchaseOrders';
 import { useAuth } from '../../hooks/useAuth';
 import { getOriginalReturnTo, getReturnLabel } from '../../utils/navigationContext';
@@ -21,6 +21,7 @@ import { GRN, GRNItem, ElectricalProductCategory } from '../../types/inventory';
 import { toast } from 'sonner';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { GRNStockManagerVerificationPanel } from './components/GRNStockManagerVerificationPanel';
+import { GRNActivityTimeline } from './components/GRNActivityTimeline';
 import { PrintableGRN } from './PrintableGRN';
 import { getGrnCostingExpenses } from './utils/grnDocumentNotes';
 import { cn } from '../../utils/cn';
@@ -64,6 +65,7 @@ import {
   Send,
   FileEdit,
   Lock,
+  History,
 } from 'lucide-react';
 
 interface GRNDetailPageProps {
@@ -108,6 +110,10 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
     grn?.backendManaged && (grn.status === 'COSTED' || grn.status === 'PRICED'),
   );
   const costingQuery = useGrnCosting(costingIsAvailable ? id : undefined);
+  const activityQuery = useGrnActivity(
+    grn?.backendManaged ? id : undefined,
+    Boolean(grn?.backendManaged && id),
+  );
   const landedCostByGrnProductId = useMemo(
     () => new Map<string, number>(
       (costingQuery.data?.breakdown ?? []).map((line) => [
@@ -118,8 +124,8 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
     [costingQuery.data],
   );
 
-  // Active workspace tab: 'items' | 'inspection' | 'logistics' | 'attachments'
-  const [activeTab, setActiveTab] = useState<'items' | 'inspection' | 'logistics' | 'attachments'>('items');
+  // Active workspace tab: 'items' | 'activity'
+  const [activeTab, setActiveTab] = useState<'items' | 'activity'>('items');
 
   // Product category filter for the items table
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'GENERAL_ELECTRICAL' | 'SERIAL_TRACKED' | 'WIRES_CABLES' | 'DAMAGED'>('ALL');
@@ -149,6 +155,10 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
     await refetchGRNs();
     if (grn?.backendManaged) {
       await queryClient.invalidateQueries({ queryKey: purchaseOrderQueryKeys.all });
+      if (id) {
+        await queryClient.invalidateQueries({ queryKey: grnKeys.activity(id) });
+        await queryClient.invalidateQueries({ queryKey: grnKeys.unitsPrefix(id) });
+      }
     }
   };
 
@@ -359,7 +369,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
   const isStockManagerApproved =
     grn?.stockManagerApproval?.status === 'APPROVED' ||
     ['SUBMITTED', 'APPROVED', 'COSTED', 'PRICED'].includes(grn?.status ?? '');
-  const isFinanceRole = isFinanceManager || isFinanceOfficer;
+  const isFinanceRole = isFinanceManager || isFinanceOfficer || isManagerOrDirector;
   const canEditDraft = ['STOCK_KEEPER', 'STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(user?.role || '');
 
   if (loading) {
@@ -455,21 +465,6 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
           </div>
         </div>
 
-        {/* Director Executive Oversight Read-Only Notice */}
-        {user?.role === 'DIRECTOR' && (
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 px-4 flex items-center justify-between text-xs text-indigo-900 shadow-2xs">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-indigo-600 shrink-0" />
-              <span>
-                <strong>Director Executive Oversight (Read-Only View):</strong> Inward warehouse manifests, barcode serialization logs, and receiving documentation are displayed in read-only inspection mode.
-              </span>
-            </div>
-            <span className="font-mono text-[11px] font-semibold text-indigo-700 hidden sm:inline">
-              Read-Only View
-            </span>
-          </div>
-        )}
-
         {/* Title, Status & Primary Actions */}
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
           <div className="space-y-1">
@@ -483,11 +478,6 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
                     GRN Number: {grn.grnNumber || grn.id}
                   </h1>
                   <StatusBadge status={grn.status} />
-                  {user?.role === 'DIRECTOR' && (
-                    <Badge variant="outline" className="text-xs bg-indigo-50 text-indigo-700 border-indigo-300 font-mono">
-                      READ-ONLY VIEW
-                    </Badge>
-                  )}
                   <Badge variant="outline" className="text-xs bg-slate-50 text-slate-700 border-slate-300 font-medium">
                     PO: {grn.purchaseOrderNumber || grn.poNumber || 'PO-2025-001'}
                   </Badge>
@@ -517,15 +507,8 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               variant="outline"
               size="sm"
               onClick={() => {
-                if (grn.backendManaged) {
-                  setSelectedProductForModal(undefined);
-                  setIsBarcodeModalOpen(true);
-                  return;
-                }
-                const stickersPath = isPurchasingRoute
-                  ? `/purchasing/grn/${id}/stickers`
-                  : `/inventory/grn/${id}/stickers`;
-                navigate(stickersPath, { state: getChildState() });
+                setSelectedProductForModal('ALL');
+                setIsBarcodeModalOpen(true);
               }}
               className="gap-1.5 text-xs font-semibold text-primary border-primary/30 hover:bg-primary/5 shadow-2xs"
             >
@@ -602,15 +585,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               </div>
             )}
 
-            {/* If Director or Manager is viewing a GRN awaiting Finance processing */}
-            {isManagerOrDirector && (grn.status === 'SUBMITTED' || grn.status === 'COSTED') && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-300 text-blue-800 text-xs font-semibold select-none">
-                <Clock className="h-3.5 w-3.5 text-blue-600" />
-                <span>Awaiting Finance Costing and Pricing</span>
-              </div>
-            )}
-
-            {isFinanceManager && (grn.status === 'SUBMITTED' || grn.status === 'COSTED') && (
+            {isFinanceRole && (grn.status === 'SUBMITTED' || grn.status === 'COSTED') && (
               <ConfirmButton
                 variant="outline"
                 size="sm"
@@ -644,7 +619,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               >
                 <DollarSign className="h-3.5 w-3.5" />
                 {grn.status === 'PRICED' ? 'View Vendor Bill'
-                  : grn.status === 'COSTED' && isFinanceManager ? 'Set Pricing in Finance' : 'Cost in Finance (AP)'}
+                  : grn.status === 'COSTED' ? 'Set Pricing in Finance' : 'Cost in Finance (AP)'}
               </Button>
             )}
 
@@ -698,6 +673,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
       {/* Stock Manager Verification Workspace (UI Reference Standard) */}
       <GRNStockManagerVerificationPanel
         grn={grn}
+        grnId={grn.backendManaged ? grn.id : undefined}
         currentUser={user}
         onApprove={handleStockManagerApprove}
         onReject={handleStockManagerReject}
@@ -905,7 +881,7 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
             type="button"
             onClick={() => setActiveTab('items')}
             className={cn(
-              'flex items-center gap-2 py-2.5 px-4 text-xs font-semibold border-b-2 transition-all whitespace-nowrap',
+              'flex items-center gap-2 py-2.5 px-4 text-xs font-semibold border-b-2 transition-all whitespace-nowrap cursor-pointer',
               activeTab === 'items'
                 ? 'border-primary text-primary bg-primary/5 rounded-t-lg'
                 : 'border-transparent text-slate-500 hover:text-slate-900 hover:border-slate-300'
@@ -915,7 +891,22 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
             <span>Received Items &amp; Quantity Verification ({preparedItems.length})</span>
           </button>
 
-          
+          <button
+            type="button"
+            onClick={() => setActiveTab('activity')}
+            className={cn(
+              'flex items-center gap-2 py-2.5 px-4 text-xs font-semibold border-b-2 transition-all whitespace-nowrap cursor-pointer',
+              activeTab === 'activity'
+                ? 'border-primary text-primary bg-primary/5 rounded-t-lg'
+                : 'border-transparent text-slate-500 hover:text-slate-900 hover:border-slate-300'
+            )}
+          >
+            <History className="h-4 w-4" />
+            <span>
+              Activity Timeline
+              {activityQuery.data ? ` (${activityQuery.data.length})` : ''}
+            </span>
+          </button>
         </div>
 
         {/* ── TAB 1: RECEIVED ITEMS & QUANTITY VERIFICATION ── */}
@@ -1060,7 +1051,15 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2.5">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600">Supplier unit cost</span>
+                              <span className="mt-0.5 block break-words font-mono text-sm font-bold tabular-nums text-slate-900">
+                                {Number(item.unitCostSnapshot || 0) > 0
+                                  ? formatCurrency(Number(item.unitCostSnapshot))
+                                  : '—'}
+                              </span>
+                            </div>
                             <div className="rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2.5">
                               <span className="block text-[10px] font-semibold uppercase tracking-wide text-violet-800">Final landed cost / unit</span>
                               <span className="mt-0.5 block break-words font-mono text-sm font-bold tabular-nums text-violet-950">
@@ -1069,6 +1068,14 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
                                   : costingIsAvailable && costingQuery.isFetching
                                     ? 'Loading…'
                                     : 'Not available'}
+                              </span>
+                            </div>
+                            <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2.5">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wide text-emerald-800">Selling price</span>
+                              <span className="mt-0.5 block break-words font-mono text-sm font-bold tabular-nums text-emerald-950">
+                                {item.currentSellingPrice !== undefined && item.currentSellingPrice !== null
+                                  ? formatCurrency(Number(item.currentSellingPrice))
+                                  : 'Not set'}
                               </span>
                             </div>
                             <div className="rounded-lg border border-sky-100 bg-sky-50/70 px-3 py-2.5">
@@ -1154,7 +1161,23 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
           </Card>
         )}
 
-        
+        {/* ── TAB 2: GRN ACTIVITY TIMELINE ── */}
+        {activeTab === 'activity' && (
+          <GRNActivityTimeline
+            records={activityQuery.data}
+            isLoading={grn.backendManaged ? activityQuery.isPending : false}
+            isError={grn.backendManaged ? activityQuery.isError : false}
+            error={activityQuery.error}
+            onRetry={
+              grn.backendManaged
+                ? () => {
+                    void activityQuery.refetch();
+                  }
+                : undefined
+            }
+            grnNumber={grn.grnNumber || grn.id}
+          />
+        )}
       </div>
 
       {/* ───────────────────────────────────────────────────────────────────────── */}

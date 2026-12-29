@@ -227,6 +227,8 @@ export interface ConfirmButtonProps extends ButtonProps {
   dialogVariant?: ConfirmDialogVariant;
   /** Whether confirmation is required. If false, executes immediately without modal. Defaults to true. */
   requireConfirm?: boolean;
+  /** Optional pre-check executed on click before opening the confirmation modal or running onConfirm. Return false to abort. */
+  beforeOpen?: () => boolean;
   /** Callback fired when user confirms. Can return a Promise for async loading state. */
   onConfirm?: (e?: React.MouseEvent<HTMLButtonElement>) => void | Promise<void>;
   /** Optional custom content rendered between description and footer */
@@ -251,6 +253,7 @@ export const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonPr
       confirmVariant,
       dialogVariant,
       requireConfirm = true,
+      beforeOpen,
       confirmContent,
       dialogSize = 'md',
       confirmTestId = 'confirm-dialog-submit-btn',
@@ -279,6 +282,12 @@ export const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonPr
     // Handle initial button click
     const handleTriggerClick = (e: React.MouseEvent<HTMLButtonElement>) => {
       if (disabled) return;
+
+      if (beforeOpen && !beforeOpen()) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
 
       const form = internalRef.current?.form;
       // If this is a submit button inside a form, enforce HTML form validation before opening modal
@@ -336,12 +345,10 @@ export const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonPr
           confirmVariant={confirmVariant}
           dialogVariant={resolvedDialogVariant}
           onConfirm={async (e) => {
-            const action = onConfirm || onClick;
-            if (action) {
-              const res = action(e);
-              if (res && typeof (res as Promise<unknown>).then === 'function') {
-                await res;
-              }
+            if (onConfirm) {
+              await onConfirm(e);
+            } else if (onClick && e) {
+              onClick(e);
             } else if (type === 'submit' && internalRef.current?.form) {
               const form = internalRef.current.form;
               if (typeof form.requestSubmit === 'function') {

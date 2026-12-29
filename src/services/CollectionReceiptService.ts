@@ -1,7 +1,7 @@
 import { documentTable, downloadExportFile, type ExportDocument } from './documentExport';
 import { buildPdf } from './documentExport/pdf';
 import { printerService } from './PrinterService';
-import { whatsAppService } from './WhatsAppService';
+import { openWhatsAppChat } from './whatsappShare';
 
 export interface CollectionReceiptLine {
   invoiceId: string;
@@ -53,7 +53,7 @@ export function collectionReceiptDocument(receipt: CollectionReceiptPayload): Ex
     title: 'Collection Receipt', filename: `Receipt_${receipt.receiptNumber.replace(/[^A-Za-z0-9_-]/g, '_')}`,
     details: [
       ['Receipt', receipt.receiptNumber], ['Collection date', receipt.collectionDate.slice(0, 10)],
-      ['Customer', receipt.customerName], ['Customer code', receipt.customerCode], ['Collector', receipt.collectorName],
+      ['Customer', receipt.customerName], ['Customer code', receipt.customerCode],
     ],
     tables: [
       documentTable('Payment Allocations', receipt.lines, [
@@ -134,7 +134,6 @@ export async function shareCollectionReceiptOnWhatsApp(
     `*Payment Collection Receipt: ${data.receiptNumber}*`,
     `*Customer:* ${data.customerName}`,
     `*Date:* ${new Date(data.collectionDate).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`,
-    `*Collected By:* ${data.collectorName}`,
     ``,
     `*Invoice Breakdown:*`,
     linesText,
@@ -174,7 +173,7 @@ export async function shareCollectionReceiptOnWhatsApp(
   // Desktop / Fallback: Download PDF + open customer's WhatsApp chat pre-filled with receipt summary
   downloadExportFile(blob, fileName);
   if (phone) {
-    whatsAppService.openChat(phone, summaryMessage);
+    openWhatsAppChat(phone, summaryMessage);
   }
   return 'opened_chat';
 }

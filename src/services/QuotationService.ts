@@ -196,6 +196,8 @@ export class QuotationService {
       name: 'Commercial Rep',
       role: 'SALES_REP',
       email: 'rep@dns.com',
+      phone: '',
+      isActive: true,
       status: 'ACTIVE',
     };
 

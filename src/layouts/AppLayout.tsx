@@ -4,10 +4,12 @@ import { Header } from '../components/common/Header';
 import { Sidebar } from '../components/common/Sidebar';
 import { MobileNav } from '../components/common/MobileNav';
 import { useAuth } from '../hooks/useAuth';
+import { useGlobalErpShortcuts } from '../hooks/useGlobalErpShortcuts';
 
 export function AppLayout() {
   const { isAuthenticated } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  useGlobalErpShortcuts();
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;

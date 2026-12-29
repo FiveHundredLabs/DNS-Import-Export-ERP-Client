@@ -16,7 +16,8 @@ import { cn } from '../../../utils/cn';
 import { formatCurrency } from '../../../utils/formatters';
 import { TrendingUp } from 'lucide-react';
 import { useTheme } from '../../../hooks/useTheme';
-import { themeService, PrimaryColorOption } from '../../../services/ThemeService';
+import { themeService } from '../../../services/ThemeService';
+import type { PrimaryColorOption } from '../../../types/theme';
 
 // 30 daily ERP business records matching:
 // Wholesale B2B Total: LKR 31,420,000 (LKR 31.4M)
@@ -383,7 +384,7 @@ export function DirectorInteractiveBarChart() {
               fill={`url(#${activeGradientId})`}
               radius={[6, 6, 0, 0]}
               maxBarSize={30}
-              background={{ fill: '#F8FAFC', radius: [6, 6, 0, 0] }}
+              background={{ fill: '#F8FAFC' }}
             />
           </BarChart>
         </ChartContainer>

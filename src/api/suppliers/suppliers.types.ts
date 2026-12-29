@@ -7,7 +7,10 @@ export interface Supplier {
   contactPerson: string | null;
   email: string | null;
   phone: string | null;
+  whatsappNumber: string | null;
   address: string | null;
+  city: string | null;
+  country: string | null;
   taxNumber: string | null;
   vatNumber: string | null;
   paymentTerms: string | null;
@@ -47,10 +50,13 @@ export interface PaginatedSuppliersResponse {
 export interface CreateSupplierPayload {
   supplierCode?: string | null;
   name: string;
-  contactPerson?: string | null;
+  contactPerson: string;
   email?: string | null;
-  phone?: string | null;
-  address?: string | null;
+  phone: string;
+  whatsappNumber?: string | null;
+  address: string;
+  city: string;
+  country: string;
   taxNumber?: string | null;
   vatNumber?: string | null;
   paymentTerms?: string | null;

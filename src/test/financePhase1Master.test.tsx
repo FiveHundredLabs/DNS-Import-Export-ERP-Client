@@ -420,47 +420,25 @@ describe('Phase 1: Master Implementation Guide Test Suite', () => {
     });
   });
 
-  describe('9. Manual Journal Page: Presets, Maker-Checker & Auto-Balance', () => {
-    it('renders quick presets, Maker-Checker controls, and auto-balance button', async () => {
+  describe('9. Manual Journal Page: Templates and Auto-Balance', () => {
+    it('opens one template library and keeps the journal posting controls available', async () => {
       stubFinanceReads();
       renderFinance(<ManualJournalPage />);
 
-      await waitFor(() => {
-        // Quick Presets
-        expect(screen.getByText('Pay Supplier Bill')).toBeDefined();
-        expect(screen.getByText('Buy Company Asset')).toBeDefined();
-        expect(screen.getByText('Record Office Overhead')).toBeDefined();
+      expect(screen.getByText('Save Draft')).toBeDefined();
+      expect(screen.getByText('Post Journal')).toBeDefined();
+      expect(screen.queryByText('Quick Journal Presets:')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Journal Templates' }));
+      const template = await screen.findByRole('button', { name: 'Apply Fixed Asset Purchase' });
+      await waitFor(() => expect(template).toBeEnabled());
+      fireEvent.click(template);
+      expect(screen.getByDisplayValue('Fixed asset purchase')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Post Journal' })).toBeDisabled();
 
-        // Templates Toggle
-        expect(screen.getByText('Hide Templates')).toBeDefined();
-
-        // Maker-Checker controls (Director role has Post Journal)
-        expect(screen.getByText('Save Draft')).toBeDefined();
-        expect(screen.getByText('Post Journal')).toBeDefined();
-      });
-
-      // Trigger preset to populate lines
-      fireEvent.click(screen.getByText('Pay Supplier Bill'));
-
-      await waitFor(() => {
-        expect(screen.getAllByDisplayValue(/250,?000/).length).toBeGreaterThanOrEqual(1);
-      });
-
-      // Create imbalance by changing an input value
-      const inputs = screen.getAllByDisplayValue(/250,?000/);
-      fireEvent.change(inputs[0], { target: { value: '300000' } });
-
-      // Imbalance causes Auto-Balance button to render
-      await waitFor(() => {
-        expect(screen.getByText('Auto-Balance')).toBeDefined();
-      });
-
-      // Click Auto-Balance button to balance the journal
-      fireEvent.click(screen.getByText('Auto-Balance'));
-
-      await waitFor(() => {
-        expect(screen.getByText(/Balanced \(0\.00\)/i)).toBeDefined();
-      });
+      const [, , , bankCredit] = screen.getAllByPlaceholderText('0.00');
+      fireEvent.change(bankCredit, { target: { value: '1000' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Auto-Balance' }));
+      expect(screen.getByText('Balanced (0.00)')).toBeInTheDocument();
     });
   });
 

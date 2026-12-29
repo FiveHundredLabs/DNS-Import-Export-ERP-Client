@@ -44,7 +44,7 @@ export function BatchPricingHistoryModal({
 
   const canUpdatePrices =
     (role === 'DIRECTOR' || role === 'MANAGER') &&
-    (hasPermission('products:update') || hasPermission('products:edit') || hasPermission('products:price_approval'));
+    (hasPermission('products:edit') || hasPermission('products:edit') || hasPermission('products:price_approval'));
 
   const { data, isLoading, refetch } = useProductBatchPricing(productId, open);
 
@@ -73,7 +73,7 @@ export function BatchPricingHistoryModal({
 
               {canUpdatePrices && (
                 <Button
-                  variant="primary"
+                  variant="default"
                   size="sm"
                   onClick={() => setUpdateModalOpen(true)}
                   disabled={!summary || summary.eligibleForPriceUpdate === 0}

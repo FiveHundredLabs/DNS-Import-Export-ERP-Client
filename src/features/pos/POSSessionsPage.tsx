@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { usePOS } from '../../hooks/usePOS';
+import { useQuery } from '@tanstack/react-query';
+import { listRegisterSessions, readRegisterSummary } from './financeRegisterReadModels';
 import { POSSession, SessionSummary } from '../../types/pos';
 import { formatCurrency } from '../../utils/formatters';
 import {
@@ -26,17 +27,22 @@ import { posShiftDocument } from './posExportDocuments';
 import { Badge } from '../../components/ui/badge';
 
 export function POSSessionsPage() {
-  const { sessions, loading, getSummary, activeSession } = usePOS();
+  const { data: sessions = [], isLoading: loading, isError } = useQuery({
+    queryKey: ['finance-register', 'sessions'],
+    queryFn: listRegisterSessions,
+  });
+  const [summaryError, setSummaryError] = useState(false);
   const [selectedSessionSummary, setSelectedSessionSummary] = useState<SessionSummary | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
 
   const handleViewSummary = async (sessionId: string) => {
     try {
       setLoadingSummary(true);
-      const summary = await getSummary(sessionId);
+      setSummaryError(false);
+      const summary = await readRegisterSummary(sessionId);
       setSelectedSessionSummary(summary);
-    } catch (e) {
-      console.error('Failed to load session summary', e);
+    } catch {
+      setSummaryError(true);
     } finally {
       setLoadingSummary(false);
     }
@@ -52,7 +58,7 @@ export function POSSessionsPage() {
             Cashier Shift Sessions & Reconciliation
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Shift floats, Cash In/Out adjustments, daily sales totals, and drawer audit reconciliation.
+            Latest 50 finance register shifts, including drawer reconciliation and cash movements.
           </p>
         </div>
 
@@ -111,7 +117,9 @@ export function POSSessionsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-              {loading ? (
+              {isError ? (
+                <tr><td colSpan={10} className="py-8 text-center" role="alert">Could not load cashier shifts.</td></tr>
+              ) : loading ? (
                 <tr>
                   <td colSpan={10} className="py-8 text-center text-slate-400">
                     Loading cashier shift sessions...
@@ -189,6 +197,7 @@ export function POSSessionsPage() {
                           variant="outline"
                           size="sm"
                           onClick={() => handleViewSummary(sess.id)}
+                          disabled={loadingSummary}
                           className="h-7 text-xs text-primary-text hover:bg-primary-light border-primary-border"
                         >
                           View Summary
@@ -202,6 +211,8 @@ export function POSSessionsPage() {
           </table>
         </div>
       </div>
+
+      {summaryError && <p role="alert">Could not load the cashier shift summary.</p>}
 
       {/* Shift Summary Breakdown Modal */}
       {selectedSessionSummary && (
@@ -325,6 +336,18 @@ export function POSSessionsPage() {
                     + {formatCurrency(selectedSessionSummary.cashSalesTotal)}
                   </span>
                 </div>
+                <div className="flex justify-between text-amber-600">
+                  <span>(-) Cash Refunds:</span>
+                  <span className="font-semibold tabular-nums">
+                    - {formatCurrency(selectedSessionSummary.reconciliation.cashRefunds)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-amber-600">
+                  <span>(-) Cash Handovers:</span>
+                  <span className="font-semibold tabular-nums">
+                    - {formatCurrency(selectedSessionSummary.reconciliation.cashHandovers)}
+                  </span>
+                </div>
                 <div className="border-t border-slate-200 pt-2 flex justify-between font-semibold text-slate-900 text-sm">
                   <span>Expected Physical Cash in Register:</span>
                   <span className="text-primary-text font-mono tabular-nums">
@@ -372,7 +395,7 @@ export function POSSessionsPage() {
                               c.type === 'CASH_IN' ? 'text-emerald-600' : 'text-amber-600'
                             }`}
                           >
-                            {c.type === 'CASH_IN' ? '+ CASH IN' : '- CASH DROP'}
+                            {c.type === 'CASH_IN' ? '+ CASH IN' : c.type === 'HANDOVER' ? '- HANDOVER' : '- CASH DROP'}
                           </span>
                           <span className="text-slate-600">{c.reason}</span>
                           <span className="text-[10px] text-slate-400 ml-2">by {c.performedByName}</span>

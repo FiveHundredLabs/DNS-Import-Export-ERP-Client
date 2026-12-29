@@ -64,7 +64,8 @@ interface ProductRowState {
   lineDiscount: number;
   currentSellingPrice: number;
   newSellingPrice: number;
-  minFloorPricePercentage?: number | string;
+  minFloorPricePercentage: number;
+  floorPercentageInput?: string;
   priceScope: 'BATCH_ONLY' | 'ALL_STOCK';
   historicalPurchasePrice?: number;
 }
@@ -412,7 +413,7 @@ export function VendorBillCostingPage() {
         const floorPct =
           backendFloor !== undefined
             ? Number(backendFloor)
-            : (item as any).minFloorPricePercentage ?? 0;
+            : Number((item as any).minFloorPricePercentage ?? 0);
         return {
           id: item.id || `line-${idx}`,
           grnProductId: grnItem?.id,
@@ -571,14 +572,27 @@ export function VendorBillCostingPage() {
       const discount = new Decimal(r.lineDiscount || 0);
       const discounted = Decimal.max(0, qty.times(unitCost).minus(discount));
       const net = isLiveGrn && qty.gt(0)
-        ? discounted.div(qty).toDecimalPlaces(4).times(qty)
+        ? discounted.toDecimalPlaces(4)
         : discounted;
       sub = sub.plus(net);
       return net;
     });
 
-    const rowVat = rowNets.map((net) => net.times(0.18).toDecimalPlaces(2));
-    const vatSum = rowVat.reduce((sum, amount) => sum.plus(amount), new Decimal(0));
+    // Posted bills carry an actual VAT amount, including zero. Reconcile the
+    // displayed line shares cumulatively so they add up to the saved amount.
+    const posted = isLiveGrn && selectedGRN?.costing?.postedToGL ? selectedGRN.costing : undefined;
+    let cumulativeNet = new Decimal(0);
+    let allocatedVat = new Decimal(0);
+    const rowVat = rowNets.map((net) => {
+      if (!posted) return net.times(0.18).toDecimalPlaces(2);
+      cumulativeNet = cumulativeNet.plus(net);
+      const target = sub.isZero() ? new Decimal(0)
+        : cumulativeNet.times(posted.vatAmount ?? 0).div(sub).toDecimalPlaces(4);
+      const share = target.minus(allocatedVat);
+      allocatedVat = target;
+      return share;
+    });
+    const vatSum = posted ? new Decimal(posted.vatAmount ?? 0) : rowVat.reduce((sum, amount) => sum.plus(amount), new Decimal(0));
     const totalLandedExpenses = new Decimal(totalAdditionalLandedCosts || 0)
       .plus(isVatRecoverable ? 0 : vatSum);
 
@@ -616,13 +630,14 @@ export function VendorBillCostingPage() {
       const profitMarkupPercent = trueLandedCost > 0 && selling > trueLandedCost
         ? Number((((selling - trueLandedCost) / trueLandedCost) * 100).toFixed(2))
         : 0;
-      const floorPct = r.minFloorPricePercentage !== undefined && r.minFloorPricePercentage !== ''
-        ? Number(r.minFloorPricePercentage)
-        : 0;
+      const floorPct = r.floorPercentageInput ? Number(r.floorPercentageInput) : r.minFloorPricePercentage;
       const computedFloorPrice = Number((trueLandedCost * (1 + floorPct / 100)).toFixed(2));
 
       return {
         ...r,
+        roundingTotal: qty.isPositive() && !net.plus(allocatedShare).eq(qty.times(trueLandedCost))
+          ? net.plus(allocatedShare).toFixed(4)
+          : null,
         allocatedShare: allocatedShare.toNumber(),
         allocatedPerUnit,
         trueLandedCost,
@@ -631,39 +646,45 @@ export function VendorBillCostingPage() {
         profitPerUnit,
         isFloorInvalid: Number.isNaN(floorPct) || floorPct < 0 || (selling > 0 && floorPct > profitMarkupPercent),
         profitMarkupPercent,
+        floorPct,
         computedFloorPrice,
       };
     });
 
-    const capitalized = sub.plus(totalLandedExpenses);
+    const capitalized = posted ? new Decimal(posted.totalLandedCost ?? sub.plus(totalLandedExpenses)) : sub.plus(totalLandedExpenses);
     const grand = capitalized.plus(isVatRecoverable ? vatSum : 0);
 
     return {
       computedRows: computed,
-      goodsSubtotal: sub.toNumber(),
+      goodsSubtotal: posted ? Number(posted.itemsSubtotal ?? sub) : sub.toNumber(),
       totalInventoryCapitalized: capitalized.toNumber(),
       vatTotal: vatSum.toNumber(),
       grandTotal: grand.toNumber(),
       totalReceivedUnits: totalUnits,
       totalDamagedUnits: damagedCount,
     };
-  }, [productRows, totalAdditionalLandedCosts, apportionMethod, isLiveGrn, isVatRecoverable]);
+  }, [productRows, totalAdditionalLandedCosts, apportionMethod, isLiveGrn, isVatRecoverable, selectedGRN?.costing]);
 
   const selectedAdvance = unappliedAdvances.find((advance) => advance.id === selectedAdvanceId);
   const maximumAdvance = Math.min(goodsSubtotal, selectedAdvance?.unappliedBalance ?? 0);
   const multipleSavedAdvances = (savedAllocations?.length ?? 0) > 1;
 
   // Validation (Focus strictly on GRN Costing, Commercial Selling Prices, and Floor Percentage)
+  const invalidAdvance = isLiveGrn && selectedGRN && advanceEditedFor === selectedGRN.id &&
+    applyAdvanceEnabled && (!selectedAdvanceId || advanceAmountToApply <= 0 || advanceAmountToApply > maximumAdvance);
+  const discountTooHigh = isLiveGrn && computedRows.some(row =>
+    new Decimal(row.supplierUnitCost || 0).times(row.receivedQuantity || 0).lt(row.lineDiscount || 0)
+  );
   const isFormValid = useMemo(() => {
     if (!selectedGRN) return false;
     if (computedRows.length === 0) return false;
     return computedRows.every((r) =>
       r.supplierUnitCost > 0 &&
-      (!isLiveGrn || r.lineDiscount <= r.supplierUnitCost * r.receivedQuantity) &&
+      !discountTooHigh &&
       r.newSellingPrice > 0 &&
       !r.isFloorInvalid,
     );
-  }, [selectedGRN, computedRows, isLiveGrn]);
+  }, [selectedGRN, computedRows, discountTooHigh]);
   const invalidFloorRows = computedRows.filter((row) => row.isFloorInvalid);
   const costingRowsNeedingAttention = computedRows.filter((row) => costingRowNeedsAttention(row, isLiveGrn)).length;
   const costingRowsReady = computedRows.length - costingRowsNeedingAttention;
@@ -683,6 +704,11 @@ export function VendorBillCostingPage() {
   const handleContinueToPricing = () => {
     if (!selectedGRN) {
       toast.error('No GRN selected.');
+      return;
+    }
+
+    if (discountTooHigh) {
+      toast.error('The line discount cannot exceed the cost of the received units.');
       return;
     }
 
@@ -722,8 +748,7 @@ export function VendorBillCostingPage() {
       toast.error('The current server costing is unavailable. Reload the GRN before posting.');
       return;
     }
-    if (isLiveGrn && advanceEditedFor === selectedGRN.id && applyAdvanceEnabled &&
-        (!selectedAdvanceId || advanceAmountToApply <= 0 || advanceAmountToApply > maximumAdvance)) {
+    if (invalidAdvance) {
       toast.error('Enter an advance amount within the supplier balance and goods subtotal.');
       return;
     }
@@ -782,7 +807,7 @@ export function VendorBillCostingPage() {
         apportionedFreight: r.allocatedShare,
         allocatedLandedCost: r.allocatedShare,
         landedUnitCost: r.trueLandedCost,
-        totalLandedCost: r.trueLandedCost * r.receivedQuantity,
+        totalLandedCost: r.roundingTotal !== null ? Number(r.roundingTotal) : new Decimal(r.trueLandedCost).times(r.receivedQuantity).toNumber(),
       }));
 
       const isBackendGrn =
@@ -851,13 +876,10 @@ export function VendorBillCostingPage() {
             selectedGRN.items.find((it) => it.productId === r.productId) ||
             selectedGRN.items[idx];
           const rawId = r.grnProductId || grnItem?.id || r.id;
-          const userFloor = r.minFloorPricePercentage !== undefined && r.minFloorPricePercentage !== ''
-            ? Number(r.minFloorPricePercentage)
-            : 0;
           return {
             grnProductId: rawId,
             sellingPrice: r.newSellingPrice,
-            minFloorPricePercentage: userFloor,
+            minFloorPricePercentage: r.floorPct,
             priceScope: r.priceScope,
           };
         });
@@ -1814,6 +1836,11 @@ export function VendorBillCostingPage() {
                           <div className="min-w-0 rounded-md bg-emerald-50/70 px-2.5 py-2 xl:bg-transparent xl:px-0">
                             <span className="block text-[9px] font-semibold uppercase tracking-wide text-emerald-800">Landed / unit</span>
                             <span className="mt-0.5 block truncate font-mono text-xs font-bold text-emerald-900">{formatCurrency(row.trueLandedCost)}</span>
+                            {row.roundingTotal && (
+                              <span className="block text-xs font-normal text-muted-foreground">
+                                Line total LKR {row.roundingTotal} before unit rounding
+                              </span>
+                            )}
                           </div>
                           <div className="min-w-0 rounded-md bg-primary/5 px-2.5 py-2 xl:bg-transparent xl:px-0">
                             <span className="block text-[9px] font-semibold uppercase tracking-wide text-primary">Line total</span>
@@ -1871,6 +1898,11 @@ export function VendorBillCostingPage() {
                           <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 p-3">
                             <span className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-emerald-800">True Landed Cost per Unit</span>
                             <span className="font-mono text-sm font-bold text-emerald-900">{formatCurrency(row.trueLandedCost)}</span>
+                            {row.roundingTotal && (
+                              <span className="block text-xs font-normal text-muted-foreground">
+                                Line total LKR {row.roundingTotal} before unit rounding
+                              </span>
+                            )}
                           </div>
                           <div className="rounded-lg border border-primary/15 bg-primary/5 p-3">
                             <span className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-primary">Product Line Total</span>
@@ -1927,7 +1959,7 @@ export function VendorBillCostingPage() {
                 <span className="text-border hidden sm:inline">+</span>
 
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">{isVatRecoverable ? 'Input VAT (18%)' : 'VAT included in landed cost'}</span>
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">{isVatRecoverable ? selectedGRN?.costing?.postedToGL ? 'Input VAT' : 'Input VAT (18%)' : 'VAT included in landed cost'}</span>
                   <span className="font-mono font-semibold text-foreground text-xs">{formatCurrency(vatTotal)}</span>
                 </div>
 
@@ -2090,6 +2122,11 @@ export function VendorBillCostingPage() {
                           </td>
                           <td className="px-3 py-2.5 text-right font-mono font-semibold text-foreground">
                             {formatCurrency(row.trueLandedCost)}
+                            {row.roundingTotal && (
+                              <span className="block text-xs font-normal text-muted-foreground">
+                                Line total LKR {row.roundingTotal} before unit rounding
+                              </span>
+                            )}
                           </td>
                           <td className="px-3 py-2.5 text-right font-mono text-muted-foreground">
                             {formatCurrency(row.currentSellingPrice)}
@@ -2110,7 +2147,7 @@ export function VendorBillCostingPage() {
                             'px-3 py-2.5 text-right font-mono font-semibold',
                             row.profitPerUnit !== null && row.profitPerUnit < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground',
                           )}>
-                            {row.profitPerUnit === null ? 'â€”' : formatCurrency(row.profitPerUnit)}
+                            {row.profitPerUnit === null ? null : formatCurrency(row.profitPerUnit)}
                           </td>
                           <td className="px-3 py-2.5">
                             <Input
@@ -2121,15 +2158,14 @@ export function VendorBillCostingPage() {
                               min="0"
                               max={row.profitMarkupPercent}
                               step="0.01"
-                              placeholder="0.00"
-                              value={row.minFloorPricePercentage ?? ''}
-                              onChange={(e) => updateProductRow(idx, 'minFloorPricePercentage', e.target.value)}
+                              value={costingReadOnly ? row.floorPct : row.floorPercentageInput ?? ''}
+                              onChange={(e) => updateProductRow(idx, 'floorPercentageInput', e.target.value)}
                               disabled={costingReadOnly}
                               className={cn('h-8 min-w-20 text-right font-mono text-xs', row.isFloorInvalid && 'border-rose-500 text-rose-600')}
                             />
                           </td>
                           <td className="px-3 py-2.5 text-right font-mono text-muted-foreground">
-                            {formatCurrency(row.computedFloorPrice)}
+                            {costingReadOnly || row.floorPercentageInput ? formatCurrency(row.computedFloorPrice) : null}
                           </td>
                           <td className="px-4 py-2.5">
                             <Select
@@ -2271,6 +2307,11 @@ export function VendorBillCostingPage() {
                     )}
                   </div>
                 ) : null}
+                {invalidAdvance && (
+                  <p role="alert" className="text-xs text-destructive">
+                    Enter a positive advance up to {formatCurrency(maximumAdvance)}.
+                  </p>
+                )}
                 {multipleSavedAdvances && <p className="text-xs">Existing advance allocations are preserved.</p>}
               </div>
 
@@ -2327,7 +2368,7 @@ export function VendorBillCostingPage() {
                     variant="success"
                     dialogVariant="success"
                     onConfirm={handleSaveGrn}
-                    disabled={!isFormValid || submitting}
+                    disabled={!isFormValid || Boolean(invalidAdvance) || submitting}
                     className="gap-2 font-semibold text-xs h-9 px-6 shadow-xs cursor-pointer disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-4 w-4" />

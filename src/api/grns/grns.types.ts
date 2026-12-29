@@ -120,6 +120,30 @@ export interface GrnProductApiRecord {
     minFloorPricePercentage?: string | number | null;
     minimumSellingPrice?: string | number | null;
   };
+  _count?: {
+    units?: number;
+  };
+}
+
+export interface GrnActivityRecord {
+  id: string;
+  grnId: string;
+  actionType: string;
+  actorId?: string | null;
+  actorName?: string | null;
+  actorRole?: string | null;
+  entityType?: string;
+  entityId?: string | null;
+  oldValue?: Record<string, unknown> | null;
+  newValue?: Record<string, unknown> | null;
+  remark?: string | null;
+  createdAt: string;
+  actor?: {
+    id: string;
+    fullName: string;
+    displayName?: string | null;
+    email: string;
+  } | null;
 }
 
 export interface GrnUnitApiRecord {
@@ -168,6 +192,7 @@ export interface GrnApiRecord {
   approvedById?: string | null;
   approvedByName?: string | null;
   approvedAt?: string | null;
+  rejectionReason?: string | null;
   grnProducts?: GrnProductApiRecord[];
   stockBatches?: GrnStockBatchItem[];
   costing?: {

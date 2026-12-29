@@ -160,8 +160,8 @@ export function evaluateCustomerPaymentStatus(
       }
     }
   } else {
-    totalOutstanding = customer.financials?.totalOutstanding ?? customer.outstandingBalance ?? 0;
-    totalOverdue = customer.financials?.overdue ?? customer.overdueAmount ?? 0;
+    totalOutstanding = customer.financials?.totalOutstanding ?? 0;
+    totalOverdue = customer.financials?.overdue ?? 0;
     totalNearDue = customer.financials?.nearDue ?? 0;
     openInvoicesCount = totalOutstanding > 0 ? 1 : 0;
     overdueCount = totalOverdue > 0 ? 1 : 0;

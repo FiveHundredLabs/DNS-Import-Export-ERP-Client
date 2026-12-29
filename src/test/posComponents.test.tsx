@@ -1,8 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import React from 'react';
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { authService } from '../services/AuthService';
+import { apiClient } from '../api/client';
+import { renderFinance } from './financeUiFixtures';
 import { ShowroomPOSTerminal } from '../features/pos/ShowroomPOSTerminal';
 import { POSTransactionHistoryPage } from '../features/pos/POSTransactionHistoryPage';
 import { POSSessionsPage } from '../features/pos/POSSessionsPage';
@@ -13,18 +15,18 @@ import { OpenShiftModal } from '../features/pos/OpenShiftModal';
 import { POSPaymentModal } from '../features/pos/POSPaymentModal';
 import { MOCK_POS_TRANSACTIONS, MOCK_POS_SESSIONS } from '../mock/mockPOS';
 
-describe('Phase 8 — POS UI Components & Terminal Experience', () => {
-  it('renders ShowroomPOSTerminal with scanner bar, catalog filters, and cart panel', () => {
-    render(
-      <MemoryRouter>
-        <ShowroomPOSTerminal />
-      </MemoryRouter>
-    );
+describe('POS components and finance register history', () => {
+  beforeEach(() => {
+    authService.switchRole('SHOWROOM_CASHIER');
+  });
 
-    expect(screen.getByText('Showroom Point of Sale')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Scan barcode or type SKU\/Name/)).toBeInTheDocument();
-    expect(screen.getByText('All Products')).toBeInTheDocument();
-    expect(screen.getByText('Current Order Cart')).toBeInTheDocument();
+  afterEach(() => vi.restoreAllMocks());
+  it('renders the legacy terminal scanner, catalog and empty cart', () => {
+    renderFinance(<ShowroomPOSTerminal />);
+    expect(screen.getByText('POWER TOOLS POS')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Scan barcode or enter SKU/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All Catalog' })).toBeInTheDocument();
+    expect(screen.getByText('Cart is empty')).toBeInTheDocument();
   });
 
   it('renders ThermalReceiptModal with 80mm ESC/POS layout, totals, and print action', () => {
@@ -107,62 +109,69 @@ describe('Phase 8 — POS UI Components & Terminal Experience', () => {
 
     expect(screen.getByText('Showroom Checkout Tender')).toBeInTheDocument();
     expect(screen.getByText('Cash')).toBeInTheDocument();
-    expect(screen.getByText('Card (POS)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Card' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bank Transfer' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Split (Cash+Card)' })).toBeInTheDocument();
     expect(screen.getByText('Cheque')).toBeInTheDocument();
     expect(screen.getByText('Exact')).toBeInTheDocument();
     expect(screen.getByText('Complete Sale & Print Receipt')).toBeInTheDocument();
   });
 
-  it('renders POSTransactionHistoryPage with table of sales receipts and filters', () => {
-    render(
-      <MemoryRouter>
-        <POSTransactionHistoryPage />
-      </MemoryRouter>
-    );
+  it('loads persisted receipts and refund status and filters by SKU', async () => {
+    const list = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { success: true, data: [{
+      id: 'receipt-id', receiptNumber: 'POS-LIVE-101', status: 'REFUNDED', paymentMethod: 'CASH',
+      cashierName: 'Test Cashier', createdAt: '2026-12-16T06:00:00Z', totalAmount: '1000.00',
+      refunds: [],
+      items: [{ id: 'item-id', productName: 'Test Socket', sku: 'SKU-TEST', barcode: 'BC-01', quantity: 1 }],
+    }] } });
+    renderFinance(<POSTransactionHistoryPage />, '/pos/transactions');
+    expect(await screen.findByText('POS-LIVE-101')).toBeInTheDocument();
 
-    expect(screen.getByText('POS Showroom Transactions')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Search receipt #, customer, cashier/)).toBeInTheDocument();
-    expect(screen.getByText('Receipt Number')).toBeInTheDocument();
+    const search = screen.getByPlaceholderText(/Search receipt #, customer, cashier/);
+    fireEvent.change(search, { target: { value: 'not-a-match' } });
+    expect(screen.queryByText('POS-LIVE-101')).toBeNull();
+    fireEvent.change(search, { target: { value: 'SKU-TEST' } });
+    expect(screen.getByText('POS-LIVE-101')).toBeInTheDocument();
+
+    expect(screen.getByRole('row', { name: /POS-LIVE-101.*Refunded/ })).toBeInTheDocument();
+    expect(list).toHaveBeenCalledWith('/pos/transactions', { params: undefined });
+    expect(screen.queryByRole('button', { name: 'Refund', exact: true })).toBeNull();
   });
 
-  it('renders POSSessionsPage with shift reconciliation history and summaries', () => {
-    render(
-      <MemoryRouter>
-        <POSSessionsPage />
-      </MemoryRouter>
-    );
-
-    expect(screen.getByText('Cashier Shift Sessions & Reconciliation')).toBeInTheDocument();
-    expect(screen.getByText('Shift Number')).toBeInTheDocument();
-    expect(screen.getByText('Opening Float')).toBeInTheDocument();
+  it('loads persisted shifts and opens the saved reconciliation summary', async () => {
+    const session = {
+      id: 'session-id', sessionNumber: 'SHIFT-LIVE-101', cashierName: 'Test Cashier', status: 'CLOSED',
+      openedAt: '2026-12-16T06:00:00Z', closedAt: '2026-12-16T08:00:00Z',
+      openingBalance: '1000', totalSales: '120', expectedCash: '1120', actualCash: '1100',
+      cashDifference: '-20', cashInTotal: '0', cashOutTotal: '0', cashRefundsTotal: '0', cashHandoverTotal: '0',
+    };
+    const request = vi.spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({ data: { success: true, data: [session] } })
+      .mockResolvedValueOnce({
+        data: { success: true, data: { ...session, transactions: [], cashMovements: [], refunds: [] } },
+      });
+    renderFinance(<POSSessionsPage />, '/pos/sessions');
+    expect(await screen.findByText('SHIFT-LIVE-101')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'View Summary' }));
+    expect(await screen.findByText(/Shift #SHIFT-LIVE-101/)).toBeInTheDocument();
+    expect(request).toHaveBeenNthCalledWith(2, '/pos/finance-register/sessions/session-id', undefined);
+    expect(screen.getByText(/\(SHORT\)/)).toBeInTheDocument();
   });
 
-  it('opens Search Canonical Product Master modal when clicking Search Master button', () => {
-    render(
-      <MemoryRouter>
-        <ShowroomPOSTerminal />
-      </MemoryRouter>
-    );
-
-    const searchMasterBtn = screen.getByText('Search Master');
-    expect(searchMasterBtn).toBeInTheDocument();
-
-    fireEvent.click(searchMasterBtn);
-    expect(screen.getByText('Search Canonical Product Master')).toBeInTheDocument();
+  it('lets the legacy terminal switch catalog filters', () => {
+    renderFinance(<ShowroomPOSTerminal />);
+    const electrical = screen.getByRole('button', { name: 'Switchgear & Breakers' });
+    fireEvent.click(electrical);
+    expect(electrical).toHaveClass('bg-slate-900');
+    expect(screen.getByRole('button', { name: 'All Catalog' })).not.toHaveClass('bg-slate-900');
   });
 
-  it('supports typing barcode or SKU into barcode scanner input and submits search', () => {
-    render(
-      <MemoryRouter>
-        <ShowroomPOSTerminal />
-      </MemoryRouter>
-    );
-
-    const barcodeInput = screen.getByPlaceholderText(/Scan barcode or type SKU\/Name/) as HTMLInputElement;
-    fireEvent.change(barcodeInput, { target: { value: '8901020304011' } });
-    expect(barcodeInput.value).toBe('8901020304011');
-
-    const scanBtn = screen.getByText('Scan / Add');
-    fireEvent.click(scanBtn);
+  it('reports an unknown barcode without adding a cart item in the legacy terminal', () => {
+    renderFinance(<ShowroomPOSTerminal />);
+    const scanner = screen.getByPlaceholderText(/Scan barcode or enter SKU/);
+    fireEvent.change(scanner, { target: { value: 'UNKNOWN-BARCODE' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Item' }));
+    expect(screen.getByText(/Product not found for "UNKNOWN-BARCODE"/)).toBeInTheDocument();
+    expect(screen.getByText('Cart is empty')).toBeInTheDocument();
   });
 });

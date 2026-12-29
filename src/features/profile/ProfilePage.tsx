@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSmartBack } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
 import { useDebounce } from '../../hooks/useDebounce';
 import { authService } from '../../services/AuthService';
+import { extractErrorMessage } from '../../api/axios';
 import { PaginationControls } from '../../components/common/PaginationControls';
+import { UserAvatar } from '../../components/common/UserAvatar';
 import { formatDate, formatDateTime } from '../../utils/formatters';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -29,36 +31,96 @@ import {
   FileSpreadsheet,
   CheckCircle2,
   Clock,
-  ExternalLink,
   RotateCcw,
-  Sparkles,
   UploadCloud,
   Cake,
+  Lock,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Trash2,
+  Loader2,
 } from 'lucide-react';
 
-const AVATAR_PRESETS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-];
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // Strictly smaller than 5 MB
+const ALLOWED_JPEG_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/pjpeg']);
+
+function getTodayDateString(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function normalizeBirthDateInput(value?: string | null): string {
+  if (!value) return '';
+  const match = String(value).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
+}
+
+function formatBirthDateLabel(dateOnly: string, includeYear: boolean): string {
+  const match = dateOnly.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return dateOnly;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+    ...(includeYear ? { year: 'numeric' } : {}),
+  });
+}
+
+async function hasJpegSignature(file: File): Promise<boolean> {
+  if (typeof file.slice !== 'function') return true;
+  const slice = file.slice(0, 3);
+  if (typeof slice.arrayBuffer === 'function') {
+    const bytes = new Uint8Array(await slice.arrayBuffer());
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  return new Promise<boolean>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) {
+        const bytes = new Uint8Array(reader.result);
+        resolve(bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff);
+      } else {
+        resolve(false);
+      }
+    };
+    reader.onerror = () => resolve(false);
+    reader.readAsArrayBuffer(slice);
+  });
+}
 
 export function ProfilePage() {
   const navigate = useNavigate();
   const goBack = useSmartBack('/');
-  const { currentUser, role } = useAuth();
+  const { currentUser, role, refreshCurrentUser } = useAuth();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const hasFetchedFreshProfile = useRef(false);
 
   // Profile Form State
-  const [name, setName] = useState(currentUser?.name || '');
-  const [email, setEmail] = useState(currentUser?.email || '');
+  const [name, setName] = useState(currentUser?.fullName || currentUser?.name || '');
   const [phone, setPhone] = useState(currentUser?.phone || '');
-  const [birthDate, setBirthDate] = useState(currentUser?.birthDate || '');
+  const [birthDate, setBirthDate] = useState(() => normalizeBirthDateInput(currentUser?.birthDate));
   const [nationalId, setNationalId] = useState(currentUser?.nationalId || '');
   const [address, setAddress] = useState(currentUser?.address || '');
-  const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl || '');
-  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
-  const [customAvatarInput, setCustomAvatarInput] = useState('');
+  const [showAvatarPanel, setShowAvatarPanel] = useState(false);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [isRemovingAvatar, setIsRemovingAvatar] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Self Password Change State
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   // Activity Log State (Server-side paginated, 1-month rolling window)
   const [activityPage, setActivityPage] = useState(1);
@@ -66,6 +128,40 @@ export function ProfilePage() {
   const [activityCategory, setActivityCategory] = useState<'ALL' | 'ORDER' | 'PAYMENT' | 'QUOTATION' | 'ACCOUNT'>('ALL');
   const [activitySearch, setActivitySearch] = useState('');
   const debouncedActivitySearch = useDebounce(activitySearch, 300);
+
+  // Fetch freshest profile details once when entering /profile
+  useEffect(() => {
+    if (!currentUser?.id || hasFetchedFreshProfile.current) return;
+    hasFetchedFreshProfile.current = true;
+    void refreshCurrentUser();
+  }, [currentUser?.id, refreshCurrentUser]);
+
+  // Keep form fields synchronized with persisted currentUser profile
+  useEffect(() => {
+    if (!currentUser) return;
+    setName(currentUser.fullName || currentUser.name || '');
+    setPhone(currentUser.phone || '');
+    setBirthDate(normalizeBirthDateInput(currentUser.birthDate));
+    setNationalId(currentUser.nationalId || '');
+    setAddress(currentUser.address || '');
+  }, [
+    currentUser?.id,
+    currentUser?.fullName,
+    currentUser?.name,
+    currentUser?.phone,
+    currentUser?.birthDate,
+    currentUser?.nationalId,
+    currentUser?.address,
+  ]);
+
+  // Revoke any temporary optimistic preview URL on unmount/change
+  useEffect(() => {
+    return () => {
+      if (localPreviewUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(localPreviewUrl);
+      }
+    };
+  }, [localPreviewUrl]);
 
   const { data: activityResponse, isLoading: loadingActivities } = useQuery({
     queryKey: [
@@ -96,65 +192,206 @@ export function ProfilePage() {
   const activityTotal = activityResponse?.meta?.total ?? 0;
   const activityFromDate = activityResponse?.meta?.fromDate;
   const activityToDate = activityResponse?.meta?.toDate;
+  const todayDate = getTodayDateString();
+  const isAreaScopedRole = role === 'SALES_REP' || role === 'AREA_MANAGER';
+  const displayedArea =
+    currentUser?.areaName ||
+    (isAreaScopedRole ? 'Unassigned Territory' : 'Head Office (All Territories)');
+
+  const activeAvatarSrc = localPreviewUrl || currentUser?.avatarUrl || currentUser?.avatar || null;
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
-      toast.error('Full name cannot be empty');
+    setFormError(null);
+
+    const trimmedName = name.trim();
+    const trimmedPhone = phone.trim();
+    const trimmedBirthDate = birthDate.trim();
+    const trimmedNationalId = nationalId.trim().toUpperCase();
+    const trimmedAddress = address.trim();
+
+    if (trimmedName.length < 2) {
+      const msg = 'Full name must be at least 2 characters.';
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
+    if (trimmedName.length > 255) {
+      const msg = 'Full name cannot exceed 255 characters.';
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (trimmedPhone && !/^[+\d][\d\s\-()]{6,24}$/.test(trimmedPhone)) {
+      const msg = 'Please enter a valid phone number (e.g. +94 77 678 9012).';
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (trimmedBirthDate) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmedBirthDate)) {
+        const msg = 'Birthday must be a valid date in YYYY-MM-DD format.';
+        setFormError(msg);
+        toast.error(msg);
+        return;
+      }
+      if (trimmedBirthDate > todayDate) {
+        const msg = 'Birthday cannot be in the future.';
+        setFormError(msg);
+        toast.error(msg);
+        return;
+      }
+      if (Number(trimmedBirthDate.slice(0, 4)) < 1900) {
+        const msg = 'Birthday year must be 1900 or later.';
+        setFormError(msg);
+        toast.error(msg);
+        return;
+      }
+    }
+    if (trimmedNationalId && !/^[A-Z0-9\-\s]{5,30}$/.test(trimmedNationalId)) {
+      const msg = 'Please enter a valid National ID / NIC (5 to 30 alphanumeric characters).';
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (trimmedAddress.length > 500) {
+      const msg = 'Address cannot exceed 500 characters.';
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+
     setIsSaving(true);
     try {
       await authService.updateProfile({
-        fullName: name.trim(),
-        displayName: name.trim(),
-        birthday: birthDate || undefined,
-        profileImage: avatarUrl.trim() || undefined,
+        fullName: trimmedName,
+        displayName: trimmedName.slice(0, 100),
+        birthday: trimmedBirthDate || null,
+        phone: trimmedPhone || null,
+        nationalId: trimmedNationalId || null,
+        address: trimmedAddress || null,
       });
       toast.success('Profile details updated successfully!');
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to update profile');
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Failed to update profile.');
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setIsSaving(false);
     }
   };
 
+  const handleChangeOwnPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentPassword) {
+      toast.error('Please enter your current password');
+      return;
+    }
+    if (newPassword.length < 8) {
+      toast.error('New password must be at least 8 characters');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error('New password and confirmation do not match');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      toast.error('New password must be different from your current password');
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      await authService.changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast.success('Password changed successfully. Please sign in with your new password.');
+      navigate('/login', { replace: true });
+    } catch (err: unknown) {
+      toast.error(extractErrorMessage(err, 'Failed to change password'));
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
+
   const handleReset = () => {
-    setName(currentUser?.name || '');
-    setEmail(currentUser?.email || '');
+    setFormError(null);
+    setName(currentUser?.fullName || currentUser?.name || '');
     setPhone(currentUser?.phone || '');
-    setBirthDate(currentUser?.birthDate || '1992-06-15');
-    setNationalId(currentUser?.nationalId || '199216702981');
-    setAddress(currentUser?.address || 'No. 45, Temple Road, Colombo 03');
-    setAvatarUrl(currentUser?.avatarUrl || '');
+    setBirthDate(normalizeBirthDateInput(currentUser?.birthDate));
+    setNationalId(currentUser?.nationalId || '');
+    setAddress(currentUser?.address || '');
     toast.info('Form reset to saved profile');
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Reset file input immediately so selecting the same file again re-triggers onChange
+    e.target.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image must be under 5MB');
+
+    const lowerName = (file.name || '').toLowerCase();
+    const hasValidExt = lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg');
+    const mime = (file.type || '').toLowerCase();
+    const hasValidMime = mime ? ALLOWED_JPEG_MIMES.has(mime) : hasValidExt;
+
+    if (!hasValidExt || !hasValidMime) {
+      toast.error('Only JPG/JPEG images are allowed.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      if (dataUrl) {
-        setAvatarUrl(dataUrl);
-        setShowAvatarPicker(false);
-        toast.success('Profile photo selected! Click "Save / Update Profile" to persist.');
-      }
-    };
-    reader.readAsDataURL(file);
+
+    if (file.size === 0) {
+      toast.error('Selected image file is empty.');
+      return;
+    }
+
+    if (file.size >= MAX_AVATAR_BYTES) {
+      toast.error('Profile picture must be smaller than 5 MB.');
+      return;
+    }
+
+    const validJpegBytes = await hasJpegSignature(file);
+    if (!validJpegBytes) {
+      toast.error('Invalid image file. Only genuine JPG/JPEG images are allowed.');
+      return;
+    }
+
+    const preview =
+      typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(file)
+        : null;
+    if (preview) {
+      setLocalPreviewUrl(preview);
+    }
+
+    setIsUploadingAvatar(true);
+    try {
+      await authService.uploadAvatar(file);
+      setLocalPreviewUrl(null);
+      setShowAvatarPanel(false);
+      toast.success('Profile picture uploaded and optimized!');
+    } catch (err: unknown) {
+      setLocalPreviewUrl(null);
+      toast.error(extractErrorMessage(err, 'Failed to upload profile picture.'));
+    } finally {
+      setIsUploadingAvatar(false);
+    }
   };
 
-  const initials = (name || currentUser?.name || 'User')
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const handleRemoveAvatar = async () => {
+    setIsRemovingAvatar(true);
+    try {
+      await authService.removeAvatar();
+      setLocalPreviewUrl(null);
+      setShowAvatarPanel(false);
+      toast.success('Profile picture removed.');
+    } catch (err: unknown) {
+      toast.error(extractErrorMessage(err, 'Failed to remove profile picture.'));
+    } finally {
+      setIsRemovingAvatar(false);
+    }
+  };
 
   return (
     <div className="space-y-5 pb-28 sm:pb-8 max-w-4xl mx-auto px-1 sm:px-0">
@@ -181,7 +418,7 @@ export function ProfilePage() {
         </div>
         <Badge variant="outline" className="text-xs font-semibold px-2.5 py-1 rounded-full border-primary/30 text-primary bg-primary-light/50">
           <ShieldCheck className="h-3.5 w-3.5 mr-1 text-primary" />
-          {role.replace('_', ' ')}
+          {role.replace(/_/g, ' ')}
         </Badge>
       </div>
 
@@ -190,23 +427,24 @@ export function ProfilePage() {
         <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 text-center sm:text-left">
           {/* Avatar with Camera Action */}
           <div className="relative group shrink-0">
-            <div className="h-20 w-20 sm:h-24 sm:w-24 rounded-2xl overflow-hidden bg-primary text-primary-foreground font-extrabold text-2xl flex items-center justify-center shadow-sm border-2 border-white ring-2 ring-primary/20">
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={name}
-                  className="h-full w-full object-cover"
-                  onError={() => setAvatarUrl('')}
-                />
-              ) : (
-                <span>{initials}</span>
-              )}
-            </div>
+            <UserAvatar
+              src={activeAvatarSrc}
+              name={name || currentUser?.name}
+              alt={name || currentUser?.name || 'User Profile'}
+              className="h-20 w-20 sm:h-24 sm:w-24 rounded-2xl text-2xl font-extrabold shadow-sm border-2 border-white ring-2 ring-primary/20"
+            />
+            {isUploadingAvatar && (
+              <div className="absolute inset-0 rounded-2xl bg-slate-900/50 flex items-center justify-center">
+                <Loader2 className="h-6 w-6 text-white animate-spin" />
+              </div>
+            )}
             <button
               type="button"
-              onClick={() => setShowAvatarPicker((prev) => !prev)}
-              className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-md hover:bg-primary transition-colors cursor-pointer border border-white"
+              onClick={() => setShowAvatarPanel((prev) => !prev)}
+              disabled={isUploadingAvatar || isRemovingAvatar}
+              className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-md hover:bg-primary transition-colors cursor-pointer border border-white disabled:opacity-50"
               title="Change Profile Photo"
+              aria-label="Change Profile Photo"
             >
               <Camera className="h-3.5 w-3.5" />
             </button>
@@ -216,19 +454,19 @@ export function ProfilePage() {
             <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">{name || 'Your Name'}</h2>
             <p className="text-xs text-slate-500 mt-0.5 flex items-center justify-center sm:justify-start gap-1.5 flex-wrap">
               <Mail className="h-3 w-3 text-slate-400" />
-              <span>{email}</span>
+              <span>{currentUser?.email || ''}</span>
               <span>•</span>
               <MapPin className="h-3 w-3 text-rose-500" />
-              <span>{currentUser?.areaName || 'Kelaniya Territory'}</span>
+              <span>{displayedArea}</span>
             </p>
             <div className="flex items-center justify-center sm:justify-start gap-2 mt-2.5 flex-wrap">
               <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-md">
-                Emp ID: {currentUser?.id || 'usr-106'}
+                Emp ID: {currentUser?.id || '—'}
               </span>
               {birthDate && (
                 <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-md border border-amber-200 flex items-center gap-1">
                   <Cake className="h-3 w-3 text-amber-600" />
-                  Birthday: {new Date(birthDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                  Birthday: {formatBirthDateLabel(birthDate, false)}
                 </span>
               )}
               <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-200">
@@ -238,81 +476,56 @@ export function ProfilePage() {
           </div>
         </div>
 
-        {/* Avatar Preset & Custom Picker */}
-        {showAvatarPicker && (
-          <div className="mt-4 pt-4 border-t border-slate-100 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700 block">Choose an Avatar Photo</span>
-              <span className="text-[11px] text-slate-400">Upload your own or choose a preset</span>
+        {/* Profile Photo Upload Panel (JPG/JPEG only, < 5 MB, server-side binary compression) */}
+        {showAvatarPanel && (
+          <div className="mt-4 pt-4 border-t border-slate-100 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-xs font-bold text-slate-700">Profile Picture</span>
+              <span className="text-[11px] text-slate-500">
+                JPG / JPEG only • Under 5 MB • Automatically compressed &amp; optimized
+              </span>
             </div>
 
-            {/* Direct Device / Mobile Camera Upload */}
-            <div className="flex items-center gap-2.5 flex-wrap p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-              <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary/30 bg-white hover:bg-primary/5 text-primary text-xs font-bold cursor-pointer shadow-2xs transition-colors">
-                <UploadCloud className="h-4 w-4 text-primary" />
-                <span>Upload Photo from Device / Camera</span>
+            <div className="flex items-center gap-2.5 flex-wrap p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <label
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-primary/30 bg-white hover:bg-primary/5 text-primary text-xs font-bold shadow-2xs transition-colors ${
+                  isUploadingAvatar || isRemovingAvatar ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
+                }`}
+              >
+                {isUploadingAvatar ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                ) : (
+                  <UploadCloud className="h-4 w-4 text-primary" />
+                )}
+                <span>{isUploadingAvatar ? 'Uploading & Optimizing...' : 'Upload JPG / JPEG Photo'}</span>
                 <input
+                  ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept=".jpg,.jpeg,image/jpeg"
                   onChange={handleFileUpload}
+                  disabled={isUploadingAvatar || isRemovingAvatar}
                   className="hidden"
+                  aria-label="Upload JPG or JPEG profile photo"
                 />
               </label>
-              <span className="text-[11px] text-slate-500">Take a photo or choose from gallery (JPG, PNG)</span>
-            </div>
 
-            <div className="flex items-center gap-3 overflow-x-auto pb-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setAvatarUrl('');
-                  setShowAvatarPicker(false);
-                }}
-                className={`h-11 w-11 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold flex items-center justify-center border-2 transition-all ${
-                  !avatarUrl ? 'border-primary ring-2 ring-primary/20' : 'border-slate-200'
-                }`}
-                title="Use Initials"
-              >
-                Initials
-              </button>
-              {AVATAR_PRESETS.map((pUrl, idx) => (
-                <button
-                  key={idx}
+              {activeAvatarSrc && (
+                <Button
                   type="button"
-                  onClick={() => {
-                    setAvatarUrl(pUrl);
-                    setShowAvatarPicker(false);
-                  }}
-                  className={`h-11 w-11 rounded-xl overflow-hidden border-2 transition-all shrink-0 ${
-                    avatarUrl === pUrl ? 'border-primary ring-2 ring-primary/20 scale-105' : 'border-slate-200'
-                  }`}
+                  size="sm"
+                  variant="outline"
+                  disabled={isUploadingAvatar || isRemovingAvatar}
+                  onClick={handleRemoveAvatar}
+                  className="h-8 text-xs text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 gap-1.5"
                 >
-                  <img src={pUrl} alt={`Preset ${idx + 1}`} className="h-full w-full object-cover" />
-                </button>
-              ))}
-            </div>
-
-            <div className="flex gap-2">
-              <Input
-                placeholder="Or paste an image URL..."
-                value={customAvatarInput}
-                onChange={(e) => setCustomAvatarInput(e.target.value)}
-                className="text-xs h-8"
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  if (customAvatarInput.trim()) {
-                    setAvatarUrl(customAvatarInput.trim());
-                    setCustomAvatarInput('');
-                    setShowAvatarPicker(false);
-                  }
-                }}
-                className="text-xs h-8"
-              >
-                Apply URL
-              </Button>
+                  {isRemovingAvatar ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  Remove Photo
+                </Button>
+              )}
             </div>
           </div>
         )}
@@ -328,47 +541,75 @@ export function ProfilePage() {
         </CardHeader>
         <CardContent className="p-4 sm:p-6">
           <form onSubmit={handleSaveProfile} className="space-y-4">
+            {formError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+              >
+                {formError}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Full Name */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">Full Name *</label>
+                <label htmlFor="profile-full-name" className="text-xs font-semibold text-slate-700">
+                  Full Name *
+                </label>
                 <div className="relative">
                   <User className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <Input
+                    id="profile-full-name"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Kasun Wickramasinghe"
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    placeholder="Enter your full name"
+                    maxLength={255}
                     className="pl-9 text-xs h-9"
                     required
                   />
                 </div>
               </div>
 
-              {/* Email Address */}
+              {/* Email Address (Read-only login identity) */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">Email Address</label>
+                <label htmlFor="profile-email" className="text-xs font-semibold text-slate-700">
+                  Email Address
+                </label>
                 <div className="relative">
                   <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <Input
+                    id="profile-email"
                     type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="rep.colombo@dnserp.com"
-                    className="pl-9 text-xs h-9"
+                    value={currentUser?.email || ''}
+                    readOnly
+                    className="pl-9 text-xs h-9 bg-slate-50 text-slate-600 cursor-not-allowed"
                   />
                 </div>
+                <p className="text-[10px] text-slate-400">
+                  Sign-in email is managed by your administrator.
+                </p>
               </div>
 
               {/* Phone Number */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">Phone Number</label>
+                <label htmlFor="profile-phone" className="text-xs font-semibold text-slate-700">
+                  Phone Number
+                </label>
                 <div className="relative">
                   <Phone className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <Input
+                    id="profile-phone"
                     type="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
                     placeholder="+94 77 678 9012"
+                    maxLength={30}
                     className="pl-9 text-xs h-9"
                   />
                 </div>
@@ -377,22 +618,28 @@ export function ProfilePage() {
               {/* Birthday / Date of Birth */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                  <label htmlFor="profile-birthday" className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                     <Cake className="h-3.5 w-3.5 text-amber-500" />
                     <span>Birthday / Date of Birth</span>
                   </label>
                   {birthDate && (
                     <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.2 rounded-full border border-amber-200">
-                      {new Date(birthDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      {formatBirthDateLabel(birthDate, true)}
                     </span>
                   )}
                 </div>
                 <div className="relative">
                   <Calendar className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <Input
+                    id="profile-birthday"
                     type="date"
+                    max={todayDate}
+                    min="1900-01-01"
                     value={birthDate}
-                    onChange={(e) => setBirthDate(e.target.value)}
+                    onChange={(e) => {
+                      setBirthDate(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
                     className="pl-9 text-xs h-9 font-medium"
                   />
                 </div>
@@ -401,13 +648,20 @@ export function ProfilePage() {
 
               {/* National ID / NIC */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">National ID / NIC</label>
+                <label htmlFor="profile-national-id" className="text-xs font-semibold text-slate-700">
+                  National ID / NIC
+                </label>
                 <div className="relative">
                   <CreditCard className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <Input
+                    id="profile-national-id"
                     value={nationalId}
-                    onChange={(e) => setNationalId(e.target.value)}
+                    onChange={(e) => {
+                      setNationalId(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
                     placeholder="199216702981"
+                    maxLength={30}
                     className="pl-9 text-xs h-9 font-mono"
                   />
                 </div>
@@ -415,11 +669,14 @@ export function ProfilePage() {
 
               {/* Territory / Area (Read-only) */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">Assigned Territory / Area</label>
+                <label htmlFor="profile-area" className="text-xs font-semibold text-slate-700">
+                  Assigned Territory / Area
+                </label>
                 <div className="relative">
                   <MapPin className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <Input
-                    value={currentUser?.areaName || 'Kelaniya'}
+                    id="profile-area"
+                    value={displayedArea}
                     readOnly
                     className="pl-9 text-xs h-9 bg-slate-50 text-slate-600 cursor-not-allowed"
                   />
@@ -428,11 +685,18 @@ export function ProfilePage() {
 
               {/* Address (Full width) */}
               <div className="space-y-1 sm:col-span-2">
-                <label className="text-xs font-semibold text-slate-700">Residential / Field Address</label>
+                <label htmlFor="profile-address" className="text-xs font-semibold text-slate-700">
+                  Residential / Field Address
+                </label>
                 <Input
+                  id="profile-address"
                   value={address}
-                  onChange={(e) => setAddress(e.target.value)}
+                  onChange={(e) => {
+                    setAddress(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="No. 45, Temple Road, Colombo 03"
+                  maxLength={500}
                   className="text-xs h-9"
                 />
               </div>
@@ -445,6 +709,7 @@ export function ProfilePage() {
                 variant="outline"
                 size="sm"
                 onClick={handleReset}
+                disabled={isSaving}
                 className="text-xs gap-1.5 h-9 font-semibold"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Reset
@@ -463,7 +728,120 @@ export function ProfilePage() {
         </CardContent>
       </Card>
 
-      {/* 4. Activity Log Section (Requirement 6) */}
+      {/* 3b. Change My Password (All Authenticated Users) */}
+      <Card className="rounded-2xl sm:rounded-3xl border-slate-200/90 shadow-xs">
+        <CardHeader className="pb-3 border-b border-slate-100">
+          <CardTitle className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+            <Lock className="h-4 w-4 text-primary" />
+            <span>Change My Password</span>
+          </CardTitle>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Updating your password will sign out all active sessions and require signing in again.
+          </p>
+        </CardHeader>
+        <CardContent className="p-4 sm:p-6">
+          <form onSubmit={handleChangeOwnPassword} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1">
+                <label htmlFor="current-password" className="text-xs font-semibold text-slate-700">
+                  Current Password *
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <Input
+                    id="current-password"
+                    type={showCurrentPassword ? 'text' : 'password'}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    className="pl-9 pr-9 text-xs h-9"
+                    autoComplete="current-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                    aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
+                  >
+                    {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="new-password" className="text-xs font-semibold text-slate-700">
+                  New Password *
+                </label>
+                <div className="relative">
+                  <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <Input
+                    id="new-password"
+                    type={showNewPassword ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimum 8 characters"
+                    className="pl-9 pr-9 text-xs h-9"
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                    aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                  >
+                    {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="confirm-new-password" className="text-xs font-semibold text-slate-700">
+                  Confirm New Password *
+                </label>
+                <div className="relative">
+                  <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <Input
+                    id="confirm-new-password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="pl-9 pr-9 text-xs h-9"
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                  >
+                    {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isChangingPassword}
+                className="bg-slate-900 hover:bg-slate-800 text-white text-xs gap-1.5 h-9 font-semibold shadow-xs"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                {isChangingPassword ? 'Changing Password...' : 'Change Password'}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* 4. Activity Log Section */}
       <Card className="rounded-2xl sm:rounded-3xl border-slate-200/90 shadow-xs">
         <CardHeader className="pb-3 border-b border-slate-100">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

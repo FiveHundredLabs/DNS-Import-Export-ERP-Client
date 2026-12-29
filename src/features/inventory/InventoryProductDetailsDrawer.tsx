@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -19,7 +19,7 @@ import {
 import type { StockBalanceApiItem } from '../../api/inventory/inventory.types';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
-import { Barcode, Hash, Package, Search } from 'lucide-react';
+import { Barcode, Hash, Layers, Package, Search } from 'lucide-react';
 
 interface InventoryProductDetailsDrawerProps {
   product: StockBalanceApiItem | null;
@@ -47,6 +47,8 @@ export function InventoryProductDetailsDrawer({
   const [unitPage, setUnitPage] = useState(1);
   const [unitSearch, setUnitSearch] = useState('');
   const [debouncedUnitSearch, setDebouncedUnitSearch] = useState('');
+  const [selectedBatchId, setSelectedBatchId] = useState('');
+  const [groupByBatch, setGroupByBatch] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedUnitSearch(unitSearch.trim()), 250);
@@ -55,11 +57,12 @@ export function InventoryProductDetailsDrawer({
 
   useEffect(() => {
     setUnitPage(1);
-  }, [debouncedUnitSearch, unitView, productId]);
+  }, [debouncedUnitSearch, unitView, unitCondition, selectedBatchId, groupByBatch, productId]);
 
   useEffect(() => {
     setActivityPage(1);
     setBatchPage(1);
+    setSelectedBatchId('');
   }, [productId]);
 
   useEffect(() => {
@@ -72,6 +75,8 @@ export function InventoryProductDetailsDrawer({
       setUnitPage(1);
       setUnitSearch('');
       setDebouncedUnitSearch('');
+      setSelectedBatchId('');
+      setGroupByBatch(false);
     }
   }, [open]);
 
@@ -83,10 +88,27 @@ export function InventoryProductDetailsDrawer({
       search: debouncedUnitSearch || undefined,
       serialsOnly: unitView === 'SERIALS',
       condition: unitCondition,
+      batchId: selectedBatchId || undefined,
+      sortBy: groupByBatch ? 'batch' : 'barcode',
     },
     open && Boolean(details?.product),
   );
   const units = unitsQuery.data?.data ?? [];
+  const groupedUnits = useMemo(() => {
+    if (!groupByBatch) return null;
+    const map = new Map<string, { label: string; grnNumber: string | null; items: typeof units }>();
+    for (const unit of units) {
+      const label = unit.batchNumber ?? 'Batch not recorded';
+      const key = `${label}::${unit.grnNumber ?? ''}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.items.push(unit);
+      } else {
+        map.set(key, { label, grnNumber: unit.grnNumber ?? null, items: [unit] });
+      }
+    }
+    return [...map.values()];
+  }, [groupByBatch, units]);
   const unitMeta = unitsQuery.data?.meta;
   const isSerialized = details?.product.hasSerialNumber ?? false;
   const activityQuery = useStockMovements(
@@ -299,6 +321,7 @@ export function InventoryProductDetailsDrawer({
                         <th className="px-4 py-3 text-right font-medium">Available</th>
                         <th className="px-4 py-3 text-right font-medium">Reserved</th>
                         <th className="px-4 py-3 text-right font-medium">Landed unit cost</th>
+                        <th className="px-4 py-3 text-right font-medium">Min floor %</th>
                         <th className="px-4 py-3 text-right font-medium">Selling price</th>
                       </tr>
                     </thead>
@@ -328,6 +351,18 @@ export function InventoryProductDetailsDrawer({
                           </td>
                           <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-700">
                             {formatCurrency(batch.landedUnitCost)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums">
+                            <span className="font-semibold text-sky-700">
+                              {Number(batch.minFloorPricePercentage ?? 0).toLocaleString(undefined, {
+                                maximumFractionDigits: 2,
+                              })}%
+                            </span>
+                            {batch.minimumFloorPrice !== undefined && batch.minimumFloorPrice > 0 && (
+                              <p className="mt-0.5 text-[11px] text-slate-500">
+                                {formatCurrency(batch.minimumFloorPrice)}
+                              </p>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-slate-900">
                             {formatCurrency(batch.sellingPrice)}
@@ -397,15 +432,40 @@ export function InventoryProductDetailsDrawer({
                   <Button size="sm" variant={unitCondition === 'GOOD' ? 'default' : 'outline'} onClick={() => setUnitCondition('GOOD')}>In-house stock</Button>
                   {canViewDamaged && <Button size="sm" variant={unitCondition === 'DAMAGED' ? 'default' : 'outline'} onClick={() => setUnitCondition('DAMAGED')}>Damaged</Button>}
                 </div>
-                <div className="relative mt-3 max-w-sm">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                  <Input
-                    value={unitSearch}
-                    onChange={(event) => setUnitSearch(event.target.value)}
-                    placeholder={unitView === 'SERIALS' ? 'Search serial numbers or barcodes' : 'Search barcodes'}
-                    className="h-9 bg-white pl-9 text-sm"
-                    aria-label="Search available unit identifiers"
-                  />
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <div className="relative min-w-[200px] flex-1 max-w-sm">
+                    <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                    <Input
+                      value={unitSearch}
+                      onChange={(event) => setUnitSearch(event.target.value)}
+                      placeholder={unitView === 'SERIALS' ? 'Search serial numbers or barcodes' : 'Search barcodes'}
+                      className="h-9 bg-white pl-9 text-sm"
+                      aria-label="Search available unit identifiers"
+                    />
+                  </div>
+                  <select
+                    value={selectedBatchId}
+                    onChange={(event) => setSelectedBatchId(event.target.value)}
+                    aria-label="Filter units by batch"
+                    className="h-9 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    <option value="">All batches</option>
+                    {details.batches.map((batch) => (
+                      <option key={batch.id} value={batch.id}>
+                        {batch.batchNumber} ({batch.availableQuantity} avail)
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={groupByBatch ? 'default' : 'outline'}
+                    onClick={() => setGroupByBatch((prev) => !prev)}
+                    className="h-9 gap-1.5 text-xs"
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    {groupByBatch ? 'Grouped by Batch' : 'Group / Sort by Batch'}
+                  </Button>
                 </div>
               </div>
 
@@ -444,16 +504,49 @@ export function InventoryProductDetailsDrawer({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {units.map((unit) => (
-                          <tr key={unit.id}>
-                            {unitView === 'SERIALS' && <td className="px-4 py-2.5 font-mono text-slate-700">{unit.serialNumber}</td>}
-                            <td className="px-4 py-2.5 font-mono font-medium text-slate-900">{unit.barcode}</td>
-                            <td className="px-4 py-2.5 text-xs text-slate-600">{unit.batchNumber ?? 'Batch not recorded'}{unit.grnNumber ? ` · GRN ${unit.grnNumber}` : ''}</td>
-                            <td className="px-4 py-2.5 text-right">
-                              <Badge className={unit.status === 'DAMAGED' ? 'border-rose-200 bg-rose-50 text-rose-700' : unit.status === 'AVAILABLE' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-blue-200 bg-blue-50 text-blue-700'}>{unit.status === 'DISPATCH' ? 'Dispatch' : unit.status.charAt(0) + unit.status.slice(1).toLowerCase()}</Badge>
-                            </td>
-                          </tr>
-                        ))}
+                        {groupedUnits ? (
+                          groupedUnits.map((group) => (
+                            <Fragment key={`${group.label}-${group.grnNumber ?? 'none'}`}>
+                              <tr className="bg-slate-50/90">
+                                <td
+                                  colSpan={unitView === 'SERIALS' ? 4 : 3}
+                                  className="px-4 py-2 text-xs font-semibold text-slate-700"
+                                >
+                                  <span className="font-mono text-slate-900">{group.label}</span>
+                                  {group.grnNumber && (
+                                    <span className="ml-2 font-normal text-slate-500">
+                                      · GRN {group.grnNumber}
+                                    </span>
+                                  )}
+                                  <Badge variant="outline" className="ml-2 bg-white font-mono text-[10px]">
+                                    {group.items.length} unit{group.items.length === 1 ? '' : 's'}
+                                  </Badge>
+                                </td>
+                              </tr>
+                              {group.items.map((unit) => (
+                                <tr key={unit.id}>
+                                  {unitView === 'SERIALS' && <td className="px-4 py-2.5 font-mono text-slate-700">{unit.serialNumber}</td>}
+                                  <td className="px-4 py-2.5 font-mono font-medium text-slate-900">{unit.barcode}</td>
+                                  <td className="px-4 py-2.5 text-xs text-slate-600">{unit.batchNumber ?? 'Batch not recorded'}{unit.grnNumber ? ` · GRN ${unit.grnNumber}` : ''}</td>
+                                  <td className="px-4 py-2.5 text-right">
+                                    <Badge className={unit.status === 'DAMAGED' ? 'border-rose-200 bg-rose-50 text-rose-700' : unit.status === 'AVAILABLE' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-blue-200 bg-blue-50 text-blue-700'}>{unit.status === 'DISPATCH' ? 'Dispatch' : unit.status.charAt(0) + unit.status.slice(1).toLowerCase()}</Badge>
+                                  </td>
+                                </tr>
+                              ))}
+                            </Fragment>
+                          ))
+                        ) : (
+                          units.map((unit) => (
+                            <tr key={unit.id}>
+                              {unitView === 'SERIALS' && <td className="px-4 py-2.5 font-mono text-slate-700">{unit.serialNumber}</td>}
+                              <td className="px-4 py-2.5 font-mono font-medium text-slate-900">{unit.barcode}</td>
+                              <td className="px-4 py-2.5 text-xs text-slate-600">{unit.batchNumber ?? 'Batch not recorded'}{unit.grnNumber ? ` · GRN ${unit.grnNumber}` : ''}</td>
+                              <td className="px-4 py-2.5 text-right">
+                                <Badge className={unit.status === 'DAMAGED' ? 'border-rose-200 bg-rose-50 text-rose-700' : unit.status === 'AVAILABLE' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-blue-200 bg-blue-50 text-blue-700'}>{unit.status === 'DISPATCH' ? 'Dispatch' : unit.status.charAt(0) + unit.status.slice(1).toLowerCase()}</Badge>
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>

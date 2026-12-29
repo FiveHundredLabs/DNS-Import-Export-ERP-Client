@@ -67,6 +67,7 @@ export interface InvoiceApi {
   totalAmount: DecimalValue;
   paidAmount?: DecimalValue;
   balanceAmount?: DecimalValue;
+  badDebtWrittenOffAmount?: DecimalValue;
   pendingPaymentAmount?: DecimalValue;
   uncollectedAmount?: DecimalValue;
   collectionStatus?: InvoiceCollectionStatus | null;
@@ -127,6 +128,21 @@ export interface UpdateDraftInvoiceRequest {
   vatRate?: number;
   creditDays?: number;
   notes?: string;
+}
+
+export interface IssueInvoiceRequest {
+  confirmCreditLimitOverride?: boolean;
+}
+
+export interface CreditLimitCheckDetails {
+  exceedsCreditLimit: boolean;
+  customerName: string;
+  creditLimit: number | null;
+  currentOutstanding: number;
+  invoiceAmount: number;
+  projectedExposure: number;
+  availableCredit: number | null;
+  exceededBy: number;
 }
 
 export interface PaginatedInvoicesResponse {

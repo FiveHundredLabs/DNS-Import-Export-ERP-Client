@@ -30,13 +30,20 @@ function mapUserSummaryToUser(u: UserSummary): User {
     role: roleCode,
     roleId,
     phone: u.phone || '',
+    nationalId: u.nationalId || '',
+    address: u.address || '',
     areaId: u.areaId || undefined,
     areaName,
     status: u.status,
     isActive: u.status === 'ACTIVE',
+    emailDeliveryStatus: u.emailDeliveryStatus,
+    lastEmailSentAt: u.lastEmailSentAt,
+    lastEmailEventAt: u.lastEmailEventAt,
+    lastEmailError: u.lastEmailError,
     joinedDate: u.joinedDate,
     updatedAt: u.updatedAt,
     avatarUrl: u.profileImage || undefined,
+    avatar: u.profileImage || undefined,
   };
 }
 

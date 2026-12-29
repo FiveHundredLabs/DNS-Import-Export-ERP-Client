@@ -162,14 +162,15 @@ describe('Batch 1 — BR-01 & BR-02 GRN PO Enforcement and Official Printing', (
     expect(preview.getByText('PO-2026-001')).toBeTruthy();
     expect(preview.getByText('Schneider Electric Lanka (Pvt) Ltd')).toBeTruthy();
     expect(preview.getByText('Schneider Acti9 32A MCB')).toBeTruthy();
-    expect(preview.getByText('Received and recorded by')).toBeTruthy();
-    expect(preview.getByText('Stock Manager approval')).toBeTruthy();
+    expect(preview.queryByText('Received and recorded by')).toBeNull();
+    expect(preview.queryByText('Stock Manager approval')).toBeNull();
+    expect(preview.queryByText('Sunil Weerasinghe')).toBeNull();
     expect(preview.getByText('Landed Cost Expenses')).toBeTruthy();
     expect(preview.getByText('Cargo Insurance — Transit cover')).toBeTruthy();
     expect(preview.getByText('Freight / Shipping')).toBeTruthy();
     expect(preview.getByText('Port & Duty')).toBeTruthy();
     expect(preview.getByText('Local Transport')).toBeTruthy();
-    expect(preview.getByText(/Stock Manager approved ·/i)).toBeTruthy();
+    expect(preview.queryByText(/Stock Manager approved ·/i)).toBeNull();
   });
 
   it('includes each persisted costing expense in the GRN PDF HTML', () => {

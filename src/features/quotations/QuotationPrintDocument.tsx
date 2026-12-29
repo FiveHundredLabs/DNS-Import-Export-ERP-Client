@@ -1,7 +1,6 @@
 import { createPortal } from 'react-dom';
 import type { QuotationDocumentData } from '../../api/quotations/quotations.types';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import '../invoices/invoice-document.css';
 
 interface QuotationPrintDocumentProps {
   data: QuotationDocumentData;
@@ -16,7 +15,10 @@ export async function printQuotationDocument() {
   window.print();
 }
 
-export function QuotationPrintDocument({ data, preview = false }: QuotationPrintDocumentProps) {
+export function QuotationPrintDocument({
+  data,
+  preview = false,
+}: QuotationPrintDocumentProps) {
   const { company, quotation } = data;
   const pageItems = [quotation.items.slice(0, 10)];
   for (let offset = 10; offset < quotation.items.length; offset += 15) {
@@ -55,10 +57,6 @@ export function QuotationPrintDocument({ data, preview = false }: QuotationPrint
                 {quotation.customerCodeSnapshot && <p>Customer code: {quotation.customerCodeSnapshot}</p>}
                 {quotation.customerAddressSnapshot && <p>{quotation.customerAddressSnapshot}</p>}
                 {quotation.customerPhoneSnapshot && <p>{quotation.customerPhoneSnapshot}</p>}
-              </div>
-              <div className="invoice-info-card">
-                <h2>Prepared By</h2>
-                <strong>{quotation.salesRepNameSnapshot}</strong>
               </div>
             </section>
             <dl className="invoice-meta quotation-meta">

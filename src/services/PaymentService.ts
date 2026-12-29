@@ -7,7 +7,7 @@ import { customerService, CustomerService } from './CustomerService';
 import { invoiceService, InvoiceService } from './InvoiceService';
 import { approvalService, ApprovalService } from './ApprovalService';
 import { printerService } from './PrinterService';
-import { whatsAppService } from './WhatsAppService';
+import { openWhatsAppChat } from './whatsappShare';
 import {
   validatePaymentAllocation,
   validateChequeDetails,
@@ -749,8 +749,27 @@ export class PaymentService {
     return printerService.printPaymentReceipt(payment, remainingCustomerBalance);
   }
 
-  shareReceiptViaWhatsApp(payment: Payment, customPhone?: string): void {
-    whatsAppService.sharePaymentReceipt(payment, customPhone);
+  shareReceiptViaWhatsApp(payment: Payment, customPhone?: string): boolean {
+    const allocList = payment.invoiceAllocations
+      .map((a) => `• Invoice ${a.invoiceNumber}: LKR ${a.allocatedAmount.toLocaleString()}`)
+      .join('\n');
+    const message = [
+      `*DNS IMPORT & EXPORT (PVT) LTD*`,
+      `*Payment Collection Receipt: ${payment.receiptNumber}*`,
+      ``,
+      `*Customer:* ${payment.customerName}`,
+      `*Date:* ${new Date(payment.collectedAt).toLocaleDateString()}`,
+      `*Payment Method:* ${payment.paymentMethod}`,
+      ...(payment.chequeNumber
+        ? [`*Cheque No:* ${payment.chequeNumber}${payment.bankName ? ` (${payment.bankName})` : ''}`]
+        : []),
+      `*Amount Collected:* LKR ${payment.amount.toLocaleString()}`,
+      `*Status:* ${payment.status === 'APPROVED' ? 'Approved & Reconciled' : 'Pending Finance Verification'}`,
+      ...(allocList ? [``, `*Invoice Allocations:*`, allocList] : []),
+      ``,
+      `Thank you for your prompt payment!`,
+    ].join('\n');
+    return openWhatsAppChat(customPhone, message).opened;
   }
 }
 

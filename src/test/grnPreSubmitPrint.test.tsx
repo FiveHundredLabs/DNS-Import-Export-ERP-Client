@@ -119,8 +119,9 @@ describe('GRN Pre-Submission Print & Enterprise Layout', () => {
       expect(screen.getByText('GRN document preview')).toBeInTheDocument();
       const preview = within(screen.getByRole('region', { name: 'GRN print preview' }));
       expect(preview.getByText('DNS IMPORT & EXPORT (PVT) LTD.')).toBeInTheDocument();
-      expect(preview.getByText(/Received and recorded by/i)).toBeInTheDocument();
-      expect(preview.getByText(/Stock Manager approval/i)).toBeInTheDocument();
+      expect(preview.queryByText(/Received and recorded by/i)).not.toBeInTheDocument();
+      expect(preview.queryByText(/Stock Manager approval/i)).not.toBeInTheDocument();
+      expect(preview.queryByText('Gamini Silva')).not.toBeInTheDocument();
     });
 
     // Verify Print (A4) action button is present inside the preview modal

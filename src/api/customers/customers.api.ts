@@ -3,11 +3,14 @@ import type {
   Customer,
   CreateCustomerStep1Payload,
   CompleteCustomerStep2Payload,
+  EvaluateOnboardingTermsParams,
+  OnboardingTermsEvaluationResponse,
   UpdateCustomerPayload,
   UpdateCommercialTermsPayload,
   CustomerApprovalActionPayload,
   UpdateCustomerStatusPayload,
   CustomerFinancialsResponse,
+  CustomerActivitiesResponse,
   CustomerOutstandingItem,
   CustomerCollectionsOverviewItem,
   CustomerCollectionsOverviewQuery,
@@ -44,7 +47,7 @@ export const customersApi = {
       data: result.data,
       meta: {
         ...result.meta,
-        totalPages: Math.ceil(result.meta.total / (result.meta.pageSize || 20)),
+        totalPages: Math.max(1, Math.ceil(result.meta.total / (result.meta.pageSize || 20))),
       },
     };
   },
@@ -61,6 +64,36 @@ export const customersApi = {
       signal,
       suppressErrorToast: true,
     });
+  },
+
+  getCustomerActivities: async (
+    id: string,
+    limit = 50,
+    signal?: AbortSignal,
+  ): Promise<CustomerActivitiesResponse> => {
+    const response = await apiClient.get(`/customers/${id}/activities`, {
+      params: { limit },
+      signal,
+      suppressErrorToast: true,
+    });
+    const raw = response.data as Record<string, any>;
+    const payload =
+      raw?.data && !Array.isArray(raw.data) && Array.isArray(raw.data.data)
+        ? raw.data
+        : raw;
+    const items = Array.isArray(payload?.data)
+      ? payload.data
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : [];
+    const rawMeta = payload?.meta ?? raw?.meta ?? {};
+    return {
+      data: items,
+      meta: {
+        total: Number(rawMeta.total ?? items.length) || 0,
+        limit: Number(rawMeta.limit ?? limit) || limit,
+      },
+    };
   },
 
   getOutstandingsGrouped: async (
@@ -163,6 +196,27 @@ export const customersApi = {
     });
   },
 
+  evaluateOnboardingTerms: async (
+    params: EvaluateOnboardingTermsParams,
+    signal?: AbortSignal,
+  ): Promise<OnboardingTermsEvaluationResponse> => {
+    const query = new URLSearchParams();
+    if (params.creditPeriod !== undefined && Number.isFinite(params.creditPeriod)) {
+      query.set('creditPeriod', String(Math.max(0, Math.floor(params.creditPeriod))));
+    }
+    if (params.creditLimit !== undefined && Number.isFinite(params.creditLimit)) {
+      query.set('creditLimit', String(Math.max(0, params.creditLimit)));
+    }
+    if (params.loyaltyLevel) {
+      query.set('loyaltyLevel', params.loyaltyLevel);
+    }
+    const qs = query.toString();
+    return apiGet<OnboardingTermsEvaluationResponse>(
+      `/customers/onboarding/evaluate-terms${qs ? `?${qs}` : ''}`,
+      { signal, suppressErrorToast: true },
+    );
+  },
+
   completeCustomerStep2: async (
     id: string,
     payload: CompleteCustomerStep2Payload,
@@ -174,7 +228,6 @@ export const customersApi = {
     };
     return apiPatch<Customer>(`/customers/${id}/onboarding/step-2`, cleanPayload, {
       signal,
-      successMessage: 'Customer onboarding completed successfully',
     });
   },
 
@@ -195,7 +248,11 @@ export const customersApi = {
     signal?: AbortSignal,
   ): Promise<Customer> => {
     const reason = payload?.reason ?? payload?.comments;
-    const body = reason !== undefined ? { reason } : {};
+    const body: Record<string, unknown> = {};
+    if (reason !== undefined) body.reason = reason;
+    if (payload?.updates && Object.keys(payload.updates).length > 0) {
+      body.updates = payload.updates;
+    }
     return apiPost<Customer>(`/customers/${id}/approve`, body, {
       signal,
       successMessage: 'Customer approved successfully',
@@ -222,6 +279,7 @@ export const customersApi = {
   ): Promise<Customer> => {
     return apiPatch<Customer>(`/customers/${id}/status`, payload, {
       signal,
+      suppressErrorToast: true,
       successMessage: `Customer status updated to ${payload.status}`,
     });
   },

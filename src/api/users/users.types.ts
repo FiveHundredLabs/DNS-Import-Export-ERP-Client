@@ -1,5 +1,14 @@
 export type UserStatus = "ACTIVE" | "INACTIVE" | "SUSPENDED";
 
+export type EmailDeliveryStatus =
+  | "NOT_SENT"
+  | "SENT"
+  | "DELIVERED"
+  | "DELAYED"
+  | "BOUNCED"
+  | "COMPLAINED"
+  | "FAILED";
+
 export interface UserSummary {
   id: string;
   fullName: string;
@@ -15,12 +24,19 @@ export interface UserSummary {
       }
     | string;
   phone?: string | null;
+  nationalId?: string | null;
+  address?: string | null;
   areaId?: string | null;
   area?: {
     id: string;
     areaName: string;
   } | null;
   status: UserStatus | string;
+  emailDeliveryStatus?: EmailDeliveryStatus;
+  lastEmailId?: string | null;
+  lastEmailSentAt?: string | null;
+  lastEmailEventAt?: string | null;
+  lastEmailError?: string | null;
   profileImage?: string | null;
   joinedDate?: string;
   birthday?: string | null;

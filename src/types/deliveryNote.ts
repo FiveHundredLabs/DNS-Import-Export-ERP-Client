@@ -126,6 +126,8 @@ export interface DeliveryNote {
   rejectionNotes?: string;
 
   // Supervisor / Manager Approval
+  rejectionReviewedBy?: string;
+  rejectionReviewedAt?: string;
   rejectionApprovedBy?: string;
   rejectionApprovedAt?: string;
   rejectionApprovalRemarks?: string;

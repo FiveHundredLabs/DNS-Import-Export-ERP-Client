@@ -1,3 +1,4 @@
+import { UpcomingPdc } from '../components/UpcomingPdc';
 import { buildEntryNavigationState } from '../../../utils/navigationContext';
 import type { ReactNode } from 'react';
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -171,8 +172,8 @@ function LedgerOverview() {
           infoTooltip="Live general ledger balance for Trade Receivables (Account 1020) representing open customer balances."
         />
         <ModernKpiCard
-          title="Goods Received, Not Invoiced"
-          subtitle="GRNI · Account 2110"
+          title="Accounts Payable – Suppliers"
+          subtitle="Account 2110"
           valuePrefix={sheet ? 'LKR' : undefined}
           value={balanceAmount(grni?.netAmount)}
           icon={PackageCheck}
@@ -180,7 +181,7 @@ function LedgerOverview() {
           sparklineVariant="softArea"
           sparklineData={liabilitySparkline}
           secondaryCaption={balanceDate}
-          infoTooltip="General ledger accrued liability for Goods Received Not Invoiced (GRNI, Account 2110)."
+          infoTooltip="Goods payable after final pricing, less advances applied, payments and supplier credits (Account 2110)."
         />
         <ModernKpiCard
           title="Net Profit / Loss"
@@ -437,8 +438,8 @@ function FinanceWorkQueues({ queues, paymentMix, firstPageOnly, canPost }: {
 export function FinanceOverview() {
   const { role } = useAuth();
   const navigate = useNavigate();
-  const canPost = role === 'FINANCE_MANAGER';
-  const hasLedgerAccess = canPost || role === 'DIRECTOR';
+  const canPost = role === 'FINANCE_MANAGER' || role === 'DIRECTOR' || role === 'MANAGER';
+  const hasLedgerAccess = canPost;
   const costing = useGrnQueue('COSTING');
   const posting = useGrnQueue('COSTED', canPost);
   const journals = useJournalQueue(canPost);
@@ -465,7 +466,7 @@ export function FinanceOverview() {
     { label: 'Cheques', method: 'CHEQUE', color: palette.teal },
     { label: 'Bank transfers', method: 'BANK_TRANSFER', color: palette.amber },
   ].map(({ label, method, color }) => ({
-    label, color,
+    label, method, color,
     value: allocations.reduce((sum, item) => item.paymentMethod === method ? sum + Number(item.amount) : sum, 0),
   }));
 
@@ -564,6 +565,8 @@ export function FinanceOverview() {
           </div>
         </>
       )}
+
+      <UpcomingPdc />
 
       <FinanceWorkQueues queues={queues} canPost={canPost}
         paymentMix={handoverQueue.error ? [] : paymentMix} firstPageOnly={Boolean(handovers.data?.hasNextPage)} />

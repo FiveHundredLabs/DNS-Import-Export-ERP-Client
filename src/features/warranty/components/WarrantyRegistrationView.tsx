@@ -22,6 +22,17 @@ import {
   UserCheck,
 } from 'lucide-react';
 
+function toColomboYmd(value: Date | string): string {
+  const date = typeof value === 'string' ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Colombo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
 function addMonthsDisplay(dateStr: string, months: number): string {
   if (!dateStr || months <= 0) return '-';
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
@@ -49,10 +60,9 @@ export function WarrantyRegistrationView({
   const [barcodeInput, setBarcodeInput] = useState(initialBarcode);
   const [lookupBarcode, setLookupBarcode] = useState(initialBarcode);
 
+  const maxSaleDate = useMemo(() => toColomboYmd(new Date()), []);
   const [endCustomerName, setEndCustomerName] = useState('');
-  const [endCustomerSaleDate, setEndCustomerSaleDate] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [endCustomerSaleDate, setEndCustomerSaleDate] = useState(() => toColomboYmd(new Date()));
   const [endCustomerPhone, setEndCustomerPhone] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -65,6 +75,22 @@ export function WarrantyRegistrationView({
 
   const { data: dossier, isLoading, isError, error } = useWarrantyUnitLookup(lookupBarcode);
   const registerMutation = useRegisterWarrantyNote();
+
+  const minSaleDate = useMemo(() => {
+    if (!dossier?.invoice?.invoiceDate) return undefined;
+    const ymd = toColomboYmd(dossier.invoice.invoiceDate);
+    return ymd || undefined;
+  }, [dossier?.invoice?.invoiceDate]);
+
+  useEffect(() => {
+    if (!minSaleDate) return;
+    setEndCustomerSaleDate((current) => {
+      if (!current) return maxSaleDate >= minSaleDate ? maxSaleDate : minSaleDate;
+      if (current < minSaleDate) return minSaleDate;
+      if (current > maxSaleDate) return maxSaleDate;
+      return current;
+    });
+  }, [minSaleDate, maxSaleDate]);
 
   const expiryPreview = useMemo(() => {
     if (!dossier?.product?.warrantyPeriodMonths) return '-';
@@ -90,6 +116,16 @@ export function WarrantyRegistrationView({
     }
     if (!endCustomerSaleDate) {
       toast.error('Date Sold to End Customer is required.');
+      return;
+    }
+    if (minSaleDate && endCustomerSaleDate < minSaleDate) {
+      toast.error(
+        `Date Sold to End Customer cannot be earlier than the invoice issue date (${formatDate(minSaleDate)}).`,
+      );
+      return;
+    }
+    if (endCustomerSaleDate > maxSaleDate) {
+      toast.error('Date Sold to End Customer cannot be in the future.');
       return;
     }
 
@@ -347,12 +383,18 @@ export function WarrantyRegistrationView({
                       <input
                         type="date"
                         required
-                        max={new Date().toISOString().slice(0, 10)}
+                        min={minSaleDate}
+                        max={maxSaleDate}
                         value={endCustomerSaleDate}
                         onChange={(e) => setEndCustomerSaleDate(e.target.value)}
                         className="w-full pl-9 pr-3 h-10 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                       />
                     </div>
+                    {minSaleDate && (
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Selectable range: {formatDate(minSaleDate)} – {formatDate(maxSaleDate)}
+                      </p>
+                    )}
                   </div>
 
                   <div>

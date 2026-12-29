@@ -95,6 +95,7 @@ export function InventoryDashboardPage() {
   const [selectedProduct, setSelectedProduct] = useState<StockBalanceApiItem | null>(null);
   const [isProductDetailsOpen, setIsProductDetailsOpen] = useState(false);
   const [isBarcodeModalOpen, setIsBarcodeModalOpen] = useState(false);
+  const [modalGrnId, setModalGrnId] = useState<string | undefined>(undefined);
   const [modalItems, setModalItems] = useState<any[]>([]);
   const [modalGrnNumber, setModalGrnNumber] = useState('GRN');
   const [modalSupplierName, setModalSupplierName] = useState('Supplier');
@@ -381,11 +382,7 @@ export function InventoryDashboardPage() {
           value={stockSummaryQuery.data ? kpis.totalAvailableUnits.toLocaleString() : '—'}
           icon={Package}
           variant="emerald"
-          progress={{
-            value: kpis.totalAvailableUnits,
-            max: totalTrackedUnits,
-            label: 'Available',
-          }}
+          progress={totalTrackedUnits > 0 ? Math.round(kpis.totalAvailableUnits / totalTrackedUnits * 100) : undefined}
         />
 
         <StatCard
@@ -393,11 +390,7 @@ export function InventoryDashboardPage() {
           value={stockSummaryQuery.data ? kpis.totalReservedUnits.toLocaleString() : '—'}
           icon={Layers}
           variant="blue"
-          progress={{
-            value: kpis.totalReservedUnits,
-            max: totalTrackedUnits,
-            label: 'Allocated',
-          }}
+          progress={totalTrackedUnits > 0 ? Math.round(kpis.totalReservedUnits / totalTrackedUnits * 100) : undefined}
         />
 
         <StatCard
@@ -405,23 +398,15 @@ export function InventoryDashboardPage() {
           value={stockSummaryQuery.data ? kpis.totalDispatchedUnits.toLocaleString() : '—'}
           icon={Truck}
           variant="indigo"
-          progress={{
-            value: kpis.totalDispatchedUnits,
-            max: totalTrackedUnits,
-            label: 'Transit',
-          }}
+          progress={totalTrackedUnits > 0 ? Math.round(kpis.totalDispatchedUnits / totalTrackedUnits * 100) : undefined}
         />
 
         <StatCard
           title="Delivered"
           value={stockSummaryQuery.data ? kpis.totalDeliveredUnits.toLocaleString() : '—'}
           icon={CheckCircle2}
-          variant="teal"
-          progress={{
-            value: kpis.totalDeliveredUnits,
-            max: totalTrackedUnits,
-            label: 'Fulfilled',
-          }}
+          variant="blue"
+          progress={totalTrackedUnits > 0 ? Math.round(kpis.totalDeliveredUnits / totalTrackedUnits * 100) : undefined}
         />
 
         <StatCard
@@ -429,15 +414,7 @@ export function InventoryDashboardPage() {
           value={stockSummaryQuery.data ? `${kpis.totalDamagedUnits.toLocaleString()} Units` : '—'}
           icon={AlertTriangle}
           variant="rose"
-          progress={
-            kpis.totalDamagedUnits > 0
-              ? {
-                  value: kpis.totalDamagedUnits,
-                  max: totalTrackedUnits,
-                  label: 'Quarantined',
-                }
-              : undefined
-          }
+          progress={totalTrackedUnits > 0 ? Math.round(kpis.totalDamagedUnits / totalTrackedUnits * 100) : undefined}
         />
 
         <StatCard title="Low stock alerts" value={stockSummaryQuery.data ? kpis.reorderAlerts.toLocaleString() : '—'} icon={AlertTriangle} variant={kpis.reorderAlerts > 0 ? 'amber' : 'emerald'} />
@@ -694,7 +671,7 @@ export function InventoryDashboardPage() {
 
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
                       <span className="text-slate-400 font-mono">
-                        Date: {formatDate(grn.receivedDate || grn.createdAt)}
+                        Date: {formatDate(grn.receivedDate || grn.createdAt || '')}
                       </span>
                       {grn.barcodesConfirmed ? (
                         <span className="text-emerald-700 font-semibold flex items-center gap-1">
@@ -718,6 +695,7 @@ export function InventoryDashboardPage() {
                       size="sm"
                       variant="outline"
                       onClick={() => {
+                        setModalGrnId(grn.backendManaged ? grn.id : undefined);
                         setModalItems(grn.items || []);
                         setModalGrnNumber(grn.grnNumber || grn.id);
                         setModalSupplierName(grn.supplierName || 'Supplier');
@@ -874,7 +852,11 @@ export function InventoryDashboardPage() {
       {isBarcodeModalOpen && (
         <UnitBarcodeModal
           isOpen={isBarcodeModalOpen}
-          onClose={() => setIsBarcodeModalOpen(false)}
+          onClose={() => {
+            setIsBarcodeModalOpen(false);
+            setModalGrnId(undefined);
+          }}
+          grnId={modalGrnId}
           items={modalItems}
           grnNumber={modalGrnNumber}
           supplierName={modalSupplierName}
@@ -882,6 +864,7 @@ export function InventoryDashboardPage() {
           initialProductId={modalProductId}
           onConfirmLabeled={() => {
             setIsBarcodeModalOpen(false);
+            setModalGrnId(undefined);
           }}
         />
       )}

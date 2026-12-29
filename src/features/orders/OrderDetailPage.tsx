@@ -15,10 +15,10 @@ import {
 } from '../../api/orders/orders.hooks';
 import { toast } from 'sonner';
 import { extractErrorMessage } from '../../api/client';
-import { invoiceService } from '../../services/InvoiceService';
+import { invoicesApi } from '../../api/invoices/invoices.api';
+import type { InvoiceApi } from '../../api/invoices/invoices.types';
 import { customerService } from '../../services/CustomerService';
 import { SalesOrder, OrderStatus } from '../../types/order';
-import { Invoice } from '../../types/invoice';
 import { Customer } from '../../types/customer';
 import { normalizeCustomerLoyaltyLevel } from '../../rules/discountRules';
 import { OrderStatusBadge } from './OrderStatusBadge';
@@ -102,7 +102,7 @@ export function OrderDetailPage() {
   const cancelOrderMutation = useCancelOrder();
   const closeOrderMutation = useCloseOrder();
 
-  const [orderInvoices, setOrderInvoices] = useState<Invoice[]>([]);
+  const [orderInvoices, setOrderInvoices] = useState<InvoiceApi[]>([]);
   const [customer, setCustomer] = useState<Customer | null>(null);
 
   // Print Preview Dialog state
@@ -143,9 +143,9 @@ export function OrderDetailPage() {
         // ignore
       }
       try {
-        const progress = await invoiceService.getOrderInvoicingProgress(data.id);
+        const res = await invoicesApi.list({ orderId: data.id, limit: 100 });
         if (!cancelled) {
-          setOrderInvoices(progress.existingInvoices);
+          setOrderInvoices(res.data);
         }
       } catch {
         // ignore
@@ -795,89 +795,99 @@ export function OrderDetailPage() {
       )}
 
       {/* Enterprise Order Document Card */}
-      {(order.replacementPendingCount ?? 0) > 0 && (() => {
+      {((order.replacementPendingCount ?? 0) > 0 ||
+        (order.replacementSummary?.required ?? 0) > 0) && (() => {
         const issues = order.replacementStockIssues ?? [];
         const outOfStock = issues.filter((item) => item.availableReplacementQuantity <= 0);
         const partialStock = issues.filter(
           (item) => item.availableReplacementQuantity > 0 && item.availableReplacementQuantity < item.awaitingQuantity,
         );
         const hasNoStock = outOfStock.length > 0;
+        const requiredCount =
+          order.replacementSummary?.required ?? (order.replacementPendingCount ?? 0);
+        const reservedCount =
+          (order.replacementSummary?.reserved ?? 0) +
+          (order.replacementSummary?.dispatched ?? 0);
+        const awaitingCount =
+          order.replacementSummary?.awaitingReservation ??
+          (order.replacementPendingCount ?? 0);
+        const canManageReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(
+          currentUser.role,
+        );
         return (
           <div className="space-y-4">
-            <div
-              role="alert"
-              className={
-                hasNoStock
-                  ? 'flex items-start gap-3 rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-950'
-                  : 'flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950'
-              }
-            >
-              <AlertTriangle
+            {awaitingCount > 0 && (
+              <div
+                role="alert"
                 className={
                   hasNoStock
-                    ? 'mt-0.5 h-5 w-5 shrink-0 text-rose-600'
-                    : 'mt-0.5 h-5 w-5 shrink-0 text-amber-700'
+                    ? 'flex items-start gap-3 rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-950'
+                    : 'flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950'
                 }
-              />
-              <div className="space-y-1.5">
-                <p className="font-semibold">
-                  {hasNoStock
-                    ? `Replacement cannot be reserved — No available replacement units in any batch (${order.replacementPendingCount} awaiting)`
-                    : `Replacement pending — ${order.replacementPendingCount} unit(s) awaiting reservation`}
-                </p>
-                <p className={hasNoStock ? 'text-sm text-rose-800' : 'text-sm text-amber-800'}>
-                  {hasNoStock
-                    ? 'Returned damaged units cannot be reserved because there are currently no available replacement units in any eligible stock batch.'
-                    : partialStock.length > 0
-                      ? 'Returned damaged units are awaiting replacement reservation, and available stock is lower than the pending quantity.'
-                      : 'These returned units were marked damaged and are awaiting replacement reservation.'}
-                </p>
-                {issues.length > 0 && (
-                  <ul className="mt-1 space-y-1 text-xs">
-                    {issues.map((item) => (
-                      <li
-                        key={item.productId}
-                        className={
-                          item.availableReplacementQuantity <= 0
-                            ? 'font-medium text-rose-900'
-                            : 'text-amber-900'
-                        }
-                      >
-                        {item.productName} {item.sku ? `(${item.sku})` : ''} — {item.awaitingQuantity} awaiting replacement,{' '}
-                        {item.availableReplacementQuantity <= 0
-                          ? '0 available in any batch'
-                          : `${item.availableReplacementQuantity} available across ${item.eligibleBatchCount} batch${item.eligibleBatchCount === 1 ? '' : 'es'}`}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-
-            {['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser.role) &&
-              (order.pendingReplacementUnits?.length ?? 0) > 0 && (
-                <ReplacementReservationPanel
-                  scopeKey={`order:${order.id}`}
-                  units={order.pendingReplacementUnits ?? []}
-                  summary={{
-                    required:
-                      order.replacementSummary?.required ?? (order.replacementPendingCount ?? 0),
-                    reserved:
-                      (order.replacementSummary?.reserved ?? 0) +
-                      (order.replacementSummary?.dispatched ?? 0),
-                    awaiting:
-                      order.replacementSummary?.awaitingReservation ??
-                      (order.replacementPendingCount ?? 0),
-                  }}
-                  canReserve
-                  canDefer
-                  canClose
-                  showDeliveryNoteBadge
-                  onActionSuccess={() => {
-                    void refetchOrder();
-                  }}
+              >
+                <AlertTriangle
+                  className={
+                    hasNoStock
+                      ? 'mt-0.5 h-5 w-5 shrink-0 text-rose-600'
+                      : 'mt-0.5 h-5 w-5 shrink-0 text-amber-700'
+                  }
                 />
-              )}
+                <div className="space-y-1.5">
+                  <p className="font-semibold">
+                    {hasNoStock
+                      ? `Replacement cannot be reserved — No available replacement units in any batch (${awaitingCount} pending)`
+                      : `Replacement status — Required: ${requiredCount} · Reserved: ${reservedCount} · Pending: ${awaitingCount}`}
+                  </p>
+                  <p className={hasNoStock ? 'text-sm text-rose-800' : 'text-sm text-amber-800'}>
+                    {hasNoStock
+                      ? 'Returned units cannot be reserved because there are currently no available replacement units in any eligible stock batch.'
+                      : partialStock.length > 0
+                        ? 'Returned units are awaiting replacement reservation, and available stock is lower than the pending quantity.'
+                        : 'Approved delivery returns are awaiting batch-wise replacement reservation.'}
+                  </p>
+                  {issues.length > 0 && (
+                    <ul className="mt-1 space-y-1 text-xs">
+                      {issues.map((item) => (
+                        <li
+                          key={item.productId}
+                          className={
+                            item.availableReplacementQuantity <= 0
+                              ? 'font-medium text-rose-900'
+                              : 'text-amber-900'
+                          }
+                        >
+                          {item.productName} {item.sku ? `(${item.sku})` : ''} — {item.awaitingQuantity} awaiting replacement,{' '}
+                          {item.availableReplacementQuantity <= 0
+                            ? '0 available in any batch'
+                            : `${item.availableReplacementQuantity} available across ${item.eligibleBatchCount} batch${item.eligibleBatchCount === 1 ? '' : 'es'}`}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {((order.pendingReplacementUnits?.length ?? 0) > 0 ||
+              (order.reservedReplacementBatches?.length ?? 0) > 0) && (
+              <ReplacementReservationPanel
+                scopeKey={`order:${order.id}`}
+                units={order.pendingReplacementUnits ?? []}
+                reservedBatches={order.reservedReplacementBatches ?? []}
+                summary={{
+                  required: requiredCount,
+                  reserved: reservedCount,
+                  awaiting: awaitingCount,
+                }}
+                canReserve={canManageReplacements}
+                canDefer={canManageReplacements}
+                canClose={canManageReplacements}
+                showDeliveryNoteBadge
+                onActionSuccess={() => {
+                  void refetchOrder();
+                }}
+              />
+            )}
           </div>
         );
       })()}

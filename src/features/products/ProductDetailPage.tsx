@@ -31,22 +31,31 @@ import {
   Tag,
   ArrowRight,
   Clock,
+  Trash2,
 } from 'lucide-react';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
+import { ProductEditModal } from './ProductEditModal';
+import { ProductDeleteDialog } from './ProductDeleteDialog';
 import { toast } from 'sonner';
 
 export function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { role } = useAuth();
+  const navigate = useNavigate();
+  const { role, hasPermission } = useAuth();
   const goBack = useSmartBack('/products');
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
   const [editL1, setEditL1] = useState('');
   const [editL2, setEditL2] = useState('');
   const [editL3, setEditL3] = useState('');
   const [isSavingLevels, setIsSavingLevels] = useState(false);
   const [showDiscountInfo, setShowDiscountInfo] = useState(false);
+
+  const canEdit = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:edit');
+  const canDelete = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:delete');
 
   const batchPricingQuery = useProductBatchPricing(product?.id ?? '', Boolean(product?.id));
   const batches = batchPricingQuery.data?.batches ?? [];
@@ -90,6 +99,12 @@ export function ProductDetailPage() {
   }, [product, batches]);
 
 
+  const reloadProduct = async () => {
+    if (!id) return;
+    const data = await productService.getProduct(id);
+    setProduct(data);
+  };
+
   if (loading) return <TableLoadingSkeleton />;
   if (!product) {
     return (
@@ -104,19 +119,48 @@ export function ProductDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={goBack}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-xs text-slate-500 uppercase">SKU: {product.sku}</span>
-            <Badge variant={product.status === 'ACTIVE' ? 'success' : 'secondary'}>
-              {product.status}
-            </Badge>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="icon" onClick={goBack}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-xs text-slate-500 uppercase">SKU: {product.sku}</span>
+              <Badge variant={product.status === 'ACTIVE' ? 'success' : 'secondary'}>
+                {product.status}
+              </Badge>
+            </div>
+            <h1 className="text-xl font-semibold text-slate-900">{product.name}</h1>
           </div>
-          <h1 className="text-xl font-semibold text-slate-900">{product.name}</h1>
         </div>
+
+        {(canEdit || canDelete) && (
+          <div className="flex items-center gap-2 self-end sm:self-auto">
+            {canEdit && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsEditModalOpen(true)}
+                className="gap-1.5 text-xs"
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                Edit Product
+              </Button>
+            )}
+            {canDelete && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsDeleteModalOpen(true)}
+                className="gap-1.5 text-xs text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <Tabs defaultValue="overview">
@@ -884,6 +928,30 @@ export function ProductDetailPage() {
           </Button>
         </DialogFooter>
       </Dialog>
+
+      {/* Edit Product Master Modal */}
+      {canEdit && (
+        <ProductEditModal
+          product={product}
+          open={isEditModalOpen}
+          onOpenChange={setIsEditModalOpen}
+          onSuccess={() => {
+            void reloadProduct();
+          }}
+        />
+      )}
+
+      {/* Soft Delete Product Confirmation Dialog */}
+      {canDelete && (
+        <ProductDeleteDialog
+          product={product}
+          open={isDeleteModalOpen}
+          onOpenChange={setIsDeleteModalOpen}
+          onDeleted={() => {
+            navigate('/products', { replace: true });
+          }}
+        />
+      )}
     </div>
   );
 }

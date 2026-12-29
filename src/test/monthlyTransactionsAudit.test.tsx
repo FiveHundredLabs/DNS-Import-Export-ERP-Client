@@ -31,14 +31,28 @@ describe('Monthly Transactions Audit', () => {
     reports.getAuditJournals.mockClear();
   });
 
-  it('starts with manual journals and includes both origins when requested', async () => {
+  it('defaults to all origins and shows newest vouchers first, including same-day postings', async () => {
+    reports.getAuditJournals.mockImplementationOnce(async (startDate, endDate) => {
+      const journals = await financeRepository.getJournalEntries({ startDate, endDate });
+      const manual = journals.find((entry) => entry.entryNumber === 'JE-1008')!;
+      const automated = journals.find((entry) => entry.entryNumber === 'JE-1006')!;
+      return [
+        { ...manual, date: '2026-10-02', createdAt: '2026-10-02T10:00:00Z' },
+        { ...automated, date: '2026-10-03', createdAt: '2026-10-03T10:00:00Z' },
+        { ...manual, id: 'newest', entryNumber: 'JE-1009', date: '2026-10-03', createdAt: '2026-10-03T12:00:00Z' },
+      ];
+    });
     openAudit();
-    expect(await screen.findByRole('button', { name: 'JE-1008' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'JE-1006' })).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: 'JE-1008' });
+    expect(screen.getByRole('combobox', { name: 'Journal origin' })).toHaveTextContent('All origins');
+    expect(screen.getAllByRole('button', { name: /^JE-/ }).map((button) => button.textContent)).toEqual([
+      'JE-1009', 'JE-1006', 'JE-1008',
+    ]);
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Journal origin' }));
-    fireEvent.click(screen.getByRole('option', { name: 'All origins' }));
-    expect(screen.getByRole('button', { name: 'JE-1008' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: 'Manual' }));
+    expect(screen.queryByRole('button', { name: 'JE-1006' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('button', { name: 'JE-1006' })).toBeInTheDocument();
   });
 

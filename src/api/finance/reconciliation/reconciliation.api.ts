@@ -74,6 +74,18 @@ export const reconciliationApi = {
     );
   },
 
+  reverseAdjustment: async (
+    sessionId: string,
+    journalEntryId: string,
+    reversalReason: string,
+  ): Promise<ReconciliationWorkspaceResponse> => {
+    return apiPost<ReconciliationWorkspaceResponse>(
+      `/finance/reconciliation/session/${sessionId}/adjustments/${journalEntryId}/reverse`,
+      { reversalReason },
+      { successMessage: 'Bank adjustment reversed' },
+    );
+  },
+
   completeReconciliation: async (
     sessionId: string,
     payload?: CompleteReconciliationPayload,

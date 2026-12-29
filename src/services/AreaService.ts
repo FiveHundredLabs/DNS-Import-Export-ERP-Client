@@ -15,7 +15,8 @@ export class AreaService {
         name: a.areaName,
         areaName: a.areaName,
         region: 'Western',
-        description: a.description,
+        status: a.status,
+        description: a.description ?? undefined,
         updatedAt: a.updatedAt,
       }));
     } catch (e) {
@@ -33,7 +34,8 @@ export class AreaService {
         name: a.areaName,
         areaName: a.areaName,
         region: 'Western',
-        description: a.description,
+        status: a.status,
+        description: a.description ?? undefined,
         updatedAt: a.updatedAt,
       };
     } catch {
@@ -52,24 +54,28 @@ export class AreaService {
       code: created.areaCode || areaName.slice(0, 3).toUpperCase(),
       name: created.areaName,
       areaName: created.areaName,
-      description: created.description,
+      description: created.description ?? undefined,
+      status: created.status,
       updatedAt: created.updatedAt,
     };
   }
 
   async updateArea(id: string, data: Partial<Area>): Promise<Area> {
     const areaName = (data.name || data.areaName || '').trim();
+    const updatedAt = data.updatedAt ?? (await areasApi.getAreaById(id)).updatedAt;
+    if (!updatedAt) throw new Error('Reload the area before updating it.');
     const updated = await areasApi.updateArea(id, {
       areaName: areaName || undefined,
       description: data.description,
-      updatedAt: data.updatedAt,
+      updatedAt,
     });
     return {
       id: updated.id,
       code: updated.areaCode || areaName.slice(0, 3).toUpperCase(),
       name: updated.areaName,
       areaName: updated.areaName,
-      description: updated.description,
+      description: updated.description ?? undefined,
+      status: updated.status,
       updatedAt: updated.updatedAt,
     };
   }

@@ -31,9 +31,11 @@ describe('Shared invoice document', () => {
     expect(screen.getByRole('img')).toHaveAttribute('src', '/logo.png');
     expect(screen.getByText(data.company.address)).toBeInTheDocument();
     expect(screen.getByText(/dnsimportnexport@gmail.com/)).toHaveTextContent('+94 70 301 0160');
-    for (const value of ['CUS-001', '+94771234567', 'PO-1024', '30 Days Credit', 'Nimal', '15 Delivery Road']) {
+    for (const value of ['CUS-001', '+94771234567', 'PO-1024', '30 Days Credit', '15 Delivery Road']) {
       expect(screen.getByText(value)).toBeInTheDocument();
     }
+    expect(screen.queryByText('Nimal')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rep')).not.toBeInTheDocument();
     expect(screen.getByText(/Order · ORD/)).toBeInTheDocument();
     expect(screen.getByText('This is a computer-generated invoice and does not require a signature.')).toBeInTheDocument();
     expect(screen.getByText('Page 1 of 1')).toBeInTheDocument();

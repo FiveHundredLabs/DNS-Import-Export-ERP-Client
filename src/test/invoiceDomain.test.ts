@@ -61,7 +61,7 @@ describe('Phase 7 — Invoice Domain & Billing Integration', () => {
     approvalSvc = new ApprovalService(approvalRepo);
     quotationSvc = new QuotationService(quotationRepo, productSvc, customerSvc, approvalSvc);
     orderSvc = new OrderService(orderRepo, productSvc, customerSvc, approvalSvc, quotationSvc);
-    invoiceSvc = new InvoiceService(invoiceRepo, orderSvc, customerSvc);
+    invoiceSvc = new InvoiceService(invoiceRepo, orderSvc, customerSvc, undefined, undefined, productSvc);
   });
 
   describe('1. Invoice Creation from Approved / Issued Sales Order', () => {
