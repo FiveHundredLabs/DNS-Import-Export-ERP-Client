@@ -17,7 +17,6 @@ import { useCategories, useCreateCategory } from '../../api/categories/categorie
 import { productsApi } from '../../api/products/products.api';
 import { useDebounce } from '../../hooks/useDebounce';
 import { submitFormOnCtrlEnter } from '../../hooks/useKeyboardShortcuts';
-import { ShortcutKbd } from '../../components/common/ShortcutHints';
 
 interface ProductCreateModalProps {
   open: boolean;
@@ -665,11 +664,10 @@ export function ProductCreateModal({
               type="submit"
               size="sm"
               disabled={submitting}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              className="gap-1.5"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Create Product"
             >
-              <span>{submitting ? 'Creating Product...' : 'Create Product Master Item'}</span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
+              {submitting ? 'Creating Product...' : 'Create Product Master Item'}
             </Button>
           </DialogFooter>
         </form>
@@ -713,11 +711,10 @@ export function ProductCreateModal({
               type="submit"
               size="sm"
               disabled={createBrandMutation.isPending}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              className="gap-1.5"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Save Brand"
             >
-              <span>{createBrandMutation.isPending ? 'Saving...' : 'Save Brand'}</span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
+              {createBrandMutation.isPending ? 'Saving...' : 'Save Brand'}
             </Button>
           </DialogFooter>
         </form>
@@ -776,11 +773,10 @@ export function ProductCreateModal({
               type="submit"
               size="sm"
               disabled={createCategoryMutation.isPending}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              className="gap-1.5"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Save Category"
             >
-              <span>{createCategoryMutation.isPending ? 'Saving...' : 'Save Category'}</span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
+              {createCategoryMutation.isPending ? 'Saving...' : 'Save Category'}
             </Button>
           </DialogFooter>
         </form>

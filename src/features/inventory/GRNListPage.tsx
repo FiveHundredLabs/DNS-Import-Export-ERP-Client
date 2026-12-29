@@ -9,7 +9,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { Skeleton } from '../../components/ui/skeleton';
 import { StatCard } from '../../components/common/StatCard';
 import { PageHeader } from '../../components/common/PageHeader';
-import { ShortcutKbd } from '../../components/common/ShortcutHints';
 import { ConfirmButton } from '../../components/ui/confirm-button';
 import { grnsApi } from '../../api/grns/grns.api';
 import { toast } from 'sonner';
@@ -183,12 +182,12 @@ export function GRNListPage() {
             <Button
               size="sm"
               onClick={() => navigate('/inventory/grn/new')}
-              aria-keyshortcuts="Alt+Shift+G"
+              shortcut={['Alt', 'Shift', 'G']}
+              shortcutLabel="New GRN Intake"
               className="gap-1.5 text-xs font-semibold shadow-xs h-9 px-4"
             >
               <PlusCircle className="h-4 w-4" />
               <span>New GRN Intake</span>
-              <ShortcutKbd keys={['Alt', 'Shift', 'G']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           ) : null
         }

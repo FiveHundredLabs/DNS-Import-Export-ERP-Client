@@ -8,7 +8,11 @@ import { customerService } from '../../services/CustomerService';
 import { productService } from '../../services/ProductService';
 import { productsApi } from '../../api/products/products.api';
 import { useCreditTermsConfig } from '../../api/credit-terms/credit-terms.hooks';
-import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
+import {
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../hooks/useKeyboardShortcuts';
 import { toast } from 'sonner';
 import { Customer } from '../../types/customer';
 import { Product } from '../../types/product';
@@ -19,7 +23,6 @@ import {
   DocumentLineItemsTable,
   type SalesDocumentLineRow,
 } from '../../components/common/DocumentLineItemsTable';
-import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
 import { PageHeader } from '../../components/common/PageHeader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { FormSection } from '../../components/common/FormSection';
@@ -582,6 +585,8 @@ export function QuotationCreateEditPage() {
     [],
   );
 
+  usePageShortcuts(quotationShortcuts, 'Quotation', !pageLoading);
+
   useKeyboardShortcuts(
     [
       {
@@ -639,12 +644,6 @@ export function QuotationCreateEditPage() {
           <StatusBadge
             status={isEdit ? 'DRAFT' : 'NEW'}
             label={isEdit ? 'Draft' : 'New'}
-          />
-        }
-        actions={
-          <ShortcutsHelpButton
-            shortcuts={quotationShortcuts}
-            title="Quotation Shortcuts"
           />
         }
       />
@@ -865,12 +864,12 @@ export function QuotationCreateEditPage() {
               beforeOpen={validateQuotationBeforeSubmit}
               onConfirm={() => handleSubmit(true)}
               disabled={isSubmitting || !selectedCustomer || items.length === 0}
-              aria-keyshortcuts="Alt+S"
+              shortcut={['Alt', 'S']}
+              shortcutLabel="Save as Draft"
               className="gap-1.5 font-medium cursor-pointer"
             >
               <Save className="h-3.5 w-3.5" />
               <span>Save as Draft</span>
-              <ShortcutKbd keys={['Alt', 'S']} />
             </ConfirmButton>
             <ConfirmButton
               type="button"
@@ -885,7 +884,8 @@ export function QuotationCreateEditPage() {
               beforeOpen={validateQuotationBeforeSubmit}
               onConfirm={() => handleSubmit(false)}
               disabled={isSubmitting || !selectedCustomer || items.length === 0}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel={totals.anyRequiresApproval ? 'Submit for Approval' : 'Generate Quotation'}
               className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 font-semibold cursor-pointer shadow-xs"
             >
               <Send className="h-3.5 w-3.5" />
@@ -896,7 +896,6 @@ export function QuotationCreateEditPage() {
                   ? 'Submit for Approval'
                   : 'Generate Quotation'}
               </span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
             </ConfirmButton>
           </>
         }
