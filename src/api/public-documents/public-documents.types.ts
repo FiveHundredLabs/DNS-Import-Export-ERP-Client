@@ -88,9 +88,6 @@ export interface PublicPurchaseOrderPayload {
   note: string | null;
   deliveryInstructions: string | null;
   createdAt?: string | null;
-  createdByName?: string | null;
-  approvedByName?: string | null;
-  approvedAt?: string | null;
   supplier: {
     supplierCode: string | null;
     name: string;
@@ -127,7 +124,7 @@ export interface PublicPaymentReceiptPayload {
   customerCode: string | null;
   customerPhone?: string | null;
   customerWhatsapp?: string | null;
-  collectorName: string;
+  collectorName?: string | null;
   totalAmount: string;
   status: string;
   lines: Array<{

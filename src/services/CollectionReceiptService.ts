@@ -53,7 +53,7 @@ export function collectionReceiptDocument(receipt: CollectionReceiptPayload): Ex
     title: 'Collection Receipt', filename: `Receipt_${receipt.receiptNumber.replace(/[^A-Za-z0-9_-]/g, '_')}`,
     details: [
       ['Receipt', receipt.receiptNumber], ['Collection date', receipt.collectionDate.slice(0, 10)],
-      ['Customer', receipt.customerName], ['Customer code', receipt.customerCode], ['Collector', receipt.collectorName],
+      ['Customer', receipt.customerName], ['Customer code', receipt.customerCode],
     ],
     tables: [
       documentTable('Payment Allocations', receipt.lines, [
@@ -134,7 +134,6 @@ export async function shareCollectionReceiptOnWhatsApp(
     `*Payment Collection Receipt: ${data.receiptNumber}*`,
     `*Customer:* ${data.customerName}`,
     `*Date:* ${new Date(data.collectionDate).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`,
-    `*Collected By:* ${data.collectorName}`,
     ``,
     `*Invoice Breakdown:*`,
     linesText,

@@ -54,7 +54,6 @@ export function ThermalReceiptModal({
       `*Receipt No:* ${payment.receiptNumber}`,
       `*Date:* ${new Date(payment.collectedAt).toLocaleDateString()} ${new Date(payment.collectedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
       `*Customer:* ${payment.customerName}`,
-      `*Officer:* ${payment.salesRepName}`,
       `*Payment Method:* ${payment.paymentMethod}`,
       payment.chequeNumber ? `*Cheque No:* ${payment.chequeNumber} (${payment.bankName || ''})` : null,
       `*Amount Paid:* LKR ${payment.amount.toLocaleString()}`,
@@ -178,10 +177,6 @@ export function ThermalReceiptModal({
                 <span className="font-bold text-right text-black break-words leading-tight">
                   {payment.customerName}
                 </span>
-              </div>
-              <div className="flex justify-between items-baseline pt-0.5">
-                <span className="text-neutral-600">Officer:</span>
-                <span className="text-black font-medium">{payment.salesRepName}</span>
               </div>
             </div>
 

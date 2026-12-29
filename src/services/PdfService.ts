@@ -76,7 +76,7 @@ export class PdfService implements IPdfService {
               <h2 style="margin: 0; color: #0f172a; font-size: 22px;">PAYMENT RECEIPT</h2>
               <div style="font-family: monospace; font-size: 16px; font-weight: bold; color: #4338ca;">${payment.receiptNumber}</div>
               <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Date: ${new Date(payment.collectedAt).toLocaleDateString()}</div>
-              <div style="font-size: 11px; font-weight: bold; color: ${payment.status === 'APPROVED' ? '#16a34a' : '#d97706'};">Status: ${payment.status}</div>
+              ${payment.status !== 'APPROVED' ? `<div style="font-size: 11px; font-weight: bold; color: #d97706;">Status: ${payment.status}</div>` : ''}
             </div>
           </div>
 
@@ -86,14 +86,12 @@ export class PdfService implements IPdfService {
                 <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b;">Received From:</div>
                 <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;">${payment.customerName}</div>
                 <div style="font-size: 11px; color: #64748b;">Customer Code: ${payment.customerCode || 'N/A'}</div>
-                <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Collected By: <strong>${payment.salesRepName}</strong></div>
               </td>
               <td style="width: 50%; text-align: right;">
                 <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b;">Payment Method:</div>
                 <div style="font-size: 14px; font-weight: 700; color: #0f172a;">${payment.paymentMethod}</div>
                 ${payment.chequeNumber ? `<div style="font-size: 11px; color: #334155;">Cheque No: <strong>${payment.chequeNumber}</strong> (${payment.bankName || ''})</div>` : ''}
                 ${payment.chequeDate ? `<div style="font-size: 11px; color: #334155;">Cheque Date: ${payment.chequeDate}</div>` : ''}
-                ${payment.approvedByName ? `<div style="font-size: 11px; color: #16a34a; margin-top: 4px;">Approved By: ${payment.approvedByName}</div>` : ''}
               </td>
             </tr>
           </table>
@@ -116,11 +114,6 @@ export class PdfService implements IPdfService {
             <div style="font-size: 24px; font-weight: 800; color: #1e3a8a;">LKR ${payment.amount.toLocaleString()}</div>
           </div>
 
-          <div class="signatures">
-            <div class="signature-box">Collecting Officer / Cashier</div>
-            <div class="signature-box">Finance Approval Signatory</div>
-            <div class="signature-box">Customer Acceptance</div>
-          </div>
         </body>
       </html>
     `;
@@ -270,7 +263,7 @@ export class PdfService implements IPdfService {
                   <span class="doc-badge">${isPayment ? 'OFFICIAL PAYMENT VOUCHER' : 'OFFICIAL RECEIPT VOUCHER'}</span>
                   <div class="voucher-no">${voucher.voucherNumber}</div>
                   <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Date: <strong>${displayDate}</strong></div>
-                  <div style="font-size: 11px; color: #64748b;">Status: <strong>${voucher.status}</strong></div>
+                  ${voucher.status !== 'APPROVED' ? `<div style="font-size: 11px; color: #64748b;">Status: <strong>${voucher.status}</strong></div>` : ''}
                 </td>
               </tr>
             </table>
@@ -343,41 +336,6 @@ export class PdfService implements IPdfService {
               </div>
             </div>
 
-            <!-- 4 Signatures -->
-            <table class="sig-grid">
-              <tr>
-                <td class="sig-cell">
-                  <div class="sig-line">
-                    <span style="font-size: 11px; color: #334155;">${voucher.createdByName || 'Accounts Clerk'}</span>
-                  </div>
-                  <div class="sig-title">Prepared By</div>
-                  <div class="sig-subtitle">Accounts Clerk</div>
-                </td>
-                <td class="sig-cell">
-                  <div class="sig-line">
-                    <span style="font-size: 11px; color: #166534; font-weight: 600;">✓ Verified Internal Audit</span>
-                  </div>
-                  <div class="sig-title">Checked By</div>
-                  <div class="sig-subtitle">Chief Accountant</div>
-                </td>
-                <td class="sig-cell">
-                  <div class="sig-line">
-                    ${voucher.approvedByName ? `
-                      <span style="font-size: 11px; color: #166534; font-weight: 700;">★ ${voucher.approvedByName}</span>
-                    ` : `
-                      <span style="font-size: 10px; color: #d97706; font-style: italic;">Pending MG-02 Approval</span>
-                    `}
-                  </div>
-                  <div class="sig-title">Approved By</div>
-                  <div class="sig-subtitle">Finance Manager / Director</div>
-                </td>
-                <td class="sig-cell">
-                  <div class="sig-line"></div>
-                  <div class="sig-title">Received By</div>
-                  <div class="sig-subtitle">Payee Signature & NIC</div>
-                </td>
-              </tr>
-            </table>
 
             <!-- Footer -->
             <div class="audit-footer">
@@ -391,10 +349,6 @@ export class PdfService implements IPdfService {
 
   generatePurchaseOrderHtml(purchaseOrder: PurchaseOrder): string {
     const pages = paginatePurchaseOrder(purchaseOrder);
-    const isApproved =
-      Boolean(purchaseOrder.approvedByName) ||
-      purchaseOrder.status === 'APPROVED' ||
-      purchaseOrder.status === 'SENT_TO_SUPPLIER';
 
     const renderedPagesHtml = pages
       .map((p) => {
@@ -534,37 +488,7 @@ export class PdfService implements IPdfService {
           `
           : '';
 
-        const signaturesHtml = p.showSignatures
-          ? `
-            <table style="width: 100%; border-collapse: collapse; margin-top: 14px; border-top: 1px solid #e2e8f0; padding-top: 10px; font-size: 10px; color: #475569;">
-              <tr>
-                <td style="width: 33%; vertical-align: top; padding-right: 10px;">
-                  <strong>Prepared By:</strong><br/>
-                  <span style="font-weight: 700; color: #0f172a; font-size: 11px;">${purchaseOrder.createdByName || 'Purchasing Officer'}</span><br/>
-                  <span style="color: #94a3b8; font-size: 9.5px;">Date: ${formatDate(purchaseOrder.createdAt)}</span>
-                  <div style="height: 35px; border-bottom: 1px dashed #cbd5e1; margin-top: 4px;"></div>
-                  <div style="text-align: center; font-size: 9px; color: #94a3b8; margin-top: 3px;">Procurement Department</div>
-                </td>
-                <td style="width: 33%; vertical-align: top; padding-right: 10px;">
-                  <strong>Manager / Director Authorization:</strong><br/>
-                  <span style="font-weight: 700; color: #0f172a; font-size: 11px;">${isApproved ? purchaseOrder.approvedByName || 'Authorized Executive Signatory' : 'Pending Authorization'}</span><br/>
-                  <span style="color: #94a3b8; font-size: 9.5px;">Date: ${purchaseOrder.approvedAt ? formatDate(purchaseOrder.approvedAt) : 'Pending'}</span>
-                  <div style="height: 35px; border-bottom: 1px dashed #cbd5e1; margin-top: 4px; display: flex; align-items: center; justify-content: center;">
-                    ${isApproved ? '<span style="color: #16a34a; font-weight: 800; font-size: 9px; letter-spacing: 0.5px; text-transform: uppercase;">✓ Digitally Signed & Approved</span>' : ''}
-                  </div>
-                  <div style="text-align: center; font-size: 9px; color: #94a3b8; margin-top: 3px;">Authorized Executive Signatory</div>
-                </td>
-                <td style="width: 33%; vertical-align: top;">
-                  <strong>Supplier Acceptance:</strong><br/>
-                  <span style="font-weight: 700; color: #0f172a; font-size: 11px;">${purchaseOrder.supplierName}</span><br/>
-                  <span style="color: #94a3b8; font-size: 9.5px;">Acknowledged Date: ____________</span>
-                  <div style="height: 35px; border-bottom: 1px dashed #cbd5e1; margin-top: 4px;"></div>
-                  <div style="text-align: center; font-size: 9px; color: #94a3b8; margin-top: 3px;">Authorized Vendor Stamp & Signature</div>
-                </td>
-              </tr>
-            </table>
-          `
-          : '';
+        const signaturesHtml = '';
 
         const footerHtml = `
           <div style="margin-top: auto; padding-top: 10px; border-top: 1px solid #f1f5f9; display: flex; justify-content: space-between; font-size: 9px; color: #94a3b8;">
@@ -710,7 +634,7 @@ export class PdfService implements IPdfService {
               <td style="text-align: right; vertical-align: top;">
                 <div class="doc-title-badge">Sales Order Confirmation</div>
                 <div style="font-family: monospace; font-size: 16px; font-weight: 800; color: #0f172a; margin-top: 6px;">${order.orderNumber}</div>
-                <div style="margin-top: 4px;"><span style="display: inline-block; padding: 2px 8px; font-size: 10px; font-weight: 700; border-radius: 9999px; background: #e2e8f0; color: #1e293b;">${order.status}</span></div>
+                ${order.status !== 'APPROVED' ? `<div style="margin-top: 4px;"><span style="display: inline-block; padding: 2px 8px; font-size: 10px; font-weight: 700; border-radius: 9999px; background: #e2e8f0; color: #1e293b;">${order.status}</span></div>` : ''}
                 <div style="margin-top: 6px; font-size: 10.5px; color: #64748b;">Order Date: <strong style="color: #0f172a;">${formattedDate}</strong></div>
               </td>
             </tr>
@@ -732,10 +656,6 @@ export class PdfService implements IPdfService {
                   <tr>
                     <td style="padding: 2px 0; color: #64748b; width: 130px;">Payment Terms:</td>
                     <td style="padding: 2px 0; font-weight: 700; color: #0f172a;">${order.paymentTerms || 'Standard Credit'}</td>
-                  </tr>
-                  <tr>
-                    <td style="padding: 2px 0; color: #64748b;">Sales Representative:</td>
-                    <td style="padding: 2px 0; font-weight: 600; color: #0f172a;">${order.salesRepNameSnapshot || 'Internal Sales Desk'}</td>
                   </tr>
                   <tr>
                     <td style="padding: 2px 0; color: #64748b;">Customer PO Ref:</td>
@@ -800,15 +720,7 @@ export class PdfService implements IPdfService {
             <p style="margin: 0; color: #334155; font-style: italic;">${order.notes}</p>
           </div>` : ''}
 
-          <div class="signatures">
-            <div class="signature-box">
-              <strong>Prepared By</strong>
-              <div style="margin-top: 28px; font-size: 9.5px; color: #64748b;">${order.salesRepNameSnapshot || 'Sales Representative'}</div>
-            </div>
-            <div class="signature-box">
-              <strong>Authorized Approval</strong>
-              <div style="margin-top: 28px; font-size: 9.5px; color: #64748b;">${order.approvedByName || 'Sales Operations Manager'}</div>
-            </div>
+          <div class="signatures" style="justify-content: flex-end;">
             <div class="signature-box">
               <strong>Customer Acceptance</strong>
               <div style="margin-top: 28px; font-size: 9.5px; color: #64748b;">Authorized Signatory & Stamp</div>
@@ -980,7 +892,7 @@ export class PdfService implements IPdfService {
               <td style="text-align: right; vertical-align: top;">
                 <div class="doc-title-badge">Goods Received Note</div>
                 <div style="font-family: monospace; font-size: 16px; font-weight: 900; color: #0f172a; margin-top: 5px;">${grn.grnNumber || grn.id}</div>
-                <div style="margin-top: 4px;"><span style="display: inline-block; padding: 2px 8px; font-size: 9.5px; font-weight: 700; border-radius: 9999px; background: #e2e8f0; color: #1e293b;">${grn.status}</span></div>
+                ${grn.status !== 'APPROVED' ? `<div style="margin-top: 4px;"><span style="display: inline-block; padding: 2px 8px; font-size: 9.5px; font-weight: 700; border-radius: 9999px; background: #e2e8f0; color: #1e293b;">${grn.status}</span></div>` : ''}
               </td>
             </tr>
           </table>
@@ -1012,10 +924,6 @@ export class PdfService implements IPdfService {
                   <tr>
                     <td style="padding: 2.5px 0; color: #64748b; font-weight: 600;">Destination Bay:</td>
                     <td style="padding: 2.5px 0; font-weight: 700; color: #0f172a;">${grn.warehouseId || 'WH-MAIN'}</td>
-                  </tr>
-                  <tr>
-                    <td style="padding: 2.5px 0; color: #64748b; font-weight: 600;">Intake Officer:</td>
-                    <td style="padding: 2.5px 0; color: #334155;">${grn.receivedById || 'Warehouse Intake Officer'}</td>
                   </tr>
                 </table>
               </td>
@@ -1084,34 +992,6 @@ export class PdfService implements IPdfService {
             </table>
           </div>` : ''}
 
-          <table class="signatures-grid">
-            <tr>
-              <td>
-                <div class="sig-card">
-                  <div style="font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: #475569;">Received & Counted By</div>
-                  <div class="sig-line"></div>
-                  <div style="font-size: 10.5px; font-weight: 700; color: #0f172a;">Stock Keeper: ${grn.receivedById || 'Warehouse Officer'}</div>
-                  <div style="font-size: 9.5px; color: #94a3b8; margin-top: 2px;">Date: _______________</div>
-                </div>
-              </td>
-              <td>
-                <div class="sig-card">
-                  <div style="font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: #475569;">Verified & Approved By</div>
-                  <div class="sig-line"></div>
-                  <div style="font-size: 10.5px; font-weight: 700; color: #0f172a;">Stock Manager: ${grn.approvedById || 'Pending Sign-off'}</div>
-                  <div style="font-size: 9.5px; color: #94a3b8; margin-top: 2px;">Date: _______________</div>
-                </div>
-              </td>
-              <td>
-                <div class="sig-card">
-                  <div style="font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: #475569;">Accounts Payable Entry</div>
-                  <div class="sig-line"></div>
-                  <div style="font-size: 10.5px; font-weight: 700; color: #0f172a;">Finance AP Sign-off</div>
-                  <div style="font-size: 9.5px; color: #94a3b8; margin-top: 2px;">Bill Ref: _______________</div>
-                </div>
-              </td>
-            </tr>
-          </table>
 
           <div class="footer-cert">
             Certified Goods Intake Record for DNS Import & Export (Pvt) Ltd • Generated via DNS Enterprise Resource Planning System
@@ -1201,7 +1081,7 @@ export class PdfService implements IPdfService {
             .items-table td { border-right: 1px solid #e2e8f0; }
             .totals-row { background: #f8fafc; font-weight: 800; border-top: 2px solid #94a3b8; }
             .signatures-grid { width: 100%; border-collapse: collapse; margin-top: 20px; page-break-inside: avoid; break-inside: avoid; }
-            .signatures-grid td { width: 33.33%; padding: 0 6px; vertical-align: top; }
+            .signatures-grid td { width: 50%; padding: 0 6px; vertical-align: top; }
             .sig-card { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; background: #ffffff; }
             .sig-line { height: 36px; border-bottom: 1px dashed #94a3b8; margin: 10px 0 6px 0; }
             .triplicate-notice { margin-top: 18px; text-align: center; font-size: 9.5px; font-weight: 700; color: #475569; letter-spacing: 0.3px; border-top: 1px solid #e2e8f0; padding-top: 8px; }
@@ -1317,14 +1197,6 @@ export class PdfService implements IPdfService {
                   <div class="sig-line"></div>
                   <div style="font-size: 10px; font-weight: 700; color: #0f172a;">Driver: ${note.driverName || 'Authorized Carrier'}</div>
                   <div style="font-size: 9px; color: #94a3b8; margin-top: 2px;">Lorry No: ${note.vehicleNumber || '_____________'}</div>
-                </div>
-              </td>
-              <td>
-                <div class="sig-card">
-                  <div style="font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: #475569;">Warehouse Logistics Officer</div>
-                  <div class="sig-line"></div>
-                  <div style="font-size: 10px; font-weight: 700; color: #0f172a;">Central Logistics Dispatch Desk</div>
-                  <div style="font-size: 9px; color: #94a3b8; margin-top: 2px;">Gate Pass Ref: _______________</div>
                 </div>
               </td>
             </tr>
