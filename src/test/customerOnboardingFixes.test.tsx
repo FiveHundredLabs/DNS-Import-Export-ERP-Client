@@ -16,6 +16,14 @@ const mockUsersByRole: Record<string, { id: string; name: string; email: string;
     phone: '+94771234567',
     isActive: true,
   },
+  MANAGER: {
+    id: 'mgr-1',
+    name: 'Manager User',
+    email: 'manager@dns.lk',
+    role: 'MANAGER',
+    phone: '+94771234560',
+    isActive: true,
+  },
   AREA_MANAGER: {
     id: 'am-1',
     name: 'Area Mgr One',
@@ -97,9 +105,11 @@ vi.mock('../hooks/useUsers', () => ({
   }),
 }));
 
+let mockCreditTermsConfig = { defaultCreditDays: 30, defaultCreditLimit: 500000 };
+
 vi.mock('../api/credit-terms/credit-terms.hooks', () => ({
-  useCreditTermsConfig: () => ({
-    data: { defaultCreditDays: 30, defaultCreditLimit: 500000 },
+  useCreditTermsConfig: (options?: { enabled?: boolean }) => ({
+    data: options?.enabled === false ? undefined : mockCreditTermsConfig,
   }),
 }));
 
@@ -152,6 +162,7 @@ describe('Customer Two-Step Onboarding Fixes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRole = 'DIRECTOR';
+    mockCreditTermsConfig = { defaultCreditDays: 30, defaultCreditLimit: 500000 };
     window.scrollTo = vi.fn();
     listCustomersMock.mockResolvedValue({
       data: [],
@@ -255,8 +266,8 @@ describe('Customer Two-Step Onboarding Fixes', () => {
       target: { value: '  Net 30 days. PDC cheque within 7 days.  ' },
     });
 
-    // Submit Step 2
-    fireEvent.click(screen.getByRole('button', { name: /approve customer/i }));
+    // Submit Step 2 (single-step Approve & Create for Director/Manager)
+    fireEvent.click(screen.getByRole('button', { name: /approve & create/i }));
 
     await waitFor(() => {
       expect(createCustomerStep1Mock).toHaveBeenCalledWith(
@@ -279,6 +290,201 @@ describe('Customer Two-Step Onboarding Fixes', () => {
           creditPeriod: 30,
           creditLimit: 500000,
           paymentTermNotes: 'Net 30 days. PDC cheque within 7 days.',
+          status: 'ACTIVE',
+        }),
+      );
+    });
+  });
+
+  it('shows only a small informational note for Director/Manager when exceeding configured defaults and completes Approve & Create in one operation', async () => {
+    mockRole = 'MANAGER';
+    mockCreditTermsConfig = { defaultCreditDays: 20, defaultCreditLimit: 300000 };
+
+    createCustomerStep1Mock.mockResolvedValueOnce({
+      id: 'cust-mgr-1',
+      displayName: 'Kandy Electro Hub',
+      status: 'DRAFT',
+      approvalStage: 'PENDING_SALES_REVIEW',
+    });
+    completeCustomerStep2Mock.mockResolvedValueOnce({
+      id: 'cust-mgr-1',
+      customerCode: 'CN-KE-00002',
+      displayName: 'Kandy Electro Hub',
+      status: 'ACTIVE',
+      approvalStage: 'APPROVED',
+    });
+
+    renderOnboarding();
+
+    // Fill Step 1
+    fireEvent.change(screen.getByDisplayValue('Select Operational Area'), {
+      target: { value: 'area-1' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('e.g. Lanka Electrical & Hardware Superstore'), {
+      target: { value: 'Kandy Electro Hub' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('e.g. +94 77 123 4567 or 0771234567'), {
+      target: { value: '077 222 3333' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('e.g. 120 High Level Road, Kottawa'), {
+      target: { value: '55 Peradeniya Road, Kandy' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /continue to assignment & commercial setup/i }));
+
+    // Initially at configured defaults (20d / 300k / NEW) -> no informational note
+    await screen.findByText(/1\. Loyalty Tier & Staff Assignment/i);
+    expect(screen.queryByTestId('management-standard-config-note')).not.toBeInTheDocument();
+
+    // Exceed dynamic defaults and select PLATINUM
+    fireEvent.change(screen.getByDisplayValue('20'), { target: { value: '45' } });
+    fireEvent.change(screen.getByDisplayValue('300000'), { target: { value: '800000' } });
+    fireEvent.change(screen.getByTestId('loyalty-tier-select'), { target: { value: 'PLATINUM' } });
+
+    const infoNote = screen.getByTestId('management-standard-config-note');
+    expect(infoNote).toBeInTheDocument();
+    expect(infoNote).toHaveTextContent(/exceed the standard configuration/i);
+    expect(infoNote).toHaveTextContent(/45d vs 20d default/i);
+    expect(infoNote).toHaveTextContent(/Platinum/i);
+
+    // Button is enabled and labeled "Approve & Create"
+    const approveAndCreateBtn = screen.getByRole('button', { name: /approve & create/i });
+    expect(approveAndCreateBtn).toBeEnabled();
+    fireEvent.click(approveAndCreateBtn);
+
+    await waitFor(() => {
+      expect(createCustomerStep1Mock).toHaveBeenCalledTimes(1);
+      expect(completeCustomerStep2Mock).toHaveBeenCalledWith(
+        'cust-mgr-1',
+        expect.objectContaining({
+          loyaltyLevel: 'PLATINUM',
+          creditPeriod: 45,
+          creditLimit: 800000,
+          status: 'ACTIVE',
+        }),
+      );
+    });
+  });
+
+  it('routes Sales Manager non-NEW loyalty submission for approval and prevents duplicate Step 1 creation on retry', async () => {
+    mockRole = 'SALES_MANAGER';
+    const { toast } = await import('sonner');
+
+    createCustomerStep1Mock.mockResolvedValueOnce({
+      id: 'cust-sm-draft',
+      displayName: 'Galle Hardware Ltd',
+      status: 'DRAFT',
+      approvalStage: 'PENDING_SALES_REVIEW',
+    });
+    // Simulate a transient failure on first Step 2 attempt, then escalation success on retry
+    completeCustomerStep2Mock
+      .mockRejectedValueOnce(new Error('Temporary network error'))
+      .mockResolvedValueOnce({
+        id: 'cust-sm-draft',
+        customerCode: null,
+        displayName: 'Galle Hardware Ltd',
+        loyaltyLevel: 'PREMIUM',
+        status: 'DRAFT',
+        approvalStage: 'PENDING_MANAGER_APPROVAL',
+      });
+
+    renderOnboarding();
+
+    fireEvent.change(screen.getByDisplayValue('Select Operational Area'), {
+      target: { value: 'area-1' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('e.g. Lanka Electrical & Hardware Superstore'), {
+      target: { value: 'Galle Hardware Ltd' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('e.g. +94 77 123 4567 or 0771234567'), {
+      target: { value: '077 555 6666' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('e.g. 120 High Level Road, Kottawa'), {
+      target: { value: '12 Fort Road, Galle' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /continue to assignment & commercial setup/i }));
+
+    await screen.findByText(/1\. Loyalty Tier & Staff Assignment/i);
+
+    // Select PREMIUM loyalty -> shows approval notice and Submit for Approval button
+    fireEvent.change(screen.getByTestId('loyalty-tier-select'), { target: { value: 'PREMIUM' } });
+    expect(screen.getByTestId('sales-manager-approval-notice')).toBeInTheDocument();
+    const submitForApprovalBtn = screen.getByRole('button', { name: /submit for approval/i });
+    fireEvent.click(submitForApprovalBtn);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Temporary network error');
+    });
+
+    // Retry submission -> must reuse existing draft ID without calling createStep1 a second time
+    fireEvent.click(screen.getByRole('button', { name: /submit for approval/i }));
+
+    await waitFor(() => {
+      expect(createCustomerStep1Mock).toHaveBeenCalledTimes(1);
+      expect(completeCustomerStep2Mock).toHaveBeenCalledTimes(2);
+      expect(completeCustomerStep2Mock).toHaveBeenLastCalledWith(
+        'cust-sm-draft',
+        expect.objectContaining({ loyaltyLevel: 'PREMIUM' }),
+      );
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringMatching(/submitted for Manager\/Director approval/i),
+      );
+    });
+  });
+
+  it('lists PENDING_MANAGER_APPROVAL items in the Special queue and lets Director Approve & Create in one click without recreating Step 1', async () => {
+    mockRole = 'DIRECTOR';
+    listCustomersMock.mockResolvedValue({
+      data: [
+        {
+          id: 'cust-escalated-1',
+          customerCode: null,
+          displayName: 'Escalated Dealer Co',
+          companyName: 'Escalated Dealer (Pvt) Ltd',
+          primaryContactNumber: '+94771234567',
+          registrationAddress: '10 Main St, Colombo',
+          areaId: 'area-1',
+          areaManagerId: 'am-1',
+          salesRepId: 'rep-1',
+          loyaltyLevel: 'PREMIUM',
+          creditPeriod: 45,
+          creditLimit: 750000,
+          status: 'DRAFT',
+          approvalStage: 'PENDING_MANAGER_APPROVAL',
+          area: { id: 'area-1', areaName: 'Colombo North' },
+        },
+      ],
+      meta: { total: 1, page: 1, pageSize: 100, totalPages: 1 },
+    });
+    completeCustomerStep2Mock.mockResolvedValueOnce({
+      id: 'cust-escalated-1',
+      customerCode: 'CN-ED-00009',
+      displayName: 'Escalated Dealer Co',
+      status: 'ACTIVE',
+      approvalStage: 'APPROVED',
+    });
+
+    renderOnboarding();
+
+    // Switch to Special tab and click the escalated customer
+    const specialTab = await screen.findByRole('button', { name: /special/i });
+    fireEvent.click(specialTab);
+
+    const cardTitle = await screen.findByText('Escalated Dealer Co');
+    fireEvent.click(cardTitle);
+
+    // Step 2 opens automatically with informational note and Approve & Create button
+    expect(await screen.findByTestId('management-standard-config-note')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /approve & create/i }));
+
+    await waitFor(() => {
+      expect(createCustomerStep1Mock).not.toHaveBeenCalled();
+      expect(completeCustomerStep2Mock).toHaveBeenCalledWith(
+        'cust-escalated-1',
+        expect.objectContaining({
+          areaManagerId: 'am-1',
+          loyaltyLevel: 'PREMIUM',
+          creditPeriod: 45,
+          creditLimit: 750000,
           status: 'ACTIVE',
         }),
       );
