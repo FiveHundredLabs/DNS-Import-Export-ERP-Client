@@ -205,7 +205,6 @@ export const customersApi = {
     };
     return apiPatch<Customer>(`/customers/${id}/onboarding/step-2`, cleanPayload, {
       signal,
-      successMessage: 'Customer onboarding completed successfully',
     });
   },
 

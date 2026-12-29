@@ -132,6 +132,8 @@ export function useCompleteCustomerStep2() {
       customersApi.completeCustomerStep2(id, payload),
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['approvals'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       queryClient.setQueryData(customerQueryKeys.detail(updated.id), updated);
     },
   });
@@ -156,6 +158,8 @@ export function useApproveCustomer() {
       customersApi.approveCustomer(id, payload),
     onSuccess: (approved) => {
       queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['approvals'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       queryClient.setQueryData(customerQueryKeys.detail(approved.id), approved);
     },
   });
@@ -168,6 +172,8 @@ export function useRejectCustomer() {
       customersApi.rejectCustomer(id, payload),
     onSuccess: (rejected) => {
       queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['approvals'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       queryClient.setQueryData(customerQueryKeys.detail(rejected.id), rejected);
     },
   });
