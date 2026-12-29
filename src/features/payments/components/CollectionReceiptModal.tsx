@@ -190,7 +190,6 @@ export function CollectionReceiptModal({ open, onClose, receipt }: CollectionRec
             <SendWhatsAppButton
               documentType="PAYMENT_RECEIPT"
               documentId={receipt.receiptNumber}
-              fallbackPhone={receipt.customerWhatsapp || receipt.customerPhone}
               fallbackRecipientName={receipt.customerName}
               size="sm"
               fullWidth

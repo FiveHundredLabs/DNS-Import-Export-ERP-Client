@@ -195,7 +195,6 @@ export function QuotationDetailPage() {
             <SendWhatsAppButton
               documentType="QUOTATION"
               documentId={quotation.id}
-              fallbackPhone={quotation.customerPhoneSnapshot}
               fallbackRecipientName={quotation.customerNameSnapshot}
               size="sm"
             />

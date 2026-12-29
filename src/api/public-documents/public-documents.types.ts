@@ -87,13 +87,20 @@ export interface PublicPurchaseOrderPayload {
   currency: string;
   note: string | null;
   deliveryInstructions: string | null;
+  createdAt?: string | null;
+  createdByName?: string | null;
+  approvedByName?: string | null;
+  approvedAt?: string | null;
   supplier: {
     supplierCode: string | null;
     name: string;
     contactPerson: string | null;
     phone: string | null;
+    whatsappNumber?: string | null;
     email: string | null;
     address: string | null;
+    city?: string | null;
+    country?: string | null;
   };
   financials: {
     subtotal: string;
@@ -118,6 +125,8 @@ export interface PublicPaymentReceiptPayload {
   collectionDate: string;
   customerName: string;
   customerCode: string | null;
+  customerPhone?: string | null;
+  customerWhatsapp?: string | null;
   collectorName: string;
   totalAmount: string;
   status: string;

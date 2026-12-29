@@ -5,6 +5,7 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 interface QuotationPrintDocumentProps {
   data: QuotationDocumentData;
   preview?: boolean;
+  publicFooterNote?: string;
 }
 
 const money = (amount: number) => formatCurrency(Number.isFinite(amount) ? amount : 0);
@@ -15,7 +16,11 @@ export async function printQuotationDocument() {
   window.print();
 }
 
-export function QuotationPrintDocument({ data, preview = false }: QuotationPrintDocumentProps) {
+export function QuotationPrintDocument({
+  data,
+  preview = false,
+  publicFooterNote,
+}: QuotationPrintDocumentProps) {
   const { company, quotation } = data;
   const pageItems = [quotation.items.slice(0, 10)];
   for (let offset = 10; offset < quotation.items.length; offset += 15) {
@@ -130,9 +135,12 @@ export function QuotationPrintDocument({ data, preview = false }: QuotationPrint
           </>
         )}
 
-        <footer className="invoice-print-footer">
-          <p>This is a computer-generated quotation.</p>
-          <span>Page {index + 1} of {pageItems.length}</span>
+        <footer className={publicFooterNote ? 'invoice-print-footer invoice-print-footer--with-credit' : 'invoice-print-footer'}>
+          <div className="invoice-print-footer-row">
+            <p>This is a computer-generated quotation.</p>
+            <span>Page {index + 1} of {pageItems.length}</span>
+          </div>
+          {publicFooterNote && <div className="public-document-credit">{publicFooterNote}</div>}
         </footer>
       </article>
     );

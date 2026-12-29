@@ -531,7 +531,6 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
             )}
           >
             {customers.map((c) => {
-              const whatsappPhone = c.whatsappNumber || c.primaryContactNumber;
               const primaryStatus = getPrimaryCollectionStatus(c.collectionStatuses);
               return (
                 <Card
@@ -613,7 +612,6 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                       <SendWhatsAppButton
                         documentType="CUSTOMER_STATEMENT"
                         documentId={c.id}
-                        fallbackPhone={whatsappPhone}
                         fallbackRecipientName={c.displayName || c.companyName}
                         iconOnly
                         stopPropagation
