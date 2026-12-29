@@ -3,6 +3,8 @@ import type {
   Customer,
   CreateCustomerStep1Payload,
   CompleteCustomerStep2Payload,
+  EvaluateOnboardingTermsParams,
+  OnboardingTermsEvaluationResponse,
   UpdateCustomerPayload,
   UpdateCommercialTermsPayload,
   CustomerApprovalActionPayload,
@@ -192,6 +194,27 @@ export const customersApi = {
       signal,
       successMessage: 'Customer draft created successfully',
     });
+  },
+
+  evaluateOnboardingTerms: async (
+    params: EvaluateOnboardingTermsParams,
+    signal?: AbortSignal,
+  ): Promise<OnboardingTermsEvaluationResponse> => {
+    const query = new URLSearchParams();
+    if (params.creditPeriod !== undefined && Number.isFinite(params.creditPeriod)) {
+      query.set('creditPeriod', String(Math.max(0, Math.floor(params.creditPeriod))));
+    }
+    if (params.creditLimit !== undefined && Number.isFinite(params.creditLimit)) {
+      query.set('creditLimit', String(Math.max(0, params.creditLimit)));
+    }
+    if (params.loyaltyLevel) {
+      query.set('loyaltyLevel', params.loyaltyLevel);
+    }
+    const qs = query.toString();
+    return apiGet<OnboardingTermsEvaluationResponse>(
+      `/customers/onboarding/evaluate-terms${qs ? `?${qs}` : ''}`,
+      { signal, suppressErrorToast: true },
+    );
   },
 
   completeCustomerStep2: async (
