@@ -6,7 +6,6 @@ import { Button } from '../../../components/ui/button';
 import { Card, CardContent } from '../../../components/ui/card';
 import { EmptyState } from '../../../components/common/EmptyState';
 import { PageHeader } from '../../../components/common/PageHeader';
-import { ShortcutKbd } from '../../../components/common/ShortcutHints';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebounce } from '../../../hooks/useDebounce';
 import { useDeliveryNotes } from '../../../api/delivery-notes/delivery-notes.hooks';
@@ -43,7 +42,7 @@ export function DeliveryNoteListPage() {
         title="Delivery Notes"
         subtitle="Dispatch, confirm, and review customer delivery outcomes."
         breadcrumbs={[{ label: 'Inventory', href: '/inventory' }, { label: 'Delivery Notes' }]}
-        actions={canCreate ? <Button onClick={() => navigate('/inventory/delivery-notes/new')} aria-keyshortcuts="Alt+Shift+D" className="gap-2"><Plus className="h-4 w-4" /><span>Create Delivery Note</span><ShortcutKbd keys={['Alt', 'Shift', 'D']} className="border-white/25 bg-white/15 text-white" /></Button> : undefined}
+        actions={canCreate ? <Button onClick={() => navigate('/inventory/delivery-notes/new')} shortcut={['Alt', 'Shift', 'D']} shortcutLabel="Create Delivery Note" className="gap-2"><Plus className="h-4 w-4" /><span>Create Delivery Note</span></Button> : undefined}
       />
 
       <Card>

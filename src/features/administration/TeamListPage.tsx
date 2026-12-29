@@ -41,6 +41,7 @@ import {
 import { ApiErrorResponse } from "../../api/axios";
 
 import { PageHeader } from "../../components/common/PageHeader";
+import { UserAvatar } from "../../components/common/UserAvatar";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Select } from "../../components/ui/select";
@@ -1060,9 +1061,12 @@ export function TeamListPage() {
                     {/* User Info */}
                     <TableCell className="py-3">
                       <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 rounded-full bg-blue-50 text-blue-700 border border-blue-200/60 flex items-center justify-center font-bold text-sm shrink-0">
-                          {user.name.charAt(0).toUpperCase()}
-                        </div>
+                        <UserAvatar
+                          src={user.avatarUrl || user.avatar}
+                          name={user.name}
+                          initialsCount={1}
+                          className="h-9 w-9 bg-blue-50 text-blue-700 border border-blue-200/60 text-sm"
+                        />
                         <div className="min-w-0">
                           <p className="font-semibold text-slate-900 truncate">
                             {user.name}

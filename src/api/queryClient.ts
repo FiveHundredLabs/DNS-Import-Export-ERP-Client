@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
+import { clearAvatarCache } from '../utils/avatarCache';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -26,4 +27,5 @@ export const queryClient = new QueryClient({
  */
 export function clearAppCache(): void {
   queryClient.clear();
+  clearAvatarCache();
 }

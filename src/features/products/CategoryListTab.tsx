@@ -16,10 +16,10 @@ import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } fr
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
-import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
 import {
   submitFormOnCtrlEnter,
   useKeyboardShortcuts,
+  usePageShortcuts,
   type ShortcutItem,
 } from '../../hooks/useKeyboardShortcuts';
 import { Search, Plus, Edit2, Power, RefreshCw, FolderTree, AlertCircle, Trash2 } from 'lucide-react';
@@ -85,6 +85,8 @@ export function CategoryListTab() {
     ],
     [],
   );
+
+  usePageShortcuts(categoryShortcuts, 'Categories', canManage);
 
   useKeyboardShortcuts(
     [
@@ -213,17 +215,13 @@ export function CategoryListTab() {
         </div>
 
         <div className="flex items-center gap-2">
-          {canManage && (
-            <ShortcutsHelpButton shortcuts={categoryShortcuts} title="Category Creation Shortcuts" />
-          )}
-          <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-1.5">
+          <Button variant="outline" size="sm" onClick={() => refetch()} shortcut={['Alt', 'R']} shortcutLabel="Refresh" className="gap-1.5">
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </Button>
           {canManage && (
-            <Button size="sm" onClick={handleOpenAdd} aria-keyshortcuts="Alt+A" className="gap-1.5">
+            <Button size="sm" onClick={handleOpenAdd} shortcut={['Alt', 'A']} shortcutLabel="Add Category" className="gap-1.5">
               <Plus className="h-4 w-4" />
               <span>Add Category</span>
-              <ShortcutKbd keys={['Alt', 'A']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           )}
         </div>
@@ -386,11 +384,10 @@ export function CategoryListTab() {
             <Button
               type="submit"
               disabled={createCategoryMutation.isPending}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              className="gap-1.5"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Create Category"
             >
-              <span>{createCategoryMutation.isPending ? 'Saving...' : 'Create Category'}</span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
+              {createCategoryMutation.isPending ? 'Saving...' : 'Create Category'}
             </Button>
           </DialogFooter>
         </form>
@@ -449,11 +446,10 @@ export function CategoryListTab() {
             <Button
               type="submit"
               disabled={updateCategoryMutation.isPending}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              className="gap-1.5"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Save Changes"
             >
-              <span>{updateCategoryMutation.isPending ? 'Saving...' : 'Save Changes'}</span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
+              {updateCategoryMutation.isPending ? 'Saving...' : 'Save Changes'}
             </Button>
           </DialogFooter>
         </form>

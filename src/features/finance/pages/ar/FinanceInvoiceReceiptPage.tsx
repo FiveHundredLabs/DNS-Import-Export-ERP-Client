@@ -240,7 +240,7 @@ export function InvoiceReceiptForm({ initialCustomerId = '', initialMethod = 'CA
             </section>
             {invalidAllocation && <p role="alert" className="text-sm text-destructive">Check the amounts entered before recording the payment.</p>}
             {record.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(record.error) || 'Could not record the collection.'}</p>}
-            <Button className="w-full" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!selected.length || invalidAllocation || record.isPending}>{record.isPending ? 'Recording…' : 'Record customer payment'}</Button>
+            <Button className="w-full" type="submit" shortcut={['Ctrl', 'Enter']} shortcutLabel="Record customer payment" disabled={!selected.length || invalidAllocation || record.isPending}>{record.isPending ? 'Recording…' : 'Record customer payment'}</Button>
           </aside>
         </form>
       )}

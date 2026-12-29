@@ -16,8 +16,11 @@ import { UnitBarcodeModal } from '../../components/inventory/UnitBarcodeModal';
 import { ConfirmDialog } from '../../components/ui/confirm-button';
 import { PrintableGRN } from './PrintableGRN';
 import { PaginationControls } from '../../components/common/PaginationControls';
-import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
-import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
+import {
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../hooks/useKeyboardShortcuts';
 import { useGRN } from '../../hooks/useGRN';
 import { useAuth } from '../../hooks/useAuth';
 import { useProducts } from '../../hooks/useProducts';
@@ -1631,6 +1634,8 @@ export function GRNCreateEditPage() {
     [],
   );
 
+  usePageShortcuts(grnShortcuts, 'GRN Intake');
+
   useKeyboardShortcuts(
     [
       {
@@ -1705,7 +1710,6 @@ export function GRNCreateEditPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <ShortcutsHelpButton shortcuts={grnShortcuts} title="GRN Creation Shortcuts" />
           <Button
             variant="outline"
             size="sm"
@@ -3300,13 +3304,13 @@ export function GRNCreateEditPage() {
               variant="outline"
               size="sm"
               disabled={submitting}
-              aria-keyshortcuts="Alt+B"
+              shortcut={['Alt', 'B']}
+              shortcutLabel="Previous step"
               onClick={() => setCurrentStep((prev) => (prev - 1) as any)}
               className="h-8.5 text-xs gap-1.5"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back
-              <ShortcutKbd keys={['Alt', 'B']} />
             </Button>
           )}
 
@@ -3332,7 +3336,8 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting}
-              aria-keyshortcuts="Alt+N"
+              shortcut={['Alt', 'N']}
+              shortcutLabel="Next step"
               onClick={() => {
                 if (!supplierName.trim()) {
                   toast.error('Supplier name is required before continuing');
@@ -3344,7 +3349,6 @@ export function GRNCreateEditPage() {
             >
               Next Step: Continue to Products
               <ArrowRight className="h-3.5 w-3.5" />
-              <ShortcutKbd keys={['Alt', 'N']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           )}
 
@@ -3353,6 +3357,8 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting || items.length === 0}
+              shortcut={['Alt', 'N']}
+              shortcutLabel="Next step"
               onClick={handleProceedFromStep2}
               className="h-8.5 text-xs font-semibold gap-1.5"
             >
@@ -3366,6 +3372,8 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting || !isSerialStepComplete || serialDuplicateStats.hasAnyDuplicate}
+              shortcut={['Alt', 'N']}
+              shortcutLabel="Next step"
               onClick={handleProceedFromStep3}
               className="h-8.5 text-xs font-semibold gap-1.5 bg-primary text-primary-foreground shadow-xs"
             >
@@ -3379,6 +3387,8 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting}
+              shortcut={['Alt', 'N']}
+              shortcutLabel="Next step"
               onClick={() => setCurrentStep(5)}
               className="h-8.5 text-xs font-semibold gap-1.5"
             >
@@ -3392,7 +3402,8 @@ export function GRNCreateEditPage() {
               type="button"
               size="sm"
               disabled={submitting || !isConfirmedForSubmit}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel={isStockKeeper ? 'Submit for Manager Approval' : 'Submit to Finance'}
               onClick={() => handleSave('SUBMITTED')}
               className={cn(
                 'h-8.5 text-xs font-semibold shadow-xs gap-1.5 transition-all',
@@ -3414,10 +3425,6 @@ export function GRNCreateEditPage() {
                 : isStockKeeper
                   ? 'Submit for Manager Approval'
                   : 'Submit to Finance'}
-              <ShortcutKbd
-                keys={['Ctrl', 'Enter']}
-                className={isConfirmedForSubmit ? 'border-white/25 bg-white/15 text-white' : undefined}
-              />
             </Button>
           )}
         </div>

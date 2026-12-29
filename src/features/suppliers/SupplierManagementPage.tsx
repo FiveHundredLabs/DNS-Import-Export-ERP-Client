@@ -46,8 +46,11 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { PageHeader } from '../../components/common/PageHeader';
 import { PaginationControls } from '../../components/common/PaginationControls';
-import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
-import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
+import {
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../hooks/useKeyboardShortcuts';
 import { Input } from '../../components/ui/input';
 import { SupplierFormDialog } from './SupplierFormDialog';
 
@@ -242,6 +245,8 @@ export function SupplierManagementPage({
     }
   }, [canManage, searchParams, setSearchParams]);
 
+  usePageShortcuts(supplierShortcuts, 'Suppliers', canManage);
+
   useKeyboardShortcuts(
     [
       {
@@ -264,14 +269,10 @@ export function SupplierManagementPage({
         badge={<Badge variant="outline">Shared supplier master</Badge>}
         actions={
           canManage ? (
-            <div className="flex items-center gap-2">
-              <ShortcutsHelpButton shortcuts={supplierShortcuts} title="Supplier Creation Shortcuts" />
-              <Button onClick={openCreate} aria-keyshortcuts="Alt+A" className="gap-1.5">
-                <Plus className="h-4 w-4" />
-                <span>New supplier</span>
-                <ShortcutKbd keys={['Alt', 'A']} className="border-white/25 bg-white/15 text-white" />
-              </Button>
-            </div>
+            <Button onClick={openCreate} shortcut={['Alt', 'A']} shortcutLabel="New supplier" className="gap-1.5">
+              <Plus className="h-4 w-4" />
+              <span>New supplier</span>
+            </Button>
           ) : null
         }
       />

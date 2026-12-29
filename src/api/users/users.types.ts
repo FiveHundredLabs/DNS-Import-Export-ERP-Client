@@ -24,6 +24,8 @@ export interface UserSummary {
       }
     | string;
   phone?: string | null;
+  nationalId?: string | null;
+  address?: string | null;
   areaId?: string | null;
   area?: {
     id: string;

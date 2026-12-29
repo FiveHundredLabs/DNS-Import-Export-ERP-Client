@@ -9,7 +9,6 @@ import { customerService } from '../../services/CustomerService';
 import { QuotationStatusBadge } from './QuotationStatusBadge';
 import { QuotationConvertModal } from './QuotationConvertModal';
 import { PaginationControls } from '../../components/common/PaginationControls';
-import { ShortcutKbd } from '../../components/common/ShortcutHints';
 import { toast } from 'sonner';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -173,12 +172,12 @@ export function QuotationListPage() {
         actions={
           <Button
             onClick={() => navigate('/quotations/new')}
-            aria-keyshortcuts="Alt+Shift+Q"
+            shortcut={['Alt', 'Shift', 'Q']}
+            shortcutLabel="New Quotation"
             className="bg-primary hover:bg-primary-hover text-primary-foreground gap-2 shadow-xs font-semibold"
           >
             <Plus className="h-4 w-4" />
             <span>New Quotation</span>
-            <ShortcutKbd keys={['Alt', 'Shift', 'Q']} className="border-white/25 bg-white/15 text-white" />
           </Button>
         }
       />

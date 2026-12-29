@@ -29,8 +29,11 @@ import {
 import { toast } from 'sonner';
 import { BatchSwitchDialog } from '../../../components/inventory/BatchSwitchDialog';
 import { PageHeader } from '../../../components/common/PageHeader';
-import { ShortcutKbd, ShortcutsHelpButton } from '../../../components/common/ShortcutHints';
-import { useKeyboardShortcuts, type ShortcutItem } from '../../../hooks/useKeyboardShortcuts';
+import {
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../../hooks/useKeyboardShortcuts';
 import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
@@ -516,6 +519,8 @@ export function DeliveryNoteCreatePage() {
     [],
   );
 
+  usePageShortcuts(deliveryNoteShortcuts, 'Delivery Note');
+
   useKeyboardShortcuts(
     [
       {
@@ -620,12 +625,6 @@ export function DeliveryNoteCreatePage() {
         subtitle="Select an order, scan physical units, optionally print barcodes, enter dispatch details, and dispatch."
         backUrl="/inventory/delivery-notes"
         backLabel="Delivery Notes"
-        actions={
-          <ShortcutsHelpButton
-            shortcuts={deliveryNoteShortcuts}
-            title="Delivery Note Shortcuts"
-          />
-        }
       />
 
       {/* 5-Step Progress Bar */}
@@ -920,7 +919,7 @@ export function DeliveryNoteCreatePage() {
                   >
                     Cancel
                   </Button>
-                  <Button type="button" disabled={!selectedOrder} onClick={() => setStep(2)}>
+                  <Button type="button" disabled={!selectedOrder} shortcut={['Alt', 'N']} shortcutLabel="Next step" onClick={() => setStep(2)}>
                     Continue to Scan Units
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>
@@ -1453,6 +1452,8 @@ export function DeliveryNoteCreatePage() {
                   <Button
                     type="button"
                     disabled={units.length === 0}
+                    shortcut={['Alt', 'N']}
+                    shortcutLabel="Next step"
                     onClick={() => setStep(3)}
                     className="w-full"
                   >
@@ -1471,6 +1472,8 @@ export function DeliveryNoteCreatePage() {
                   <Button
                     type="button"
                     variant="ghost"
+                    shortcut={['Alt', 'B']}
+                    shortcutLabel="Previous step"
                     onClick={() => setStep(1)}
                     className="w-full text-xs text-slate-500"
                   >
@@ -1683,11 +1686,11 @@ export function DeliveryNoteCreatePage() {
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-                <Button type="button" variant="outline" onClick={() => setStep(2)}>
+                <Button type="button" variant="outline" shortcut={['Alt', 'B']} shortcutLabel="Previous step" onClick={() => setStep(2)}>
                   <ArrowLeft className="mr-2 h-4 w-4" />
                   Back to Scanning
                 </Button>
-                <Button type="button" onClick={() => setStep(4)}>
+                <Button type="button" shortcut={['Alt', 'N']} shortcutLabel="Next step" onClick={() => setStep(4)}>
                   Continue to Dispatch Details
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
@@ -1803,12 +1806,14 @@ export function DeliveryNoteCreatePage() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-                <Button type="button" variant="outline" onClick={() => setStep(3)}>
+                <Button type="button" variant="outline" shortcut={['Alt', 'B']} shortcutLabel="Previous step" onClick={() => setStep(3)}>
                   <ArrowLeft className="mr-2 h-4 w-4" />
                   Back to Print Barcodes
                 </Button>
                 <Button
                   type="button"
+                  shortcut={['Alt', 'N']}
+                  shortcutLabel="Next step"
                   onClick={() => {
                     if (!deliveryPerson.trim() || !address.trim()) {
                       toast.error('Delivery person and delivery address are required.');
@@ -1995,7 +2000,7 @@ export function DeliveryNoteCreatePage() {
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                  <Button type="button" variant="outline" onClick={() => setStep(4)}>
+                  <Button type="button" variant="outline" shortcut={['Alt', 'B']} shortcutLabel="Previous step" onClick={() => setStep(4)}>
                     <ArrowLeft className="mr-2 h-4 w-4" />
                     Back to Dispatch Details
                   </Button>
@@ -2011,7 +2016,8 @@ export function DeliveryNoteCreatePage() {
                       id="dn-dispatch-submit-btn"
                       type="button"
                       disabled={!selectedOrder || units.length === 0 || create.isPending}
-                      aria-keyshortcuts="Control+Enter Meta+Enter"
+                      shortcut={['Ctrl', 'Enter']}
+                      shortcutLabel="Create & Dispatch Delivery Note"
                       confirmTitle="Confirm Delivery Note Dispatch?"
                       confirmMessage={`Create and dispatch a Delivery Note for Order ${selectedOrder?.order.orderNumber ?? ''} with ${units.length} scanned unit(s) via ${deliveryPerson.trim() || 'assigned driver'}? Physical units will immediately move to DISPATCH status.`}
                       confirmText="Yes, Create & Dispatch"
@@ -2030,7 +2036,6 @@ export function DeliveryNoteCreatePage() {
                         <>
                           <Truck className="h-4 w-4" />
                           <span>Create &amp; Dispatch Delivery Note</span>
-                          <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
                         </>
                       )}
                     </ConfirmButton>

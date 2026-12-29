@@ -10,10 +10,10 @@ import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } fr
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
-import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
 import {
   submitFormOnCtrlEnter,
   useKeyboardShortcuts,
+  usePageShortcuts,
   type ShortcutItem,
 } from '../../hooks/useKeyboardShortcuts';
 import { Search, Plus, Edit2, Power, RefreshCw, Tag, AlertCircle, Trash2 } from 'lucide-react';
@@ -69,6 +69,8 @@ export function BrandListTab() {
     ],
     [],
   );
+
+  usePageShortcuts(brandShortcuts, 'Brands', canManage);
 
   useKeyboardShortcuts(
     [
@@ -187,17 +189,13 @@ export function BrandListTab() {
         </div>
 
         <div className="flex items-center gap-2">
-          {canManage && (
-            <ShortcutsHelpButton shortcuts={brandShortcuts} title="Brand Creation Shortcuts" />
-          )}
-          <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-1.5">
+          <Button variant="outline" size="sm" onClick={() => refetch()} shortcut={['Alt', 'R']} shortcutLabel="Refresh" className="gap-1.5">
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </Button>
           {canManage && (
-            <Button size="sm" onClick={handleOpenAdd} aria-keyshortcuts="Alt+A" className="gap-1.5">
+            <Button size="sm" onClick={handleOpenAdd} shortcut={['Alt', 'A']} shortcutLabel="Add Brand" className="gap-1.5">
               <Plus className="h-4 w-4" />
               <span>Add Brand</span>
-              <ShortcutKbd keys={['Alt', 'A']} className="border-white/25 bg-white/15 text-white" />
             </Button>
           )}
         </div>
@@ -333,11 +331,10 @@ export function BrandListTab() {
             <Button
               type="submit"
               disabled={createBrandMutation.isPending}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              className="gap-1.5"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Create Brand"
             >
-              <span>{createBrandMutation.isPending ? 'Saving...' : 'Create Brand'}</span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
+              {createBrandMutation.isPending ? 'Saving...' : 'Create Brand'}
             </Button>
           </DialogFooter>
         </form>
@@ -376,11 +373,10 @@ export function BrandListTab() {
             <Button
               type="submit"
               disabled={updateBrandMutation.isPending}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              className="gap-1.5"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Save Changes"
             >
-              <span>{updateBrandMutation.isPending ? 'Saving...' : 'Save Changes'}</span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
+              {updateBrandMutation.isPending ? 'Saving...' : 'Save Changes'}
             </Button>
           </DialogFooter>
         </form>

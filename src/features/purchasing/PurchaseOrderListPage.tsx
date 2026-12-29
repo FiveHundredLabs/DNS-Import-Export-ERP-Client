@@ -16,7 +16,6 @@ import { Textarea } from '../../components/ui/textarea';
 import { Card, CardContent } from '../../components/ui/card';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { PageHeader } from '../../components/common/PageHeader';
-import { ShortcutKbd } from '../../components/common/ShortcutHints';
 import { toast } from 'sonner';
 import type { PurchaseOrder } from '../../types/purchasing';
 
@@ -86,10 +85,9 @@ export function PurchaseOrderListPage() {
         subtitle="Create and track supplier orders through verification, approval, and supplier issue."
         breadcrumbs={[{ label: 'Purchasing', href: '/purchasing' }, { label: 'Purchase Orders' }]}
         actions={canManageOrders ? (
-          <Button onClick={() => navigate('/purchasing/orders/new')} aria-keyshortcuts="Alt+Shift+P" className="gap-2">
+          <Button onClick={() => navigate('/purchasing/orders/new')} shortcut={['Alt', 'Shift', 'P']} shortcutLabel="New Purchase Order" className="gap-2">
             <Plus className="h-4 w-4" />
             <span>New Purchase Order</span>
-            <ShortcutKbd keys={['Alt', 'Shift', 'P']} className="border-white/25 bg-white/15 text-white" />
           </Button>
         ) : undefined}
       />
