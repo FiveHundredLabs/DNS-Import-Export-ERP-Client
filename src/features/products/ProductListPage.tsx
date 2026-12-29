@@ -384,9 +384,6 @@ export function ProductListPage() {
               warrantyPeriod: warrantyMonths,
               costPrice: product.pricing?.costPrice ?? 0,
               sellingPrice: product.pricing?.currentSellingPrice ?? 0,
-              minimumSellingPrice: product.pricing?.minimumSellingPrice ?? 0,
-              minFloorPricePercentage:
-                product.pricing?.minFloorPricePercentage ?? product.minFloorPricePercentage ?? 0,
               hasSerialNumber: product.requiresSerialNumber ?? false,
               discountLevels: product.discountLevels || product.pricing?.discountLevels,
               showroomDiscount: product.pricing?.showroomDiscountPercentage || 5,
