@@ -486,10 +486,11 @@ export function OrderCreateEditPage() {
         it.product.minFloorPricePercentage ??
         it.product.pricing.latestBatchFloorPct ??
         0;
+    const safeFloorPct = Math.max(0, Number(floorPct) || 0);
     if (costPrice > 0) {
-      return Number((costPrice * (1 + floorPct / 100)).toFixed(2));
+      return Number((costPrice * (1 + safeFloorPct / 100)).toFixed(4));
     }
-    return Number((it.product.pricing.minimumSellingPrice || 0).toFixed(2));
+    return Number((it.product.pricing.minimumSellingPrice || 0).toFixed(4));
   };
 
   // Price floor validation: checks if net price (after item & additional order discount) drops below MinimumFloorPrice
@@ -499,7 +500,7 @@ export function OrderCreateEditPage() {
       .map((it) => {
         const unitPrice = it.selectedUnitPrice ?? 0;
         const netUnitPrice = Number(
-          (unitPrice * (1 - it.discountPercentage / 100) * (1 - safeOrderDisc / 100)).toFixed(2),
+          (unitPrice * (1 - it.discountPercentage / 100) * (1 - safeOrderDisc / 100)).toFixed(4),
         );
         const floorPrice = computeItemMinimumFloorPrice(it);
         const isBreached = floorPrice > 0 && netUnitPrice < floorPrice;
@@ -510,11 +511,13 @@ export function OrderCreateEditPage() {
           netUnitPrice,
           floorPrice,
           isBreached,
-          deficit: Number((floorPrice - netUnitPrice).toFixed(2)),
+          deficit: Number(Math.max(0, floorPrice - netUnitPrice).toFixed(2)),
         };
       })
       .filter((it) => it.isBreached);
   }, [items, additionalDiscountPercentage, liveBatchesByProduct]);
+
+  const hasFloorViolation = floorBreachedItems.length > 0;
 
 
   const validateOrderBeforeSubmit = (): boolean => {
@@ -700,10 +703,12 @@ export function OrderCreateEditPage() {
         0,
       );
 
+      const safeOrderDisc = Math.max(0, Math.min(100, Number(additionalDiscountPercentage) || 0));
       const floorPrice = computeItemMinimumFloorPrice(it);
-      const isBelowFloor =
-        floorPrice > 0 &&
-        Number((price * (1 - it.discountPercentage / 100)).toFixed(2)) < floorPrice;
+      const netUnitPrice = Number(
+        (price * (1 - it.discountPercentage / 100) * (1 - safeOrderDisc / 100)).toFixed(4),
+      );
+      const isBelowFloor = floorPrice > 0 && netUnitPrice < floorPrice;
 
       return {
         id: it.id,
@@ -735,7 +740,7 @@ export function OrderCreateEditPage() {
         enforceBatchStockCap: true,
       };
     });
-  }, [items, liveBatchesByProduct, selectedCustomer, showValidationErrors]);
+  }, [items, additionalDiscountPercentage, liveBatchesByProduct, selectedCustomer, showValidationErrors]);
 
   const salesOrderShortcuts: ShortcutItem[] = useMemo(
     () => [
@@ -879,8 +884,8 @@ export function OrderCreateEditPage() {
             />
           </div>
 
-          {/* Visible Special Approval Warning Banner */}
-          {evaluation.isSpecialApproval && (
+          {/* Visible Special Approval Warning Banner (hidden when a strict floor violation blocks submission) */}
+          {evaluation.isSpecialApproval && !hasFloorViolation && (
             <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 shadow-2xs">
               <div className="flex items-start gap-3">
                 <ShieldAlert className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
@@ -905,33 +910,36 @@ export function OrderCreateEditPage() {
               </div>
             </div>
           )}
+        </div>
+      )}
 
-          {/* Visible Price Floor Validation Warning Banner */}
-          {floorBreachedItems.length > 0 && (
-            <div className="rounded-lg bg-rose-50 border-2 border-rose-400 p-4 text-xs text-rose-900 shadow-xs flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
-              <div className="space-y-1.5 flex-1">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-rose-950 text-sm">
-                    Minimum Floor Price Violation (Submission Blocked)
-                  </h4>
-                  <Badge variant="outline" className="bg-rose-100 text-rose-800 border-rose-300 font-semibold text-[10px]">
-                    Strict Policy — All Roles
-                  </Badge>
-                </div>
-                <p className="text-rose-800 leading-relaxed">
-                  The net selling price on <strong>{floorBreachedItems.length} line item(s)</strong> drops below the Minimum Floor Price (<code>CostPrice × (1 + Floor% / 100)</code>). Orders below Minimum Floor Price are strictly blocked for all roles:
-                </p>
-                <ul className="list-disc pl-5 space-y-1 text-rose-900 font-mono text-[11.5px] pt-0.5">
-                  {floorBreachedItems.map((item) => (
-                    <li key={item.id}>
-                      <strong className="font-sans font-bold">{item.product.name}:</strong> Net unit price of {formatCurrency(item.netUnitPrice)} is below minimum selling price of {formatCurrency(item.floorPrice)} (Deficit: -{formatCurrency(item.deficit)} per unit)
-                    </li>
-                  ))}
-                </ul>
-              </div>
+      {/* Visible Price Floor Validation Warning Banner (shown regardless of customer selection) */}
+      {hasFloorViolation && (
+        <div
+          role="alert"
+          className="rounded-lg bg-rose-50 border-2 border-rose-400 p-4 text-xs text-rose-900 shadow-xs flex items-start gap-3"
+        >
+          <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+          <div className="space-y-1.5 flex-1">
+            <div className="flex items-center justify-between">
+              <h4 className="font-bold text-rose-950 text-sm">
+                Minimum Floor Price Violation (Submission Blocked)
+              </h4>
+              <Badge variant="outline" className="bg-rose-100 text-rose-800 border-rose-300 font-semibold text-[10px]">
+                Strict Policy — All Roles
+              </Badge>
             </div>
-          )}
+            <p className="text-rose-800 leading-relaxed">
+              The net selling price on <strong>{floorBreachedItems.length} line item(s)</strong> drops below the batch Minimum Floor Price (<code>CostPrice × (1 + Floor% / 100)</code>). Orders below Minimum Floor Price are strictly blocked for all roles (including Director and Manager) and cannot be sent for special approval:
+            </p>
+            <ul className="list-disc pl-5 space-y-1 text-rose-900 font-mono text-[11.5px] pt-0.5">
+              {floorBreachedItems.map((item) => (
+                <li key={item.id}>
+                  <strong className="font-sans font-bold">{item.product.name}:</strong> Net unit price of {formatCurrency(item.netUnitPrice)} is below minimum floor price of {formatCurrency(item.floorPrice)} (Deficit: -{formatCurrency(item.deficit)} per unit)
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
 
@@ -1104,7 +1112,9 @@ export function OrderCreateEditPage() {
       {/* Sticky Document Action Bar */}
       <DocumentActionBar
         status={
-          evaluation?.isSpecialApproval ? (
+          hasFloorViolation ? (
+            <Badge variant="destructive" className="text-xs">Below Minimum Floor Price</Badge>
+          ) : evaluation?.isSpecialApproval ? (
             <Badge variant="warning" className="text-xs">Special Approval Required</Badge>
           ) : (
             <Badge variant="success" className="text-xs">Standard Approval</Badge>
@@ -1138,7 +1148,7 @@ export function OrderCreateEditPage() {
                 type="button"
                 size="sm"
                 onClick={() => handleInitiatePendingSave('save')}
-                disabled={isSubmitting}
+                disabled={isSubmitting || hasFloorViolation}
                 shortcut={['Ctrl', 'Enter']}
                 shortcutLabel="Save Changes"
                 className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 font-semibold cursor-pointer shadow-xs"
@@ -1156,7 +1166,7 @@ export function OrderCreateEditPage() {
                   confirmText="Save & Approve"
                   beforeOpen={validateOrderBeforeSubmit}
                   onConfirm={() => handleInitiatePendingSave('approve')}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || hasFloorViolation}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 font-semibold cursor-pointer shadow-xs"
                 >
                   <CheckCircle className="h-3.5 w-3.5" />
@@ -1175,7 +1185,7 @@ export function OrderCreateEditPage() {
                 confirmText="Save as Draft"
                 beforeOpen={validateOrderBeforeSubmit}
                 onConfirm={() => handleSubmit(true)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || hasFloorViolation}
                 shortcut={['Alt', 'S']}
                 shortcutLabel="Save as Draft"
                 className="gap-1.5 font-medium cursor-pointer"
@@ -1192,7 +1202,7 @@ export function OrderCreateEditPage() {
                 confirmText="Submit Order"
                 beforeOpen={validateOrderBeforeSubmit}
                 onConfirm={() => handleSubmit(false)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || hasFloorViolation}
                 shortcut={['Ctrl', 'Enter']}
                 shortcutLabel="Submit Order"
                 className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 font-semibold cursor-pointer shadow-xs"

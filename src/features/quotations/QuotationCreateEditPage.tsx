@@ -379,9 +379,34 @@ export function QuotationCreateEditPage() {
         ? selectedBatch.availableQuantity
         : Math.max(0, (it.product.stockOnHand ?? 0) - (it.product.damagedStock ?? 0));
 
+      const costPrice = selectedBatch
+        ? selectedBatch.unitCost > 0
+          ? selectedBatch.unitCost
+          : it.product.pricing.costPrice ?? 0
+        : it.product.pricing.latestBatchCostPrice ??
+          it.product.pricing.costPrice ??
+          0;
+      const rawFloorPct = selectedBatch
+        ? selectedBatch.minFloorPricePercentage ??
+          it.product.pricing.minFloorPricePercentage ??
+          it.product.minFloorPricePercentage ??
+          0
+        : it.product.pricing.minFloorPricePercentage ??
+          it.product.minFloorPricePercentage ??
+          it.product.pricing.latestBatchFloorPct ??
+          0;
+      const safeFloorPct = Math.max(0, Number(rawFloorPct) || 0);
+      const floorPrice =
+        costPrice > 0 ? Number((costPrice * (1 + safeFloorPct / 100)).toFixed(4)) : 0;
+      const netUnitPrice = Number((unitPrice * (1 - discountRate / 100)).toFixed(4));
+      const isBelowFloor = floorPrice > 0 && unitPrice > 0 && netUnitPrice < floorPrice;
+
       return {
         ...it,
         unitPrice,
+        netUnitPrice,
+        floorPrice,
+        isBelowFloor,
         subtotal,
         discountRate,
         discountAmount,
@@ -396,6 +421,21 @@ export function QuotationCreateEditPage() {
       };
     });
   }, [items, selectedCustomer, currentUser, effectiveTaxEnabled, effectiveTaxRate, liveBatchesByProduct]);
+
+  const floorBreachedItems = useMemo(
+    () =>
+      calculatedItems
+        .filter((it) => it.isBelowFloor)
+        .map((it) => ({
+          id: it.id,
+          product: it.product,
+          netUnitPrice: it.netUnitPrice,
+          floorPrice: it.floorPrice,
+          deficit: Number(Math.max(0, it.floorPrice - it.netUnitPrice).toFixed(2)),
+        })),
+    [calculatedItems],
+  );
+  const hasFloorViolation = floorBreachedItems.length > 0;
 
   const customerConfiguredCreditDays =
     selectedCustomer?.commercialTerms?.creditDays ??
@@ -473,6 +513,14 @@ export function QuotationCreateEditPage() {
         toast.error(msg);
         return false;
       }
+    }
+
+    if (floorBreachedItems.length > 0) {
+      const first = floorBreachedItems[0];
+      const msg = `Minimum Floor Price violation on "${first.product.name}": Net unit price (${formatCurrency(first.netUnitPrice)}) is below Minimum Floor Price (${formatCurrency(first.floorPrice)}). No role can sell below Minimum Floor Price.`;
+      setFormError(msg);
+      toast.error(msg);
+      return false;
     }
 
     return true;
@@ -569,6 +617,8 @@ export function QuotationCreateEditPage() {
         allowedDiscountLevels: it.availableLevels,
         isExcessDiscount: it.evalResult.requiresSpecialApproval,
         discountTooltip: `Permitted for ${loyaltyLabel}`,
+        isBelowFloor: it.isBelowFloor,
+        floorPrice: it.floorPrice,
         enforceBatchStockCap: true,
       };
     });
@@ -808,8 +858,31 @@ export function QuotationCreateEditPage() {
               </div>
             </div>
 
-            {/* Approval status banner */}
-            {totals.anyRequiresApproval ? (
+            {/* Floor violation or Approval status banner */}
+            {hasFloorViolation ? (
+              <div
+                role="alert"
+                className="rounded-lg bg-rose-50 border border-rose-300 p-2.5 text-xs text-rose-900 flex items-start gap-2"
+              >
+                <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold block text-rose-950">
+                    Minimum Floor Price Violation (Submission Blocked)
+                  </span>
+                  <span className="text-[11px] text-rose-800 block mt-0.5">
+                    {floorBreachedItems.length} line item(s) fall below the batch Minimum Floor Price. Quotations below floor price are strictly blocked for all roles:
+                  </span>
+                  <ul className="list-disc pl-4 mt-1 space-y-0.5 font-mono text-[11px] text-rose-900">
+                    {floorBreachedItems.map((breach) => (
+                      <li key={breach.id}>
+                        <strong className="font-sans">{breach.product.name}:</strong>{' '}
+                        {formatCurrency(breach.netUnitPrice)} &lt; {formatCurrency(breach.floorPrice)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            ) : totals.anyRequiresApproval ? (
               <div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-900 flex items-start gap-2">
                 <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                 <div>
@@ -838,7 +911,9 @@ export function QuotationCreateEditPage() {
       {/* Sticky Document Action Bar */}
       <DocumentActionBar
         status={
-          totals.anyRequiresApproval ? (
+          hasFloorViolation ? (
+            <Badge variant="destructive" className="text-xs">Below Minimum Floor Price</Badge>
+          ) : totals.anyRequiresApproval ? (
             <Badge variant="warning" className="text-xs">Approval Required</Badge>
           ) : (
             <Badge variant="success" className="text-xs">Standard Authority</Badge>
@@ -863,7 +938,7 @@ export function QuotationCreateEditPage() {
               confirmText="Save Draft"
               beforeOpen={validateQuotationBeforeSubmit}
               onConfirm={() => handleSubmit(true)}
-              disabled={isSubmitting || !selectedCustomer || items.length === 0}
+              disabled={isSubmitting || !selectedCustomer || items.length === 0 || hasFloorViolation}
               shortcut={['Alt', 'S']}
               shortcutLabel="Save as Draft"
               className="gap-1.5 font-medium cursor-pointer"
@@ -883,7 +958,7 @@ export function QuotationCreateEditPage() {
               confirmText={totals.anyRequiresApproval ? 'Submit for Approval' : 'Issue Quotation'}
               beforeOpen={validateQuotationBeforeSubmit}
               onConfirm={() => handleSubmit(false)}
-              disabled={isSubmitting || !selectedCustomer || items.length === 0}
+              disabled={isSubmitting || !selectedCustomer || items.length === 0 || hasFloorViolation}
               shortcut={['Ctrl', 'Enter']}
               shortcutLabel={totals.anyRequiresApproval ? 'Submit for Approval' : 'Generate Quotation'}
               className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 font-semibold cursor-pointer shadow-xs"

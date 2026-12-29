@@ -1,4 +1,4 @@
-﻿import { PreviousBatchPrices } from './PreviousBatchPrices';
+import { PreviousBatchPrices } from './PreviousBatchPrices';
 import { FinanceEmptyState } from '../../components/FinanceEmptyState';
 import { Select } from '../../../../components/ui/select';
 import { Fragment, useState, useMemo, useEffect } from 'react';
@@ -630,8 +630,14 @@ export function VendorBillCostingPage() {
       const profitMarkupPercent = trueLandedCost > 0 && selling > trueLandedCost
         ? Number((((selling - trueLandedCost) / trueLandedCost) * 100).toFixed(2))
         : 0;
-      const floorPct = r.floorPercentageInput ? Number(r.floorPercentageInput) : r.minFloorPricePercentage;
-      const computedFloorPrice = Number((trueLandedCost * (1 + floorPct / 100)).toFixed(2));
+      const hasFloorInput = Boolean(r.floorPercentageInput?.trim());
+      const floorPct = costingReadOnly
+        ? Math.max(0, Number(r.minFloorPricePercentage) || 0)
+        : hasFloorInput
+          ? Number(r.floorPercentageInput)
+          : 0;
+      const effectiveFloorPct = Number.isNaN(floorPct) || floorPct < 0 ? 0 : floorPct;
+      const computedFloorPrice = Number((trueLandedCost * (1 + effectiveFloorPct / 100)).toFixed(2));
 
       return {
         ...r,
@@ -663,7 +669,7 @@ export function VendorBillCostingPage() {
       totalReceivedUnits: totalUnits,
       totalDamagedUnits: damagedCount,
     };
-  }, [productRows, totalAdditionalLandedCosts, apportionMethod, isLiveGrn, isVatRecoverable, selectedGRN?.costing]);
+  }, [productRows, totalAdditionalLandedCosts, apportionMethod, isLiveGrn, isVatRecoverable, selectedGRN?.costing, costingReadOnly]);
 
   const selectedAdvance = unappliedAdvances.find((advance) => advance.id === selectedAdvanceId);
   const maximumAdvance = Math.min(goodsSubtotal, selectedAdvance?.unappliedBalance ?? 0);
@@ -2158,6 +2164,7 @@ export function VendorBillCostingPage() {
                               min="0"
                               max={row.profitMarkupPercent}
                               step="0.01"
+                              placeholder="0"
                               value={costingReadOnly ? row.floorPct : row.floorPercentageInput ?? ''}
                               onChange={(e) => updateProductRow(idx, 'floorPercentageInput', e.target.value)}
                               disabled={costingReadOnly}
