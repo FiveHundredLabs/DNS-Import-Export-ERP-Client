@@ -87,12 +87,12 @@ export function getAuthorizedGlobalShortcuts(
 
   const list: GlobalShortcutDefinition[] = [];
 
-  // ── Quick-Create Shortcuts (Alt + Shift + <Key>) ──────────────────────────
+  // ── Quick-Create Shortcuts (Alt + Shift + <Key>, organized by module) ─────
   if (hasPermission('orders:create') && canAccessRoute(role, '/orders/new')) {
     list.push({
       id: 'quick-new-order',
       kind: 'quick-create',
-      category: 'Quick Create',
+      category: 'Sales & Billing',
       keys: ['Alt', 'Shift', 'O'],
       key: 'o',
       alt: true,
@@ -106,7 +106,7 @@ export function getAuthorizedGlobalShortcuts(
     list.push({
       id: 'quick-new-quotation',
       kind: 'quick-create',
-      category: 'Quick Create',
+      category: 'Sales & Billing',
       keys: ['Alt', 'Shift', 'Q'],
       key: 'q',
       alt: true,
@@ -123,13 +123,28 @@ export function getAuthorizedGlobalShortcuts(
     list.push({
       id: 'quick-new-invoice',
       kind: 'quick-create',
-      category: 'Quick Create',
+      category: 'Sales & Billing',
       keys: ['Alt', 'Shift', 'I'],
       key: 'i',
       alt: true,
       shift: true,
       path: '/invoices/new',
       description: 'Create new Draft Invoice',
+    });
+  }
+
+  const receiptPath = resolveReceiptPath(role);
+  if (receiptPath) {
+    list.push({
+      id: 'quick-new-receipt',
+      kind: 'quick-create',
+      category: 'Sales & Billing',
+      keys: ['Alt', 'Shift', 'R'],
+      key: 'r',
+      alt: true,
+      shift: true,
+      path: receiptPath,
+      description: 'Record Payment / Receipt',
     });
   }
 
@@ -140,7 +155,7 @@ export function getAuthorizedGlobalShortcuts(
     list.push({
       id: 'quick-new-po',
       kind: 'quick-create',
-      category: 'Quick Create',
+      category: 'Procurement & Suppliers',
       keys: ['Alt', 'Shift', 'P'],
       key: 'p',
       alt: true,
@@ -150,11 +165,28 @@ export function getAuthorizedGlobalShortcuts(
     });
   }
 
+  if (
+    hasPermission('purchasing:suppliers_manage') &&
+    canAccessRoute(role, '/purchasing/suppliers')
+  ) {
+    list.push({
+      id: 'quick-new-supplier',
+      kind: 'quick-create',
+      category: 'Procurement & Suppliers',
+      keys: ['Alt', 'Shift', 'S'],
+      key: 's',
+      alt: true,
+      shift: true,
+      path: '/purchasing/suppliers?action=new',
+      description: 'Create new Supplier',
+    });
+  }
+
   if (hasPermission('inventory:grn_create') && canAccessRoute(role, '/inventory/grn/new')) {
     list.push({
       id: 'quick-new-grn',
       kind: 'quick-create',
-      category: 'Quick Create',
+      category: 'Inventory & Warehouse',
       keys: ['Alt', 'Shift', 'G'],
       key: 'g',
       alt: true,
@@ -171,7 +203,7 @@ export function getAuthorizedGlobalShortcuts(
     list.push({
       id: 'quick-new-dn',
       kind: 'quick-create',
-      category: 'Quick Create',
+      category: 'Inventory & Warehouse',
       keys: ['Alt', 'Shift', 'D'],
       key: 'd',
       alt: true,
@@ -185,30 +217,13 @@ export function getAuthorizedGlobalShortcuts(
     list.push({
       id: 'quick-new-customer',
       kind: 'quick-create',
-      category: 'Quick Create',
+      category: 'Customers & Products',
       keys: ['Alt', 'Shift', 'C'],
       key: 'c',
       alt: true,
       shift: true,
       path: '/customers/onboarding',
       description: 'Create new Customer',
-    });
-  }
-
-  if (
-    hasPermission('purchasing:suppliers_manage') &&
-    canAccessRoute(role, '/purchasing/suppliers')
-  ) {
-    list.push({
-      id: 'quick-new-supplier',
-      kind: 'quick-create',
-      category: 'Quick Create',
-      keys: ['Alt', 'Shift', 'S'],
-      key: 's',
-      alt: true,
-      shift: true,
-      path: '/purchasing/suppliers?action=new',
-      description: 'Create new Supplier',
     });
   }
 
@@ -220,7 +235,7 @@ export function getAuthorizedGlobalShortcuts(
     list.push({
       id: 'quick-new-product',
       kind: 'quick-create',
-      category: 'Quick Create',
+      category: 'Customers & Products',
       keys: ['Alt', 'Shift', 'M'],
       key: 'm',
       alt: true,
@@ -230,90 +245,31 @@ export function getAuthorizedGlobalShortcuts(
     });
   }
 
-  const receiptPath = resolveReceiptPath(role);
-  if (receiptPath) {
-    list.push({
-      id: 'quick-new-receipt',
-      kind: 'quick-create',
-      category: 'Quick Create',
-      keys: ['Alt', 'Shift', 'R'],
-      key: 'r',
-      alt: true,
-      shift: true,
-      path: receiptPath,
-      description: 'Record Payment / Receipt',
-    });
-  }
-
-  // ── Navigation Chords (G then <Key>, outside inputs) ──────────────────────
+  // ── Navigation Chords (G then <Key>, outside inputs, grouped by module) ───
   const navCandidates: Array<{
     id: string;
     chordKey: string;
     path: string | null;
+    category: string;
     description: string;
   }> = [
-    { id: 'nav-home', chordKey: 'h', path: '/', description: 'Go to Dashboard' },
-    { id: 'nav-inventory', chordKey: 'i', path: '/inventory', description: 'Go to Inventory Hub' },
-    {
-      id: 'nav-delivery-notes',
-      chordKey: 'd',
-      path: '/inventory/delivery-notes',
-      description: 'Go to Delivery Notes',
-    },
-    { id: 'nav-grn', chordKey: 'g', path: '/inventory/grn', description: 'Go to GRN Registry' },
-    { id: 'nav-orders', chordKey: 'o', path: '/orders', description: 'Go to Sales Orders' },
-    { id: 'nav-quotations', chordKey: 'q', path: '/quotations', description: 'Go to Quotations' },
-    { id: 'nav-invoices', chordKey: 'v', path: '/invoices', description: 'Go to Invoices' },
-    {
-      id: 'nav-po',
-      chordKey: 'p',
-      path: '/purchasing/orders',
-      description: 'Go to Purchase Orders',
-    },
-    { id: 'nav-customers', chordKey: 'c', path: '/customers', description: 'Go to Customer Master' },
-    {
-      id: 'nav-suppliers',
-      chordKey: 's',
-      path: '/purchasing/suppliers',
-      description: 'Go to Supplier Management',
-    },
-    { id: 'nav-products', chordKey: 'm', path: '/products', description: 'Go to Product Master' },
-    {
-      id: 'nav-approvals',
-      chordKey: 'a',
-      path: resolveApprovalsPath(role),
-      description: 'Go to My Approvals',
-    },
-    {
-      id: 'nav-finance',
-      chordKey: 'f',
-      path: resolveFinancePath(role),
-      description: 'Go to Finance',
-    },
-    {
-      id: 'nav-journal',
-      chordKey: 'j',
-      path: '/finance/journal/new',
-      description: 'Go to Journal Entry Voucher',
-    },
-    {
-      id: 'nav-cashbook',
-      chordKey: 'b',
-      path: '/finance/cash-book',
-      description: 'Go to Cash Book & Vouchers',
-    },
-    {
-      id: 'nav-expense',
-      chordKey: 'e',
-      path: '/finance/expense',
-      description: 'Go to Expenses & Payables',
-    },
-    {
-      id: 'nav-reports',
-      chordKey: 'r',
-      path: resolveReportsPath(role),
-      description: 'Go to Reports',
-    },
+    { id: 'nav-orders', chordKey: 'o', path: '/orders', category: 'Sales & Billing', description: 'Go to Sales Orders' },
+    { id: 'nav-quotations', chordKey: 'q', path: '/quotations', category: 'Sales & Billing', description: 'Go to Quotations' },
+    { id: 'nav-invoices', chordKey: 'v', path: '/invoices', category: 'Sales & Billing', description: 'Go to Invoices' },
+    { id: 'nav-po', chordKey: 'p', path: '/purchasing/orders', category: 'Procurement & Suppliers', description: 'Go to Purchase Orders' },
+    { id: 'nav-suppliers', chordKey: 's', path: '/purchasing/suppliers', category: 'Procurement & Suppliers', description: 'Go to Supplier Management' },
+    { id: 'nav-inventory', chordKey: 'i', path: '/inventory', category: 'Inventory & Warehouse', description: 'Go to Inventory Hub' },
+    { id: 'nav-grn', chordKey: 'g', path: '/inventory/grn', category: 'Inventory & Warehouse', description: 'Go to GRN Registry' },
+    { id: 'nav-delivery-notes', chordKey: 'd', path: '/inventory/delivery-notes', category: 'Inventory & Warehouse', description: 'Go to Delivery Notes' },
+    { id: 'nav-customers', chordKey: 'c', path: '/customers', category: 'Customers & Products', description: 'Go to Customer Master' },
+    { id: 'nav-products', chordKey: 'm', path: '/products', category: 'Customers & Products', description: 'Go to Product Master' },
+    { id: 'nav-finance', chordKey: 'f', path: resolveFinancePath(role), category: 'Finance & Accounting', description: 'Go to Finance' },
+    { id: 'nav-journal', chordKey: 'j', path: '/finance/journal/new', category: 'Finance & Accounting', description: 'Go to Journal Entry Voucher' },
+    { id: 'nav-cashbook', chordKey: 'b', path: '/finance/cash-book', category: 'Finance & Accounting', description: 'Go to Cash Book & Vouchers' },
+    { id: 'nav-expense', chordKey: 'e', path: '/finance/expense', category: 'Finance & Accounting', description: 'Go to Expenses & Payables' },
+    { id: 'nav-home', chordKey: 'h', path: '/', category: 'Navigation & Approvals', description: 'Go to Dashboard' },
+    { id: 'nav-approvals', chordKey: 'a', path: resolveApprovalsPath(role), category: 'Navigation & Approvals', description: 'Go to My Approvals' },
+    { id: 'nav-reports', chordKey: 'r', path: resolveReportsPath(role), category: 'Navigation & Approvals', description: 'Go to Reports' },
   ];
 
   for (const item of navCandidates) {
@@ -323,11 +279,22 @@ export function getAuthorizedGlobalShortcuts(
     list.push({
       id: item.id,
       kind: 'navigate',
-      category: 'Navigation (G then Key)',
+      category: item.category,
       keys: ['G', 'then', item.chordKey.toUpperCase()],
       chordKey: item.chordKey,
       path: item.path,
       description: item.description,
+    });
+  }
+
+  // Finance workspace form submission shortcut (for authorized Finance roles)
+  if (resolveFinancePath(role) && canAccessRoute(role, resolveFinancePath(role)!)) {
+    list.push({
+      id: 'util-finance-submit',
+      kind: 'utility',
+      category: 'Finance & Accounting',
+      keys: ['Ctrl', 'Enter'],
+      description: 'Submit active Finance form or voucher',
     });
   }
 
@@ -336,21 +303,21 @@ export function getAuthorizedGlobalShortcuts(
     {
       id: 'util-global-search',
       kind: 'utility',
-      category: 'Utilities',
+      category: 'General & Utilities',
       keys: ['Ctrl', 'K'],
       description: 'Open Global Search',
     },
     {
       id: 'util-focus-search',
       kind: 'utility',
-      category: 'Utilities',
+      category: 'General & Utilities',
       keys: ['/'],
       description: 'Focus page search or filter box',
     },
     {
       id: 'util-refresh-page',
       kind: 'utility',
-      category: 'Utilities',
+      category: 'General & Utilities',
       keys: ['Alt', 'R'],
       description: 'Refresh current list or view',
     },
@@ -383,7 +350,7 @@ export function useGlobalErpShortcuts() {
           alt: Boolean(s.alt),
           shift: Boolean(s.shift),
           ctrlOrMeta: Boolean(s.ctrlOrMeta),
-          allowInInput: true,
+          allowInInput: false,
           handler: () => {
             gPrefixArmedRef.current = null;
             navigate(s.path!);
@@ -398,7 +365,7 @@ export function useGlobalErpShortcuts() {
       {
         key: 'r',
         alt: true,
-        allowInInput: true,
+        allowInInput: false,
         handler: () => {
           const refreshBtn = Array.from(
             document.querySelectorAll<HTMLButtonElement>('main button'),
@@ -451,6 +418,7 @@ export function useGlobalErpShortcuts() {
         gPrefixArmedRef.current = null;
         return;
       }
+      // Don't hijack navigation while a modal dialog is open
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
         gPrefixArmedRef.current = null;
         return;
@@ -458,15 +426,16 @@ export function useGlobalErpShortcuts() {
 
       const key = event.key.toLowerCase();
       const now = Date.now();
+      const armedAt = gPrefixArmedRef.current;
 
-      if (gPrefixArmedRef.current && now - gPrefixArmedRef.current <= 1000) {
-        const destination = chordMap.get(key);
+      if (armedAt !== null && now - armedAt <= 1200) {
         gPrefixArmedRef.current = null;
-        if (destination) {
+        const targetPath = chordMap.get(key);
+        if (targetPath) {
           event.preventDefault();
-          navigate(destination);
-          return;
+          navigate(targetPath);
         }
+        return;
       }
 
       if (key === 'g' && !event.shiftKey) {
@@ -479,6 +448,4 @@ export function useGlobalErpShortcuts() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [enabled, authorizedShortcuts, navigate]);
-
-  return authorizedShortcuts;
 }

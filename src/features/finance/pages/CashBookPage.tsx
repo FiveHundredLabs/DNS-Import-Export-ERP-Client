@@ -370,11 +370,15 @@ export function VoucherForm({ type, registry, freight = false }: { type: Finance
         </section>
         {formError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{formError}</p>}
         {create.isError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{extractErrorMessage(create.error) || 'Could not post the voucher.'}</p>}
-        <Button variant="success" className="min-h-10 w-full" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter"
+        <Button
+          variant="success"
+          className="min-h-10 w-full"
+          type="submit"
+          shortcut={['Ctrl', 'Enter']}
+          shortcutLabel={receipt ? 'Post receipt voucher' : freight ? 'Post freight payment' : 'Post payment voucher'}
           disabled={(freight && (!selected || balances.isError || !party.trim() || !liquidId || !(money > 0) || money > Number(selected.outstanding))) || accounts.isPending || accounts.isError || create.isPending}>
           {create.isPending ? 'Posting…' : receipt ? 'Post receipt voucher' : freight ? 'Post freight payment' : 'Post payment voucher'}
         </Button>
-        <p className="text-xs text-muted-foreground">Submit with <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></p>
       </div>
     </form>
   );

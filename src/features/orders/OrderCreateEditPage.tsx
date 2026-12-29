@@ -23,7 +23,6 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { FormSection } from '../../components/common/FormSection';
 import { FormField } from '../../components/common/FormField';
 import { StatCard } from '../../components/common/StatCard';
-import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
 import { Button } from '../../components/ui/button';
 import { ConfirmButton } from '../../components/ui/confirm-button';
 import { Input } from '../../components/ui/input';
@@ -38,7 +37,11 @@ import {
 } from '../../utils/quantityValidation';
 import { evaluateOrderApproval, canApproveOrder } from '../../rules/orderRules';
 import { useCreditTermsConfig } from '../../api/credit-terms/credit-terms.hooks';
-import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
+import {
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../hooks/useKeyboardShortcuts';
 import {
   getProductDiscountLevels,
   getAllowedDiscountLevels,
@@ -749,6 +752,8 @@ export function OrderCreateEditPage() {
     [isPendingOrder],
   );
 
+  usePageShortcuts(salesOrderShortcuts, 'Sales Order', !pageLoading);
+
   useKeyboardShortcuts(
     [
       {
@@ -826,12 +831,6 @@ export function OrderCreateEditPage() {
               Quote #{quotationNumber}
             </Badge>
           ) : undefined
-        }
-        actions={
-          <ShortcutsHelpButton
-            shortcuts={salesOrderShortcuts}
-            title="Sales Order Shortcuts"
-          />
         }
       />
 
@@ -1140,12 +1139,12 @@ export function OrderCreateEditPage() {
                 size="sm"
                 onClick={() => handleInitiatePendingSave('save')}
                 disabled={isSubmitting}
-                aria-keyshortcuts="Control+Enter Meta+Enter"
+                shortcut={['Ctrl', 'Enter']}
+                shortcutLabel="Save Changes"
                 className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 font-semibold cursor-pointer shadow-xs"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>Save Changes</span>
-                <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
               </Button>
               {userCanApprove && (
                 <ConfirmButton
@@ -1177,12 +1176,12 @@ export function OrderCreateEditPage() {
                 beforeOpen={validateOrderBeforeSubmit}
                 onConfirm={() => handleSubmit(true)}
                 disabled={isSubmitting}
-                aria-keyshortcuts="Alt+S"
+                shortcut={['Alt', 'S']}
+                shortcutLabel="Save as Draft"
                 className="gap-1.5 font-medium cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>Save as Draft</span>
-                <ShortcutKbd keys={['Alt', 'S']} />
               </ConfirmButton>
               <ConfirmButton
                 type="button"
@@ -1194,12 +1193,12 @@ export function OrderCreateEditPage() {
                 beforeOpen={validateOrderBeforeSubmit}
                 onConfirm={() => handleSubmit(false)}
                 disabled={isSubmitting}
-                aria-keyshortcuts="Control+Enter Meta+Enter"
+                shortcut={['Ctrl', 'Enter']}
+                shortcutLabel="Submit Order"
                 className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 font-semibold cursor-pointer shadow-xs"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>Submit Order</span>
-                <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
               </ConfirmButton>
             </>
           )

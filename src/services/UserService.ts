@@ -18,6 +18,8 @@ function mapSummaryToUser(u: UserSummary): User {
     role: roleCode,
     roleId,
     phone: u.phone || '',
+    nationalId: u.nationalId || '',
+    address: u.address || '',
     areaId: u.areaId || undefined,
     areaName,
     status: u.status,
@@ -25,6 +27,7 @@ function mapSummaryToUser(u: UserSummary): User {
     joinedDate: u.joinedDate,
     updatedAt: u.updatedAt,
     avatarUrl: u.profileImage || undefined,
+    avatar: u.profileImage || undefined,
   };
 }
 

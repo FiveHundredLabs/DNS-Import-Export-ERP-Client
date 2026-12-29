@@ -121,7 +121,7 @@ function MonthlyAutoLockSettings({ canManage }: { canManage: boolean }) {
               value={values.dayOfMonth || ''} disabled={!values.enabled || save.isPending}
               onChange={(event) => setDraft({ ...values, dayOfMonth: Number(event.target.value) })} />
           </label>
-          <Button type="submit" disabled={!draft || !draft.dayOfMonth || save.isPending}>
+          <Button type="submit" shortcut={['Ctrl', 'Enter']} shortcutLabel="Save schedule" disabled={!draft || !draft.dayOfMonth || save.isPending}>
             {save.isPending ? 'Saving…' : 'Save schedule'}
           </Button>
           {save.isError && <p role="alert" className="basis-full text-sm text-destructive">{extractErrorMessage(save.error)}</p>}
@@ -242,7 +242,7 @@ export function FinancialPeriodLockPage() {
           </div>
           {createError && <p role="alert" className="text-sm text-destructive">{createError}</p>}
           {create.isError && <p role="alert" className="text-sm text-destructive">{extractErrorMessage(create.error)}</p>}
-          <Button type="submit" disabled={create.isPending}>{create.isPending ? 'Creating…' : 'Create fiscal period'}</Button>
+          <Button type="submit" shortcut={['Ctrl', 'Enter']} shortcutLabel="Create fiscal period" disabled={create.isPending}>{create.isPending ? 'Creating…' : 'Create fiscal period'}</Button>
         </form>
       )}
       <MonthlyAutoLockSettings canManage={canManage} />

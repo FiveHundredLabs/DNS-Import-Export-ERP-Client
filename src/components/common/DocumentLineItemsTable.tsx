@@ -4,7 +4,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { ProductSelector } from '../selectors/ProductSelector';
-import { ShortcutKbd } from './ShortcutHints';
 import { formatCurrency } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import {
@@ -133,12 +132,12 @@ export function DocumentLineItemsTable(props: DocumentLineItemsTableProps) {
             size="sm"
             variant="outline"
             onClick={onAddEmptyLine}
-            aria-keyshortcuts="Alt+A"
+            shortcut={['Alt', 'A']}
+            shortcutLabel="Add Product"
             className="h-8 gap-1.5 text-xs font-semibold shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Add Product</span>
-            <ShortcutKbd keys={['Alt', 'A']} />
           </Button>
         </CardHeader>
 

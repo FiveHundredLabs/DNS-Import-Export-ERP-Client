@@ -162,7 +162,7 @@ export function CustomerListPage() {
         }
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-1.5 h-9">
+            <Button variant="outline" size="sm" onClick={() => refetch()} shortcut={['Alt', 'R']} shortcutLabel="Refresh" className="gap-1.5 h-9">
               <RefreshCw className="h-3.5 w-3.5" />
               <span>Refresh</span>
             </Button>

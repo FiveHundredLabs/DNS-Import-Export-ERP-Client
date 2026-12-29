@@ -21,6 +21,7 @@ import type { TeamWalletMember } from '../../../api/invoice-payments/invoice-pay
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
 import { Card } from '../../../components/ui/card';
+import { UserAvatar } from '../../../components/common/UserAvatar';
 import { cn } from '../../../utils/cn';
 import { formatCurrency, formatDate, formatDateTime } from '../../../utils/formatters';
 
@@ -328,24 +329,31 @@ export function TeamCashInHandTab({ isDirector, financeView = false }: TeamCashI
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-sm text-slate-900 truncate">
-                          {m.displayName}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                          <span
-                            className={cn(
-                              'text-[10px] font-semibold px-1.5 py-0.5 rounded',
-                              ROLE_BADGE_COLORS[m.roleCode] || 'bg-slate-100 text-slate-700',
-                            )}
-                          >
-                            {m.roleName}
-                          </span>
-                          {m.areaName && (
-                            <span className="inline-flex items-center gap-0.5 text-[11px] text-slate-500">
-                              <MapPin className="h-3 w-3" /> {m.areaName}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <UserAvatar
+                          src={m.profileImage}
+                          name={m.displayName || m.fullName}
+                          className="h-8 w-8 text-[11px] bg-slate-100 text-slate-700 border border-slate-200/80"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-sm text-slate-900 truncate">
+                            {m.displayName}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span
+                              className={cn(
+                                'text-[10px] font-semibold px-1.5 py-0.5 rounded',
+                                ROLE_BADGE_COLORS[m.roleCode] || 'bg-slate-100 text-slate-700',
+                              )}
+                            >
+                              {m.roleName}
                             </span>
-                          )}
+                            {m.areaName && (
+                              <span className="inline-flex items-center gap-0.5 text-[11px] text-slate-500">
+                                <MapPin className="h-3 w-3" /> {m.areaName}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                       <div className="text-right shrink-0">

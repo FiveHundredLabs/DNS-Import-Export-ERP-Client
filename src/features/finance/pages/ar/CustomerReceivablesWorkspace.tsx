@@ -336,7 +336,7 @@ export function CustomerReceivablesWorkspace({
                   )}
                 </>
               )}
-              <Button className="w-full" type="submit" disabled={!invoice || !validAmount || !date || !reason.trim() || submit.isPending}>
+              <Button className="w-full" type="submit" shortcut={['Ctrl', 'Enter']} shortcutLabel="Post write-off" disabled={!invoice || !validAmount || !date || !reason.trim() || submit.isPending}>
                 {submit.isPending ? 'Posting write-off…' : 'Post write-off'}
               </Button>
             </div>
@@ -493,6 +493,8 @@ export function CustomerReceivablesWorkspace({
           )}
           <Button
             type="submit"
+            shortcut={['Ctrl', 'Enter']}
+            shortcutLabel={credit ? 'Post credit note' : 'Allocate receipt'}
             disabled={
               !invoice ||
               !validAmount ||
@@ -621,6 +623,8 @@ export function CustomerReceivablesWorkspace({
             />
             <Button
               type="submit"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel="Confirm reversal"
               disabled={!voidReason.trim() || voidRecord.isPending}
             >
               Confirm reversal

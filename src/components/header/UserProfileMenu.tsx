@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { cn } from '../../utils/cn';
+import { UserAvatar } from '../common/UserAvatar';
 
 interface UserProfileMenuProps {
   className?: string;
@@ -58,14 +59,6 @@ export function UserProfileMenu({ className }: UserProfileMenuProps) {
 
   if (!currentUser) return null;
 
-  // Format initials: "Saman Jayasuriya" -> "SJ"
-  const getInitials = (name: string): string => {
-    if (!name) return 'U';
-    const parts = name.trim().split(/\s+/);
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  };
-
   const formatRole = (role: string) => {
     return role
       .split('_')
@@ -73,7 +66,7 @@ export function UserProfileMenu({ className }: UserProfileMenuProps) {
       .join(' ');
   };
 
-  const initials = getInitials(currentUser.name);
+  const avatarSrc = currentUser.avatarUrl || currentUser.avatar;
 
   return (
     <div className={cn('relative', className)} ref={menuRef}>
@@ -81,21 +74,17 @@ export function UserProfileMenu({ className }: UserProfileMenuProps) {
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-white text-primary font-bold text-[11px] sm:text-xs shadow-xs ring-1.5 ring-white/40 hover:ring-white/80 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white cursor-pointer select-none"
+        className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-white text-primary font-bold text-[11px] sm:text-xs shadow-xs ring-1.5 ring-white/40 hover:ring-white/80 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white cursor-pointer select-none overflow-hidden"
         aria-expanded={isOpen}
         aria-haspopup="true"
         aria-label="User profile menu"
         title={`${currentUser.name} (${formatRole(currentUser.role)})`}
       >
-        {currentUser.avatar ? (
-          <img
-            src={currentUser.avatar}
-            alt={currentUser.name}
-            className="h-full w-full rounded-full object-cover"
-          />
-        ) : (
-          <span className="tracking-wide">{initials}</span>
-        )}
+        <UserAvatar
+          src={avatarSrc}
+          name={currentUser.name}
+          className="h-full w-full bg-white text-primary text-[11px] sm:text-xs"
+        />
       </button>
 
       {/* Enterprise Profile Dropdown Popover */}
@@ -115,17 +104,11 @@ export function UserProfileMenu({ className }: UserProfileMenuProps) {
           {/* User Information Card */}
           <div className="p-3.5 pb-3 border-b border-slate-100 bg-slate-50/60 rounded-xl mb-1.5">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold text-sm shadow-xs ring-2 ring-primary/20">
-                {currentUser.avatar ? (
-                  <img
-                    src={currentUser.avatar}
-                    alt={currentUser.name}
-                    className="h-full w-full rounded-full object-cover"
-                  />
-                ) : (
-                  <span>{initials}</span>
-                )}
-              </div>
+              <UserAvatar
+                src={avatarSrc}
+                name={currentUser.name}
+                className="h-11 w-11 text-sm shadow-xs ring-2 ring-primary/20"
+              />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-bold text-slate-900 tracking-tight truncate leading-tight">
                   {currentUser.name}

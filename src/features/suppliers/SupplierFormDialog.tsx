@@ -13,7 +13,6 @@ import {
 } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
-import { ShortcutKbd } from '../../components/common/ShortcutHints';
 import { submitFormOnCtrlEnter } from '../../hooks/useKeyboardShortcuts';
 import type { CreateSupplierPayload, Supplier } from '../../api/suppliers/suppliers.types';
 import { extractErrorMessage } from '../../api/client';
@@ -270,11 +269,10 @@ export function SupplierFormDialog({
             <Button
               type="submit"
               disabled={isSubmitting}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              className="gap-1.5"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel={supplier ? 'Save changes' : 'Create supplier'}
             >
-              <span>{isSubmitting ? 'Saving…' : supplier ? 'Save changes' : 'Create supplier'}</span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
+              {isSubmitting ? 'Saving…' : supplier ? 'Save changes' : 'Create supplier'}
             </Button>
           </DialogFooter>
         </form>

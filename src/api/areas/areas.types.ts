@@ -5,6 +5,7 @@ export interface AreaUser {
   fullName: string;
   displayName?: string | null;
   email: string;
+  profileImage?: string | null;
   role: {
     code: string;
     name: string;

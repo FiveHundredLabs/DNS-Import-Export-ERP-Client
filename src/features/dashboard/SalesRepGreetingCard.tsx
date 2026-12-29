@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { MapPin, Users } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { UserAvatar } from '../../components/common/UserAvatar';
 
 export interface SalesRepGreetingCardProps {
   areaName?: string;
@@ -61,9 +63,17 @@ export function SalesRepGreetingCard({
           </div>
         </div>
 
-        <div className="h-10 w-10 rounded-xl bg-white p-1 shadow-sm ring-1 ring-white/30 shrink-0 overflow-hidden flex items-center justify-center">
-          <img src="/logo.png" alt="DNS Logo" className="h-full w-full object-contain" />
-        </div>
+        <Link
+          to="/profile"
+          title="View Profile"
+          className="h-10 w-10 rounded-xl bg-white/15 p-0.5 shadow-sm ring-1 ring-white/30 shrink-0 overflow-hidden flex items-center justify-center"
+        >
+          <UserAvatar
+            src={currentUser?.avatarUrl || currentUser?.avatar}
+            name={currentUser?.name}
+            className="h-full w-full rounded-[10px] bg-white text-primary text-xs"
+          />
+        </Link>
       </div>
     </div>
   );

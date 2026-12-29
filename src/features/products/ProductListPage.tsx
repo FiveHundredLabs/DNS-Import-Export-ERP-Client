@@ -35,8 +35,11 @@ import {
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
-import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
-import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
+import {
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../hooks/useKeyboardShortcuts';
 import {
   Plus,
   Search,
@@ -147,6 +150,8 @@ export function ProductListPage() {
     [canCreate],
   );
 
+  usePageShortcuts(productShortcuts, 'Product Master', activeTab === 'products');
+
   useKeyboardShortcuts(
     [
       {
@@ -173,14 +178,13 @@ export function ProductListPage() {
         <div className="flex items-center gap-2">
           {activeTab === 'products' && (
             <>
-              {canCreate && (
-                <ShortcutsHelpButton shortcuts={productShortcuts} title="Product Creation Shortcuts" />
-              )}
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => refetch()}
                 disabled={isFetching}
+                shortcut={['Alt', 'R']}
+                shortcutLabel="Refresh"
                 className="gap-1.5"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Refresh
@@ -189,12 +193,12 @@ export function ProductListPage() {
                 <Button
                   size="sm"
                   onClick={() => setCreateModalOpen(true)}
-                  aria-keyshortcuts="Alt+A"
+                  shortcut={['Alt', 'A']}
+                  shortcutLabel="Add Product"
                   className="gap-1.5"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Add Product</span>
-                  <ShortcutKbd keys={['Alt', 'A']} className="border-white/25 bg-white/15 text-white" />
                 </Button>
               )}
             </>

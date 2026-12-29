@@ -14,6 +14,7 @@ import { Select } from '../../components/ui/select';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
+import { UserAvatar } from '../../components/common/UserAvatar';
 
 export function AuditLogPage() {
   const { currentUser } = useAuth();
@@ -177,11 +178,20 @@ export function AuditLogPage() {
                       {formatDateTime(log.createdAt)}
                     </td>
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-800">
-                        {log.actor?.fullName || log.actor?.displayName || 'System'}
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {log.actor?.email || '—'}
+                      <div className="flex items-center gap-2.5">
+                        <UserAvatar
+                          src={log.actor?.profileImage}
+                          name={log.actor?.fullName || log.actor?.displayName || 'System'}
+                          className="h-7 w-7 text-[10px] bg-slate-100 text-slate-700 border border-slate-200/80"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-800 truncate">
+                            {log.actor?.fullName || log.actor?.displayName || 'System'}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {log.actor?.email || '—'}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="py-3 px-4">

@@ -6,6 +6,8 @@ import {
   useGlobalErpShortcuts,
 } from '../hooks/useGlobalErpShortcuts';
 import { GlobalShortcutsHeaderButton } from '../components/common/ShortcutHints';
+import { Button } from '../components/ui/button';
+import { usePageShortcuts, type ShortcutItem } from '../hooks/useKeyboardShortcuts';
 import { ROLE_PERMISSIONS } from '../rules/permissions';
 import type { Permission, UserRole } from '../types/auth';
 
@@ -25,13 +27,26 @@ vi.mock('../hooks/useAuth', () => ({
   }),
 }));
 
-function GlobalShortcutHarness() {
+const SAMPLE_PAGE_SHORTCUTS: ShortcutItem[] = [
+  { keys: ['Alt', 'A'], description: 'Open New Supplier dialog' },
+  { keys: ['Ctrl', 'Enter'], description: 'Submit supplier form when dialog is open' },
+];
+
+function GlobalShortcutHarness({
+  withPageShortcuts = false,
+}: {
+  withPageShortcuts?: boolean;
+}) {
   useGlobalErpShortcuts();
+  usePageShortcuts(SAMPLE_PAGE_SHORTCUTS, 'Suppliers', withPageShortcuts);
   return (
     <div>
       <GlobalShortcutsHeaderButton />
       <main>
         <input aria-label="Search items" placeholder="Search orders..." />
+        <Button type="button" shortcut={['Alt', 'A']} shortcutLabel="New supplier">
+          New supplier
+        </Button>
         <button type="button" onClick={vi.fn()}>
           Refresh
         </button>
@@ -160,17 +175,76 @@ describe('Global ERP Keyboard Shortcuts & RBAC', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  it('opens the role-filtered Shortcuts Help modal on Alt+/ and shows categorized shortcuts', async () => {
+  it('opens the role-filtered Shortcuts Help modal on Alt+/ and clicking the ? icon, organized by module with active page shortcuts', async () => {
     mockRole = 'PURCHASING_OFFICER';
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <GlobalShortcutHarness withPageShortcuts />
+      </MemoryRouter>,
+    );
+
+    // Click the centralized "?" help icon
+    const helpBtn = screen.getByRole('button', { name: 'Keyboard shortcuts' });
+    fireEvent.click(helpBtn);
+
+    expect(await screen.findByText('ERP Keyboard Shortcuts')).toBeTruthy();
+    expect(screen.getByText('Current Page — Suppliers')).toBeTruthy();
+    expect(screen.getByText('Open New Supplier dialog')).toBeTruthy();
+    expect(screen.getByText('Procurement & Suppliers')).toBeTruthy();
+    expect(screen.getByText('Create new Purchase Order')).toBeTruthy();
+    expect(screen.queryByText('Create new Sales Order')).toBeNull();
+
+    // Filter shortcuts inside the modal
+    const filterInput = screen.getByLabelText('Filter keyboard shortcuts');
+    fireEvent.change(filterInput, { target: { value: 'Purchase Order' } });
+    expect(screen.getByText('Create new Purchase Order')).toBeTruthy();
+    expect(screen.queryByText('Open Global Search')).toBeNull();
+
+    // Toggle closed via Alt+/
+    fireEvent.keyDown(document.body, { key: '/', altKey: true });
+    expect(screen.queryByText('ERP Keyboard Shortcuts')).toBeNull();
+  });
+
+  it('keeps buttons free of inline shortcut badges and displays the shortcut in a hover tooltip', () => {
+    mockRole = 'DIRECTOR';
     render(
       <MemoryRouter initialEntries={['/']}>
         <GlobalShortcutHarness />
       </MemoryRouter>,
     );
 
-    fireEvent.keyDown(document.body, { key: '/', altKey: true });
-    expect(await screen.findByText('ERP Keyboard Shortcuts')).toBeTruthy();
-    expect(screen.getByText('Create new Purchase Order')).toBeTruthy();
-    expect(screen.queryByText('Create new Sales Order')).toBeNull();
+    const supplierBtn = screen.getByRole('button', { name: 'New supplier' });
+    // No inline <kbd> inside button text
+    expect(supplierBtn.querySelector('kbd')).toBeNull();
+    expect(supplierBtn.textContent).toBe('New supplier');
+    expect(supplierBtn.getAttribute('aria-keyshortcuts')).toBe('Alt+A');
+
+    // No tooltip rendered until hovered
+    expect(screen.queryByRole('tooltip')).toBeNull();
+
+    // Hover shows tooltip with shortcut keys
+    fireEvent.mouseEnter(supplierBtn);
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip.textContent).toContain('New supplier');
+    expect(tooltip.textContent).toContain('A');
+
+    // Mouse leave removes tooltip from DOM
+    fireEvent.mouseLeave(supplierBtn);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('does not trigger global quick-create shortcuts while typing in an input field', () => {
+    mockRole = 'DIRECTOR';
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <GlobalShortcutHarness />
+      </MemoryRouter>,
+    );
+
+    const input = screen.getByLabelText('Search items');
+    fireEvent.keyDown(input, { key: 'O', altKey: true, shiftKey: true });
+    fireEvent.keyDown(input, { key: '?' });
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.queryByText('ERP Keyboard Shortcuts')).toBeNull();
   });
 });

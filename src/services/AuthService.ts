@@ -1,5 +1,5 @@
 import { ApiSuccessResponse, apiClient, clearAccessToken, refreshAccessToken, setAccessToken } from '../api/axios';
-import { clearAppCache } from '../api/queryClient';
+import { clearAppCache, queryClient } from '../api/queryClient';
 import { User, UserRole } from '../types/auth';
 
 const BackendRoleCodes: UserRole[] = [
@@ -31,7 +31,11 @@ interface BackendUser {
   email: string;
   role: string | BackendRole;
   phone?: string | null;
+  nationalId?: string | null;
+  address?: string | null;
   areaId?: string | null;
+  areaName?: string | null;
+  area?: { id: string; areaName: string } | null;
   profileImage?: string | null;
   status: string;
   birthday?: string | null;
@@ -66,18 +70,39 @@ function mapRole(role: BackendUser['role']): UserRole {
   return roleCode as UserRole;
 }
 
+function normalizeDateOnly(value?: string | null): string | undefined {
+  if (!value) return undefined;
+  const trimmed = String(value).trim();
+  const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : undefined;
+}
+
 function mapUser(user: BackendUser): User {
+  const avatar = user.profileImage || undefined;
   return {
     id: user.id,
     name: user.displayName || user.fullName,
+    fullName: user.fullName,
+    displayName: user.displayName || user.fullName,
     email: user.email,
     role: mapRole(user.role),
     phone: user.phone || '',
+    nationalId: user.nationalId || '',
+    address: user.address || '',
     areaId: user.areaId || undefined,
-    avatarUrl: user.profileImage || undefined,
+    areaName: user.areaName || user.area?.areaName || undefined,
+    avatarUrl: avatar,
+    avatar,
     isActive: user.status === 'ACTIVE',
-    birthDate: user.birthday || undefined,
+    birthDate: normalizeDateOnly(user.birthday),
   };
+}
+
+function invalidateUserRepresentationCaches(): void {
+  void queryClient.invalidateQueries({ queryKey: ['users'] });
+  void queryClient.invalidateQueries({ queryKey: ['areas'] });
+  void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
+  void queryClient.invalidateQueries({ queryKey: ['invoice-payments'] });
 }
 
 const SESSION_HINT_KEY = 'dns_erp_session_hint';
@@ -267,16 +292,61 @@ export class AuthService {
   async updateProfile(updates: {
     fullName?: string;
     displayName?: string;
-    profileImage?: string;
-    birthday?: string;
+    birthday?: string | null;
+    phone?: string | null;
+    nationalId?: string | null;
+    address?: string | null;
+    profileImage?: string | null;
   }): Promise<User> {
     if (!this.currentUser) {
       throw new Error('Not authenticated');
     }
 
-    const response = await apiClient.patch<ApiSuccessResponse<BackendUser>>('/auth/me', updates);
+    const response = await apiClient.patch<ApiSuccessResponse<BackendUser>>(
+      '/auth/me',
+      updates,
+      { suppressErrorToast: true },
+    );
     const mapped = mapUser(response.data.data);
     this.setCurrentUser(mapped);
+    invalidateUserRepresentationCaches();
+    return mapped;
+  }
+
+  async uploadAvatar(file: File): Promise<User> {
+    if (!this.currentUser) {
+      throw new Error('Not authenticated');
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await apiClient.post<ApiSuccessResponse<BackendUser>>(
+      '/auth/me/avatar',
+      formData,
+      {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        suppressErrorToast: true,
+      },
+    );
+    const mapped = mapUser(response.data.data);
+    this.setCurrentUser(mapped);
+    invalidateUserRepresentationCaches();
+    return mapped;
+  }
+
+  async removeAvatar(): Promise<User> {
+    if (!this.currentUser) {
+      throw new Error('Not authenticated');
+    }
+
+    const response = await apiClient.delete<ApiSuccessResponse<BackendUser>>(
+      '/auth/me/avatar',
+      { suppressErrorToast: true },
+    );
+    const mapped = mapUser(response.data.data);
+    this.setCurrentUser(mapped);
+    invalidateUserRepresentationCaches();
     return mapped;
   }
 
