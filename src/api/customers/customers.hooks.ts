@@ -4,6 +4,8 @@ import {
   Customer,
   CreateCustomerStep1Payload,
   CompleteCustomerStep2Payload,
+  EvaluateOnboardingTermsParams,
+  OnboardingTermsEvaluationResponse,
   UpdateCustomerPayload,
   UpdateCommercialTermsPayload,
   CustomerApprovalActionPayload,
@@ -26,6 +28,8 @@ export const customerQueryKeys = {
     [...customerQueryKeys.all, 'collections-overview', params] as const,
   details: () => [...customerQueryKeys.all, 'detail'] as const,
   detail: (id: string) => [...customerQueryKeys.details(), id] as const,
+  onboardingTermsEvaluation: (params: EvaluateOnboardingTermsParams) =>
+    [...customerQueryKeys.all, 'onboarding-terms-evaluation', params] as const,
   financials: (id: string) => [...customerQueryKeys.all, 'financials', id] as const,
   activities: (id: string, limit?: number) => [...customerQueryKeys.all, 'activities', id, limit ?? 50] as const,
 };
@@ -49,6 +53,20 @@ export function useCustomer(id: string): UseQueryResult<Customer, Error> {
     queryFn: ({ signal }) => customersApi.getCustomerById(id, signal),
     enabled: Boolean(id),
     staleTime: 60_000,
+  });
+}
+
+export function useEvaluateOnboardingTerms(
+  params: EvaluateOnboardingTermsParams,
+  options?: { enabled?: boolean },
+): UseQueryResult<OnboardingTermsEvaluationResponse, Error> {
+  return useQuery({
+    queryKey: customerQueryKeys.onboardingTermsEvaluation(params),
+    queryFn: ({ signal }) => customersApi.evaluateOnboardingTerms(params, signal),
+    enabled: options?.enabled ?? true,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+    retry: false,
   });
 }
 

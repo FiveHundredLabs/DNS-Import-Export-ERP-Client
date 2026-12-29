@@ -130,6 +130,7 @@ vi.mock('../components/ui/select', () => ({
 const listCustomersMock = vi.fn();
 const createCustomerStep1Mock = vi.fn();
 const completeCustomerStep2Mock = vi.fn();
+const evaluateOnboardingTermsMock = vi.fn();
 const rejectCustomerMock = vi.fn();
 
 vi.mock('../api/customers/customers.api', () => ({
@@ -138,6 +139,7 @@ vi.mock('../api/customers/customers.api', () => ({
     getCustomerById: vi.fn(),
     createCustomerStep1: (...args: unknown[]) => createCustomerStep1Mock(...args),
     completeCustomerStep2: (...args: unknown[]) => completeCustomerStep2Mock(...args),
+    evaluateOnboardingTerms: (...args: unknown[]) => evaluateOnboardingTermsMock(...args),
     rejectCustomer: (...args: unknown[]) => rejectCustomerMock(...args),
   },
 }));
@@ -168,6 +170,33 @@ describe('Customer Two-Step Onboarding Fixes', () => {
       data: [],
       meta: { total: 0, page: 1, pageSize: 100, totalPages: 1 },
     });
+    evaluateOnboardingTermsMock.mockImplementation(
+      async (params: { creditPeriod?: number; creditLimit?: number; loyaltyLevel?: string }) => {
+        const creditPeriod = Number(params.creditPeriod ?? 0);
+        const creditLimit = Number(params.creditLimit ?? 0);
+        const exceedsCreditDays = creditPeriod > mockCreditTermsConfig.defaultCreditDays;
+        const exceedsCreditLimit = creditLimit > mockCreditTermsConfig.defaultCreditLimit;
+        const isElevatedLoyalty = Boolean(params.loyaltyLevel && params.loyaltyLevel !== 'NEW');
+        const requires = exceedsCreditDays || exceedsCreditLimit || isElevatedLoyalty;
+        const isMgmt = mockRole === 'DIRECTOR' || mockRole === 'MANAGER';
+        return {
+          exceedsCreditDays,
+          exceedsCreditLimit,
+          isElevatedLoyalty,
+          exceedsStandardConfig: requires,
+          requiresManagementApproval: !isMgmt && requires,
+          targetApprovalStage: isMgmt
+            ? 'APPROVED'
+            : requires
+            ? creditLimit > mockCreditTermsConfig.defaultCreditLimit * 2 ||
+              params.loyaltyLevel === 'PLATINUM'
+              ? 'PENDING_DIRECTOR_APPROVAL'
+              : 'PENDING_MANAGER_APPROVAL'
+            : 'APPROVED',
+          reasons: [],
+        };
+      },
+    );
   });
 
   it('validates Sri Lankan landline format and placeholder without weakening mobile validation', async () => {
@@ -487,6 +516,92 @@ describe('Customer Two-Step Onboarding Fixes', () => {
           creditLimit: 750000,
           status: 'ACTIVE',
         }),
+      );
+    });
+  });
+
+  it('triggers Director/Manager approval UI and routing for Sales Manager when credit days OR credit limit independently exceed configured defaults (with NEW loyalty)', async () => {
+    mockRole = 'SALES_MANAGER';
+    mockCreditTermsConfig = { defaultCreditDays: 45, defaultCreditLimit: 1000000 };
+    const { toast } = await import('sonner');
+
+    listCustomersMock.mockResolvedValue({
+      data: [
+        {
+          id: 'cust-pending-sm',
+          customerCode: null,
+          displayName: 'Matara Hardware',
+          companyName: 'Matara Hardware (Pvt) Ltd',
+          primaryContactNumber: '+94771234567',
+          registrationAddress: '20 Beach Rd, Matara',
+          areaId: 'area-1',
+          areaManagerId: 'am-1',
+          loyaltyLevel: 'NEW',
+          status: 'DRAFT',
+          approvalStage: 'PENDING_SALES_REVIEW',
+          area: { id: 'area-1', areaName: 'Colombo North' },
+        },
+      ],
+      meta: { total: 1, page: 1, pageSize: 100, totalPages: 1 },
+    });
+
+    completeCustomerStep2Mock.mockResolvedValueOnce({
+      id: 'cust-pending-sm',
+      customerCode: null,
+      displayName: 'Matara Hardware',
+      loyaltyLevel: 'NEW',
+      creditPeriod: 30,
+      creditLimit: 2000000000,
+      status: 'DRAFT',
+      approvalStage: 'PENDING_DIRECTOR_APPROVAL',
+    });
+
+    renderOnboarding();
+
+    const pendingCard = await screen.findByText('Matara Hardware');
+    fireEvent.click(pendingCard);
+
+    await screen.findByText(/1\. Loyalty Tier & Staff Assignment/i);
+
+    // Initially 30d / 500k / NEW (within configured 45d / 1M) -> no approval banner, green Submit Commercial Terms
+    await waitFor(() => {
+      expect(evaluateOnboardingTermsMock).toHaveBeenCalled();
+    });
+    expect(screen.queryByTestId('sales-manager-approval-notice')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit Commercial Terms' })).toBeInTheDocument();
+
+    // Case 1: Exceed ONLY credit days (60 > 45), keep credit limit within default (500k <= 1M) and loyalty NEW
+    fireEvent.change(screen.getByDisplayValue('30'), { target: { value: '60' } });
+
+    const daysNotice = await screen.findByTestId('sales-manager-approval-notice');
+    expect(daysNotice).toHaveTextContent(/requested credit days exceed the configured default limit/i);
+    expect(screen.getByRole('button', { name: /submit for approval/i })).toBeInTheDocument();
+
+    // Reset credit days back to 30 (within 45d) -> banner clears
+    fireEvent.change(screen.getByDisplayValue('60'), { target: { value: '30' } });
+    await waitFor(() => {
+      expect(screen.queryByTestId('sales-manager-approval-notice')).not.toBeInTheDocument();
+    });
+
+    // Case 2: Exceed ONLY credit limit (2,000,000,000 > 1,000,000), keep credit days 30 <= 45 and loyalty NEW
+    fireEvent.change(screen.getByDisplayValue('500000'), { target: { value: '2000000000' } });
+
+    const limitNotice = await screen.findByTestId('sales-manager-approval-notice');
+    expect(limitNotice).toHaveTextContent(/requested credit limit exceeds the configured default limit/i);
+    const submitForApprovalBtn = screen.getByRole('button', { name: /submit for approval/i });
+    fireEvent.click(submitForApprovalBtn);
+
+    await waitFor(() => {
+      expect(completeCustomerStep2Mock).toHaveBeenCalledWith(
+        'cust-pending-sm',
+        expect.objectContaining({
+          loyaltyLevel: 'NEW',
+          creditPeriod: 30,
+          creditLimit: 2000000000,
+        }),
+      );
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringMatching(/submitted for Manager\/Director approval/i),
       );
     });
   });
