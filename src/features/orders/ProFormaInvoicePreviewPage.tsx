@@ -54,7 +54,6 @@ export function ProFormaInvoicePreviewPage() {
             <SendWhatsAppButton
               documentType="PROFORMA_INVOICE"
               documentId={id}
-              fallbackPhone={query.data.invoice.customerPhone}
               fallbackRecipientName={query.data.invoice.customerName}
             />
           )}

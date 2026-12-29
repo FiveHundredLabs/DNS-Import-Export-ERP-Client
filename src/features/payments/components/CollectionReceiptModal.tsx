@@ -118,10 +118,6 @@ export function CollectionReceiptModal({ open, onClose, receipt }: CollectionRec
                   <span>{receipt.customerWhatsapp}</span>
                 </div>
               )}
-              <div className="flex justify-between gap-2">
-                <span className="text-neutral-600">Collected By:</span>
-                <span className="font-semibold text-right">{receipt.collectorName}</span>
-              </div>
             </div>
 
             <div className="border-t border-dashed border-black my-2.5" />
@@ -190,7 +186,6 @@ export function CollectionReceiptModal({ open, onClose, receipt }: CollectionRec
             <SendWhatsAppButton
               documentType="PAYMENT_RECEIPT"
               documentId={receipt.receiptNumber}
-              fallbackPhone={receipt.customerWhatsapp || receipt.customerPhone}
               fallbackRecipientName={receipt.customerName}
               size="sm"
               fullWidth

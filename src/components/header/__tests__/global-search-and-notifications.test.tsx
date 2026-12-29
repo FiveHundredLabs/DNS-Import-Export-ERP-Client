@@ -199,5 +199,40 @@ describe('Phase 5: Global Search, Finance Officer Read-Only Suppliers & Notifica
         expect(mockMarkAllAsRead).toHaveBeenCalledTimes(1);
       });
     });
+
+    it('allows SALES_MANAGER to open Delivery Note notifications including legacy /delivery-notes/:id actionUrls', async () => {
+      mockRole = 'SALES_MANAGER';
+      mockGetUnreadCount.mockResolvedValue({ unreadCount: 1 });
+      mockListNotifications.mockResolvedValue({
+        items: [
+          {
+            id: 'notif-dn-1',
+            category: 'INVENTORY',
+            eventType: 'DELIVERY_REJECTION_PENDING',
+            severity: 'ACTION_REQUIRED',
+            title: 'Delivery Rejection Pending: DN-20261222-00004',
+            message: '3 returned unit(s) on DN-20261222-00004 require Sales Manager review.',
+            entityType: 'DELIVERY_NOTE',
+            entityId: 'dn-004',
+            referenceNumber: 'DN-20261222-00004',
+            actionUrl: '/delivery-notes/dn-004',
+            readAt: null,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        nextCursor: null,
+        unreadCount: 1,
+      });
+      mockMarkAllAsRead.mockResolvedValue({ updated: 1, unreadCount: 0 });
+
+      renderWithProviders(<NotificationsPopover />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Notifications/i }));
+
+      const notifTitle = await screen.findByText('Delivery Rejection Pending: DN-20261222-00004');
+      fireEvent.click(notifTitle);
+
+      expect(mockNavigate).toHaveBeenCalledWith('/inventory/delivery-notes/dn-004');
+    });
   });
 });

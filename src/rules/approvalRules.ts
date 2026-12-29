@@ -1,5 +1,5 @@
 import { UserRole } from '../types/auth';
-import { CustomerApprovalStage } from '../types/customer';
+import { CustomerApprovalStage, CustomerLoyaltyLevel } from '../types/customer';
 
 /**
  * Determines whether a customer commercial setup requires Sales Manager, Manager, or Director approval.
@@ -9,7 +9,8 @@ export function determineCustomerApprovalRoute(
   creditLimit: number,
   standardCreditDays: number = 30,
   standardCreditLimit: number = 500000,
-  userRole?: UserRole
+  userRole?: UserRole,
+  loyaltyLevel?: CustomerLoyaltyLevel
 ): {
   targetRole: 'SALES_MANAGER' | 'MANAGER' | 'DIRECTOR';
   isExceptional: boolean;
@@ -26,14 +27,17 @@ export function determineCustomerApprovalRoute(
 
   const isHighCreditDays = creditDays > standardCreditDays;
   const isHighCreditLimit = creditLimit > standardCreditLimit;
+  const isElevatedLoyalty = loyaltyLevel !== undefined && loyaltyLevel !== 'NEW';
 
-  if (isHighCreditDays || isHighCreditLimit) {
+  if (isHighCreditDays || isHighCreditLimit || isElevatedLoyalty) {
     const reasons: string[] = [];
     if (isHighCreditDays) reasons.push(`Credit days (${creditDays}) exceed standard ${standardCreditDays}-day limit`);
     if (isHighCreditLimit) reasons.push(`Credit limit (LKR ${creditLimit.toLocaleString()}) exceeds standard LKR ${standardCreditLimit.toLocaleString()} limit`);
+    if (isElevatedLoyalty) reasons.push(`Loyalty level (${loyaltyLevel}) is above the standard NEW level`);
 
     if (userRole === 'SALES_MANAGER') {
-      const targetRole = creditLimit > standardCreditLimit * 2 ? 'DIRECTOR' : 'MANAGER';
+      const targetRole =
+        creditLimit > standardCreditLimit * 2 || loyaltyLevel === 'PLATINUM' ? 'DIRECTOR' : 'MANAGER';
       return {
         targetRole,
         isExceptional: true,
@@ -62,13 +66,12 @@ export function canApproveCustomerStage(
   role: UserRole,
   stage: CustomerApprovalStage
 ): boolean {
-  if (role === 'DIRECTOR') return true;
+  if (role === 'DIRECTOR' || role === 'MANAGER') return true;
 
   switch (stage) {
     case 'PENDING_SALES_REVIEW':
       return role === 'SALES_MANAGER';
     case 'PENDING_MANAGER_APPROVAL':
-      return role === 'MANAGER';
     case 'PENDING_DIRECTOR_APPROVAL':
       return false;
     default:

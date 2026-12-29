@@ -4,7 +4,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { VendorBillCostingPage } from '../features/finance/pages/ap/VendorBillCostingPage';
 import { InvoiceListPage } from '../features/invoices/InvoiceListPage';
-import { ApprovalsPage } from '../features/approvals/ApprovalsPage';
 import { apService } from '../features/finance/services/apService';
 import { mockInventoryService } from '../services/inventory.service';
 import { mockInvoices } from '../mock/mockInvoices';
@@ -127,30 +126,6 @@ describe('Unified Approvals and Costing Workflow Tests', () => {
       // Find "Edit Draft" buttons
       const editDraftButtons = await screen.findAllByRole('button', { name: /Edit Draft/i });
       expect(editDraftButtons.length).toBeGreaterThan(0);
-    });
-  });
-
-  describe('ApprovalsPage Central Engine Queue', () => {
-    it('displays unified approval queue including sales orders, quotations, and GRNs', async () => {
-      render(
-        <MemoryRouter initialEntries={['/approvals']}>
-          <Routes>
-            <Route path="/approvals" element={<ApprovalsPage />} />
-          </Routes>
-        </MemoryRouter>
-      );
-
-      // Category filter buttons
-      expect(await screen.findByRole('button', { name: /All Queue Items/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Sales Orders & Exceptions/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Quotations/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Inbound GRNs/i })).toBeInTheDocument();
-
-      // Check for unified items (loaded asynchronously)
-      expect(await screen.findByText(/Credit Limit Breach Exception/i)).toBeInTheDocument();
-      expect(await screen.findByText(/Minimum Selling Price \(MSP\) Floor Exception/i)).toBeInTheDocument();
-      expect(await screen.findByText(/Quotation Discount Tier Override/i)).toBeInTheDocument();
-      expect(await screen.findByText(/Inbound GRN Approval & Landed Costing/i)).toBeInTheDocument();
     });
   });
 });

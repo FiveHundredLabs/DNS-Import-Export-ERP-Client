@@ -34,6 +34,14 @@ interface NotificationsPopoverProps {
   className?: string;
 }
 
+function normalizeNotificationActionUrl(actionUrl: string): string {
+  // Normalize legacy backend `/delivery-notes/:id` links to the frontend `/inventory/delivery-notes/:id` route
+  if (actionUrl === '/delivery-notes' || actionUrl.startsWith('/delivery-notes/')) {
+    return `/inventory${actionUrl}`;
+  }
+  return actionUrl;
+}
+
 function formatRelativeTime(isoDate: string): string {
   const diffMs = Date.now() - new Date(isoDate).getTime();
   const minutes = Math.max(0, Math.floor(diffMs / 60_000));
@@ -182,13 +190,14 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
       markReadMutation.mutate(item.id);
     }
     if (item.actionUrl) {
-      const pathname = item.actionUrl.split('?')[0];
+      const targetUrl = normalizeNotificationActionUrl(item.actionUrl);
+      const pathname = targetUrl.split('?')[0];
       if (role && !canAccessRoute(role, pathname)) {
         toast.error('You no longer have access to view this record.');
         return;
       }
       closePopover();
-      navigate(item.actionUrl);
+      navigate(targetUrl);
     }
   };
 

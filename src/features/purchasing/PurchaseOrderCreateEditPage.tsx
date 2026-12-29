@@ -10,8 +10,7 @@ import {
   DocumentLineItemsTable,
   type PurchaseDocumentLineRow,
 } from '../../components/common/DocumentLineItemsTable';
-import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
-import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { useKeyboardShortcuts, usePageShortcuts } from '../../hooks/useKeyboardShortcuts';
 import type { Product as UiProduct } from '../../types/product';
 import { usePurchaseOrder, usePurchaseOrderActions } from '../../hooks/usePurchaseOrders';
 import { useAuth } from '../../hooks/useAuth';
@@ -223,6 +222,8 @@ export function PurchaseOrderCreateEditPage() {
     !(isEdit && existing && !['DRAFT', 'REJECTED'].includes(existing.status)) &&
     !supplierQuery.isError &&
     suppliers.length > 0;
+
+  usePageShortcuts(poShortcutList, 'Purchase Order', canRenderForm);
 
   useKeyboardShortcuts(
     [
@@ -455,16 +456,13 @@ export function PurchaseOrderCreateEditPage() {
         badge={<Badge variant="outline">{isEdit ? existing?.status : 'DRAFT'}</Badge>}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <ShortcutsHelpButton shortcuts={poShortcutList} title="Purchase Order Shortcuts" />
-            <Button variant="outline" size="sm" disabled={submitting} onClick={() => void handleSaveOrder(false)} aria-keyshortcuts="Alt+S" className="gap-1.5">
+            <Button variant="outline" size="sm" disabled={submitting} onClick={() => void handleSaveOrder(false)} shortcut={['Alt', 'S']} shortcutLabel="Save Draft" className="gap-1.5">
               <Save className="h-4 w-4" />
               <span>Save Draft</span>
-              <ShortcutKbd keys={['Alt', 'S']} />
             </Button>
-            <Button size="sm" disabled={submitting} onClick={() => void handleSaveOrder(true)} aria-keyshortcuts="Control+Enter Meta+Enter" className="gap-1.5">
+            <Button size="sm" disabled={submitting} onClick={() => void handleSaveOrder(true)} shortcut={['Ctrl', 'Enter']} shortcutLabel="Submit for Review" className="gap-1.5">
               <Send className="h-4 w-4" />
               <span>Submit for Review</span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="opacity-90" />
             </Button>
           </div>
         }
@@ -547,9 +545,17 @@ export function PurchaseOrderCreateEditPage() {
         summary={<span>Estimated total: <strong className="ml-1 font-mono">{formatCurrency(calculation.grandTotal, 'LKR')}</strong></span>}
         leftActions={<Button variant="ghost" onClick={() => navigate('/purchasing/orders')}><ArrowLeft className="mr-2 h-4 w-4" />Cancel</Button>}
         rightActions={<>
-          <ConfirmButton variant="outline" confirmTitle="Save Draft Purchase Order" confirmMessage="Save the current purchase order as a draft?" confirmText="Save Draft" disabled={submitting} beforeOpen={() => Boolean(validateOrderForm())} onConfirm={() => void handleSaveOrder(false)} className="gap-1.5"><Save className="h-4 w-4" /><span>Save Draft</span><ShortcutKbd keys={['Alt', 'S']} /></ConfirmButton>
+          <ConfirmButton variant="outline" confirmTitle="Save Draft Purchase Order" confirmMessage="Save the current purchase order as a draft?" confirmText="Save Draft" disabled={submitting} beforeOpen={() => Boolean(validateOrderForm())} onConfirm={() => void handleSaveOrder(false)} shortcut={['Alt', 'S']} shortcutLabel="Save Draft" className="gap-1.5"><Save className="h-4 w-4" /><span>Save Draft</span></ConfirmButton>
           <ConfirmButton
             variant="default"
+            shortcut={['Ctrl', 'Enter']}
+            shortcutLabel={
+              role === 'DIRECTOR' || role === 'MANAGER'
+                ? 'Approve & Create PO'
+                : role === 'PURCHASING_MANAGER'
+                  ? 'Submit for Approval'
+                  : 'Submit for Review'
+            }
             confirmTitle={
               role === 'DIRECTOR' || role === 'MANAGER'
                 ? 'Approve & Create Purchase Order'
@@ -583,7 +589,6 @@ export function PurchaseOrderCreateEditPage() {
                   ? 'Submit for Approval'
                   : 'Submit for Review'}
             </span>
-            <ShortcutKbd keys={['Ctrl', 'Enter']} className="ml-1.5 opacity-90" />
           </ConfirmButton>
         </>}
       />

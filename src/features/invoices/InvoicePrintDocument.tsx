@@ -12,18 +12,21 @@ const money = (amount: string | number) => formatCurrency(Number(amount));
 
 export async function printInvoiceDocument() {
   const logos = document.querySelectorAll<HTMLImageElement>('.invoice-print-output .invoice-brand img');
-  await Promise.all(Array.from(logos, (logo) => logo.decode()));
+  await Promise.all(Array.from(logos, (logo) => logo.decode().catch(() => undefined)));
   window.print();
 }
 
-export function InvoicePrintDocument({ data, variant = 'invoice', preview = false }: InvoicePrintDocumentProps) {
+export function InvoicePrintDocument({
+  data,
+  variant = 'invoice',
+  preview = false,
+}: InvoicePrintDocumentProps) {
   const { company, invoice } = data;
   const isProForma = variant === 'proforma';
   const title = isProForma ? 'Pro Forma Invoice' : 'Invoice';
   const meta = ([
     ['Purchase order', invoice.poNumber],
     ['Payment terms', invoice.terms],
-    ['Rep', invoice.representative],
     ['Due date', !isProForma && invoice.dueDate && formatDate(invoice.dueDate)],
     [isProForma ? 'Requested delivery' : 'Ship date', invoice.shipDate && formatDate(invoice.shipDate)],
   ] as const).filter(([, value]) => Boolean(value));

@@ -4,11 +4,14 @@ import {
   Customer,
   CreateCustomerStep1Payload,
   CompleteCustomerStep2Payload,
+  EvaluateOnboardingTermsParams,
+  OnboardingTermsEvaluationResponse,
   UpdateCustomerPayload,
   UpdateCommercialTermsPayload,
   CustomerApprovalActionPayload,
   UpdateCustomerStatusPayload,
   CustomerFinancialsResponse,
+  CustomerActivitiesResponse,
   CustomerOutstandingItem,
   CustomerCollectionsOverviewQuery,
   CustomerCollectionsOverviewResponse,
@@ -25,7 +28,10 @@ export const customerQueryKeys = {
     [...customerQueryKeys.all, 'collections-overview', params] as const,
   details: () => [...customerQueryKeys.all, 'detail'] as const,
   detail: (id: string) => [...customerQueryKeys.details(), id] as const,
+  onboardingTermsEvaluation: (params: EvaluateOnboardingTermsParams) =>
+    [...customerQueryKeys.all, 'onboarding-terms-evaluation', params] as const,
   financials: (id: string) => [...customerQueryKeys.all, 'financials', id] as const,
+  activities: (id: string, limit?: number) => [...customerQueryKeys.all, 'activities', id, limit ?? 50] as const,
 };
 
 export function useCustomers(
@@ -50,6 +56,20 @@ export function useCustomer(id: string): UseQueryResult<Customer, Error> {
   });
 }
 
+export function useEvaluateOnboardingTerms(
+  params: EvaluateOnboardingTermsParams,
+  options?: { enabled?: boolean },
+): UseQueryResult<OnboardingTermsEvaluationResponse, Error> {
+  return useQuery({
+    queryKey: customerQueryKeys.onboardingTermsEvaluation(params),
+    queryFn: ({ signal }) => customersApi.evaluateOnboardingTerms(params, signal),
+    enabled: options?.enabled ?? true,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+    retry: false,
+  });
+}
+
 export function useCustomerFinancials(
   id: string,
   options?: { enabled?: boolean },
@@ -57,6 +77,19 @@ export function useCustomerFinancials(
   return useQuery({
     queryKey: customerQueryKeys.financials(id),
     queryFn: ({ signal }) => customersApi.getCustomerFinancials(id, signal),
+    enabled: Boolean(id) && (options?.enabled ?? true),
+    staleTime: 30_000,
+  });
+}
+
+export function useCustomerActivities(
+  id: string,
+  limit = 50,
+  options?: { enabled?: boolean },
+): UseQueryResult<CustomerActivitiesResponse, Error> {
+  return useQuery({
+    queryKey: customerQueryKeys.activities(id, limit),
+    queryFn: ({ signal }) => customersApi.getCustomerActivities(id, limit, signal),
     enabled: Boolean(id) && (options?.enabled ?? true),
     staleTime: 30_000,
   });
@@ -117,6 +150,8 @@ export function useCompleteCustomerStep2() {
       customersApi.completeCustomerStep2(id, payload),
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['approvals'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       queryClient.setQueryData(customerQueryKeys.detail(updated.id), updated);
     },
   });
@@ -141,6 +176,8 @@ export function useApproveCustomer() {
       customersApi.approveCustomer(id, payload),
     onSuccess: (approved) => {
       queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['approvals'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       queryClient.setQueryData(customerQueryKeys.detail(approved.id), approved);
     },
   });
@@ -153,6 +190,8 @@ export function useRejectCustomer() {
       customersApi.rejectCustomer(id, payload),
     onSuccess: (rejected) => {
       queryClient.invalidateQueries({ queryKey: customerQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['approvals'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       queryClient.setQueryData(customerQueryKeys.detail(rejected.id), rejected);
     },
   });

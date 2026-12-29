@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { extractErrorMessage } from '../../api/client';
-import { whatsAppService } from '../../services/WhatsAppService';
+import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 
 interface CustomerPaymentsTabProps {
   onSelectCustomer?: (customer: Customer) => void;
@@ -531,7 +531,6 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
             )}
           >
             {customers.map((c) => {
-              const whatsappPhone = c.whatsappNumber || c.primaryContactNumber;
               const primaryStatus = getPrimaryCollectionStatus(c.collectionStatuses);
               return (
                 <Card
@@ -610,24 +609,16 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {whatsappPhone && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            whatsAppService.openChat(
-                              whatsappPhone,
-                              `Hello ${c.displayName || c.companyName}, your current outstanding balance with DNS Import & Export is LKR ${c.totalOutstanding.toLocaleString('en-LK', { minimumFractionDigits: 2 })}.`,
-                            );
-                          }}
-                          className="h-9 px-2.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
-                          title="Message on WhatsApp"
-                        >
-                          <MessageSquare className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
+                      <SendWhatsAppButton
+                        documentType="CUSTOMER_STATEMENT"
+                        documentId={c.id}
+                        fallbackRecipientName={c.displayName || c.companyName}
+                        iconOnly
+                        stopPropagation
+                        size="sm"
+                        className="h-9 px-2.5"
+                        title="Send WhatsApp Account Statement"
+                      />
                       <Button
                         type="button"
                         size="sm"

@@ -13,10 +13,14 @@ import {
 } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
-import { ShortcutKbd } from '../../components/common/ShortcutHints';
 import { submitFormOnCtrlEnter } from '../../hooks/useKeyboardShortcuts';
 import type { CreateSupplierPayload, Supplier } from '../../api/suppliers/suppliers.types';
 import { extractErrorMessage } from '../../api/client';
+import {
+  INTERNATIONAL_PHONE_ERROR_MESSAGE,
+  isValidInternationalPhone,
+} from '../../utils/phoneValidation';
+import { cn } from '../../utils/cn';
 
 const supplierFormSchema = z.object({
   supplierCode: z.string().trim().max(50, 'Supplier code must be 50 characters or fewer.'),
@@ -25,14 +29,48 @@ const supplierFormSchema = z.object({
     .trim()
     .min(1, 'Supplier name is required.')
     .max(255, 'Supplier name must be 255 characters or fewer.'),
-  contactPerson: z.string().trim().max(255, 'Contact person must be 255 characters or fewer.'),
+  contactPerson: z
+    .string()
+    .trim()
+    .min(1, 'Contact person name is required.')
+    .max(255, 'Contact person must be 255 characters or fewer.'),
   email: z
     .string()
     .trim()
     .max(255, 'Email must be 255 characters or fewer.')
-    .refine((value) => value === '' || z.string().email().safeParse(value).success, 'Enter a valid email address.'),
-  phone: z.string().trim().max(50, 'Phone must be 50 characters or fewer.'),
-  address: z.string().trim(),
+    .refine(
+      (value) => value === '' || z.string().email().safeParse(value).success,
+      'Enter a valid email address.',
+    ),
+  phone: z
+    .string()
+    .trim()
+    .min(1, 'Primary phone number is required.')
+    .max(50, 'Primary phone must be 50 characters or fewer.')
+    .refine((value) => isValidInternationalPhone(value), INTERNATIONAL_PHONE_ERROR_MESSAGE),
+  whatsappNumber: z
+    .string()
+    .trim()
+    .max(50, 'WhatsApp number must be 50 characters or fewer.')
+    .refine(
+      (value) => value === '' || isValidInternationalPhone(value),
+      'Enter a valid international WhatsApp number (7 to 15 digits, e.g., +94 77 123 4567 or +44 7911 123456).',
+    ),
+  address: z
+    .string()
+    .trim()
+    .min(1, 'Address is required.')
+    .max(1000, 'Address must be 1,000 characters or fewer.'),
+  city: z
+    .string()
+    .trim()
+    .min(1, 'City is required.')
+    .max(100, 'City must be 100 characters or fewer.'),
+  country: z
+    .string()
+    .trim()
+    .min(1, 'Country is required.')
+    .max(100, 'Country must be 100 characters or fewer.'),
   taxNumber: z.string().trim().max(50, 'TIN must be 50 characters or fewer.'),
   vatNumber: z.string().trim().max(50, 'VAT number must be 50 characters or fewer.'),
   paymentTerms: z.string().trim().max(100, 'Payment terms must be 100 characters or fewer.'),
@@ -55,17 +93,25 @@ interface SupplierFormDialogProps {
 interface FieldProps {
   id: string;
   label: string;
+  required?: boolean;
+  hint?: string;
   error?: string;
   children: ReactNode;
 }
 
-function Field({ id, label, error, children }: FieldProps) {
+function Field({ id, label, required = false, hint, error, children }: FieldProps) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-xs font-medium text-slate-700">
+      <label htmlFor={id} className="block text-xs font-medium text-slate-700">
         {label}
+        {required && (
+          <span className="ml-0.5 font-semibold text-rose-600" aria-hidden="true">
+            *
+          </span>
+        )}
       </label>
       {children}
+      {hint && !error && <p className="text-[11px] text-slate-500">{hint}</p>}
       {error && (
         <p id={id + '-error'} className="text-xs font-medium text-rose-600" role="alert">
           {error}
@@ -81,7 +127,10 @@ const emptyForm: SupplierFormValues = {
   contactPerson: '',
   email: '',
   phone: '',
+  whatsappNumber: '',
   address: '',
+  city: '',
+  country: '',
   taxNumber: '',
   vatNumber: '',
   paymentTerms: '',
@@ -124,7 +173,10 @@ export function SupplierFormDialog({
             contactPerson: supplier.contactPerson ?? '',
             email: supplier.email ?? '',
             phone: supplier.phone ?? '',
+            whatsappNumber: supplier.whatsappNumber ?? '',
             address: supplier.address ?? '',
+            city: supplier.city ?? '',
+            country: supplier.country ?? '',
             taxNumber: supplier.taxNumber ?? '',
             vatNumber: supplier.vatNumber ?? '',
             paymentTerms: supplier.paymentTerms ?? '',
@@ -140,21 +192,25 @@ export function SupplierFormDialog({
 
   const submit = handleSubmit(async (values) => {
     setServerError(null);
-    const email = optionalValue(values.email, Boolean(supplier));
+    const editing = Boolean(supplier);
+    const email = optionalValue(values.email, editing);
     const payload: CreateSupplierPayload = {
-      supplierCode: optionalValue(values.supplierCode, Boolean(supplier)),
+      supplierCode: optionalValue(values.supplierCode, editing),
       name: values.name.trim(),
-      contactPerson: optionalValue(values.contactPerson, Boolean(supplier)),
+      contactPerson: values.contactPerson.trim(),
       email: email === null ? null : email?.toLowerCase(),
-      phone: optionalValue(values.phone, Boolean(supplier)),
-      address: optionalValue(values.address, Boolean(supplier)),
-      taxNumber: optionalValue(values.taxNumber, Boolean(supplier)),
-      vatNumber: optionalValue(values.vatNumber, Boolean(supplier)),
-      paymentTerms: optionalValue(values.paymentTerms, Boolean(supplier)),
-      bankName: optionalValue(values.bankName, Boolean(supplier)),
-      bankBranch: optionalValue(values.bankBranch, Boolean(supplier)),
-      bankAccountNo: optionalValue(values.bankAccountNo, Boolean(supplier)),
-      bankSwiftCode: optionalValue(values.bankSwiftCode, Boolean(supplier)),
+      phone: values.phone.trim(),
+      whatsappNumber: optionalValue(values.whatsappNumber, editing),
+      address: values.address.trim(),
+      city: values.city.trim(),
+      country: values.country.trim(),
+      taxNumber: optionalValue(values.taxNumber, editing),
+      vatNumber: optionalValue(values.vatNumber, editing),
+      paymentTerms: optionalValue(values.paymentTerms, editing),
+      bankName: optionalValue(values.bankName, editing),
+      bankBranch: optionalValue(values.bankBranch, editing),
+      bankAccountNo: optionalValue(values.bankAccountNo, editing),
+      bankSwiftCode: optionalValue(values.bankSwiftCode, editing),
       status: values.status,
     };
 
@@ -166,11 +222,23 @@ export function SupplierFormDialog({
     }
   });
 
-  const textInput = (id: string, fieldName: keyof SupplierFormValues, error?: string) => (
+  const textInput = (
+    id: string,
+    fieldName: keyof SupplierFormValues,
+    error?: string,
+    options?: {
+      type?: 'text' | 'tel' | 'email';
+      placeholder?: string;
+      required?: boolean;
+    },
+  ) => (
     <Input
       id={id}
+      type={options?.type ?? 'text'}
+      placeholder={options?.placeholder}
       {...register(fieldName)}
-      error={error}
+      className={error ? 'border-rose-500 focus-visible:ring-rose-500/20' : undefined}
+      aria-required={options?.required || undefined}
       aria-invalid={Boolean(error)}
       aria-describedby={error ? id + '-error' : undefined}
     />
@@ -182,11 +250,14 @@ export function SupplierFormDialog({
         <DialogHeader>
           <DialogTitle>{supplier ? 'Edit supplier' : 'Create supplier'}</DialogTitle>
           <DialogDescription>
-            Maintain supplier contacts, tax registrations, payment terms, and bank details.
+            Maintain supplier contacts, address details, tax registrations, payment terms, and bank details.{' '}
+            <span className="text-slate-600">
+              Fields marked with <span className="font-semibold text-rose-600">*</span> are required.
+            </span>
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={submit} onKeyDown={submitFormOnCtrlEnter} className="space-y-5">
+        <form onSubmit={submit} onKeyDown={submitFormOnCtrlEnter} noValidate className="space-y-5">
           {serverError && (
             <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">
               {serverError}
@@ -195,26 +266,64 @@ export function SupplierFormDialog({
 
           <section aria-labelledby="supplier-general-heading" className="space-y-3">
             <h3 id="supplier-general-heading" className="text-sm font-semibold text-slate-900">
-              Business details
+              Business &amp; contact details
             </h3>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field id="supplier-name" label="Supplier name *" error={errors.name?.message}>
-                {textInput('supplier-name', 'name', errors.name?.message)}
+              <Field id="supplier-name" label="Supplier name" required error={errors.name?.message}>
+                {textInput('supplier-name', 'name', errors.name?.message, {
+                  required: true,
+                  placeholder: 'e.g., Apex Industrial Supplies',
+                })}
               </Field>
               <Field id="supplier-code" label="Supplier code" error={errors.supplierCode?.message}>
-                {textInput('supplier-code', 'supplierCode', errors.supplierCode?.message)}
+                {textInput('supplier-code', 'supplierCode', errors.supplierCode?.message, {
+                  placeholder: 'e.g., SUP-001',
+                })}
               </Field>
-              <Field id="supplier-contact" label="Contact person" error={errors.contactPerson?.message}>
-                {textInput('supplier-contact', 'contactPerson', errors.contactPerson?.message)}
+              <Field
+                id="supplier-contact"
+                label="Contact person"
+                required
+                error={errors.contactPerson?.message}
+              >
+                {textInput('supplier-contact', 'contactPerson', errors.contactPerson?.message, {
+                  required: true,
+                  placeholder: 'e.g., Jane Doe',
+                })}
               </Field>
-              <Field id="supplier-phone" label="Primary phone" error={errors.phone?.message}>
-                {textInput('supplier-phone', 'phone', errors.phone?.message)}
+              <Field
+                id="supplier-phone"
+                label="Primary phone"
+                required
+                error={errors.phone?.message}
+              >
+                {textInput('supplier-phone', 'phone', errors.phone?.message, {
+                  type: 'tel',
+                  required: true,
+                  placeholder: '+94 11 234 5678 or +44 20 7946 0958',
+                })}
+              </Field>
+              <Field
+                id="supplier-whatsapp"
+                label="WhatsApp number"
+                hint="Include country code for international suppliers (used for Purchase Order sharing)."
+                error={errors.whatsappNumber?.message}
+              >
+                {textInput('supplier-whatsapp', 'whatsappNumber', errors.whatsappNumber?.message, {
+                  type: 'tel',
+                  placeholder: '+94 77 123 4567 or +44 7911 123456',
+                })}
               </Field>
               <Field id="supplier-email" label="Email address" error={errors.email?.message}>
-                {textInput('supplier-email', 'email', errors.email?.message)}
+                {textInput('supplier-email', 'email', errors.email?.message, {
+                  type: 'email',
+                  placeholder: 'orders@supplier.com',
+                })}
               </Field>
               <Field id="supplier-payment-terms" label="Payment terms" error={errors.paymentTerms?.message}>
-                {textInput('supplier-payment-terms', 'paymentTerms', errors.paymentTerms?.message)}
+                {textInput('supplier-payment-terms', 'paymentTerms', errors.paymentTerms?.message, {
+                  placeholder: 'e.g., Net 30',
+                })}
               </Field>
               <Field id="supplier-tin" label="Tax identification number" error={errors.taxNumber?.message}>
                 {textInput('supplier-tin', 'taxNumber', errors.taxNumber?.message)}
@@ -233,17 +342,49 @@ export function SupplierFormDialog({
                 </select>
               </Field>
             </div>
-            <Field id="supplier-address" label="Registration address">
+          </section>
+
+          <section aria-labelledby="supplier-address-heading" className="space-y-3 border-t border-slate-100 pt-4">
+            <h3 id="supplier-address-heading" className="text-sm font-semibold text-slate-900">
+              Address details
+            </h3>
+            <Field
+              id="supplier-address"
+              label="Address"
+              required
+              error={errors.address?.message}
+            >
               <textarea
                 id="supplier-address"
                 {...register('address')}
-                rows={3}
-                className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                rows={2}
+                placeholder="Street address, building, industrial park, or postal line"
+                aria-required="true"
+                aria-invalid={Boolean(errors.address)}
+                aria-describedby={errors.address ? 'supplier-address-error' : undefined}
+                className={cn(
+                  'w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20',
+                  errors.address ? 'border-rose-500 focus-visible:ring-rose-500/20' : 'border-slate-200',
+                )}
               />
             </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field id="supplier-city" label="City" required error={errors.city?.message}>
+                {textInput('supplier-city', 'city', errors.city?.message, {
+                  required: true,
+                  placeholder: 'e.g., Colombo or Shenzhen',
+                })}
+              </Field>
+              <Field id="supplier-country" label="Country" required error={errors.country?.message}>
+                {textInput('supplier-country', 'country', errors.country?.message, {
+                  required: true,
+                  placeholder: 'e.g., Sri Lanka or China',
+                })}
+              </Field>
+            </div>
           </section>
 
-          <section aria-labelledby="supplier-bank-heading" className="space-y-3">
+          <section aria-labelledby="supplier-bank-heading" className="space-y-3 border-t border-slate-100 pt-4">
             <h3 id="supplier-bank-heading" className="text-sm font-semibold text-slate-900">
               Bank details
             </h3>
@@ -270,11 +411,10 @@ export function SupplierFormDialog({
             <Button
               type="submit"
               disabled={isSubmitting}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              className="gap-1.5"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel={supplier ? 'Save changes' : 'Create supplier'}
             >
-              <span>{isSubmitting ? 'Saving…' : supplier ? 'Save changes' : 'Create supplier'}</span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
+              {isSubmitting ? 'Saving…' : supplier ? 'Save changes' : 'Create supplier'}
             </Button>
           </DialogFooter>
         </form>

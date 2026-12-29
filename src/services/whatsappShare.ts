@@ -11,11 +11,11 @@ const COMPANY_NAME = 'DNS Import & Export (Pvt) Ltd';
 export function normalizeWhatsAppNumber(raw?: string | null): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
-  if (!trimmed) return null;
+  if (!trimmed || !/^\+?[\d\s().-]+$/.test(trimmed)) return null;
 
   const hasExplicitPlus = trimmed.startsWith('+');
   let digits = trimmed.replace(/\D/g, '');
-  if (!digits) return null;
+  if (!digits || /^0+$/.test(digits)) return null;
 
   if (trimmed.startsWith('00')) {
     digits = digits.slice(2);
@@ -29,8 +29,8 @@ export function normalizeWhatsAppNumber(raw?: string | null): string | null {
     }
   }
 
-  // E.164 international phone numbers are 8..15 digits (Sri Lanka: 11 digits starting with 94)
-  if (digits.length < 9 || digits.length > 15) {
+  // ITU-T E.164 international phone numbers are 7..15 digits (Sri Lanka: 11 digits starting with 94)
+  if (digits.length < 7 || digits.length > 15) {
     return null;
   }
   if (digits.startsWith('94') && digits.length !== 11) {
@@ -51,6 +51,24 @@ export function buildPublicDocumentUrl(publicPath: string): string {
 
 export function buildWhatsAppChatUrl(normalizedPhone: string, message: string): string {
   return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
+}
+
+/**
+ * Opens a direct WhatsApp chat window using E.164/Sri Lankan phone normalization.
+ * If the phone number is empty or invalid, returns `{ opened: false, normalizedPhone: null }`
+ * without opening a broken `wa.me` link.
+ */
+export function openWhatsAppChat(
+  rawPhone: string | null | undefined,
+  message: string,
+): { opened: boolean; normalizedPhone: string | null } {
+  const normalized = normalizeWhatsAppNumber(rawPhone);
+  if (!normalized) {
+    return { opened: false, normalizedPhone: null };
+  }
+  const url = buildWhatsAppChatUrl(normalized, message);
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return { opened: true, normalizedPhone: normalized };
 }
 
 function formatAmountLkr(amount: string | number): string {
@@ -190,6 +208,52 @@ export function buildWhatsAppDocumentMessage(ctx: WhatsAppMessageContext): strin
         ctx.publicUrl,
         ``,
         `We truly value your continued partnership.`,
+        ``,
+        `Best regards,`,
+        COMPANY_NAME,
+      ].join('\n');
+    }
+
+    case 'QUOTATION': {
+      const validUntil = formatReadableDate(ctx.dueDate);
+      return [
+        `Dear ${recipient},`,
+        ``,
+        `Thank you for your inquiry with ${COMPANY_NAME}.`,
+        ``,
+        `Please find our official quotation details below:`,
+        ``,
+        `*Quotation No:* ${ctx.documentNumber}`,
+        `*Estimated Total:* ${amount}`,
+        ...(validUntil ? [`*Valid Until:* ${validUntil}`] : []),
+        ``,
+        `You can view and download your quotation using the link below:`,
+        ``,
+        ctx.publicUrl,
+        ``,
+        `Please let us know if you have any questions or would like to confirm your order.`,
+        ``,
+        `Best regards,`,
+        COMPANY_NAME,
+      ].join('\n');
+    }
+
+    case 'CUSTOMER_STATEMENT': {
+      const asOf = formatReadableDate(ctx.documentDate);
+      return [
+        `Dear ${recipient},`,
+        ``,
+        `Please find your current account statement from ${COMPANY_NAME}:`,
+        ``,
+        `*Statement Ref:* ${ctx.documentNumber}`,
+        `*Total Outstanding:* ${amount}`,
+        ...(asOf ? [`*As Of:* ${asOf}`] : []),
+        ``,
+        `You can view and download your full open-invoice statement using the link below:`,
+        ``,
+        ctx.publicUrl,
+        ``,
+        `We appreciate your continued partnership and prompt settlement.`,
         ``,
         `Best regards,`,
         COMPANY_NAME,

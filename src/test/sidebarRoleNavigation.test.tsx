@@ -366,19 +366,22 @@ describe('Role-Based Sidebar Navigation & Access Control', () => {
       expect(screen.getByText('Supplier Management')).toBeInTheDocument();
     });
 
-    it('for DIRECTOR Finance rail is removed as Finance Reports are accessible via Reports suite', () => {
+    it('DIRECTOR has finance workflows and keeps the Reports suite', () => {
       setupSidebarForRole('DIRECTOR');
 
-      // Finance rail item should not be present
-      expect(screen.queryByTitle('Finance')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Finance'));
+      for (const label of ['Chart of Accounts', 'Commercial Notes', 'Bad Debt Write-Offs', 'AR Collection Allocation', 'Vendor Bill Costing', 'Journal Entry Voucher', 'Bank Reconciliation', 'Finance Reports']) {
+        expect(screen.getByText(label)).toBeInTheDocument();
+      }
 
       // Click on Reports rail category
       const reportsRailBtn = screen.getByTitle('Reports');
       expect(reportsRailBtn).toBeInTheDocument();
       fireEvent.click(reportsRailBtn);
 
-      // Finance Reports must be accessible under Reports
-      expect(screen.getByText('Finance Reports')).toBeInTheDocument();
+      for (const label of ['Purchase Reports', 'Sales Reports', 'Inventory Reports']) {
+        expect(screen.getByText(label)).toBeInTheDocument();
+      }
     });
 
     it('for MANAGER Finance & Payments rail is hidden as Finance Reports are accessible via Reports suite', () => {

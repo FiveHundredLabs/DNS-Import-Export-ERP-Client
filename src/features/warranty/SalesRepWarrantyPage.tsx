@@ -254,6 +254,17 @@ export function SalesRepWarrantyPage({
                 : 0;
             const pendingUnits = g.units.filter((u) => !u.isRegistered);
             const registeredUnits = g.units.filter((u) => u.isRegistered);
+            const distinctWarrantyPeriods = Array.from(
+              new Set(
+                g.units
+                  .map((u) => u.warrantyPeriodMonths)
+                  .filter((months) => typeof months === 'number' && months > 0),
+              ),
+            ).sort((a, b) => a - b);
+            const warrantyBadgeLabel =
+              distinctWarrantyPeriods.length > 1
+                ? `${distinctWarrantyPeriods.map((m) => `${m}M`).join(' / ')} Warranty`
+                : `${distinctWarrantyPeriods[0] ?? g.product.warrantyPeriodMonths}M Warranty`;
 
             return (
               <Card key={key} className="p-4 border-slate-200 space-y-3">
@@ -282,7 +293,7 @@ export function SalesRepWarrantyPage({
                         {g.product.sku}
                       </span>
                       <Badge variant="info" className="text-[10px]">
-                        {g.product.warrantyPeriodMonths}M Warranty
+                        {warrantyBadgeLabel}
                       </Badge>
                       {g.customer.salesRepName && (
                         <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
@@ -372,7 +383,7 @@ export function SalesRepWarrantyPage({
                                   {u.barcode}
                                 </div>
                                 <div className="text-[10.5px] text-slate-500">
-                                  {u.invoiceNumber} • {formatDate(u.invoiceDate)}
+                                  {u.invoiceNumber} • {formatDate(u.invoiceDate)} • {u.warrantyPeriodMonths}M
                                 </div>
                               </div>
                               {canLaunchRegister ? (
@@ -421,7 +432,7 @@ export function SalesRepWarrantyPage({
                               </div>
                               {u.warrantyExpiryDate && (
                                 <div className="text-[10.5px] text-emerald-700">
-                                  Expires: {formatDate(u.warrantyExpiryDate)}
+                                  {u.warrantyPeriodMonths}M • Expires: {formatDate(u.warrantyExpiryDate)}
                                 </div>
                               )}
                             </div>

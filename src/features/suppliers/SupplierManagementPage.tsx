@@ -46,8 +46,11 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { TableLoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { PageHeader } from '../../components/common/PageHeader';
 import { PaginationControls } from '../../components/common/PaginationControls';
-import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
-import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
+import {
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../hooks/useKeyboardShortcuts';
 import { Input } from '../../components/ui/input';
 import { SupplierFormDialog } from './SupplierFormDialog';
 
@@ -232,6 +235,18 @@ export function SupplierManagementPage({
     [],
   );
 
+  useEffect(() => {
+    if (canManage && searchParams.get('action') === 'new') {
+      setSupplierToEdit(null);
+      setFormOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    }
+  }, [canManage, searchParams, setSearchParams]);
+
+  usePageShortcuts(supplierShortcuts, 'Suppliers', canManage);
+
   useKeyboardShortcuts(
     [
       {
@@ -254,14 +269,10 @@ export function SupplierManagementPage({
         badge={<Badge variant="outline">Shared supplier master</Badge>}
         actions={
           canManage ? (
-            <div className="flex items-center gap-2">
-              <ShortcutsHelpButton shortcuts={supplierShortcuts} title="Supplier Creation Shortcuts" />
-              <Button onClick={openCreate} aria-keyshortcuts="Alt+A" className="gap-1.5">
-                <Plus className="h-4 w-4" />
-                <span>New supplier</span>
-                <ShortcutKbd keys={['Alt', 'A']} className="border-white/25 bg-white/15 text-white" />
-              </Button>
-            </div>
+            <Button onClick={openCreate} shortcut={['Alt', 'A']} shortcutLabel="New supplier" className="gap-1.5">
+              <Plus className="h-4 w-4" />
+              <span>New supplier</span>
+            </Button>
           ) : null
         }
       />
@@ -275,7 +286,7 @@ export function SupplierManagementPage({
           <Input
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search name, code, contact, email, TIN, or VAT"
+            placeholder="Search name, code, contact, phone, WhatsApp, city, country, or email"
             className="pl-9"
             aria-label="Search suppliers"
           />
@@ -383,6 +394,12 @@ export function SupplierManagementPage({
                           <span className="break-all">{supplier.email}</span>
                         </div>
                       )}
+                      {(supplier.city || supplier.country) && (
+                        <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <span>{[supplier.city, supplier.country].filter(Boolean).join(', ')}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="text-slate-800">{displayValue(supplier.contactPerson)}</div>
@@ -390,6 +407,11 @@ export function SupplierManagementPage({
                         <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
                           <Phone className="h-3.5 w-3.5 shrink-0" />
                           <span>{supplier.phone}</span>
+                        </div>
+                      )}
+                      {supplier.whatsappNumber && (
+                        <div className="mt-0.5 text-xs text-emerald-700">
+                          WA: {supplier.whatsappNumber}
                         </div>
                       )}
                     </td>
@@ -554,12 +576,15 @@ export function SupplierManagementPage({
                 <dl className="grid gap-4 sm:grid-cols-2">
                   <SupplierInfo label="Supplier code" value={inspectedSupplier.supplierCode} />
                   <SupplierInfo label="Contact person" value={inspectedSupplier.contactPerson} />
+                  <SupplierInfo label="Primary phone" value={inspectedSupplier.phone} />
+                  <SupplierInfo label="WhatsApp number" value={inspectedSupplier.whatsappNumber} />
                   <SupplierInfo label="Email" value={inspectedSupplier.email} />
-                  <SupplierInfo label="Phone" value={inspectedSupplier.phone} />
                   <SupplierInfo label="Payment terms" value={inspectedSupplier.paymentTerms} />
                   <SupplierInfo label="TIN" value={inspectedSupplier.taxNumber} />
                   <SupplierInfo label="VAT number" value={inspectedSupplier.vatNumber} />
-                  <SupplierInfo label="Registration address" value={inspectedSupplier.address} />
+                  <SupplierInfo label="Address" value={inspectedSupplier.address} />
+                  <SupplierInfo label="City" value={inspectedSupplier.city} />
+                  <SupplierInfo label="Country" value={inspectedSupplier.country} />
                 </dl>
               </section>
               <section className="space-y-3 border-t border-slate-200 pt-4">

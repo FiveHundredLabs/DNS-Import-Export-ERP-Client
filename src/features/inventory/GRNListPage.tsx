@@ -182,6 +182,8 @@ export function GRNListPage() {
             <Button
               size="sm"
               onClick={() => navigate('/inventory/grn/new')}
+              shortcut={['Alt', 'Shift', 'G']}
+              shortcutLabel="New GRN Intake"
               className="gap-1.5 text-xs font-semibold shadow-xs h-9 px-4"
             >
               <PlusCircle className="h-4 w-4" />

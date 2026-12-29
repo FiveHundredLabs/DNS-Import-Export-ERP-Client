@@ -4,12 +4,15 @@ import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
 import { useQuotations } from '../../hooks/useQuotations';
 import { quotationsApi } from '../../api/quotations/quotations.api';
-import { useTax } from '../../hooks/useTax';
 import { customerService } from '../../services/CustomerService';
 import { productService } from '../../services/ProductService';
 import { productsApi } from '../../api/products/products.api';
 import { useCreditTermsConfig } from '../../api/credit-terms/credit-terms.hooks';
-import { useKeyboardShortcuts, type ShortcutItem } from '../../hooks/useKeyboardShortcuts';
+import {
+  useKeyboardShortcuts,
+  usePageShortcuts,
+  type ShortcutItem,
+} from '../../hooks/useKeyboardShortcuts';
 import { toast } from 'sonner';
 import { Customer } from '../../types/customer';
 import { Product } from '../../types/product';
@@ -20,7 +23,6 @@ import {
   DocumentLineItemsTable,
   type SalesDocumentLineRow,
 } from '../../components/common/DocumentLineItemsTable';
-import { ShortcutKbd, ShortcutsHelpButton } from '../../components/common/ShortcutHints';
 import { PageHeader } from '../../components/common/PageHeader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { FormSection } from '../../components/common/FormSection';
@@ -78,7 +80,6 @@ export function QuotationCreateEditPage() {
     }
   }, [currentUser?.id, currentUser?.role, refreshCurrentUser]);
   const { createQuotation, updateQuotation } = useQuotations();
-  const { taxEnabled, taxRate } = useTax();
   const { data: creditConfig } = useCreditTermsConfig();
   const productSearchRef = useRef<HTMLInputElement | null>(null);
 
@@ -336,10 +337,11 @@ export function QuotationCreateEditPage() {
     setItems(items.filter((_, i) => i !== index));
   };
 
-  const effectiveTaxEnabled = isEdit && savedTaxConfig !== null ? savedTaxConfig.taxEnabled : taxEnabled;
-  const effectiveTaxRate = isEdit && savedTaxConfig !== null
-    ? (savedTaxConfig.taxEnabled ? savedTaxConfig.taxRate : 0)
-    : (taxEnabled ? taxRate : 0);
+  // Quotations operate non-VAT by default (matching Sales Orders), decoupled from browser localStorage.
+  // Only legacy DRAFT quotations originally saved with taxEnabled=true preserve their saved tax configuration.
+  const effectiveTaxEnabled = isEdit && savedTaxConfig !== null ? savedTaxConfig.taxEnabled : false;
+  const effectiveTaxRate =
+    isEdit && savedTaxConfig !== null && savedTaxConfig.taxEnabled ? savedTaxConfig.taxRate : 0;
 
   // Calculations & Validations per line item
   const calculatedItems = useMemo(() => {
@@ -498,6 +500,8 @@ export function QuotationCreateEditPage() {
           items: itemsPayload,
           validUntil,
           creditDays,
+          taxEnabled: effectiveTaxEnabled,
+          taxRatePercentage: effectiveTaxRate,
           notes,
           termsAndConditions: terms,
           saveAsDraft,
@@ -510,6 +514,8 @@ export function QuotationCreateEditPage() {
           items: itemsPayload,
           validUntil,
           creditDays,
+          taxEnabled: false,
+          taxRatePercentage: 0,
           notes,
           termsAndConditions: terms,
           saveAsDraft,
@@ -579,6 +585,8 @@ export function QuotationCreateEditPage() {
     [],
   );
 
+  usePageShortcuts(quotationShortcuts, 'Quotation', !pageLoading);
+
   useKeyboardShortcuts(
     [
       {
@@ -636,12 +644,6 @@ export function QuotationCreateEditPage() {
           <StatusBadge
             status={isEdit ? 'DRAFT' : 'NEW'}
             label={isEdit ? 'Draft' : 'New'}
-          />
-        }
-        actions={
-          <ShortcutsHelpButton
-            shortcuts={quotationShortcuts}
-            title="Quotation Shortcuts"
           />
         }
       />
@@ -793,6 +795,13 @@ export function QuotationCreateEditPage() {
                 <span className="font-mono tabular-nums font-medium">- {formatCurrency(totals.totalDiscount)}</span>
               </div>
 
+              {effectiveTaxEnabled && totals.totalTax > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>VAT ({effectiveTaxRate}%):</span>
+                  <span className="font-mono tabular-nums font-medium">+ {formatCurrency(totals.totalTax)}</span>
+                </div>
+              )}
+
               <div className="border-t border-slate-200 pt-2 flex justify-between font-semibold text-sm text-slate-900">
                 <span>Grand Total:</span>
                 <span className="text-primary font-mono font-semibold tabular-nums">{formatCurrency(totals.grandTotal)}</span>
@@ -855,12 +864,12 @@ export function QuotationCreateEditPage() {
               beforeOpen={validateQuotationBeforeSubmit}
               onConfirm={() => handleSubmit(true)}
               disabled={isSubmitting || !selectedCustomer || items.length === 0}
-              aria-keyshortcuts="Alt+S"
+              shortcut={['Alt', 'S']}
+              shortcutLabel="Save as Draft"
               className="gap-1.5 font-medium cursor-pointer"
             >
               <Save className="h-3.5 w-3.5" />
               <span>Save as Draft</span>
-              <ShortcutKbd keys={['Alt', 'S']} />
             </ConfirmButton>
             <ConfirmButton
               type="button"
@@ -875,7 +884,8 @@ export function QuotationCreateEditPage() {
               beforeOpen={validateQuotationBeforeSubmit}
               onConfirm={() => handleSubmit(false)}
               disabled={isSubmitting || !selectedCustomer || items.length === 0}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
+              shortcut={['Ctrl', 'Enter']}
+              shortcutLabel={totals.anyRequiresApproval ? 'Submit for Approval' : 'Generate Quotation'}
               className="bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 font-semibold cursor-pointer shadow-xs"
             >
               <Send className="h-3.5 w-3.5" />
@@ -886,7 +896,6 @@ export function QuotationCreateEditPage() {
                   ? 'Submit for Approval'
                   : 'Generate Quotation'}
               </span>
-              <ShortcutKbd keys={['Ctrl', 'Enter']} className="border-white/25 bg-white/15 text-white" />
             </ConfirmButton>
           </>
         }

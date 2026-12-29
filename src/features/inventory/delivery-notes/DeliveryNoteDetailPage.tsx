@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -31,6 +32,7 @@ import { PageHeader } from '../../../components/common/PageHeader';
 import { ConfirmButton } from '../../../components/ui/confirm-button';
 import { Textarea } from '../../../components/ui/textarea';
 import { useAuth } from '../../../hooks/useAuth';
+import { deliveryNotesApi } from '../../../api/delivery-notes/delivery-notes.api';
 import {
   useDeliveryNote,
   useDeliveryNoteUnits,
@@ -125,13 +127,37 @@ export function DeliveryNoteDetailPage() {
     (replacementSummaryRaw.CLOSED_UNFULFILLED ?? 0);
 
   // Dedicated query for pending rejection review AND Step 2 replacement reservation
-  const pendingReplacementsQuery = useDeliveryNoteUnits(
+  const shouldLoadRejected =
     note?.status === 'REJECTION_PENDING_APPROVAL' ||
-      pendingReplacementCount > 0 ||
-      reservedReplacementCount > 0
-      ? id
-      : undefined,
+    pendingReplacementCount > 0 ||
+    reservedReplacementCount > 0;
+  const pendingReplacementsQuery = useDeliveryNoteUnits(
+    shouldLoadRejected ? id : undefined,
     { page: 1, limit: 100, status: 'REJECTED' },
+  );
+
+  // If > 100 rejected units exist (e.g. 50+ products), fetch remaining pages automatically
+  const rejectedTotalPages = pendingReplacementsQuery.data?.meta?.totalPages ?? 1;
+  const extraRejectedPagesQuery = useQuery({
+    queryKey: ['delivery-notes', 'detail', id ?? '', 'units', 'rejected-extra', rejectedTotalPages],
+    enabled: Boolean(id && shouldLoadRejected && rejectedTotalPages > 1),
+    staleTime: 10_000,
+    queryFn: async ({ signal }) => {
+      const pages = await Promise.all(
+        Array.from({ length: rejectedTotalPages - 1 }, (_, i) =>
+          deliveryNotesApi.units(id!, { page: i + 2, limit: 100, status: 'REJECTED' }, signal),
+        ),
+      );
+      return pages.flatMap((p) => p.data);
+    },
+  });
+
+  const allRejectedRows = useMemo(
+    () => [
+      ...(pendingReplacementsQuery.data?.data ?? []),
+      ...(extraRejectedPagesQuery.data ?? []),
+    ],
+    [pendingReplacementsQuery.data?.data, extraRejectedPagesQuery.data],
   );
 
   const submit = useSubmitDeliveryOutcome(id ?? '');
@@ -145,11 +171,11 @@ export function DeliveryNoteDetailPage() {
   const canReview =
     ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '') &&
     note?.status === 'REJECTION_PENDING_APPROVAL';
+  const requiresIndependentReviewer = role === 'SALES_MANAGER';
   const isSelfSubmittedRejection = Boolean(
     note?.rejectionSubmittedBy && rawUser?.id && note.rejectionSubmittedBy === rawUser.id,
   );
-  const canReserveReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
-  const canCloseReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
+  const canManageReplacements = ['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role ?? '');
 
   const resolveBatchNumber = useCallback(
     (row: DeliveryNoteUnitApi): string | null => {
@@ -193,11 +219,16 @@ export function DeliveryNoteDetailPage() {
   const handleSubmitOutcome = async (payload: SubmitDeliveryOutcomeRequest) => {
     try {
       const result = await submit.mutateAsync(payload);
-      toast.success(
-        result.status === 'REJECTION_PENDING_APPROVAL'
-          ? 'Outcome submitted for Sales Manager review.'
-          : 'Delivery outcome recorded.',
-      );
+      const hasReturnedUnits =
+        (payload.returnedUnits?.length ?? 0) > 0 ||
+        (payload.outcomeGroups ?? []).some(
+          (group) => (group.reusableQuantity ?? 0) > 0 || (group.damagedQuantity ?? 0) > 0,
+        );
+      toast.success(result.status === 'REJECTION_PENDING_APPROVAL'
+        ? 'Outcome submitted for Sales Manager review.'
+        : hasReturnedUnits && ['MANAGER', 'DIRECTOR'].includes(role ?? '')
+          ? 'Delivery outcome recorded and rejection automatically approved. Replacement batch selection remains available below.'
+          : 'Delivery outcome recorded.');
       setOutcomeModalOpen(false);
     } catch (error) {
       toast.error(extractErrorMessage(error, 'Delivery outcome could not be submitted.'));
@@ -218,7 +249,7 @@ export function DeliveryNoteDetailPage() {
   };
 
   const rejectedSummaryRows = useMemo(() => {
-    const rows = pendingReplacementsQuery.data?.data ?? [];
+    const rows = allRejectedRows;
     const map = new Map<
       string,
       {
@@ -253,11 +284,11 @@ export function DeliveryNoteDetailPage() {
       }
     }
     return [...map.values()];
-  }, [pendingReplacementsQuery.data?.data, resolveBatchNumber]);
+  }, [allRejectedRows, resolveBatchNumber]);
 
   const awaitingReplacementItems: AwaitingReplacementUnitItem[] = useMemo(() => {
     if (!id) return [];
-    const source = pendingReplacementsQuery.data?.data ?? unitsQuery.data?.data ?? [];
+    const source = allRejectedRows.length > 0 ? allRejectedRows : (unitsQuery.data?.data ?? []);
     return source
       .filter(
         (row) =>
@@ -286,11 +317,11 @@ export function DeliveryNoteDetailPage() {
           rejectionReason: row.rejectionReason ?? null,
         };
       });
-  }, [id, note, pendingReplacementsQuery.data?.data, unitsQuery.data?.data]);
+  }, [id, note, allRejectedRows, unitsQuery.data?.data]);
 
   const reservedReplacementBatches: ReservedReplacementBatchItem[] = useMemo(() => {
     if (!id) return [];
-    const source = pendingReplacementsQuery.data?.data ?? [];
+    const source = allRejectedRows;
     const map = new Map<string, ReservedReplacementBatchItem>();
     for (const row of source) {
       if (
@@ -566,11 +597,11 @@ export function DeliveryNoteDetailPage() {
               <CardTitle className="flex items-center gap-2 text-sm font-semibold text-amber-950">
                 <ShieldCheck className="h-4 w-4 text-amber-700" />
                 {canReview
-                  ? 'Step 1: Sales Manager Rejection Approval Decision'
+                  ? 'Delivery Rejection Approval Decision'
                   : 'Rejection Submitted — Awaiting Sales Manager Approval'}
               </CardTitle>
               <Badge className="bg-amber-100 text-amber-900 border-amber-300 text-[11px]">
-                Pending Sales Manager Review
+                Approval Pending
               </Badge>
             </div>
           </CardHeader>
@@ -648,7 +679,7 @@ export function DeliveryNoteDetailPage() {
                     className="text-sm"
                   />
                 </label>
-                {isSelfSubmittedRejection && (
+                {isSelfSubmittedRejection && requiresIndependentReviewer && (
                   <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                     You submitted this rejection outcome. Another authorized reviewer (Sales Manager, Manager, or Director) must approve it.
                   </p>
@@ -669,7 +700,7 @@ export function DeliveryNoteDetailPage() {
                   </ConfirmButton>
                   <ConfirmButton
                     size="sm"
-                    disabled={reviewRemarks.trim().length < 3 || review.isPending || isSelfSubmittedRejection}
+                    disabled={reviewRemarks.trim().length < 3 || review.isPending || (isSelfSubmittedRejection && requiresIndependentReviewer)}
                     confirmTitle="Approve Delivery Rejection?"
                     confirmMessage={`Confirm approval of ${returned} rejected unit(s) on ${note.deliveryNoteNumber}${delivered > 0 ? ` (${delivered} delivered unit(s) will remain delivered)` : ''}? Approved returns will be processed and queued for Step 2 replacement reservation.`}
                     confirmText="Yes, Approve Rejection"
@@ -701,9 +732,9 @@ export function DeliveryNoteDetailPage() {
               reserved: reservedReplacementCount,
               awaiting: pendingReplacementCount,
             }}
-            canReserve={canReserveReplacements}
-            canDefer={canReserveReplacements}
-            canClose={canCloseReplacements}
+            canReserve={canManageReplacements}
+            canDefer={canManageReplacements}
+            canClose={canManageReplacements}
             isLoading={pendingReplacementsQuery.isPending}
           />
         )}

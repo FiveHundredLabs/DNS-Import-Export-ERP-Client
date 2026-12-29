@@ -1,11 +1,16 @@
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 
 export interface ShortcutItem {
-  /** Human-readable keys to show in hints / help dialog, e.g. ['Ctrl', 'Enter'] or ['Alt', 'A'] */
+  /** Human-readable keys to show in tooltips / help dialog, e.g. ['Ctrl', 'Enter'] or ['Alt', 'A'] */
   keys: string[];
   /** Concise label describing what the shortcut does */
   description: string;
-  /** Optional category grouping in the shortcuts reference dialog */
+  /** Optional module or category grouping in the shortcuts reference dialog */
   category?: string;
 }
 
@@ -26,6 +31,81 @@ export interface ShortcutBinding extends Partial<ShortcutItem> {
   handler: (event: KeyboardEvent) => void;
 }
 
+export interface RegisteredPageShortcutGroup {
+  id: symbol;
+  title: string;
+  shortcuts: ShortcutItem[];
+}
+
+// Lightweight pub/sub registry for active page-level shortcuts so the centralized
+// "?" help popup always shows contextual shortcuts for the active view without
+// mounting separate "Shortcuts" buttons on pages.
+const pageShortcutRegistry = new Map<symbol, RegisteredPageShortcutGroup>();
+const pageShortcutListeners = new Set<() => void>();
+let pageShortcutSnapshot: RegisteredPageShortcutGroup[] = [];
+
+function emitPageShortcutChange() {
+  pageShortcutSnapshot = Array.from(pageShortcutRegistry.values());
+  pageShortcutListeners.forEach((listener) => listener());
+}
+
+function subscribePageShortcuts(listener: () => void): () => void {
+  pageShortcutListeners.add(listener);
+  return () => {
+    pageShortcutListeners.delete(listener);
+  };
+}
+
+function getPageShortcutsSnapshot(): RegisteredPageShortcutGroup[] {
+  return pageShortcutSnapshot;
+}
+
+/**
+ * Registers contextual shortcuts for the currently mounted page or dialog into
+ * the centralized "?" Keyboard Shortcuts help popup.
+ */
+export function usePageShortcuts(
+  shortcuts: ShortcutItem[],
+  title = 'Current Page',
+  enabled = true,
+) {
+  const tokenRef = useRef<symbol | null>(null);
+  if (!tokenRef.current) {
+    tokenRef.current = Symbol('page-shortcuts');
+  }
+
+  useEffect(() => {
+    const token = tokenRef.current!;
+    if (!enabled || shortcuts.length === 0) {
+      if (pageShortcutRegistry.delete(token)) {
+        emitPageShortcutChange();
+      }
+      return;
+    }
+
+    pageShortcutRegistry.set(token, {
+      id: token,
+      title,
+      shortcuts,
+    });
+    emitPageShortcutChange();
+
+    return () => {
+      if (pageShortcutRegistry.delete(token)) {
+        emitPageShortcutChange();
+      }
+    };
+  }, [shortcuts, title, enabled]);
+}
+
+export function useActivePageShortcuts(): RegisteredPageShortcutGroup[] {
+  return useSyncExternalStore(
+    subscribePageShortcuts,
+    getPageShortcutsSnapshot,
+    getPageShortcutsSnapshot,
+  );
+}
+
 export function isMacPlatform(): boolean {
   if (typeof navigator === 'undefined') return false;
   return /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
@@ -35,6 +115,77 @@ export function formatShortcutKey(key: string): string {
   if (key === 'Ctrl' && isMacPlatform()) return '⌘';
   if (key === 'Alt' && isMacPlatform()) return '⌥';
   return key;
+}
+
+/**
+ * Normalizes a shortcut array or aria-keyshortcuts string (e.g. "Control+Enter Meta+Enter",
+ * "Alt+Shift+P", ['Alt', 'A']) into a clean key token list for display.
+ */
+export function parseShortcutKeys(shortcut: string | string[] | undefined | null): string[] {
+  if (!shortcut) return [];
+  if (Array.isArray(shortcut)) {
+    return shortcut.map((k) => k.trim()).filter(Boolean);
+  }
+
+  const trimmed = shortcut.trim();
+  if (!trimmed) return [];
+
+  // Handle aria-keyshortcuts space-separated alternatives like "Control+Enter Meta+Enter"
+  const alternatives = trimmed.split(/\s+/).filter(Boolean);
+  const primary = alternatives[0];
+  if (!primary) return [];
+
+  // Handle chord syntax like "G then O"
+  if (/\s+then\s+/i.test(trimmed)) {
+    return trimmed
+      .split(/\s+/)
+      .map((part) => (part.toLowerCase() === 'then' ? 'then' : part));
+  }
+
+  return primary
+    .split('+')
+    .map((part) => {
+      const normalized = part.trim();
+      const lower = normalized.toLowerCase();
+      if (lower === 'control' || lower === 'ctrl' || lower === 'meta') return 'Ctrl';
+      if (lower === 'alt' || lower === 'option') return 'Alt';
+      if (lower === 'shift') return 'Shift';
+      if (lower === 'escape' || lower === 'esc') return 'Esc';
+      if (lower === 'enter') return 'Enter';
+      return normalized.length === 1 ? normalized.toUpperCase() : normalized;
+    })
+    .filter(Boolean);
+}
+
+export function formatShortcutCombo(shortcut: string | string[] | undefined | null): string {
+  const keys = parseShortcutKeys(shortcut);
+  if (keys.length === 0) return '';
+  let out = '';
+  for (let i = 0; i < keys.length; i++) {
+    const token = keys[i];
+    if (token === 'then') {
+      out += ' then ';
+    } else {
+      if (i > 0 && keys[i - 1] !== 'then') {
+        out += ' + ';
+      }
+      out += formatShortcutKey(token);
+    }
+  }
+  return out;
+}
+
+export function toAriaKeyShortcuts(shortcut: string | string[] | undefined | null): string | undefined {
+  const keys = parseShortcutKeys(shortcut);
+  if (keys.length === 0 || keys.includes('then')) return undefined;
+  const hasCtrl = keys.includes('Ctrl');
+  const mapped = keys.map((k) => (k === 'Ctrl' ? 'Control' : k === 'Esc' ? 'Escape' : k));
+  const primary = mapped.join('+');
+  if (hasCtrl) {
+    const metaVariant = keys.map((k) => (k === 'Ctrl' ? 'Meta' : k === 'Esc' ? 'Escape' : k)).join('+');
+    return `${primary} ${metaVariant}`;
+  }
+  return primary;
 }
 
 function isEditableElement(target: EventTarget | null): boolean {

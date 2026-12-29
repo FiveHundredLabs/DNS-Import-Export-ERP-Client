@@ -530,7 +530,7 @@ function BillWorkspace({
           )}
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" disabled={mutation.isPending} onClick={closeReview}>Back to bills</Button>
-            <Button type="submit" variant={mode === "PAY" ? "success" : "default"} disabled={cannotPost}>
+            <Button type="submit" variant={mode === "PAY" ? "success" : "default"} shortcut={['Ctrl', 'Enter']} shortcutLabel={mode === "PAY" ? "Post payment" : mode === "ADVANCE" ? "Apply advance" : "Save allocations"} disabled={cannotPost}>
               {mutation.isPending ? "Saving…" : mode === "PAY" ? "Post payment" : mode === "ADVANCE" ? "Apply advance" : "Save allocations"}
             </Button>
           </DialogFooter>
@@ -650,7 +650,7 @@ function NewAdvance({ supplierId }: { supplierId: string }) {
               "Could not record the advance."}
           </p>
         )}
-        <Button type="submit" variant="success" disabled={createAdvance.isPending}>
+        <Button type="submit" variant="success" shortcut={['Ctrl', 'Enter']} shortcutLabel="Post supplier advance" disabled={createAdvance.isPending}>
           {createAdvance.isPending ? "Posting…" : "Post supplier advance"}
         </Button>
       </fieldset>

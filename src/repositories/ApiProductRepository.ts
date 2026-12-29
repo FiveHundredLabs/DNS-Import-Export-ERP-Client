@@ -3,7 +3,11 @@ import { Product, Category, UnitOfMeasure, PriceChangeProposal } from '../types/
 import { PaginatedResult } from '../types/common';
 import { productsApi } from '../api/products/products.api';
 import { categoriesApi } from '../api/categories/categories.api';
-import { CreateProductPayload, UpdateProductPayload } from '../api/products/products.types';
+import {
+  CreateProductPayload,
+  PRODUCT_UNIT_OF_MEASURES,
+  UpdateProductPayload,
+} from '../api/products/products.types';
 
 export class ApiProductRepository implements IProductRepository {
   async getAll(filters?: ProductFilters): Promise<PaginatedResult<Product>> {
@@ -78,7 +82,8 @@ export class ApiProductRepository implements IProductRepository {
       hasSerialNumber: updates.requiresSerialNumber,
       discountLevels: updates.discountLevels || updates.pricing?.discountLevels,
       showroomDiscount: updates.pricing?.showroomDiscountPercentage,
-      status: updates.status,
+      status:
+        updates.status === 'ACTIVE' || updates.status === 'INACTIVE' ? updates.status : undefined,
     };
 
     const res = await productsApi.updateProduct(id, payload);
@@ -129,15 +134,6 @@ export class ApiProductRepository implements IProductRepository {
   }
 
   async getUOMs(): Promise<UnitOfMeasure[]> {
-    return [
-      { id: 'PCS', name: 'Pieces', code: 'PCS', symbol: 'pcs', createdAt: '', updatedAt: '' },
-      { id: 'BOX', name: 'Boxes', code: 'BOX', symbol: 'box', createdAt: '', updatedAt: '' },
-      { id: 'SET', name: 'Sets', code: 'SET', symbol: 'set', createdAt: '', updatedAt: '' },
-      { id: 'MTR', name: 'Meters', code: 'MTR', symbol: 'm', createdAt: '', updatedAt: '' },
-      { id: 'ROLL', name: 'Rolls', code: 'ROLL', symbol: 'roll', createdAt: '', updatedAt: '' },
-      { id: 'PKT', name: 'Packets', code: 'PKT', symbol: 'pkt', createdAt: '', updatedAt: '' },
-      { id: 'KG', name: 'Kilograms', code: 'KG', symbol: 'kg', createdAt: '', updatedAt: '' },
-      { id: 'LTR', name: 'Liters', code: 'LTR', symbol: 'l', createdAt: '', updatedAt: '' },
-    ];
+    return PRODUCT_UNIT_OF_MEASURES.map((u) => ({ ...u }));
   }
 }

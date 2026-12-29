@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { User, UserRole } from '../../../types/auth';
 import { useUsers } from '../../../hooks/useUsers';
-import { Search, Check, User as UserIcon, X, ChevronDown, ShieldCheck } from 'lucide-react';
+import { Search, Check, X, ChevronDown } from 'lucide-react';
 import { cn } from '../../../utils/cn';
+import { UserAvatar } from '../../../components/common/UserAvatar';
 
 interface UserSearchPickerProps {
   selectedUserId?: string;
@@ -56,15 +57,6 @@ export function UserSearchPicker({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const getInitials = (name: string) => {
-    return name
-      .split(' ')
-      .map((part) => part[0])
-      .slice(0, 2)
-      .join('')
-      .toUpperCase();
-  };
-
   const getRoleBadge = (user: User) => {
     if (user.title) return user.title;
     switch (user.role) {
@@ -95,9 +87,11 @@ export function UserSearchPicker({
           className="flex items-center justify-between p-2.5 rounded-2xl border border-slate-300 bg-white hover:border-primary/50 hover:bg-slate-50/70 transition-all cursor-pointer shadow-2xs group"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
-              {getInitials(selectedUser.name)}
-            </div>
+            <UserAvatar
+              src={selectedUser.avatarUrl || selectedUser.avatar}
+              name={selectedUser.name}
+              className="h-9 w-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-600 text-white text-xs shadow-2xs"
+            />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="text-xs font-bold text-slate-900 truncate">
@@ -184,9 +178,11 @@ export function UserSearchPicker({
                   )}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="h-8 w-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-xs shrink-0">
-                      {getInitials(user.name)}
-                    </div>
+                    <UserAvatar
+                      src={user.avatarUrl || user.avatar}
+                      name={user.name}
+                      className="h-8 w-8 rounded-xl bg-slate-100 text-slate-700 text-xs"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="font-bold text-slate-900 truncate">{user.name}</span>

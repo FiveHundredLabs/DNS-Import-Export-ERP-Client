@@ -18,8 +18,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../components/ui/select';
-import { Product, ProductStatus } from '../../types/product';
+import { Product } from '../../types/product';
+import { EditableProductStatus } from '../../api/products/products.types';
 import { useUpdateProduct } from '../../api/products/products.hooks';
+import { extractErrorMessage } from '../../api/client';
 import { Edit3, Lock, AlertCircle, Save, Loader2, Info } from 'lucide-react';
 
 interface ProductEditModalProps {
@@ -38,7 +40,7 @@ export function ProductEditModal({
   // Safe editable state
   const [description, setDescription] = useState('');
   const [hasWarranty, setHasWarranty] = useState<boolean>(false);
-  const [warrantyPeriod, setWarrantyPeriod] = useState<number>(0);
+  const [warrantyPeriodInput, setWarrantyPeriodInput] = useState<string>('');
   const [hasSerialNumber, setHasSerialNumber] = useState<boolean>(false);
   const [minFloorPricePercentage, setMinFloorPricePercentage] = useState<number>(0);
   const [showroomDiscount, setShowroomDiscount] = useState<number>(0);
@@ -46,7 +48,7 @@ export function ProductEditModal({
   const [discountLevel2, setDiscountLevel2] = useState<number>(0);
   const [discountLevel3, setDiscountLevel3] = useState<number>(0);
   const [lowStockAlertLevel, setLowStockAlertLevel] = useState<number>(10);
-  const [status, setStatus] = useState<ProductStatus>('ACTIVE');
+  const [status, setStatus] = useState<EditableProductStatus>('ACTIVE');
   const [formError, setFormError] = useState<string | null>(null);
 
   const updateMutation = useUpdateProduct();
@@ -56,7 +58,7 @@ export function ProductEditModal({
       setDescription(product.description || '');
       const initialWarranty = product.warrantyPeriodMonths || 0;
       setHasWarranty(initialWarranty > 0);
-      setWarrantyPeriod(initialWarranty);
+      setWarrantyPeriodInput(initialWarranty > 0 ? String(initialWarranty) : '');
       setHasSerialNumber(Boolean(product.requiresSerialNumber));
       setMinFloorPricePercentage(
         product.minFloorPricePercentage ?? product.pricing?.minFloorPricePercentage ?? 0,
@@ -69,7 +71,7 @@ export function ProductEditModal({
       setDiscountLevel3(dLevels[2] || 0);
 
       setLowStockAlertLevel(product.lowStockAlertLevel ?? 10);
-      setStatus(product.status || 'ACTIVE');
+      setStatus(product.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE');
       setFormError(null);
     }
   }, [product, open]);
@@ -89,8 +91,12 @@ export function ProductEditModal({
       setFormError('Showroom Discount must be between 0% and 100%.');
       return;
     }
-    if (hasWarranty && (!Number.isInteger(warrantyPeriod) || warrantyPeriod < 1)) {
-      setFormError('Warranty period must be at least 1 month when warranty is enabled.');
+    const trimmedWarranty = warrantyPeriodInput.trim();
+    const parsedWarrantyMonths = /^\d+$/.test(trimmedWarranty)
+      ? Number.parseInt(trimmedWarranty, 10)
+      : NaN;
+    if (hasWarranty && (!Number.isInteger(parsedWarrantyMonths) || parsedWarrantyMonths < 1)) {
+      setFormError('Warranty period must be a whole number of at least 1 month when warranty is enabled.');
       return;
     }
     if (lowStockAlertLevel < 0) {
@@ -109,7 +115,7 @@ export function ProductEditModal({
         payload: {
           description: description.trim() || undefined,
           hasWarranty,
-          warrantyPeriod: hasWarranty ? Math.trunc(Number(warrantyPeriod)) : 0,
+          warrantyPeriod: hasWarranty ? parsedWarrantyMonths : 0,
           hasSerialNumber,
           minFloorPricePercentage: Number(minFloorPricePercentage),
           showroomDiscount: Number(showroomDiscount),
@@ -120,8 +126,8 @@ export function ProductEditModal({
       });
       onOpenChange(false);
       onSuccess?.();
-    } catch (err: any) {
-      setFormError(err?.message || 'Failed to update product details.');
+    } catch (err: unknown) {
+      setFormError(extractErrorMessage(err, 'Failed to update product details.'));
     }
   };
 
@@ -242,7 +248,10 @@ export function ProductEditModal({
                       type="button"
                       onClick={() => {
                         setHasWarranty(true);
-                        if (!warrantyPeriod || warrantyPeriod < 1) setWarrantyPeriod(12);
+                        const current = Number.parseInt(warrantyPeriodInput.trim(), 10);
+                        if (!Number.isInteger(current) || current < 1) {
+                          setWarrantyPeriodInput('12');
+                        }
                       }}
                       className={`px-2 py-0.5 rounded font-medium cursor-pointer ${
                         hasWarranty ? 'bg-primary text-white' : 'text-slate-600'
@@ -254,7 +263,7 @@ export function ProductEditModal({
                       type="button"
                       onClick={() => {
                         setHasWarranty(false);
-                        setWarrantyPeriod(0);
+                        setWarrantyPeriodInput('');
                       }}
                       className={`px-2 py-0.5 rounded font-medium cursor-pointer ${
                         !hasWarranty ? 'bg-slate-700 text-white' : 'text-slate-600'
@@ -265,20 +274,23 @@ export function ProductEditModal({
                   </div>
                 </div>
                 {hasWarranty ? (
-                  <Input
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={warrantyPeriod || ''}
-                    onChange={(e) => setWarrantyPeriod(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                    className="font-mono text-xs"
-                    placeholder="Months"
-                  />
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={warrantyPeriodInput}
+                      onChange={(e) => setWarrantyPeriodInput(e.target.value)}
+                      className="font-mono text-xs flex-1"
+                      placeholder="Months"
+                    />
+                    <span className="text-[11px] text-slate-500 shrink-0">Months</span>
+                  </div>
                 ) : (
                   <p className="text-[11px] text-slate-500 pt-1">Disabled (0 months)</p>
                 )}
                 <p className="text-[10px] text-slate-400">
-                  Applies only to future issued invoices; previously sold units keep their original period.
+                  Applies only to future sales (future issued invoices and POS sales); previously sold units retain their original warranty period.
                 </p>
               </div>
 
@@ -299,14 +311,16 @@ export function ProductEditModal({
                 <label className="text-xs font-semibold text-slate-700 block">
                   Product Status
                 </label>
-                <Select value={status} onValueChange={(val) => setStatus(val as ProductStatus)}>
+                <Select
+                  value={status}
+                  onValueChange={(val) => setStatus(val as EditableProductStatus)}
+                >
                   <SelectTrigger className="text-xs h-9">
                     <SelectValue placeholder="Select status" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ACTIVE">ACTIVE</SelectItem>
                     <SelectItem value="INACTIVE">INACTIVE</SelectItem>
-                    <SelectItem value="DISCONTINUED">DISCONTINUED</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

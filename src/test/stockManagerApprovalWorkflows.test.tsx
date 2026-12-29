@@ -10,7 +10,7 @@ import { deliveryNoteService } from '../services/DeliveryNoteService';
 import { apService } from '../features/finance/services/apService';
 import { GRNStockManagerVerificationPanel } from '../features/inventory/components/GRNStockManagerVerificationPanel';
 import { UnitSerialBarcodeInspector } from '../features/inventory/components/UnitSerialBarcodeInspector';
-import { ApprovalsPage } from '../features/approvals/ApprovalsPage';
+import { StockManagerApprovalHub } from '../features/inventory/components/StockManagerApprovalHub';
 import { DeliveryNoteDetailPage } from '../features/inventory/delivery-notes/DeliveryNoteDetailPage';
 import { GRN } from '../types/inventory';
 import { DeliveryNote, SubmitRejectionPayload } from '../types/deliveryNote';
@@ -231,12 +231,24 @@ describe('Stock Manager Workflow-Specific Approval System', () => {
       expect(screen.getByText('Reject Verification')).toBeInTheDocument();
     });
 
-    it('displays all 450 unit serial numbers and barcodes when inspecting 450 received units', () => {
-      // Line item with 450 units received
-      const grn450 = buildSampleGRN('GRN-2025-001');
-      grn450.items[0].expectedQuantity = 450;
-      grn450.items[0].receivedQuantity = 450;
-      grn450.status = 'PENDING_STOCK_MANAGER_APPROVAL';
+    it('displays real persisted unit serial numbers and barcodes with pagination and search without fabricating missing records', () => {
+      // Line item with 60 real persisted unit records
+      const grnReal = buildSampleGRN('GRN-2025-001');
+      const persistedRecords = Array.from({ length: 60 }, (_, idx) => ({
+        id: `unit-${idx + 1}`,
+        unitIndex: idx + 1,
+        unitBarcode: `BC-PERSISTED-${String(idx + 1).padStart(4, '0')}`,
+        serialNumber: `SN-PERSISTED-${String(idx + 1).padStart(4, '0')}`,
+        status: 'LABELED' as const,
+        persistedStatus: 'PENDING',
+      }));
+      grnReal.items[0].expectedQuantity = 60;
+      grnReal.items[0].receivedQuantity = 60;
+      grnReal.items[0].persistedUnitsCount = 60;
+      grnReal.items[0].unitRecords = persistedRecords;
+      grnReal.items[0].unitBarcodes = persistedRecords.map((r) => r.unitBarcode);
+      grnReal.items[0].serialNumbers = persistedRecords.map((r) => r.serialNumber);
+      grnReal.status = 'PENDING_STOCK_MANAGER_APPROVAL';
 
       const mockApprove = vi.fn();
       const mockReject = vi.fn();
@@ -244,7 +256,7 @@ describe('Stock Manager Workflow-Specific Approval System', () => {
       render(
         <MemoryRouter>
           <GRNStockManagerVerificationPanel
-            grn={grn450}
+            grn={grnReal}
             currentUser={stockManagerUser}
             onApprove={mockApprove}
             onReject={mockReject}
@@ -252,32 +264,31 @@ describe('Stock Manager Workflow-Specific Approval System', () => {
         </MemoryRouter>
       );
 
-      // Verify the 450 units line summary badge is displayed
-      expect(screen.getByText(/450 serials & barcodes verified/i)).toBeInTheDocument();
+      // Verify the real persisted units line summary badge is displayed
+      expect(screen.getByText(/60 persisted unit records/i)).toBeInTheDocument();
 
       // Click to expand item details and inspector
       const expandBtn = screen.getByText(/Show Barcode & Details/i);
       fireEvent.click(expandBtn);
 
       // Verify inspector header and mode tabs
-      expect(screen.getByText(/450 \/ 450 Units Barcoded & Serialized/i)).toBeInTheDocument();
-      expect(screen.getByText(/Barcodes \(450\)/i)).toBeInTheDocument();
-      expect(screen.getByText(/Serials \(450\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/60 \/ 60 Persisted Units/i)).toBeInTheDocument();
+      expect(screen.getByText(/Barcodes \(60\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/Serials \(60\)/i)).toBeInTheDocument();
 
       // Verify pagination showing initial page (50 items)
-      expect(screen.getByText(/1 - 50 of 450 units/i)).toBeInTheDocument();
-
-      // Verify unit #1 is rendered in table
+      expect(screen.getByText(/1 - 50 of 60 units/i)).toBeInTheDocument();
       expect(screen.getByText('#1')).toBeInTheDocument();
 
-      // Search for unit 450
-      const searchInput = screen.getByPlaceholderText(/Search across all 450 units/i);
-      fireEvent.change(searchInput, { target: { value: '450' } });
+      // Search for unit 60
+      const searchInput = screen.getByPlaceholderText(/Search across 60 persisted units/i);
+      fireEvent.change(searchInput, { target: { value: '0060' } });
 
-      // After filtering for '450', unit 450 should be visible with its assigned barcode and registered serial
-      expect(screen.getByText('#450')).toBeInTheDocument();
-      expect(screen.getByText('SN-450')).toBeInTheDocument();
-      expect(screen.getByText(/DNS-.*-450/)).toBeInTheDocument();
+      // Unit 60 should be visible with its real persisted barcode and serial
+      expect(screen.getByText('#60')).toBeInTheDocument();
+      expect(screen.getByText('SN-PERSISTED-0060')).toBeInTheDocument();
+      expect(screen.getByText('BC-PERSISTED-0060')).toBeInTheDocument();
+      expect(screen.queryByText(/SN-RHD-2025-/)).not.toBeInTheDocument();
     });
   });
 
@@ -535,7 +546,7 @@ describe('Stock Manager Workflow-Specific Approval System', () => {
 
       render(
         <MemoryRouter initialEntries={['/approvals']}>
-          <ApprovalsPage />
+          <StockManagerApprovalHub />
         </MemoryRouter>
       );
 
@@ -580,7 +591,7 @@ describe('Stock Manager Workflow-Specific Approval System', () => {
 
       render(
         <MemoryRouter initialEntries={['/approvals?tab=delivery-notes']}>
-          <ApprovalsPage />
+          <StockManagerApprovalHub />
         </MemoryRouter>
       );
 
@@ -645,7 +656,7 @@ describe('Stock Manager Workflow-Specific Approval System', () => {
 
       render(
         <MemoryRouter initialEntries={['/approvals?tab=grn']}>
-          <ApprovalsPage />
+          <StockManagerApprovalHub />
         </MemoryRouter>
       );
 

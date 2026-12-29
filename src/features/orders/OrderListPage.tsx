@@ -163,6 +163,8 @@ export function OrderListPage() {
             <Button
               size="sm"
               onClick={() => navigate('/orders/new')}
+              shortcut={['Alt', 'Shift', 'O']}
+              shortcutLabel="New Sales Order"
               className="col-span-2 sm:col-span-1 bg-primary hover:bg-primary-hover text-primary-foreground gap-1.5 shadow-xs text-xs w-full sm:w-auto justify-center font-semibold"
             >
               <Plus className="h-3.5 w-3.5" />

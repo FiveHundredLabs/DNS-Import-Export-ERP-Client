@@ -4,7 +4,7 @@ import { useNavigationContext } from '../../hooks/useSmartBack';
 import { useAuth } from '../../hooks/useAuth';
 import { useQuotations } from '../../hooks/useQuotations';
 import { quotationsApi } from '../../api/quotations/quotations.api';
-import { whatsAppService } from '../../services/WhatsAppService';
+import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 import { Quotation } from '../../types/quotation';
 import type { QuotationDocumentData } from '../../api/quotations/quotations.types';
 import { QuotationStatusBadge } from './QuotationStatusBadge';
@@ -190,16 +190,15 @@ export function QuotationDetailPage() {
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* WhatsApp Button */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => whatsAppService.shareQuotation(quotation)}
-            className="text-xs gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
-          >
-            <Share2 className="h-3.5 w-3.5 text-emerald-600" />
-            Send via WhatsApp
-          </Button>
+          {/* WhatsApp Button — enabled for approved/converted quotations with real public share link */}
+          {(quotation.status === 'APPROVED' || quotation.status === 'CONVERTED') && (
+            <SendWhatsAppButton
+              documentType="QUOTATION"
+              documentId={quotation.id}
+              fallbackRecipientName={quotation.customerNameSnapshot}
+              size="sm"
+            />
+          )}
 
           {/* Print Button */}
           <Button

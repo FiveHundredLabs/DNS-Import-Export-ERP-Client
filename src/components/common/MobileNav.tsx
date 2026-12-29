@@ -23,12 +23,12 @@ import {
   Layers,
   Receipt,
   Activity,
-  User,
   Banknote,
   TrendingUp,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { cn } from '../../utils/cn';
+import { UserAvatar } from './UserAvatar';
 
 export function MobileNav() {
   const { role, currentUser, logout, canAccessRoute } = useAuth();
@@ -436,9 +436,11 @@ export function MobileNav() {
                 : 'border-slate-200/80 bg-white hover:bg-slate-50 text-slate-700'
             )}
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary">
-              <User className="h-4 w-4" />
-            </div>
+            <UserAvatar
+              src={currentUser?.avatarUrl || currentUser?.avatar}
+              name={currentUser?.name}
+              className="h-9 w-9 rounded-xl bg-primary-light text-primary text-xs"
+            />
             <div className="min-w-0">
               <div className="text-xs font-semibold truncate">Profile</div>
             </div>

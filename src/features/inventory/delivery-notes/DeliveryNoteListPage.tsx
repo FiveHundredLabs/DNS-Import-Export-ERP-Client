@@ -42,7 +42,7 @@ export function DeliveryNoteListPage() {
         title="Delivery Notes"
         subtitle="Dispatch, confirm, and review customer delivery outcomes."
         breadcrumbs={[{ label: 'Inventory', href: '/inventory' }, { label: 'Delivery Notes' }]}
-        actions={canCreate ? <Button onClick={() => navigate('/inventory/delivery-notes/new')}><Plus className="mr-2 h-4 w-4" />Create Delivery Note</Button> : undefined}
+        actions={canCreate ? <Button onClick={() => navigate('/inventory/delivery-notes/new')} shortcut={['Alt', 'Shift', 'D']} shortcutLabel="Create Delivery Note" className="gap-2"><Plus className="h-4 w-4" /><span>Create Delivery Note</span></Button> : undefined}
       />
 
       <Card>

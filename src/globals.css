@@ -1247,7 +1247,7 @@ input[type="radio"]:checked,
 .delivery-acknowledgement { margin-top: 6mm; padding: 3mm 4mm; border: 1px solid #d7deeb; border-left: 3px solid #243b7a; border-radius: 1mm; background: #f8fafc; }
 .delivery-acknowledgement h2 { margin: 0 0 1mm; color: #243b7a; font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .delivery-acknowledgement p { margin: 0; color: #52627e; font-size: 8pt; }
-.delivery-signatures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4mm; margin-top: 5mm; break-inside: avoid; }
+.delivery-signatures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4mm; margin-top: 5mm; break-inside: avoid; }
 .delivery-signatures > div { display: flex; min-height: 30mm; flex-direction: column; gap: 2mm; padding: 3mm; border: 1px solid #d7deeb; border-radius: 2mm; }
 .delivery-signatures h3 { margin: 0; color: #52627e; font-size: 7pt; text-transform: uppercase; letter-spacing: .04em; }
 .delivery-signatures strong { min-height: 4mm; color: #172554; font-size: 8pt; }

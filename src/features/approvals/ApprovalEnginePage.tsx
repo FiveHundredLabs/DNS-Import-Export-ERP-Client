@@ -23,6 +23,15 @@ import { PageHeader } from '../../components';
 import { formatDateTime } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import {
+  APPROVAL_ENTITY_TABS,
+  getApprovalDocumentLink,
+  getApprovalEntityLabel,
+  getApprovalViewActionTooltip,
+  requiresWorkflowCompletionBeforeApproval,
+} from './approvalHelpers';
+import { ApprovalConfirmModal } from './components/ApprovalConfirmModal';
+import { toast } from 'sonner';
+import {
   ShieldAlert,
   ShieldCheck,
   Award,
@@ -32,9 +41,11 @@ import {
   RefreshCw,
   Search,
   ShoppingCart,
+  ShoppingBag,
+  Receipt,
+  Store,
   FileText,
   Boxes,
-  Lock,
   Landmark,
   ArrowRight,
   Info,
@@ -45,6 +56,7 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronUp,
+  Eye,
   ExternalLink,
   User,
   MessageSquare,
@@ -155,10 +167,15 @@ export function ApprovalEnginePage() {
     setActionError(null);
   };
 
+  const minCommentLength =
+    activeItem?.entityType === 'POS_VARIANCE' && dialogAction === 'REJECT' ? 10 : 3;
+
   const handleConfirmAction = async () => {
     if (!activeItem || !dialogAction) return;
-    if (!actionComment.trim() || actionComment.trim().length < 3) {
-      setActionError('An explanatory comment of at least 3 characters is required.');
+    if (!actionComment.trim() || actionComment.trim().length < minCommentLength) {
+      setActionError(
+        `An explanatory comment of at least ${minCommentLength} characters is required.`,
+      );
       return;
     }
 
@@ -175,6 +192,10 @@ export function ApprovalEnginePage() {
         entityId: activeItem.id,
         payload,
       });
+
+      toast.success(
+        `${activeItem.referenceNumber} ${dialogAction === 'APPROVE' ? 'approved' : 'rejected'} successfully.`,
+      );
 
       const actedKey = `${activeItem.entityType}:${activeItem.id}`;
       setPipelines((prev) => {
@@ -220,10 +241,16 @@ export function ApprovalEnginePage() {
     switch (entityType) {
       case 'CUSTOMER':
         return <Landmark className="h-4 w-4 text-emerald-600" />;
+      case 'ORDER':
+        return <ShoppingBag className="h-4 w-4 text-indigo-600" />;
+      case 'INVOICE':
+        return <Receipt className="h-4 w-4 text-cyan-600" />;
       case 'PURCHASE_ORDER':
         return <ShoppingCart className="h-4 w-4 text-blue-600" />;
       case 'GRN':
         return <Boxes className="h-4 w-4 text-amber-600" />;
+      case 'POS_VARIANCE':
+        return <Store className="h-4 w-4 text-rose-600" />;
       case 'COMMISSION_PERIOD':
         return <Award className="h-4 w-4 text-purple-600" />;
       default:
@@ -231,20 +258,7 @@ export function ApprovalEnginePage() {
     }
   };
 
-  const getDocumentLink = (item: ApprovalItem): string => {
-    switch (item.entityType) {
-      case 'CUSTOMER':
-        return `/customers/${item.id}`;
-      case 'PURCHASE_ORDER':
-        return `/purchasing/orders/${item.id}`;
-      case 'GRN':
-        return `/inventory/grn/${item.id}`;
-      case 'COMMISSION_PERIOD':
-        return `/finance/commissions?periodId=${encodeURIComponent(item.id)}`;
-      default:
-        return '#';
-    }
-  };
+  const getDocumentLink = (item: ApprovalItem): string => getApprovalDocumentLink(item);
 
   const renderPipelinePanel = (item: ApprovalItem) => {
     const key = `${item.entityType}:${item.id}`;
@@ -349,11 +363,6 @@ export function ApprovalEnginePage() {
                           {stage.decision}
                         </Badge>
                       )}
-                      {stage.isFinanceRestricted && (
-                        <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 text-[10px] px-1.5 py-0 gap-1">
-                          <Lock className="h-2.5 w-2.5" /> Finance Exclusive
-                        </Badge>
-                      )}
                     </div>
 
                     {stage.timestamp && (
@@ -444,84 +453,214 @@ export function ApprovalEnginePage() {
         </div>
       </div>
 
-      {/* Macro Pipeline Metric Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <Card className="border border-slate-200 shadow-sm bg-white">
-          <CardContent className="p-4">
+      {/* Macro Pipeline Metric Cards — All 7 Approval Adapters */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+        <Card
+          onClick={() => {
+            setEntityFilter('ALL');
+            setPage(1);
+          }}
+          className={cn(
+            'border shadow-sm bg-white cursor-pointer transition hover:border-purple-300',
+            entityFilter === 'ALL' ? 'border-purple-400 ring-1 ring-purple-100' : 'border-slate-200',
+          )}
+        >
+          <CardContent className="p-3.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">Total Active</span>
               <Layers className="h-4 w-4 text-purple-600" />
             </div>
-            <div className="text-2xl font-bold text-slate-900 mt-2">
+            <div className="text-2xl font-bold text-slate-900 mt-1.5">
               {overview?.totalActivePipeline ?? '-'}
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Across all departments</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">All 7 pipelines</p>
           </CardContent>
         </Card>
 
         <Card className="border border-slate-200 shadow-sm bg-white">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">Customer Credit</span>
-              <Landmark className="h-4 w-4 text-emerald-600" />
-            </div>
-            <div className="text-2xl font-bold text-emerald-700 mt-2">
-              {overview?.customerCreditQueue ?? '-'}
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">Onboarding credit terms</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border border-slate-200 shadow-sm bg-white">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">Purchase Orders</span>
-              <ShoppingCart className="h-4 w-4 text-blue-600" />
-            </div>
-            <div className="text-2xl font-bold text-blue-700 mt-2">
-              {overview?.purchaseOrderQueue ?? '-'}
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">Stage 1 & Stage 2</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border border-slate-200 shadow-sm bg-white">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">Stock Intake (GRN)</span>
-              <Boxes className="h-4 w-4 text-amber-600" />
-            </div>
-            <div className="text-2xl font-bold text-amber-700 mt-2">
-              {overview?.stockIntakeQueue ?? '-'}
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">Stage 1 Physical intake</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border border-slate-200 shadow-sm bg-white relative overflow-hidden">
-          <div className="absolute top-0 right-0 left-0 h-1 bg-amber-400" />
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">Finance Sign-Off</span>
-              <Lock className="h-4 w-4 text-amber-500" />
-            </div>
-            <div className="text-2xl font-bold text-amber-600 mt-2">
-              {overview?.financeSignOffQueue ?? '-'}
-            </div>
-            <p className="text-[11px] text-amber-600 font-medium mt-1">🔒 Finance Exclusive</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border border-slate-200 shadow-sm bg-white">
-          <CardContent className="p-4">
+          <CardContent className="p-3.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">Overdue (&gt;48h)</span>
               <AlertTriangle className="h-4 w-4 text-rose-500" />
             </div>
-            <div className="text-2xl font-bold text-rose-600 mt-2">
+            <div className="text-2xl font-bold text-rose-600 mt-1.5">
               {overview?.overdueCount ?? '-'}
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">SLA bottleneck warning</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">SLA bottleneck warning</p>
+          </CardContent>
+        </Card>
+
+        <Card
+          onClick={() => {
+            setEntityFilter('CUSTOMER');
+            setPage(1);
+          }}
+          className={cn(
+            'border shadow-sm bg-white cursor-pointer transition hover:border-emerald-300',
+            entityFilter === 'CUSTOMER' ? 'border-emerald-400 ring-1 ring-emerald-100' : 'border-slate-200',
+          )}
+        >
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">Customer Credit</span>
+              <Landmark className="h-4 w-4 text-emerald-600" />
+            </div>
+            <div className="text-2xl font-bold text-emerald-700 mt-1.5">
+              {overview?.customerCreditQueue ?? '-'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">Onboarding terms</p>
+          </CardContent>
+        </Card>
+
+        <Card
+          onClick={() => {
+            setEntityFilter('ORDER');
+            setPage(1);
+          }}
+          className={cn(
+            'border shadow-sm bg-white cursor-pointer transition hover:border-indigo-300',
+            entityFilter === 'ORDER' ? 'border-indigo-400 ring-1 ring-indigo-100' : 'border-slate-200',
+          )}
+        >
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">Sales Orders</span>
+              <ShoppingBag className="h-4 w-4 text-indigo-600" />
+            </div>
+            <div className="text-2xl font-bold text-indigo-700 mt-1.5">
+              {overview?.salesOrderQueue ?? overview?.byModule?.ORDER ?? '-'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">Standard &amp; special</p>
+          </CardContent>
+        </Card>
+
+        <Card
+          onClick={() => {
+            setEntityFilter('INVOICE');
+            setPage(1);
+          }}
+          className={cn(
+            'border shadow-sm bg-white cursor-pointer transition hover:border-cyan-300',
+            entityFilter === 'INVOICE' ? 'border-cyan-400 ring-1 ring-cyan-100' : 'border-slate-200',
+          )}
+        >
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">Invoices</span>
+              <Receipt className="h-4 w-4 text-cyan-600" />
+            </div>
+            <div className="text-2xl font-bold text-cyan-700 mt-1.5">
+              {overview?.invoiceQueue ?? overview?.byModule?.INVOICE ?? '-'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">Exception sign-off</p>
+          </CardContent>
+        </Card>
+
+        <Card
+          onClick={() => {
+            setEntityFilter('PURCHASE_ORDER');
+            setPage(1);
+          }}
+          className={cn(
+            'border shadow-sm bg-white cursor-pointer transition hover:border-blue-300',
+            entityFilter === 'PURCHASE_ORDER' ? 'border-blue-400 ring-1 ring-blue-100' : 'border-slate-200',
+          )}
+        >
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">Purchase Orders</span>
+              <ShoppingCart className="h-4 w-4 text-blue-600" />
+            </div>
+            <div className="text-2xl font-bold text-blue-700 mt-1.5">
+              {overview?.purchaseOrderQueue ?? '-'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">Stage 1 &amp; Stage 2</p>
+          </CardContent>
+        </Card>
+
+        <Card
+          onClick={() => {
+            setEntityFilter('GRN');
+            setPage(1);
+          }}
+          className={cn(
+            'border shadow-sm bg-white cursor-pointer transition hover:border-amber-300',
+            entityFilter === 'GRN' ? 'border-amber-400 ring-1 ring-amber-100' : 'border-slate-200',
+          )}
+        >
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">Stock Intake (GRN)</span>
+              <Boxes className="h-4 w-4 text-amber-600" />
+            </div>
+            <div className="text-2xl font-bold text-amber-700 mt-1.5">
+              {overview?.stockIntakeQueue ?? '-'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">Stage 1 Physical intake</p>
+          </CardContent>
+        </Card>
+
+        <Card
+          onClick={() => {
+            setEntityFilter('GRN');
+            setPage(1);
+          }}
+          className="border border-slate-200 shadow-sm bg-white relative overflow-hidden cursor-pointer transition hover:border-amber-300"
+        >
+          <div className="absolute top-0 right-0 left-0 h-1 bg-amber-400" />
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">Finance Sign-Off</span>
+              <ShieldCheck className="h-4 w-4 text-amber-500" />
+            </div>
+            <div className="text-2xl font-bold text-amber-600 mt-1.5">
+              {overview?.financeSignOffQueue ?? '-'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">Stage 2 GRN commercial</p>
+          </CardContent>
+        </Card>
+
+        <Card
+          onClick={() => {
+            setEntityFilter('POS_VARIANCE');
+            setPage(1);
+          }}
+          className={cn(
+            'border shadow-sm bg-white cursor-pointer transition hover:border-rose-300',
+            entityFilter === 'POS_VARIANCE' ? 'border-rose-400 ring-1 ring-rose-100' : 'border-slate-200',
+          )}
+        >
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">POS Variances</span>
+              <Store className="h-4 w-4 text-rose-600" />
+            </div>
+            <div className="text-2xl font-bold text-rose-700 mt-1.5">
+              {overview?.posVarianceQueue ?? overview?.byModule?.POS_VARIANCE ?? '-'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">Cash-out discrepancies</p>
+          </CardContent>
+        </Card>
+
+        <Card
+          onClick={() => {
+            setEntityFilter('COMMISSION_PERIOD');
+            setPage(1);
+          }}
+          className={cn(
+            'border shadow-sm bg-white cursor-pointer transition hover:border-purple-300',
+            entityFilter === 'COMMISSION_PERIOD' ? 'border-purple-400 ring-1 ring-purple-100' : 'border-slate-200',
+          )}
+        >
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">Commissions</span>
+              <Award className="h-4 w-4 text-purple-600" />
+            </div>
+            <div className="text-2xl font-bold text-purple-700 mt-1.5">
+              {overview?.commissionQueue ?? overview?.byModule?.COMMISSION_PERIOD ?? '-'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">Period approvals</p>
           </CardContent>
         </Card>
       </div>
@@ -543,29 +682,43 @@ export function ApprovalEnginePage() {
               />
             </div>
 
-            {/* Entity Filter Tabs */}
-            <div className="flex flex-wrap items-center bg-slate-100 p-0.5 rounded-lg text-xs font-medium text-slate-600">
-              {['ALL', 'CUSTOMER', 'PURCHASE_ORDER', 'GRN', 'COMMISSION_PERIOD'].map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => {
-                    setEntityFilter(tab);
-                    setPage(1);
-                  }}
-                  className={cn(
-                    'px-2.5 sm:px-3 py-1.5 rounded-md transition capitalize whitespace-nowrap',
-                    entityFilter === tab
-                      ? 'bg-white text-slate-900 shadow-sm font-semibold'
-                      : 'hover:text-slate-900 text-slate-500',
-                  )}
-                >
-                  {tab === 'ALL'
-                    ? 'All Pipelines'
-                    : tab === 'COMMISSION_PERIOD'
-                      ? 'Commissions'
-                      : tab.replace('_', ' ')}
-                </button>
-              ))}
+            {/* Entity Filter Tabs — All 7 Supported Adapters */}
+            <div className="flex flex-wrap items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg text-xs font-medium text-slate-600">
+              {APPROVAL_ENTITY_TABS.map((tab) => {
+                const tabCount =
+                  tab === 'ALL'
+                    ? overview?.totalActivePipeline
+                    : overview?.byModule?.[tab];
+                return (
+                  <button
+                    key={tab}
+                    onClick={() => {
+                      setEntityFilter(tab);
+                      setPage(1);
+                    }}
+                    className={cn(
+                      'px-2.5 sm:px-3 py-1.5 rounded-md transition whitespace-nowrap inline-flex items-center gap-1.5',
+                      entityFilter === tab
+                        ? 'bg-white text-slate-900 shadow-sm font-semibold'
+                        : 'hover:text-slate-900 text-slate-500',
+                    )}
+                  >
+                    <span>{getApprovalEntityLabel(tab, 'All Pipelines')}</span>
+                    {typeof tabCount === 'number' && tabCount > 0 && (
+                      <span
+                        className={cn(
+                          'text-[10px] px-1.5 py-0 rounded-full font-bold tabular-nums',
+                          entityFilter === tab
+                            ? 'bg-purple-100 text-purple-700'
+                            : 'bg-slate-200/80 text-slate-600',
+                        )}
+                      >
+                        {tabCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Urgency Filter */}
@@ -614,15 +767,17 @@ export function ApprovalEnginePage() {
             {/* Mobile & Tablet Card Layout (< lg) */}
             <div className="divide-y divide-slate-200 lg:hidden">
               {requests.map((item) => {
-                const isFinanceRestricted = item.isFinanceRestricted;
+                const needsWorkflowSteps = requiresWorkflowCompletionBeforeApproval(item);
+                const allowApprove =
+                  !needsWorkflowSteps && (!item.allowedActions || item.allowedActions.includes('APPROVE'));
+                const allowReject =
+                  !needsWorkflowSteps && (!item.allowedActions || item.allowedActions.includes('REJECT'));
+                const showViewOnly = !allowApprove && !allowReject;
 
                 return (
                   <div
                     key={`card-${item.entityType}-${item.id}`}
-                    className={cn(
-                      'p-4 space-y-3',
-                      isFinanceRestricted && 'bg-amber-50/25',
-                    )}
+                    className="p-4 space-y-3"
                   >
                     {/* Card Header: Entity Icon, Ref, Badges */}
                     <div className="flex items-start justify-between gap-2">
@@ -720,23 +875,30 @@ export function ApprovalEnginePage() {
                       </Button>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {isFinanceRestricted ? (
-                          <div className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-amber-700 text-xs font-medium">
-                            <Lock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                            <span>Finance Manager Exclusive</span>
-                          </div>
+                        {showViewOnly ? (
+                          <Link
+                            to={getDocumentLink(item)}
+                            state={buildEntryNavigationState(location, 'Approval Engine')}
+                            title={getApprovalViewActionTooltip(item)}
+                            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-xs font-semibold text-blue-700 bg-blue-50/70 border border-blue-200 hover:bg-blue-100 hover:text-blue-800 transition-colors"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            View
+                          </Link>
                         ) : (
                           <>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleOpenAction(item, 'APPROVE')}
-                              className="h-8 px-3 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              Admin Approve
-                            </Button>
-                            {(!item.allowedActions || item.allowedActions.includes('REJECT')) && (
+                            {allowApprove && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleOpenAction(item, 'APPROVE')}
+                                className="h-8 px-3 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                                Admin Approve
+                              </Button>
+                            )}
+                            {allowReject && (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -777,16 +939,16 @@ export function ApprovalEnginePage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {requests.map((item) => {
-                    const isFinanceRestricted = item.isFinanceRestricted;
+                    const needsWorkflowSteps = requiresWorkflowCompletionBeforeApproval(item);
+                    const allowApprove =
+                      !needsWorkflowSteps && (!item.allowedActions || item.allowedActions.includes('APPROVE'));
+                    const allowReject =
+                      !needsWorkflowSteps && (!item.allowedActions || item.allowedActions.includes('REJECT'));
+                    const showViewOnly = !allowApprove && !allowReject;
 
                     return (
                       <React.Fragment key={`${item.entityType}-${item.id}`}>
-                        <tr
-                          className={cn(
-                            'hover:bg-slate-50/80 transition-colors align-top',
-                            isFinanceRestricted && 'bg-amber-50/20',
-                          )}
-                        >
+                        <tr className="hover:bg-slate-50/80 transition-colors align-top">
                         {/* Reference & Entity Badge */}
                         <td className="py-3.5 px-4 font-medium text-slate-900">
                           <div className="flex items-start gap-2.5">
@@ -896,26 +1058,30 @@ export function ApprovalEnginePage() {
                               Pipeline
                             </Button>
 
-                            {isFinanceRestricted ? (
-                              <div
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-medium"
-                                title="Commercial and financial approvals are strictly reserved for the Finance Manager."
+                            {showViewOnly ? (
+                              <Link
+                                to={getDocumentLink(item)}
+                                state={buildEntryNavigationState(location, 'Approval Engine')}
+                                title={getApprovalViewActionTooltip(item)}
+                                className="inline-flex items-center justify-center gap-1 h-7 px-3 rounded-md text-xs font-semibold text-blue-700 bg-blue-50/70 border border-blue-200 hover:bg-blue-100 hover:text-blue-800 transition-colors"
                               >
-                                <Lock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                                <span>Finance Exclusive</span>
-                              </div>
+                                <Eye className="h-3.5 w-3.5" />
+                                View
+                              </Link>
                             ) : (
                               <>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => handleOpenAction(item, 'APPROVE')}
-                                  className="h-7 px-2.5 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
-                                >
-                                  <Check className="h-3 w-3" />
-                                  Approve
-                                </Button>
-                                {(!item.allowedActions || item.allowedActions.includes('REJECT')) && (
+                                {allowApprove && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => handleOpenAction(item, 'APPROVE')}
+                                    className="h-7 px-2.5 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 gap-1"
+                                  >
+                                    <Check className="h-3 w-3" />
+                                    Approve
+                                  </Button>
+                                )}
+                                {allowReject && (
                                   <Button
                                     size="sm"
                                     variant="outline"
@@ -975,116 +1141,19 @@ export function ApprovalEnginePage() {
         </div>
       </Card>
 
-      {/* Confirmation & Comment Modal */}
-      {activeItem && dialogAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-lg p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div
-                  className={cn(
-                    'p-2 rounded-lg',
-                    dialogAction === 'APPROVE'
-                      ? 'bg-emerald-50 text-emerald-600'
-                      : 'bg-rose-50 text-rose-600',
-                  )}
-                >
-                  {dialogAction === 'APPROVE' ? (
-                    <CheckCircle className="h-5 w-5" />
-                  ) : (
-                    <AlertTriangle className="h-5 w-5" />
-                  )}
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900 text-base">
-                    Administrative {dialogAction === 'APPROVE' ? 'Approval Override' : 'Rejection'}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Target: <strong>{activeItem.referenceNumber}</strong> ({activeItem.entityType})
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={closeActionDialog}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-md"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-1.5">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Title:</span>
-                <span className="font-semibold text-slate-800">{activeItem.title}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Normally Assigned To:</span>
-                <span className="font-semibold text-slate-800">{activeItem.assignedRole}</span>
-              </div>
-              {activeItem.amount !== undefined && activeItem.amount > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Financial Impact:</span>
-                  <span className="font-bold text-slate-900">
-                    {activeItem.amount.toLocaleString()} {activeItem.currency || 'LKR'}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {actionError && (
-              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>{actionError}</span>
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Administrative Reason / Comment <span className="text-rose-500">*</span>
-              </label>
-              <textarea
-                rows={3}
-                value={actionComment}
-                onChange={(e) => setActionComment(e.target.value)}
-                placeholder={
-                  dialogAction === 'APPROVE'
-                    ? 'Enter reason for administrative executive approval...'
-                    : 'Enter explicit reason for rejection...'
-                }
-                className="w-full p-2.5 text-xs rounded-lg border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-              />
-              <p className="text-[11px] text-slate-400">
-                This comment will be permanently recorded in the system audit log under your director/manager identity.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={closeActionDialog}
-                disabled={submitting}
-                className="text-xs"
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleConfirmAction}
-                disabled={submitting || actionComment.trim().length < 3}
-                className={cn(
-                  'text-xs font-semibold text-white',
-                  dialogAction === 'APPROVE'
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-rose-600 hover:bg-rose-700',
-                )}
-              >
-                {submitting ? 'Executing...' : `Confirm ${dialogAction === 'APPROVE' ? 'Approval' : 'Rejection'}`}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Explicit Final Confirmation & Impact Warning Dialog */}
+      <ApprovalConfirmModal
+        item={activeItem}
+        action={dialogAction}
+        comment={actionComment}
+        onCommentChange={setActionComment}
+        error={actionError}
+        submitting={submitting}
+        actorRole={role}
+        isAdminOverride={true}
+        onClose={closeActionDialog}
+        onConfirm={handleConfirmAction}
+      />
     </div>
   );
 }

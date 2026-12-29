@@ -6,9 +6,11 @@ import {
   buildWhatsAppChatUrl,
   buildWhatsAppDocumentMessage,
   normalizeWhatsAppNumber,
+  openWhatsAppChat,
 } from '../services/whatsappShare';
 import { SendWhatsAppButton } from '../components/common/SendWhatsAppButton';
 import { PublicDocumentPage } from '../features/public-documents/PublicDocumentPage';
+import { toast } from 'sonner';
 import { publicDocumentsApi } from '../api/public-documents/public-documents.api';
 
 vi.mock('../api/public-documents/public-documents.api', () => ({
@@ -61,6 +63,8 @@ describe('WhatsApp Sharing Service', () => {
     expect(normalizeWhatsAppNumber('+94 77 123 4567')).toBe('94771234567');
     expect(normalizeWhatsAppNumber('0094712345678')).toBe('94712345678');
     expect(normalizeWhatsAppNumber('+44 7911 123456')).toBe('447911123456');
+    expect(normalizeWhatsAppNumber('+86 138 0013 8000')).toBe('8613800138000');
+    expect(normalizeWhatsAppNumber('+65 9123 4567')).toBe('6591234567');
 
     expect(normalizeWhatsAppNumber('')).toBeNull();
     expect(normalizeWhatsAppNumber('12345')).toBeNull();
@@ -181,16 +185,38 @@ describe('SendWhatsAppButton Component', () => {
     openSpy.mockRestore();
   });
 
-  it('prompts user to enter a valid WhatsApp number instead of navigating to an invalid chat', async () => {
+  it('immediately shows an error when the supplier WhatsApp number is missing without falling back or opening WhatsApp', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    vi.mocked(publicDocumentsApi.createShare).mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: { message: "The supplier's WhatsApp number has not been added." },
+      },
+    });
+
+    render(<SendWhatsAppButton documentType="PURCHASE_ORDER" documentId="po-uuid-1" />);
+    fireEvent.click(screen.getByRole('button', { name: /send whatsapp/i }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "The supplier's WhatsApp number has not been added.",
+      );
+    });
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+  });
+
+  it('shows an error immediately if backend returns a share without a recipient WhatsApp number', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     vi.mocked(publicDocumentsApi.createShare).mockResolvedValueOnce({
       shareId: 'share-2',
       token: 'tok_secure_999999999999999999999999999999',
       publicPath: '/public/documents/tok_secure_999999999999999999999999999999',
-      documentType: 'PURCHASE_ORDER',
-      documentNumber: 'PO-2026-0010',
-      recipientName: 'Kamal',
-      recipientCompanyName: 'Lanka Electro',
+      documentType: 'SALES_INVOICE',
+      documentNumber: 'INV-2026-0010',
+      recipientName: 'Nipun',
+      recipientCompanyName: 'Nipun Traders',
       recipientPhone: null,
       totalAmount: '120000.00',
       currency: 'LKR',
@@ -201,20 +227,15 @@ describe('SendWhatsAppButton Component', () => {
       expiresAt: null,
     });
 
-    render(<SendWhatsAppButton documentType="PURCHASE_ORDER" documentId="po-uuid-1" />);
+    render(<SendWhatsAppButton documentType="SALES_INVOICE" documentId="inv-uuid-2" />);
     fireEvent.click(screen.getByRole('button', { name: /send whatsapp/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter Recipient WhatsApp Number/i)).toBeInTheDocument();
+      expect(toast.error).toHaveBeenCalledWith(
+        "The customer's WhatsApp number has not been added.",
+      );
     });
     expect(openSpy).not.toHaveBeenCalled();
-
-    const phoneInput = screen.getByPlaceholderText(/077 123 4567/i);
-    fireEvent.change(phoneInput, { target: { value: '0719876543' } });
-    fireEvent.click(screen.getByRole('button', { name: /Open WhatsApp Chat/i }));
-
-    expect(openSpy).toHaveBeenCalledTimes(1);
-    expect(openSpy.mock.calls[0][0]).toContain('https://wa.me/94719876543?text=');
     openSpy.mockRestore();
   });
 });
@@ -224,7 +245,7 @@ describe('PublicDocumentPage Viewer', () => {
     vi.clearAllMocks();
   });
 
-  it('renders an issued Sales Invoice publicly with Download PDF button and without requiring auth', async () => {
+  it('renders an issued Sales Invoice publicly with exact print template, company name, FiveHundred Labs footer, and only Save as PDF and Print actions', async () => {
     vi.mocked(publicDocumentsApi.getPublicDocument).mockResolvedValueOnce({
       documentType: 'SALES_INVOICE',
       documentNumber: 'INV-2026-0055',
@@ -234,6 +255,7 @@ describe('PublicDocumentPage Viewer', () => {
         address: 'Colombo 11, Sri Lanka',
         phone: '+94 11 234 5678',
         email: 'sales@dns.lk',
+        logoUrl: '/logo.png',
       },
       document: {
         invoiceNumber: 'INV-2026-0055',
@@ -287,8 +309,94 @@ describe('PublicDocumentPage Viewer', () => {
     await waitFor(() => {
       expect(screen.getAllByText('INV-2026-0055').length).toBeGreaterThan(0);
     });
-    expect(screen.getByText('Power Grill')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Download PDF/i })).toBeInTheDocument();
+    expect(screen.getAllByText('Power Grill').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('DNS Import & Export (Pvt) Ltd').length).toBeGreaterThan(0);
+    const credit = screen.getByText('Designed and Maintained by FiveHundred Labs (Pvt) Ltd');
+    expect(credit).toBeInTheDocument();
+    expect(credit.closest('.invoice-print-page')).toBeNull();
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(2);
+    expect(screen.getByRole('button', { name: /Save as PDF/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Print$/i })).toBeInTheDocument();
+  });
+
+  it('renders an approved Purchase Order publicly using the standard company PO print template', async () => {
+    vi.mocked(publicDocumentsApi.getPublicDocument).mockResolvedValueOnce({
+      documentType: 'PURCHASE_ORDER',
+      documentNumber: 'PO-2026-0077',
+      expiresAt: '2027-03-15T00:00:00.000Z',
+      company: {
+        name: 'DNS IMPORT & EXPORT (PVT) LTD.',
+        address: 'No. 1441, Hokandara Road, Pannipitiya, Sri Lanka, 10230',
+        phone: '+94 70 301 0160',
+        email: 'dnsimportnexport@gmail.com',
+        logoUrl: '/logo.png',
+      },
+      document: {
+        poNumber: 'PO-2026-0077',
+        status: 'APPROVED',
+        orderDate: '2026-12-20T00:00:00.000Z',
+        expectedDeliveryDate: '2026-12-30T00:00:00.000Z',
+        paymentTerms: 'Net 30',
+        currency: 'LKR',
+        note: 'Deliver before noon',
+        deliveryInstructions: 'Warehouse Bay 2',
+        createdAt: '2026-12-20T00:00:00.000Z',
+        supplier: {
+          supplierCode: 'SUP-09',
+          name: 'Global Motors Co',
+          contactPerson: 'Kenji Sato',
+          phone: '+81 3 1234 5678',
+          whatsappNumber: '+81 90 1234 5678',
+          email: 'orders@globalmotors.jp',
+          address: 'Minato-ku\nTokyo, Japan',
+          city: 'Tokyo',
+          country: 'Japan',
+        },
+        financials: {
+          subtotal: '200000.00',
+          totalDiscount: '0.00',
+          grandTotal: '200000.00',
+        },
+        items: [
+          {
+            lineNo: 1,
+            productName: 'Industrial Pump',
+            productCode: 'IP-900',
+            uom: 'PCS',
+            quantity: 2,
+            unitPrice: '100000.00',
+            discountAmount: '0.00',
+            lineTotal: '200000.00',
+            notes: null,
+          },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/public/documents/poToken12345678901234567890']}>
+        <Routes>
+          <Route path="/public/documents/:token" element={<PublicDocumentPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('PO-2026-0077').length).toBeGreaterThan(0);
+    });
+    expect(screen.getAllByText('Global Motors Co').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Industrial Pump').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Prepared by/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Approval$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^APPROVED$/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText('DNS Import & Export (Pvt) Ltd').length).toBeGreaterThan(0);
+    const poCredit = screen.getByText('Designed and Maintained by FiveHundred Labs (Pvt) Ltd');
+    expect(poCredit).toBeInTheDocument();
+    expect(poCredit.closest('.invoice-print-page')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: /Save as PDF/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Print$/i })).toBeInTheDocument();
   });
 
   it('displays a clean unavailable state when a shared link is expired or revoked', async () => {
@@ -483,5 +591,240 @@ describe('Document Workflow Eligibility Gating', () => {
     expect(screen.getByRole('button', { name: /send whatsapp/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^print$/i })).toBeInTheDocument();
     expect(screen.queryByText(/issue to supplier/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('Legacy WhatsAppService Replacement — Quotation & Customer Statement Public Links', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('builds QUOTATION and CUSTOMER_STATEMENT WhatsApp templates with real public URLs and no dead portal.dnserp.com URLs', () => {
+    const publicUrl = 'https://erp.dns.lk/public/documents/liveToken1234567890';
+
+    const quotationMsg = buildWhatsAppDocumentMessage({
+      documentType: 'QUOTATION',
+      recipientName: 'Saman',
+      documentNumber: 'QT-2026-0044',
+      totalAmount: '82500.00',
+      publicUrl,
+      dueDate: '2027-01-25T00:00:00.000Z',
+    });
+    expect(quotationMsg).toContain('Dear Saman,');
+    expect(quotationMsg).toContain('*Quotation No:* QT-2026-0044');
+    expect(quotationMsg).toContain('*Estimated Total:* LKR 82,500.00');
+    expect(quotationMsg).toContain(publicUrl);
+    expect(quotationMsg).not.toContain('portal.dnserp.com');
+
+    const statementMsg = buildWhatsAppDocumentMessage({
+      documentType: 'CUSTOMER_STATEMENT',
+      recipientName: 'Kelani Valley Mart',
+      documentNumber: 'STMT-CUST-009',
+      totalAmount: '50000.50',
+      publicUrl,
+      documentDate: '2026-12-27T00:00:00.000Z',
+    });
+    expect(statementMsg).toContain('Dear Kelani Valley Mart,');
+    expect(statementMsg).toContain('*Statement Ref:* STMT-CUST-009');
+    expect(statementMsg).toContain('*Total Outstanding:* LKR 50,000.50');
+    expect(statementMsg).toContain(publicUrl);
+    expect(statementMsg).not.toContain('portal.dnserp.com');
+  });
+
+  it('openWhatsAppChat normalizes Sri Lankan numbers and rejects invalid phones without opening broken links', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    expect(openWhatsAppChat('0771234567', 'Hello')).toEqual({
+      opened: true,
+      normalizedPhone: '94771234567',
+    });
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://wa.me/94771234567?text=Hello',
+      '_blank',
+      'noopener,noreferrer',
+    );
+
+    openSpy.mockClear();
+    expect(openWhatsAppChat('', 'Hello')).toEqual({ opened: false, normalizedPhone: null });
+    expect(openWhatsAppChat('123', 'Hello')).toEqual({ opened: false, normalizedPhone: null });
+    expect(openSpy).not.toHaveBeenCalled();
+
+    openSpy.mockRestore();
+  });
+
+  it('SendWhatsAppButton supports stopPropagation, iconOnly, and customMessageBuilder for Sales Rep reminders & list rows', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const parentClick = vi.fn();
+    vi.mocked(publicDocumentsApi.createShare).mockResolvedValueOnce({
+      shareId: 'share-q-1',
+      token: 'tok_quotation_123456789012345678901234567890',
+      publicPath: '/public/documents/tok_quotation_123456789012345678901234567890',
+      documentType: 'QUOTATION',
+      documentNumber: 'QT-2026-0099',
+      recipientName: 'Nimal',
+      recipientCompanyName: 'Nimal Hardware',
+      recipientPhone: '0775551234',
+      totalAmount: '24000.00',
+      currency: 'LKR',
+      documentDate: '2026-12-27T00:00:00.000Z',
+      dueDate: '2027-01-26T00:00:00.000Z',
+      expectedDeliveryDate: null,
+      paymentMethod: null,
+      expiresAt: '2027-03-27T00:00:00.000Z',
+    });
+
+    render(
+      <div onClick={parentClick}>
+        <SendWhatsAppButton
+          documentType="QUOTATION"
+          documentId="quot-uuid-1"
+          iconOnly
+          stopPropagation
+          title="Send Quotation via WhatsApp"
+          customMessageBuilder={(share, url) => `Custom ${share.documentNumber}: ${url}`}
+        />
+      </div>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /send quotation via whatsapp/i }));
+
+    await waitFor(() => {
+      expect(publicDocumentsApi.createShare).toHaveBeenCalledWith({
+        documentType: 'QUOTATION',
+        documentId: 'quot-uuid-1',
+      });
+      expect(openSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(parentClick).not.toHaveBeenCalled();
+    expect(decodeURIComponent(openSpy.mock.calls[0][0] as string)).toContain(
+      'Custom QT-2026-0099:',
+    );
+    expect(decodeURIComponent(openSpy.mock.calls[0][0] as string)).toContain(
+      '/public/documents/tok_quotation_123456789012345678901234567890',
+    );
+    openSpy.mockRestore();
+  });
+
+  it('PublicDocumentPage renders QUOTATION and CUSTOMER_STATEMENT payloads cleanly without auth', async () => {
+    vi.mocked(publicDocumentsApi.getPublicDocument).mockResolvedValueOnce({
+      documentType: 'QUOTATION',
+      documentNumber: 'QT-2026-0044',
+      expiresAt: '2027-03-27T00:00:00.000Z',
+      company: {
+        name: 'DNS IMPORT & EXPORT (PVT) LTD',
+        address: 'Colombo 11, Sri Lanka',
+        phone: '+94 11 234 5678',
+        email: 'sales@dns.lk',
+        logoUrl: '/logo.png',
+      },
+      document: {
+        quotationNumber: 'QT-2026-0044',
+        status: 'APPROVED',
+        quotationDate: '2026-12-27T00:00:00.000Z',
+        validUntil: '2027-01-26T00:00:00.000Z',
+        creditDays: 30,
+        customerName: 'Nipun Traders',
+        customerCode: 'CUST-001',
+        customerPhone: '+94771234567',
+        customerAddress: 'Kandy Road, Colombo',
+        representative: 'Nuwan',
+        notes: 'Valid for 30 days',
+        termsAndConditions: null,
+        financials: {
+          subTotal: '85000.00',
+          discountTotal: '2500.00',
+          taxAmount: '0.00',
+          totalAmount: '82500.00',
+        },
+        items: [
+          {
+            lineNo: 1,
+            productName: 'Power Grill',
+            productCode: 'SKU-PG-01',
+            uom: 'PCS',
+            qty: 5,
+            unitPrice: '17000.00',
+            discountPercentage: '2.94',
+            discountAmount: '2500.00',
+            lineTotal: '82500.00',
+          },
+        ],
+      },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/public/documents/tok_quot_123']}>
+        <Routes>
+          <Route path="/public/documents/:token" element={<PublicDocumentPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('QT-2026-0044').length).toBeGreaterThanOrEqual(1);
+    });
+    expect(screen.getAllByText('Power Grill').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: /Save as PDF/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Print$/i })).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(publicDocumentsApi.getPublicDocument).mockResolvedValueOnce({
+      documentType: 'CUSTOMER_STATEMENT',
+      documentNumber: 'STMT-CUST-009',
+      expiresAt: '2027-03-27T00:00:00.000Z',
+      company: {
+        name: 'DNS IMPORT & EXPORT (PVT) LTD',
+        address: 'Colombo 11, Sri Lanka',
+        phone: '+94 11 234 5678',
+        email: 'sales@dns.lk',
+        logoUrl: '/logo.png',
+      },
+      document: {
+        statementNumber: 'STMT-CUST-009',
+        generatedAt: '2026-12-27T00:00:00.000Z',
+        customerName: 'Kelani Valley Lighting Mart',
+        contactPerson: 'Suresh',
+        customerCode: 'CUST-009',
+        customerPhone: '0778889999',
+        billingAddress: 'Colombo 10',
+        creditLimit: '500000.00',
+        creditDays: 30,
+        summary: {
+          totalInvoiced: '60000.50',
+          totalPaid: '10000.00',
+          totalOutstanding: '50000.50',
+          overdueAmount: '35000.00',
+          openInvoiceCount: 1,
+        },
+        openInvoices: [
+          {
+            lineNo: 1,
+            invoiceNumber: 'INV-2026-0101',
+            invoiceDate: '2026-11-01T00:00:00.000Z',
+            dueDate: '2026-12-01T00:00:00.000Z',
+            status: 'OVERDUE',
+            totalAmount: '35000.00',
+            paidAmount: '0.00',
+            balanceAmount: '35000.00',
+            isOverdue: true,
+          },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/public/documents/tok_stmt_123']}>
+        <Routes>
+          <Route path="/public/documents/:token" element={<PublicDocumentPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('STMT-CUST-009').length).toBeGreaterThanOrEqual(1);
+    });
+    expect(screen.getAllByText('Kelani Valley Lighting Mart').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('INV-2026-0101').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('OVERDUE').length).toBeGreaterThanOrEqual(1);
   });
 });

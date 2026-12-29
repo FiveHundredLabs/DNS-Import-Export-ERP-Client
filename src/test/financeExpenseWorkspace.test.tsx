@@ -31,6 +31,24 @@ describe('Finance Expenses & Payables', () => {
     expect(await screen.findByRole('textbox', { name: 'Search vouchers' })).toHaveValue('invoice');
   });
 
+  it('prefills freight from the posted GRN and keeps clearing separate from ordinary expenses', async () => {
+    vi.spyOn(coaApi, 'getAccounts').mockResolvedValue(financeAccounts);
+    vi.spyOn(vouchersApi, 'freight').mockResolvedValue([
+      { id: 'receipt', grnNumber: 'GRN-42', accountId: 'freight', supplierName: 'Imports', outstanding: '1500' },
+    ]);
+    renderFinance(<ExpenseDeskPage />, '/finance/expense?tab=freight');
+    const grn = await screen.findByRole('combobox', { name: 'Goods received note' });
+    fireEvent.keyDown(grn, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: /GRN-42/ }));
+    expect(screen.getByLabelText('GRN reference')).toHaveValue('GRN-42');
+    const amount = screen.getByRole('spinbutton');
+    expect(amount).toHaveValue(1500);
+    expect(amount).toHaveAttribute('max', '1500');
+    fireEvent.change(amount, { target: { value: '500' } });
+    expect(amount).toHaveValue(500);
+    expect(screen.queryByLabelText('Offset account')).toBeNull();
+  });
+
   it('shows cash and bank accounts only on the cash side of an expense', async () => {
     vi.spyOn(coaApi, 'getAccounts').mockResolvedValue(financeAccounts);
     renderFinance(<ExpenseDeskPage />, '/finance/expense?tab=vouchers&view=new');
