@@ -186,7 +186,6 @@ export function PaymentDetailPage({ backPath = '/payments' }: { backPath?: strin
           <SendWhatsAppButton
             documentType="PAYMENT_RECEIPT"
             documentId={payment.batchReceiptNumber || payment.id}
-            fallbackPhone={receiptPayload.customerWhatsapp || receiptPayload.customerPhone}
             fallbackRecipientName={receiptPayload.customerName}
             size="sm"
           />

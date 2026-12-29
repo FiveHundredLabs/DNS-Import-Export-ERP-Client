@@ -11,11 +11,11 @@ const COMPANY_NAME = 'DNS Import & Export (Pvt) Ltd';
 export function normalizeWhatsAppNumber(raw?: string | null): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
-  if (!trimmed) return null;
+  if (!trimmed || !/^\+?[\d\s().-]+$/.test(trimmed)) return null;
 
   const hasExplicitPlus = trimmed.startsWith('+');
   let digits = trimmed.replace(/\D/g, '');
-  if (!digits) return null;
+  if (!digits || /^0+$/.test(digits)) return null;
 
   if (trimmed.startsWith('00')) {
     digits = digits.slice(2);
@@ -29,8 +29,8 @@ export function normalizeWhatsAppNumber(raw?: string | null): string | null {
     }
   }
 
-  // E.164 international phone numbers are 8..15 digits (Sri Lanka: 11 digits starting with 94)
-  if (digits.length < 9 || digits.length > 15) {
+  // ITU-T E.164 international phone numbers are 7..15 digits (Sri Lanka: 11 digits starting with 94)
+  if (digits.length < 7 || digits.length > 15) {
     return null;
   }
   if (digits.startsWith('94') && digits.length !== 11) {

@@ -4,16 +4,42 @@ import { formatCurrency, formatDate } from '../../../utils/formatters';
 import { DOCUMENT_COMPANY } from '../../../constants/documentCompany';
 import { paginatePurchaseOrder, type POPageData } from '../utils/purchaseOrderPaginator';
 
+export interface PurchaseOrderTemplateCompany {
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  logoUrl?: string;
+}
+
 interface StandardPurchaseOrderTemplateProps {
   purchaseOrder: PurchaseOrder;
+  company?: PurchaseOrderTemplateCompany;
+  publicFooterNote?: string;
 }
 
 const money = (value: number, currency?: string) => formatCurrency(Number.isFinite(value) ? value : 0, currency);
 
-export function StandardPurchaseOrderTemplate({ purchaseOrder }: StandardPurchaseOrderTemplateProps) {
+export function StandardPurchaseOrderTemplate({
+  purchaseOrder,
+  company,
+  publicFooterNote,
+}: StandardPurchaseOrderTemplateProps) {
+  const brand: PurchaseOrderTemplateCompany = company
+    ? {
+        ...company,
+        logoUrl: company.logoUrl || DOCUMENT_COMPANY.logoUrl,
+      }
+    : DOCUMENT_COMPANY;
   const pages = paginatePurchaseOrder(purchaseOrder);
   const renderPages = () => pages.map((page) => (
-    <POPageSheet key={page.pageNumber} purchaseOrder={purchaseOrder} page={page} />
+    <POPageSheet
+      key={page.pageNumber}
+      purchaseOrder={purchaseOrder}
+      page={page}
+      brand={brand}
+      publicFooterNote={publicFooterNote}
+    />
   ));
 
   return (
@@ -31,13 +57,25 @@ export function StandardPurchaseOrderTemplate({ purchaseOrder }: StandardPurchas
   );
 }
 
-function POPageSheet({ purchaseOrder: po, page }: { purchaseOrder: PurchaseOrder; page: POPageData }) {
+function POPageSheet({
+  purchaseOrder: po,
+  page,
+  brand,
+  publicFooterNote,
+}: {
+  purchaseOrder: PurchaseOrder;
+  page: POPageData;
+  brand: PurchaseOrderTemplateCompany;
+  publicFooterNote?: string;
+}) {
   const approved = Boolean(po.approvedByName || po.purchasingManagerApproval?.approvedByName || po.approvedAt);
 
   return (
     <article className="invoice-print-page procurement-print-page">
       <div>
-        {page.isFirstPage ? <POFirstPageHeader purchaseOrder={po} /> : <POContinuationHeader purchaseOrder={po} page={page} />}
+        {page.isFirstPage
+          ? <POFirstPageHeader purchaseOrder={po} brand={brand} />
+          : <POContinuationHeader purchaseOrder={po} page={page} brand={brand} />}
 
         {page.items.length > 0 && (
           <table className="procurement-items-table">
@@ -106,31 +144,40 @@ function POPageSheet({ purchaseOrder: po, page }: { purchaseOrder: PurchaseOrder
         )}
       </div>
 
-      <footer className="invoice-print-footer">
-        <p>Computer-generated purchase order · {po.poNumber}</p>
-        <span>Page {page.pageNumber} of {page.totalPages}</span>
+      <footer className={publicFooterNote ? 'invoice-print-footer invoice-print-footer--with-credit' : 'invoice-print-footer'}>
+        <div className="invoice-print-footer-row">
+          <p>Computer-generated purchase order · {po.poNumber}</p>
+          <span>Page {page.pageNumber} of {page.totalPages}</span>
+        </div>
+        {publicFooterNote && <div className="public-document-credit">{publicFooterNote}</div>}
       </footer>
     </article>
   );
 }
 
-function POFirstPageHeader({ purchaseOrder: po }: { purchaseOrder: PurchaseOrder }) {
+function POFirstPageHeader({
+  purchaseOrder: po,
+  brand,
+}: {
+  purchaseOrder: PurchaseOrder;
+  brand: PurchaseOrderTemplateCompany;
+}) {
   return (
     <>
       <header className="invoice-print-header">
         <div className="invoice-brand">
-          <img src={DOCUMENT_COMPANY.logoUrl} alt={`${DOCUMENT_COMPANY.name} logo`} />
+          <img src={brand.logoUrl || DOCUMENT_COMPANY.logoUrl} alt={`${brand.name} logo`} />
           <div>
-            <h2>{DOCUMENT_COMPANY.name}</h2>
-            <p>{DOCUMENT_COMPANY.address}</p>
-            <p>{DOCUMENT_COMPANY.phone} · {DOCUMENT_COMPANY.email}</p>
+            <h2>{brand.name}</h2>
+            <p>{brand.address}</p>
+            <p>{brand.phone} · {brand.email}</p>
           </div>
         </div>
         <div className="invoice-title">
           <h1>Purchase Order</h1>
           <strong>{po.poNumber}</strong>
           <small>Order date · {formatDate(po.orderDate)}</small>
-          <small>Expected delivery · {formatDate(po.expectedDeliveryDate)}</small>
+          {po.expectedDeliveryDate && <small>Expected delivery · {formatDate(po.expectedDeliveryDate)}</small>}
           <span className="procurement-status">{po.status.replaceAll('_', ' ')}</span>
         </div>
       </header>
@@ -147,7 +194,7 @@ function POFirstPageHeader({ purchaseOrder: po }: { purchaseOrder: PurchaseOrder
         </div>
         <div className="invoice-info-card">
           <h2>Deliver To</h2>
-          <strong>{DOCUMENT_COMPANY.name}</strong>
+          <strong>{brand.name}</strong>
           <p>Currency: {po.currency || 'LKR'}</p>
           {po.paymentTerms && <p>Payment terms: {po.paymentTerms}</p>}
         </div>
@@ -156,19 +203,27 @@ function POFirstPageHeader({ purchaseOrder: po }: { purchaseOrder: PurchaseOrder
       <dl className="procurement-meta">
         <div><dt>PO Number</dt><dd>{po.poNumber}</dd></div>
         <div><dt>PO Date</dt><dd>{formatDate(po.orderDate)}</dd></div>
-        <div><dt>Expected Delivery</dt><dd>{formatDate(po.expectedDeliveryDate)}</dd></div>
+        <div><dt>Expected Delivery</dt><dd>{po.expectedDeliveryDate ? formatDate(po.expectedDeliveryDate) : '—'}</dd></div>
         <div><dt>Payment Terms</dt><dd>{po.paymentTerms}</dd></div>
       </dl>
     </>
   );
 }
 
-function POContinuationHeader({ purchaseOrder: po, page }: { purchaseOrder: PurchaseOrder; page: POPageData }) {
+function POContinuationHeader({
+  purchaseOrder: po,
+  page,
+  brand,
+}: {
+  purchaseOrder: PurchaseOrder;
+  page: POPageData;
+  brand: PurchaseOrderTemplateCompany;
+}) {
   return (
     <header className="invoice-print-header">
       <div className="invoice-brand">
-        <img src={DOCUMENT_COMPANY.logoUrl} alt={`${DOCUMENT_COMPANY.name} logo`} />
-        <div><h2>{DOCUMENT_COMPANY.name}</h2><p>Purchase order · {po.poNumber}</p></div>
+        <img src={brand.logoUrl || DOCUMENT_COMPANY.logoUrl} alt={`${brand.name} logo`} />
+        <div><h2>{brand.name}</h2><p>Purchase order · {po.poNumber}</p></div>
       </div>
       <div className="invoice-title"><h1>Purchase Order</h1><small>Page {page.pageNumber} of {page.totalPages}</small></div>
     </header>

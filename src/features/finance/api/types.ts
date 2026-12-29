@@ -41,7 +41,10 @@ export interface Supplier {
   contactPerson: string;
   email: string;
   phone: string;
+  whatsappNumber?: string;
   address?: string;
+  city?: string;
+  country?: string;
   taxNumber?: string;
   paymentTerms: string; // e.g., 'Net 30', 'Net 15', 'Immediate', 'Cash on Delivery'
   status: 'ACTIVE' | 'INACTIVE';
@@ -242,7 +245,10 @@ export interface CreateSupplierDTO {
   contactPerson: string;
   email: string;
   phone: string;
+  whatsappNumber?: string;
   address?: string;
+  city?: string;
+  country?: string;
   taxNumber?: string;
   vatNumber?: string;
   category?: string;

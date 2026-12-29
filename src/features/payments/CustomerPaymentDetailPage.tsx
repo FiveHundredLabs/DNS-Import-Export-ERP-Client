@@ -1272,7 +1272,6 @@ export function CustomerPaymentDetailPage() {
                       <SendWhatsAppButton
                         documentType="PAYMENT_RECEIPT"
                         documentId={receipt.receiptNumber}
-                        fallbackPhone={receipt.customerWhatsapp || receipt.customerPhone}
                         fallbackRecipientName={receipt.customerName}
                         size="sm"
                         className="h-8 text-xs"

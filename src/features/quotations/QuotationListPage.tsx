@@ -405,7 +405,6 @@ export function QuotationListPage() {
                           <SendWhatsAppButton
                             documentType="QUOTATION"
                             documentId={q.id}
-                            fallbackPhone={q.customerPhoneSnapshot}
                             fallbackRecipientName={q.customerNameSnapshot}
                             label="WhatsApp"
                             size="sm"
@@ -525,7 +524,6 @@ export function QuotationListPage() {
                               <SendWhatsAppButton
                                 documentType="QUOTATION"
                                 documentId={q.id}
-                                fallbackPhone={q.customerPhoneSnapshot}
                                 fallbackRecipientName={q.customerNameSnapshot}
                                 iconOnly
                                 stopPropagation

@@ -400,7 +400,6 @@ export function SalesRepDashboard() {
                       <SendWhatsAppButton
                         documentType="SALES_INVOICE"
                         documentId={inv.id}
-                        fallbackPhone={inv.phone}
                         fallbackRecipientName={inv.customerName}
                         label="WhatsApp"
                         size="sm"
