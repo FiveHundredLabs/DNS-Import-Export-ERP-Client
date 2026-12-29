@@ -249,7 +249,7 @@ describe('Purchase Order Multi-Page A4 Printing & Document Architecture', () => 
       expect(orderNotesLabels.length).toBe(1);
     });
 
-    it('renders signature blocks with proper authorization status without fabricating signatures', () => {
+    it('omits Prepared by, Approval sections, and creator/approver names on generated purchase orders', () => {
       // 1. Unapproved PO
       const unapprovedPO = generateMockPO(5, { status: 'PENDING_APPROVAL' });
       const { unmount, container } = render(
@@ -259,8 +259,11 @@ describe('Purchase Order Multi-Page A4 Printing & Document Architecture', () => 
       );
 
       const pendingPreview = within(container.querySelector('[aria-label="Purchase order preview"]')!);
-      expect(pendingPreview.getAllByText('Pending approval').length).toBeGreaterThan(0);
+      expect(pendingPreview.queryByText(/Prepared by/i)).not.toBeInTheDocument();
+      expect(pendingPreview.queryByText(/^Approval$/i)).not.toBeInTheDocument();
+      expect(pendingPreview.queryByText('Pending approval')).not.toBeInTheDocument();
       expect(pendingPreview.queryByText(/Digitally approved/i)).not.toBeInTheDocument();
+      expect(pendingPreview.queryByText('Ruwan Wickramasinghe')).not.toBeInTheDocument();
       unmount();
 
       // 2. Approved PO
@@ -276,8 +279,12 @@ describe('Purchase Order Multi-Page A4 Printing & Document Architecture', () => 
       );
 
       const approvedPreview = within(approvedContainer.querySelector('[aria-label="Purchase order preview"]')!);
-      expect(approvedPreview.getByText('Ruwan Wijesinghe (Operations Manager)')).toBeInTheDocument();
-      expect(approvedPreview.getByText(/Digitally approved/i)).toBeInTheDocument();
+      expect(approvedPreview.queryByText(/Prepared by/i)).not.toBeInTheDocument();
+      expect(approvedPreview.queryByText(/^Approval$/i)).not.toBeInTheDocument();
+      expect(approvedPreview.queryByText(/^APPROVED$/i)).not.toBeInTheDocument();
+      expect(approvedPreview.queryByText('Ruwan Wickramasinghe')).not.toBeInTheDocument();
+      expect(approvedPreview.queryByText('Ruwan Wijesinghe (Operations Manager)')).not.toBeInTheDocument();
+      expect(approvedPreview.queryByText(/Digitally approved/i)).not.toBeInTheDocument();
     });
   });
 
@@ -308,8 +315,11 @@ describe('Purchase Order Multi-Page A4 Printing & Document Architecture', () => 
       expect(html).toContain('PURCHASE ORDER');
       expect(html).toContain('@page {');
       expect(html).toContain('size: A4 portrait');
-      // Status badge should NOT be in HTML
+      // Status badge and Prepared By / Approval sections should NOT be in HTML
       expect(html).not.toContain('PENDING_APPROVAL');
+      expect(html).not.toContain('Prepared By');
+      expect(html).not.toContain('Manager / Director Authorization');
+      expect(html).not.toContain('Ruwan Wickramasinghe');
       expect(html).toContain('Page 1 of');
     });
   });

@@ -6,7 +6,6 @@ interface InvoicePrintDocumentProps {
   data: InvoiceDocumentData;
   variant?: 'invoice' | 'proforma';
   preview?: boolean;
-  publicFooterNote?: string;
 }
 
 const money = (amount: string | number) => formatCurrency(Number(amount));
@@ -21,7 +20,6 @@ export function InvoicePrintDocument({
   data,
   variant = 'invoice',
   preview = false,
-  publicFooterNote,
 }: InvoicePrintDocumentProps) {
   const { company, invoice } = data;
   const isProForma = variant === 'proforma';
@@ -29,7 +27,6 @@ export function InvoicePrintDocument({
   const meta = ([
     ['Purchase order', invoice.poNumber],
     ['Payment terms', invoice.terms],
-    ['Rep', invoice.representative],
     ['Due date', !isProForma && invoice.dueDate && formatDate(invoice.dueDate)],
     [isProForma ? 'Requested delivery' : 'Ship date', invoice.shipDate && formatDate(invoice.shipDate)],
   ] as const).filter(([, value]) => Boolean(value));
@@ -124,12 +121,9 @@ export function InvoicePrintDocument({
           </>
         )}
 
-        <footer className={publicFooterNote ? 'invoice-print-footer invoice-print-footer--with-credit' : 'invoice-print-footer'}>
-          <div className="invoice-print-footer-row">
-            <p>This is a computer-generated invoice and does not require a signature.</p>
-            <span>Page {index + 1} of {pages.length}</span>
-          </div>
-          {publicFooterNote && <div className="public-document-credit">{publicFooterNote}</div>}
+        <footer className="invoice-print-footer">
+          <p>This is a computer-generated invoice and does not require a signature.</p>
+          <span>Page {index + 1} of {pages.length}</span>
         </footer>
       </article>
     );

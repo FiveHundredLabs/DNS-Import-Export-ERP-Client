@@ -5,7 +5,6 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 interface QuotationPrintDocumentProps {
   data: QuotationDocumentData;
   preview?: boolean;
-  publicFooterNote?: string;
 }
 
 const money = (amount: number) => formatCurrency(Number.isFinite(amount) ? amount : 0);
@@ -19,7 +18,6 @@ export async function printQuotationDocument() {
 export function QuotationPrintDocument({
   data,
   preview = false,
-  publicFooterNote,
 }: QuotationPrintDocumentProps) {
   const { company, quotation } = data;
   const pageItems = [quotation.items.slice(0, 10)];
@@ -59,10 +57,6 @@ export function QuotationPrintDocument({
                 {quotation.customerCodeSnapshot && <p>Customer code: {quotation.customerCodeSnapshot}</p>}
                 {quotation.customerAddressSnapshot && <p>{quotation.customerAddressSnapshot}</p>}
                 {quotation.customerPhoneSnapshot && <p>{quotation.customerPhoneSnapshot}</p>}
-              </div>
-              <div className="invoice-info-card">
-                <h2>Prepared By</h2>
-                <strong>{quotation.salesRepNameSnapshot}</strong>
               </div>
             </section>
             <dl className="invoice-meta quotation-meta">
@@ -135,12 +129,9 @@ export function QuotationPrintDocument({
           </>
         )}
 
-        <footer className={publicFooterNote ? 'invoice-print-footer invoice-print-footer--with-credit' : 'invoice-print-footer'}>
-          <div className="invoice-print-footer-row">
-            <p>This is a computer-generated quotation.</p>
-            <span>Page {index + 1} of {pageItems.length}</span>
-          </div>
-          {publicFooterNote && <div className="public-document-credit">{publicFooterNote}</div>}
+        <footer className="invoice-print-footer">
+          <p>This is a computer-generated quotation.</p>
+          <span>Page {index + 1} of {pageItems.length}</span>
         </footer>
       </article>
     );

@@ -30,7 +30,7 @@ const FIRST_PAGE_HEADER_HEIGHT = 285; // Corporate header + Vendor info grid + D
 const CONTINUATION_HEADER_HEIGHT = 65; // Compact header (DNS logo, title, PO#, page indicator)
 const TABLE_HEADER_HEIGHT = 38; // Table column header row
 const SUMMARY_AND_TERMS_HEIGHT = 260; // Financial summary breakdown + Order notes + Delivery & general terms
-const SIGNATURES_SECTION_HEIGHT = 145; // 3 signature blocks (Prepared By, Authorized By, Supplier Acceptance)
+const SIGNATURES_SECTION_HEIGHT = 0; // Prepared By / Approval sections are omitted from generated documents
 const FOOTER_PAGE_NUM_HEIGHT = 35; // Bottom page numbering & official system note
 
 /**

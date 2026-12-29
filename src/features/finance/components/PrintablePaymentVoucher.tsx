@@ -245,9 +245,11 @@ export function PrintablePaymentVoucher({
                 <div className="text-xs text-slate-600 font-medium mt-0.5">
                   Date: <span className="font-semibold text-slate-900">{formatDate(voucher.date)}</span>
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5 uppercase tracking-wide">
-                  Status: <span className="font-bold">{draftPreview ? 'Draft' : voucher.status.replace(/_/g, ' ')}</span>
-                </div>
+                {(draftPreview || voucher.status !== 'APPROVED') && (
+                  <div className="text-[10px] text-slate-500 mt-0.5 uppercase tracking-wide">
+                    Status: <span className="font-bold">{draftPreview ? 'Draft' : voucher.status.replace(/_/g, ' ')}</span>
+                  </div>
+                )}
               </div>
             </div>
 

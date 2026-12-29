@@ -81,7 +81,7 @@ function mapPublicInvoiceToPrintData(
       dueDate: doc.dueDate ?? undefined,
       poNumber: doc.poNumber,
       terms: doc.terms,
-      representative: doc.representative || '',
+      representative: '',
       shipDate: doc.shipDate,
       shippingAddress: doc.shippingAddress,
       deliveryNoteNumber: doc.deliveryNoteNumber,
@@ -114,7 +114,7 @@ function mapPublicPoToTemplate(doc: PublicPurchaseOrderPayload): PurchaseOrder {
   return {
     id: doc.poNumber,
     createdAt: doc.createdAt || doc.orderDate,
-    updatedAt: doc.approvedAt || doc.orderDate,
+    updatedAt: doc.createdAt || doc.orderDate,
     poNumber: doc.poNumber,
     supplierId: doc.supplier.supplierCode || doc.supplier.name,
     supplierName: doc.supplier.name,
@@ -153,10 +153,8 @@ function mapPublicPoToTemplate(doc: PublicPurchaseOrderPayload): PurchaseOrder {
     grandTotal: Number(doc.financials.grandTotal),
     notes: doc.note ?? undefined,
     deliveryInstructions: doc.deliveryInstructions ?? undefined,
-    createdBy: doc.createdByName || '',
-    createdByName: doc.createdByName || '',
-    approvedByName: doc.approvedByName ?? undefined,
-    approvedAt: doc.approvedAt ?? undefined,
+    createdBy: '',
+    createdByName: '',
   };
 }
 
@@ -174,8 +172,8 @@ function mapPublicQuotationToPrintData(
       customerNameSnapshot: doc.customerName,
       customerPhoneSnapshot: doc.customerPhone || '',
       customerAddressSnapshot: doc.customerAddress ?? undefined,
-      salesRepId: doc.representative || '',
-      salesRepNameSnapshot: doc.representative || '',
+      salesRepId: '',
+      salesRepNameSnapshot: '',
       items: doc.items.map((item) => ({
         id: `${item.lineNo}-${item.productCode}`,
         productId: item.productCode,
@@ -221,11 +219,9 @@ function formatPaymentMethodText(line: PublicPaymentReceiptPayload['lines'][numb
 function PaymentReceiptPrintDocument({
   company,
   doc,
-  publicFooterNote,
 }: {
   company: PublicCompanyDetails;
   doc: PublicPaymentReceiptPayload;
-  publicFooterNote: string;
 }) {
   const formattedTime = new Date(doc.collectionDate).toLocaleTimeString([], {
     hour: '2-digit',
@@ -255,7 +251,7 @@ function PaymentReceiptPrintDocument({
             <h1>Payment Receipt</h1>
             <strong>{doc.receiptNumber}</strong>
             <small>Date · {formatDate(doc.collectionDate)} {formattedTime}</small>
-            <small>Status · {doc.status.replace(/_/g, ' ')}</small>
+            {doc.status !== 'APPROVED' && <small>Status · {doc.status.replace(/_/g, ' ')}</small>}
           </div>
         </header>
 
@@ -271,7 +267,7 @@ function PaymentReceiptPrintDocument({
               </div>
               <div className="invoice-info-card">
                 <h2>Collection Acknowledgement</h2>
-                <strong>Collected by: {doc.collectorName}</strong>
+                <strong>Receipt #{doc.receiptNumber}</strong>
                 <p>Receipt date: {formatDate(doc.collectionDate)} {formattedTime}</p>
                 <p>Allocations: {doc.lines.length} invoice(s)</p>
               </div>
@@ -323,12 +319,9 @@ function PaymentReceiptPrintDocument({
           </>
         )}
 
-        <footer className="invoice-print-footer invoice-print-footer--with-credit">
-          <div className="invoice-print-footer-row">
-            <p>This is a computer-generated payment receipt and does not require a signature.</p>
-            <span>Page {index + 1} of {pages.length}</span>
-          </div>
-          <div className="public-document-credit">{publicFooterNote}</div>
+        <footer className="invoice-print-footer">
+          <p>This is a computer-generated payment receipt and does not require a signature.</p>
+          <span>Page {index + 1} of {pages.length}</span>
         </footer>
       </article>
     );
@@ -352,11 +345,9 @@ function PaymentReceiptPrintDocument({
 function CustomerStatementPrintDocument({
   company,
   doc,
-  publicFooterNote,
 }: {
   company: PublicCompanyDetails;
   doc: PublicCustomerStatementPayload;
-  publicFooterNote: string;
 }) {
   const pages = [doc.openInvoices.slice(0, 14)];
   for (let offset = 14; offset < doc.openInvoices.length; offset += 22) {
@@ -467,12 +458,9 @@ function CustomerStatementPrintDocument({
           </dl>
         )}
 
-        <footer className="invoice-print-footer invoice-print-footer--with-credit">
-          <div className="invoice-print-footer-row">
-            <p>Official account statement · {doc.statementNumber}</p>
-            <span>Page {index + 1} of {pages.length}</span>
-          </div>
-          <div className="public-document-credit">{publicFooterNote}</div>
+        <footer className="invoice-print-footer">
+          <p>Official account statement · {doc.statementNumber}</p>
+          <span>Page {index + 1} of {pages.length}</span>
         </footer>
       </article>
     );
@@ -680,7 +668,7 @@ export function PublicDocumentPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100/80 print:bg-white">
+    <div className="min-h-screen flex flex-col bg-slate-100/80 print:bg-white">
       {/* Minimal Public Action Bar — Save as PDF and Print only */}
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-md print:hidden">
         <div className="mx-auto flex max-w-[224mm] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
@@ -722,46 +710,46 @@ export function PublicDocumentPage() {
       </header>
 
       {/* Clean White Exact-Fidelity Printable Document Sheet */}
-      <main className="mx-auto w-full px-3 py-6 sm:px-6 sm:py-8 print:p-0">
+      <main className="flex-1 mx-auto w-full px-3 py-6 sm:px-6 sm:py-8 print:p-0">
         <div ref={previewContainerRef} className="mx-auto">
           {(data.documentType === 'SALES_INVOICE' || data.documentType === 'PROFORMA_INVOICE') && (
             <InvoicePrintDocument
               data={mapPublicInvoiceToPrintData(displayCompany, data.document)}
               variant={data.documentType === 'PROFORMA_INVOICE' ? 'proforma' : 'invoice'}
               preview
-              publicFooterNote={PUBLIC_FOOTER_CREDIT}
             />
           )}
           {data.documentType === 'PURCHASE_ORDER' && (
             <StandardPurchaseOrderTemplate
               purchaseOrder={mapPublicPoToTemplate(data.document)}
               company={displayCompany}
-              publicFooterNote={PUBLIC_FOOTER_CREDIT}
             />
           )}
           {data.documentType === 'QUOTATION' && (
             <QuotationPrintDocument
               data={mapPublicQuotationToPrintData(displayCompany, data.document)}
               preview
-              publicFooterNote={PUBLIC_FOOTER_CREDIT}
             />
           )}
           {data.documentType === 'PAYMENT_RECEIPT' && (
             <PaymentReceiptPrintDocument
               company={displayCompany}
               doc={data.document}
-              publicFooterNote={PUBLIC_FOOTER_CREDIT}
             />
           )}
           {data.documentType === 'CUSTOMER_STATEMENT' && (
             <CustomerStatementPrintDocument
               company={displayCompany}
               doc={data.document}
-              publicFooterNote={PUBLIC_FOOTER_CREDIT}
             />
           )}
         </div>
       </main>
+
+      {/* Page Footer — outside document content */}
+      <footer className="mt-auto border-t border-slate-200/80 bg-white/80 px-4 py-3.5 text-center text-[11px] text-slate-500 print:hidden">
+        {PUBLIC_FOOTER_CREDIT}
+      </footer>
     </div>
   );
 }

@@ -15,7 +15,6 @@ export interface PurchaseOrderTemplateCompany {
 interface StandardPurchaseOrderTemplateProps {
   purchaseOrder: PurchaseOrder;
   company?: PurchaseOrderTemplateCompany;
-  publicFooterNote?: string;
 }
 
 const money = (value: number, currency?: string) => formatCurrency(Number.isFinite(value) ? value : 0, currency);
@@ -23,7 +22,6 @@ const money = (value: number, currency?: string) => formatCurrency(Number.isFini
 export function StandardPurchaseOrderTemplate({
   purchaseOrder,
   company,
-  publicFooterNote,
 }: StandardPurchaseOrderTemplateProps) {
   const brand: PurchaseOrderTemplateCompany = company
     ? {
@@ -38,7 +36,6 @@ export function StandardPurchaseOrderTemplate({
       purchaseOrder={purchaseOrder}
       page={page}
       brand={brand}
-      publicFooterNote={publicFooterNote}
     />
   ));
 
@@ -61,15 +58,11 @@ function POPageSheet({
   purchaseOrder: po,
   page,
   brand,
-  publicFooterNote,
 }: {
   purchaseOrder: PurchaseOrder;
   page: POPageData;
   brand: PurchaseOrderTemplateCompany;
-  publicFooterNote?: string;
 }) {
-  const approved = Boolean(po.approvedByName || po.purchasingManagerApproval?.approvedByName || po.approvedAt);
-
   return (
     <article className="invoice-print-page procurement-print-page">
       <div>
@@ -125,31 +118,13 @@ function POPageSheet({
 
             {po.notes && <div className="procurement-note"><strong>Notes</strong><br />{po.notes}</div>}
             {po.deliveryInstructions && <div className="procurement-note"><strong>Delivery instructions</strong><br />{po.deliveryInstructions}</div>}
-
-            <section className="procurement-approval-grid" aria-label="Purchase order preparation and approval">
-              <div className="procurement-approval-card">
-                <h3>Prepared by</h3>
-                <p>{po.createdByName || ''}</p>
-                {po.createdAt && <small>{formatDate(po.createdAt)}</small>}
-              </div>
-              <div className="procurement-approval-card">
-                <h3>Approval</h3>
-                <p>{approved ? po.approvedByName || po.purchasingManagerApproval?.approvedByName || '' : 'Pending approval'}</p>
-                {approved && (po.approvedAt || po.purchasingManagerApproval?.approvedAt) && (
-                  <small>{formatDate(po.approvedAt || po.purchasingManagerApproval?.approvedAt || '')} · Digitally approved</small>
-                )}
-              </div>
-            </section>
           </div>
         )}
       </div>
 
-      <footer className={publicFooterNote ? 'invoice-print-footer invoice-print-footer--with-credit' : 'invoice-print-footer'}>
-        <div className="invoice-print-footer-row">
-          <p>Computer-generated purchase order · {po.poNumber}</p>
-          <span>Page {page.pageNumber} of {page.totalPages}</span>
-        </div>
-        {publicFooterNote && <div className="public-document-credit">{publicFooterNote}</div>}
+      <footer className="invoice-print-footer">
+        <p>Computer-generated purchase order · {po.poNumber}</p>
+        <span>Page {page.pageNumber} of {page.totalPages}</span>
       </footer>
     </article>
   );
@@ -178,7 +153,9 @@ function POFirstPageHeader({
           <strong>{po.poNumber}</strong>
           <small>Order date · {formatDate(po.orderDate)}</small>
           {po.expectedDeliveryDate && <small>Expected delivery · {formatDate(po.expectedDeliveryDate)}</small>}
-          <span className="procurement-status">{po.status.replaceAll('_', ' ')}</span>
+          {po.status !== 'APPROVED' && (
+            <span className="procurement-status">{po.status.replaceAll('_', ' ')}</span>
+          )}
         </div>
       </header>
 
