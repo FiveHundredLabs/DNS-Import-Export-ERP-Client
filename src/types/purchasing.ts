@@ -39,7 +39,10 @@ export interface PurchaseOrder extends BaseEntity {
   supplierContactPerson?: string;
   supplierEmail?: string;
   supplierPhone?: string;
+  supplierWhatsappNumber?: string;
   supplierAddress?: string;
+  supplierCity?: string;
+  supplierCountry?: string;
   supplierVatNumber?: string;
   orderDate: string;
   expectedDeliveryDate: string;

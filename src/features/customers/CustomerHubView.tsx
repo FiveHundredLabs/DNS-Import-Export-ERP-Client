@@ -588,7 +588,6 @@ export function CustomerHubView({ customer: initialCustomer }: { customer: Custo
             <SendWhatsAppButton
               documentType="CUSTOMER_STATEMENT"
               documentId={customer.id}
-              fallbackPhone={customer.whatsappNumber || customer.phone}
               fallbackRecipientName={customer.contactPerson || customer.name}
               label="WhatsApp Statement"
               size="sm"

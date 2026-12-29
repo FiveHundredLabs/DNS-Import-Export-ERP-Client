@@ -6,17 +6,23 @@ interface InvoicePrintDocumentProps {
   data: InvoiceDocumentData;
   variant?: 'invoice' | 'proforma';
   preview?: boolean;
+  publicFooterNote?: string;
 }
 
 const money = (amount: string | number) => formatCurrency(Number(amount));
 
 export async function printInvoiceDocument() {
   const logos = document.querySelectorAll<HTMLImageElement>('.invoice-print-output .invoice-brand img');
-  await Promise.all(Array.from(logos, (logo) => logo.decode()));
+  await Promise.all(Array.from(logos, (logo) => logo.decode().catch(() => undefined)));
   window.print();
 }
 
-export function InvoicePrintDocument({ data, variant = 'invoice', preview = false }: InvoicePrintDocumentProps) {
+export function InvoicePrintDocument({
+  data,
+  variant = 'invoice',
+  preview = false,
+  publicFooterNote,
+}: InvoicePrintDocumentProps) {
   const { company, invoice } = data;
   const isProForma = variant === 'proforma';
   const title = isProForma ? 'Pro Forma Invoice' : 'Invoice';
@@ -118,9 +124,12 @@ export function InvoicePrintDocument({ data, variant = 'invoice', preview = fals
           </>
         )}
 
-        <footer className="invoice-print-footer">
-          <p>This is a computer-generated invoice and does not require a signature.</p>
-          <span>Page {index + 1} of {pages.length}</span>
+        <footer className={publicFooterNote ? 'invoice-print-footer invoice-print-footer--with-credit' : 'invoice-print-footer'}>
+          <div className="invoice-print-footer-row">
+            <p>This is a computer-generated invoice and does not require a signature.</p>
+            <span>Page {index + 1} of {pages.length}</span>
+          </div>
+          {publicFooterNote && <div className="public-document-credit">{publicFooterNote}</div>}
         </footer>
       </article>
     );

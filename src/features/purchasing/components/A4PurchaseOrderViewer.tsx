@@ -160,7 +160,6 @@ export function A4PurchaseOrderViewer({
               <SendWhatsAppButton
                 documentType="PURCHASE_ORDER"
                 documentId={purchaseOrder.id}
-                fallbackPhone={purchaseOrder.supplierPhone}
                 fallbackRecipientName={purchaseOrder.supplierContactPerson || purchaseOrder.supplierName}
                 size="sm"
               />

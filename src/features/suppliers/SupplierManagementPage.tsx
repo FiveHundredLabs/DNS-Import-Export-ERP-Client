@@ -286,7 +286,7 @@ export function SupplierManagementPage({
           <Input
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search name, code, contact, email, TIN, or VAT"
+            placeholder="Search name, code, contact, phone, WhatsApp, city, country, or email"
             className="pl-9"
             aria-label="Search suppliers"
           />
@@ -394,6 +394,12 @@ export function SupplierManagementPage({
                           <span className="break-all">{supplier.email}</span>
                         </div>
                       )}
+                      {(supplier.city || supplier.country) && (
+                        <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <span>{[supplier.city, supplier.country].filter(Boolean).join(', ')}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="text-slate-800">{displayValue(supplier.contactPerson)}</div>
@@ -401,6 +407,11 @@ export function SupplierManagementPage({
                         <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
                           <Phone className="h-3.5 w-3.5 shrink-0" />
                           <span>{supplier.phone}</span>
+                        </div>
+                      )}
+                      {supplier.whatsappNumber && (
+                        <div className="mt-0.5 text-xs text-emerald-700">
+                          WA: {supplier.whatsappNumber}
                         </div>
                       )}
                     </td>
@@ -565,12 +576,15 @@ export function SupplierManagementPage({
                 <dl className="grid gap-4 sm:grid-cols-2">
                   <SupplierInfo label="Supplier code" value={inspectedSupplier.supplierCode} />
                   <SupplierInfo label="Contact person" value={inspectedSupplier.contactPerson} />
+                  <SupplierInfo label="Primary phone" value={inspectedSupplier.phone} />
+                  <SupplierInfo label="WhatsApp number" value={inspectedSupplier.whatsappNumber} />
                   <SupplierInfo label="Email" value={inspectedSupplier.email} />
-                  <SupplierInfo label="Phone" value={inspectedSupplier.phone} />
                   <SupplierInfo label="Payment terms" value={inspectedSupplier.paymentTerms} />
                   <SupplierInfo label="TIN" value={inspectedSupplier.taxNumber} />
                   <SupplierInfo label="VAT number" value={inspectedSupplier.vatNumber} />
-                  <SupplierInfo label="Registration address" value={inspectedSupplier.address} />
+                  <SupplierInfo label="Address" value={inspectedSupplier.address} />
+                  <SupplierInfo label="City" value={inspectedSupplier.city} />
+                  <SupplierInfo label="Country" value={inspectedSupplier.country} />
                 </dl>
               </section>
               <section className="space-y-3 border-t border-slate-200 pt-4">
