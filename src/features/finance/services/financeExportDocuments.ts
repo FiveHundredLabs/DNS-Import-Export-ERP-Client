@@ -249,7 +249,7 @@ export function paymentVoucherDocument(voucher: PrintableVoucherData, draftPrevi
     filename: voucher.voucherNumber,
     pdfAmount: { label: 'Voucher amount', amount: voucher.amount },
     details: [
-      ['Voucher', voucher.voucherNumber], ['Date', voucher.date.slice(0, 10)], ['Status', draftPreview ? 'Draft' : voucher.status.replace(/_/g, ' ')],
+      ['Voucher', voucher.voucherNumber], ['Date', voucher.date.slice(0, 10)], ...(draftPreview || voucher.status !== 'APPROVED' ? [['Status', draftPreview ? 'Draft' : voucher.status.replace(/_/g, ' ')] as const] : []),
       [voucher.voucherType === 'PAYMENT' ? 'Payee' : 'Payer', voucher.payeeOrPayer],
       ['Category', voucher.category?.replace(/_/g, ' ')], ['Payment method', voucher.paymentMethod?.replace(/_/g, ' ')],
       ['Reference', voucher.referenceNumber], ['Bank', voucher.bankName], ['Cheque number', voucher.chequeNumber], ['Rejection reason', voucher.rejectionReason],
@@ -272,8 +272,8 @@ export function receiptApprovalDocument(receipt: {
     title: 'Collection Receipt', filename: receipt.receiptNumber,
     details: [
       ['Receipt', receipt.receiptNumber], ['Collection date', receipt.collectedAt.slice(0, 10)],
-      ['Customer', receipt.customerName], ['Customer code', receipt.customerCode], ['Collector', receipt.collectorName],
-      ['Status', receipt.status.replace(/_/g, ' ')], ['Method', receipt.paymentMethod.replace(/_/g, ' ')],
+      ['Customer', receipt.customerName], ['Customer code', receipt.customerCode],
+      ...(receipt.status !== 'APPROVED' ? [['Status', receipt.status.replace(/_/g, ' ')] as const] : []), ['Method', receipt.paymentMethod.replace(/_/g, ' ')],
       ['Bank', receipt.bankName], ['Cheque number', receipt.chequeNumber], ['Rejection reason', receipt.rejectionReason],
     ],
     tables: [totals('Receipt Totals', [['Collected', receipt.amount]], false, [0])],

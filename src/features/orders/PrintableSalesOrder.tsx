@@ -187,10 +187,6 @@ export function PrintableSalesOrder({ order, open, onOpenChange }: PrintableSale
                       <td className="py-1 font-bold text-slate-900">{order.paymentTerms || 'Standard Credit'}</td>
                     </tr>
                     <tr className="border-b border-slate-100">
-                      <td className="py-1 text-slate-500 font-semibold">Sales Representative:</td>
-                      <td className="py-1 font-semibold text-slate-900">{order.salesRepNameSnapshot || 'Internal Sales Desk'}</td>
-                    </tr>
-                    <tr className="border-b border-slate-100">
                       <td className="py-1 text-slate-500 font-semibold">Customer PO Ref:</td>
                       <td className="py-1 font-mono font-bold text-slate-900">{order.customerPoNumber || 'N/A'}</td>
                     </tr>
@@ -307,35 +303,11 @@ export function PrintableSalesOrder({ order, open, onOpenChange }: PrintableSale
               </div>
             )}
 
-            {/* ── Official Authorization & Sign-off Blocks ── */}
+            {/* ── Customer Acceptance & Footer ── */}
             <div className="border-t-2 border-slate-800 pt-6 mt-8">
-              <div className="grid grid-cols-3 gap-6 text-xs">
-                {/* Prepared By */}
-                <div className="border border-slate-200 rounded p-3">
-                  <span className="text-[10px] uppercase font-bold text-slate-500 block">
-                    Prepared By (Sales Rep)
-                  </span>
-                  <div className="h-12 border-b border-dashed border-slate-300 my-2"></div>
-                  <div className="text-[11px] font-semibold text-slate-800">
-                    {order.salesRepNameSnapshot || 'Sales Representative'}
-                  </div>
-                  <div className="text-[10px] text-slate-400">Date: _______________</div>
-                </div>
-
-                {/* Approved By */}
-                <div className="border border-slate-200 rounded p-3">
-                  <span className="text-[10px] uppercase font-bold text-slate-500 block">
-                    Authorized Approval
-                  </span>
-                  <div className="h-12 border-b border-dashed border-slate-300 my-2"></div>
-                  <div className="text-[11px] font-semibold text-slate-800">
-                    {order.approvedByName || 'Sales Operations Manager'}
-                  </div>
-                  <div className="text-[10px] text-slate-400">Date: _______________</div>
-                </div>
-
+              <div className="flex justify-end text-xs">
                 {/* Customer Acceptance */}
-                <div className="border border-slate-200 rounded p-3">
+                <div className="w-full sm:w-72 border border-slate-200 rounded p-3">
                   <span className="text-[10px] uppercase font-bold text-slate-500 block">
                     Customer Acceptance
                   </span>

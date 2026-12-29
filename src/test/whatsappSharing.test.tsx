@@ -311,9 +311,9 @@ describe('PublicDocumentPage Viewer', () => {
     });
     expect(screen.getAllByText('Power Grill').length).toBeGreaterThan(0);
     expect(screen.getAllByText('DNS Import & Export (Pvt) Ltd').length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText('Designed and Maintained by FiveHundred Labs (Pvt) Ltd').length,
-    ).toBeGreaterThan(0);
+    const credit = screen.getByText('Designed and Maintained by FiveHundred Labs (Pvt) Ltd');
+    expect(credit).toBeInTheDocument();
+    expect(credit.closest('.invoice-print-page')).toBeNull();
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(2);
     expect(screen.getByRole('button', { name: /Save as PDF/i })).toBeInTheDocument();
@@ -342,9 +342,6 @@ describe('PublicDocumentPage Viewer', () => {
         note: 'Deliver before noon',
         deliveryInstructions: 'Warehouse Bay 2',
         createdAt: '2026-12-20T00:00:00.000Z',
-        createdByName: 'Officer One',
-        approvedByName: 'Director One',
-        approvedAt: '2026-12-20T08:00:00.000Z',
         supplier: {
           supplierCode: 'SUP-09',
           name: 'Global Motors Co',
@@ -390,10 +387,13 @@ describe('PublicDocumentPage Viewer', () => {
     });
     expect(screen.getAllByText('Global Motors Co').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Industrial Pump').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Prepared by/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Approval$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^APPROVED$/i)).not.toBeInTheDocument();
     expect(screen.getAllByText('DNS Import & Export (Pvt) Ltd').length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText('Designed and Maintained by FiveHundred Labs (Pvt) Ltd').length,
-    ).toBeGreaterThan(0);
+    const poCredit = screen.getByText('Designed and Maintained by FiveHundred Labs (Pvt) Ltd');
+    expect(poCredit).toBeInTheDocument();
+    expect(poCredit.closest('.invoice-print-page')).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(2);
     expect(screen.getByRole('button', { name: /Save as PDF/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Print$/i })).toBeInTheDocument();
