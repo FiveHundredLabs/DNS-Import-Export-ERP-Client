@@ -50,27 +50,27 @@ export function ClaimVoucherModal({ claim, open, onOpenChange }: ClaimVoucherMod
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-5xl max-w-[95vw] w-full p-0 overflow-hidden rounded-2xl border-slate-200">
-        <DialogHeader className="bg-gradient-to-r from-slate-900 via-slate-800 to-primary p-6 pr-12 text-white text-left">
-          <div className="flex items-center justify-between">
+    <Dialog open={open} onOpenChange={onOpenChange} size="5xl" className="p-0 overflow-hidden">
+      <DialogContent className="flex flex-1 min-h-0 flex-col space-y-0">
+        <DialogHeader className="bg-gradient-to-r from-slate-900 via-slate-800 to-primary p-5 sm:p-6 pr-14 mb-0 text-white text-left shrink-0">
+          <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 backdrop-blur-xs text-white">
-                <ShieldCheck className="h-6 w-6 text-emerald-400" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 backdrop-blur-xs text-white shrink-0">
+                <ShieldCheck className="h-5 w-5 text-emerald-400" />
               </div>
               <div>
-                <DialogTitle className="text-xl font-bold text-white flex items-center gap-2">
+                <DialogTitle className="text-lg font-bold text-white flex items-center gap-2">
                   Warranty Replacement Voucher
                 </DialogTitle>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  Approved by Sales Manager · Authorized for Showroom POS Issuance
+                  Authorized for Showroom POS Issuance
                 </p>
               </div>
             </div>
             {isFulfilled && (
               <Badge
                 variant="outline"
-                className="border-emerald-400 bg-emerald-500/20 text-emerald-300 text-xs"
+                className="border-emerald-400 bg-emerald-500/20 text-emerald-300 text-xs shrink-0"
               >
                 Fulfilled at POS
               </Badge>
@@ -78,7 +78,7 @@ export function ClaimVoucherModal({ claim, open, onOpenChange }: ClaimVoucherMod
             {isExpired && (
               <Badge
                 variant="outline"
-                className="border-rose-400 bg-rose-500/20 text-rose-300 text-xs"
+                className="border-rose-400 bg-rose-500/20 text-rose-300 text-xs shrink-0"
               >
                 Code Expired
               </Badge>
@@ -86,7 +86,7 @@ export function ClaimVoucherModal({ claim, open, onOpenChange }: ClaimVoucherMod
           </div>
         </DialogHeader>
 
-        <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin] p-5 sm:p-6 space-y-6">
           {/* Main Reference Code Card */}
           <div className="relative overflow-hidden rounded-2xl border-2 border-primary/20 bg-gradient-to-b from-primary/5 to-white p-6 text-center shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 mb-2">

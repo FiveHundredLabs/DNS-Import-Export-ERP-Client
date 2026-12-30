@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import { Badge } from '../../components/ui/badge';
+import { InfoHint } from '../../components/ui/info-hint';
 import {
   Select,
   SelectContent,
@@ -132,19 +133,17 @@ export function ProductEditModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl sm:max-w-3xl max-h-[92vh] flex flex-col">
+    <Dialog open={open} onOpenChange={onOpenChange} size="3xl">
+      <DialogContent>
         <DialogHeader>
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 shrink-0">
               <Edit3 className="h-5 w-5" />
             </div>
             <div>
-              <DialogTitle className="text-lg font-bold text-slate-900">
-                Edit Product Master Data
-              </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500 font-mono mt-0.5">
-                SKU: {product.sku} • Barcode: {product.barcode}
+              <DialogTitle>Edit Product</DialogTitle>
+              <DialogDescription className="font-mono">
+                {product.sku} · {product.barcode}
               </DialogDescription>
             </div>
           </div>
@@ -157,7 +156,7 @@ export function ProductEditModal({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 py-2 flex-1 overflow-y-auto [scrollbar-width:thin] pr-1">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {/* 1. IMMUTABLE SYSTEM FIELDS SECTION */}
           <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-3">
             <div className="flex items-center justify-between">
@@ -237,12 +236,19 @@ export function ProductEditModal({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-slate-700 block">
-                    Has Warranty
-                  </label>
+                  <div className="flex items-center gap-1">
+                    <label className="text-xs font-semibold text-slate-700 block">
+                      Warranty
+                    </label>
+                    <InfoHint
+                      title="Future Sales Only"
+                      label="Warranty update scope"
+                      content="Changes apply only to future issued invoices and POS sales; previously sold units retain their original warranty period."
+                    />
+                  </div>
                   <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
                     <button
                       type="button"
@@ -287,11 +293,10 @@ export function ProductEditModal({
                     <span className="text-[11px] text-slate-500 shrink-0">Months</span>
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-500 pt-1">Disabled (0 months)</p>
+                  <div className="h-9 flex items-center px-3 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-500">
+                    Disabled (0 months)
+                  </div>
                 )}
-                <p className="text-[10px] text-slate-400">
-                  Applies only to future sales (future issued invoices and POS sales); previously sold units retain their original warranty period.
-                </p>
               </div>
 
               <div className="space-y-1.5">

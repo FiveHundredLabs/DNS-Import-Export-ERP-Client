@@ -243,6 +243,9 @@ describe('Product Master fixes (UOM, Status, Warranty Editing, Soft Delete)', ()
 
     expect(screen.queryByText(/Default Min Floor %/i)).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('0.00')).not.toBeInTheDocument();
+
+    // Clicking the compact (i) InfoHint reveals batch-level pricing guidance cleanly
+    fireEvent.click(screen.getByRole('button', { name: /Batch pricing info/i }));
     expect(
       screen.getByText(/minimum floor percentage are configured at the batch level during GRN costing and pricing/i),
     ).toBeInTheDocument();

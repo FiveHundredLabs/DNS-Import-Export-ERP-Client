@@ -383,24 +383,20 @@ export function WarrantyClaimHistoryView() {
       )}
 
       {/* Claim Detail Modal */}
-      {selectedClaimId && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3">
-          <Card className="w-full max-w-2xl max-h-[85vh] overflow-y-auto p-4 sm:p-5 bg-white space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
-              <div className="flex items-center gap-2">
-                <PackageCheck className="h-4 w-4 text-primary" />
-                <h3 className="text-sm font-bold text-slate-900">
-                  Warranty Claim Audit &amp; Lineage
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedClaimId('')}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      <Dialog
+        open={Boolean(selectedClaimId)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedClaimId('');
+        }}
+        size="2xl"
+      >
+        <div className="space-y-4">
+          <DialogHeader className="border-b border-slate-100 pb-3 mb-2">
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <PackageCheck className="h-4 w-4 text-primary shrink-0" />
+              Warranty Claim Audit &amp; Lineage
+            </DialogTitle>
+          </DialogHeader>
 
             {detailLoading || !detail ? (
               <div className="py-8 text-center text-xs text-slate-500">Loading claim details...</div>
@@ -482,9 +478,8 @@ export function WarrantyClaimHistoryView() {
                 )}
               </div>
             )}
-          </Card>
-        </div>
-      )}
+          </div>
+      </Dialog>
       {switchClaim?.replacementBatchId && switchClaim.replacementProductId && (
         <BatchSwitchDialog
           fromBatchId={switchClaim.replacementBatchId}

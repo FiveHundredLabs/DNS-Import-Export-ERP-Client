@@ -131,40 +131,42 @@ function ShortcutsHelpModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} size="md">
-      <DialogContent className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base">
-            <Keyboard className="h-4 w-4 text-primary" />
-            {title}
-          </DialogTitle>
-          <DialogDescription className="text-xs">
-            Role-authorized keyboard shortcuts across DNS ERP. Hover any action button to see its shortcut.
-          </DialogDescription>
-        </DialogHeader>
+    <Dialog open={open} onOpenChange={handleOpenChange} size="xl" className="p-0 overflow-hidden">
+      <DialogContent className="flex flex-1 min-h-0 flex-col space-y-0">
+        <div className="p-5 pb-3 border-b border-slate-100 shrink-0">
+          <DialogHeader className="mb-3">
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Keyboard className="h-4 w-4 text-primary" />
+              {title}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Hover any action button to view its shortcut.
+            </DialogDescription>
+          </DialogHeader>
 
-        <div className="relative mt-2">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter shortcuts by action, module, or key..."
-            aria-label="Filter keyboard shortcuts"
-            className="h-8 pl-8 pr-8 text-xs"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear shortcut filter"
-              className="absolute right-2 top-2 rounded p-0.5 text-slate-400 hover:text-slate-600"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter shortcuts by action, module, or key..."
+              aria-label="Filter keyboard shortcuts"
+              className="h-9 pl-8 pr-8 text-xs"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear shortcut filter"
+                className="absolute right-2.5 top-2.5 rounded p-0.5 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="mt-3 max-h-[60vh] overflow-y-auto space-y-3.5 pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin] p-5 pt-3.5 space-y-3.5">
           {groupedSections.length === 0 ? (
             <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-8 text-center text-xs text-slate-500">
               No shortcuts match &ldquo;{searchQuery.trim()}&rdquo;.

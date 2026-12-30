@@ -3,15 +3,15 @@ import {
   Dialog,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
   DialogFooter,
 } from '../../components/ui/dialog';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
+import { InfoHint } from '../../components/ui/info-hint';
 import { Product, UnitOfMeasure } from '../../types/product';
 import { validateProductData } from '../../rules/productRules';
-import { Percent, Info, Plus, Sparkles, AlertCircle } from 'lucide-react';
+import { Percent, Plus, Sparkles, AlertCircle } from 'lucide-react';
 import { useBrands, useCreateBrand } from '../../api/brands/brands.hooks';
 import { useCategories, useCreateCategory } from '../../api/categories/categories.hooks';
 import { productsApi } from '../../api/products/products.api';
@@ -61,7 +61,6 @@ export function ProductCreateModal({
   const [showroomDiscountPercentage, setShowroomDiscountPercentage] = useState<string>('5');
 
   // Customer Loyalty Discount Levels
-  const [showDiscountInfo, setShowDiscountInfo] = useState(false);
   const [discLevel1, setDiscLevel1] = useState<string>('');
   const [discLevel2, setDiscLevel2] = useState<string>('');
   const [discLevel3, setDiscLevel3] = useState<string>('');
@@ -270,16 +269,13 @@ export function ProductCreateModal({
     <>
       <Dialog open={open} onOpenChange={onOpenChange} size="xl">
         <DialogHeader>
-          <DialogTitle>Create Product Master Item</DialogTitle>
-          <DialogDescription>
-            Add an authoritative product definition. SKU and barcodes are automatically generated and enforced.
-          </DialogDescription>
+          <DialogTitle>Create Product</DialogTitle>
         </DialogHeader>
 
         <form
           onSubmit={handleSubmit}
           onKeyDown={submitFormOnCtrlEnter}
-          className="space-y-4 max-h-[75vh] overflow-y-auto pr-1"
+          className="space-y-4"
         >
           {errors.form && (
             <div className="flex items-center gap-2 p-2.5 rounded-lg bg-rose-50 text-rose-700 text-xs">
@@ -359,13 +355,20 @@ export function ProductCreateModal({
             </div>
 
             {/* Automatically Generated SKU Preview */}
-            <div className="pt-1">
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Auto-Generated SKU Preview
-                </label>
+            <div className="pt-0.5 space-y-1">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    SKU Preview
+                  </label>
+                  <InfoHint
+                    title="Automatic SKU Generation"
+                    label="SKU generation info"
+                    content="A unique 6-digit SKU sequence and barcode are generated automatically when the product is created."
+                  />
+                </div>
                 <span className="text-[10px] text-indigo-600 font-medium inline-flex items-center gap-1 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
-                  <Sparkles className="h-3 w-3" /> DNS-BBB-PP-NNNNNN
+                  <Sparkles className="h-3 w-3" /> Auto-Generated
                 </span>
               </div>
               <div className="relative">
@@ -381,9 +384,6 @@ export function ProductCreateModal({
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">
-                The atomic PostgreSQL sequence generates an authoritative unique 6-digit sequence upon creation.
-              </p>
             </div>
           </div>
 
@@ -458,9 +458,9 @@ export function ProductCreateModal({
                   </div>
                 </div>
               ) : (
-                <p className="text-[11px] text-slate-500">
-                  No warranty coverage — sold units will not require warranty registration.
-                </p>
+                <div className="h-9 flex items-center px-3 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-500">
+                  No warranty
+                </div>
               )}
             </div>
 
@@ -477,151 +477,124 @@ export function ProductCreateModal({
           </div>
 
           {/* Track Serial Numbers */}
-          <div className="flex items-center gap-2.5 p-3 rounded-lg border border-indigo-100 bg-indigo-50/50">
-            <input
-              type="checkbox"
-              id="modalRequiresSerial"
-              checked={requiresSerialNumber}
-              onChange={(e) => setRequiresSerialNumber(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+          <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70">
+            <div className="flex items-center gap-2.5">
+              <input
+                type="checkbox"
+                id="modalRequiresSerial"
+                checked={requiresSerialNumber}
+                onChange={(e) => setRequiresSerialNumber(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+              />
+              <label
+                htmlFor="modalRequiresSerial"
+                className="text-xs font-semibold text-slate-800 cursor-pointer select-none"
+              >
+                Track Serial Numbers
+              </label>
+            </div>
+            <InfoHint
+              title="Serial Number Tracking"
+              label="Serial tracking info"
+              content="Requires entering unique manufacturer serial numbers for every unit received during GRN intake."
             />
-            <label
-              htmlFor="modalRequiresSerial"
-              className="text-xs font-semibold text-slate-800 cursor-pointer select-none"
-            >
-              Track Serial Numbers (Requires mandatory unit-wise manufacturer serial numbers in GRN receiving)
-            </label>
           </div>
 
-          {/* Commercial Pricing Controls */}
+          {/* Commercial Pricing & Discount Controls */}
           <div className="rounded-xl border border-slate-200 p-3.5 space-y-3 bg-white">
-            <div className="font-semibold text-xs text-slate-900 flex items-center justify-between">
-              <span>Commercial Pricing</span>
-              <span className="text-[11px] font-normal text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className="font-semibold text-xs text-slate-900">Commercial Pricing</span>
+                <InfoHint
+                  title="Batch-Level Pricing & Minimum Floor %"
+                  label="Batch pricing info"
+                  content="Cost price, selling price, and minimum floor percentage are configured at the batch level during GRN costing and pricing."
+                />
+              </div>
+              <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
                 Batch-Level Pricing
               </span>
             </div>
 
-            <div className="p-3 bg-slate-50/80 rounded-lg border border-slate-200 text-xs text-slate-600 flex items-start gap-2.5">
-              <Info className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
               <div>
-                <p className="font-medium text-slate-800">Batch-Level Cost, Selling Price &amp; Minimum Floor %</p>
-                <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                  Cost price, selling price, and minimum floor percentage are configured at the batch level during GRN costing and pricing.
-                  Once stock is received, batch-level pricing will reflect automatically in the Product Master.
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Showroom Discount (%)
-              </label>
-              <Input
-                type="number"
-                step="0.1"
-                min="0"
-                max="100"
-                value={showroomDiscountPercentage}
-                onChange={(e) => setShowroomDiscountPercentage(e.target.value)}
-                placeholder="5"
-              />
-              <p className="text-[10px] text-slate-400 mt-0.5">
-                Standard showroom walk-in customer discount limit.
-              </p>
-            </div>
-          </div>
-
-          {/* Discount Levels Card */}
-          <div className="rounded-xl border border-indigo-200/90 bg-indigo-50/40 p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-indigo-100 text-indigo-700 shrink-0">
-                  <Percent className="h-3.5 w-3.5" />
+                <div className="flex items-center gap-1 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Showroom Discount (%)
+                  </label>
+                  <InfoHint
+                    title="Showroom Discount"
+                    label="Showroom discount info"
+                    content="Standard maximum discount percentage applied for walk-in showroom POS customers."
+                  />
                 </div>
-                <span className="font-semibold text-xs text-slate-900">
-                  Product Discount Levels (Up to 3 levels)
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowDiscountInfo(!showDiscountInfo)}
-                className="text-[11px] text-indigo-600 hover:text-indigo-800 font-medium inline-flex items-center gap-1 focus:outline-none"
-              >
-                <Info className="h-3 w-3" />
-                {showDiscountInfo ? 'Hide policy' : 'View policy'}
-              </button>
-            </div>
-
-            {showDiscountInfo && (
-              <div className="p-2.5 rounded-lg bg-white/90 border border-indigo-100 text-[11px] text-slate-600 space-y-1">
-                <p>
-                  <strong>Level 1:</strong> Standard limit for <em>New</em> customer tier.
-                </p>
-                <p>
-                  <strong>Level 2:</strong> Intermediate limit for <em>Premium</em> customer tier.
-                </p>
-                <p>
-                  <strong>Level 3:</strong> Maximum commercial limit for <em>Platinum</em> VIP tier.
-                </p>
-              </div>
-            )}
-
-            <div className="grid grid-cols-3 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Level 1 (%)
-                </label>
                 <Input
                   type="number"
                   step="0.1"
                   min="0"
                   max="100"
-                  value={discLevel1}
-                  onChange={(e) => setDiscLevel1(e.target.value)}
-                  placeholder="e.g. 5.0"
-                  className="bg-white"
+                  value={showroomDiscountPercentage}
+                  onChange={(e) => setShowroomDiscountPercentage(e.target.value)}
+                  placeholder="5"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Level 2 (%)
-                </label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="100"
-                  value={discLevel2}
-                  onChange={(e) => setDiscLevel2(e.target.value)}
-                  placeholder="e.g. 10.0"
-                  className="bg-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Level 3 (%)
-                </label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="100"
-                  value={discLevel3}
-                  onChange={(e) => setDiscLevel3(e.target.value)}
-                  placeholder="e.g. 15.0"
-                  className="bg-white"
-                />
+                <div className="flex items-center gap-1 mb-1">
+                  <Percent className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                  <span className="text-xs font-semibold text-slate-700">
+                    Loyalty Discount Levels (%)
+                  </span>
+                  <InfoHint
+                    title="Customer Loyalty Discount Tiers"
+                    label="Discount levels info"
+                    content={
+                      <div className="space-y-1">
+                        <p><strong>Level 1:</strong> Standard limit for New customers.</p>
+                        <p><strong>Level 2:</strong> Intermediate limit for Premium customers.</p>
+                        <p><strong>Level 3:</strong> Maximum limit for Platinum customers.</p>
+                        <p className="text-slate-500 pt-0.5">Leave unused levels blank; values are sorted lowest to highest.</p>
+                      </div>
+                    }
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="100"
+                    value={discLevel1}
+                    onChange={(e) => setDiscLevel1(e.target.value)}
+                    placeholder="L1 %"
+                    aria-label="Level 1 (%)"
+                  />
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="100"
+                    value={discLevel2}
+                    onChange={(e) => setDiscLevel2(e.target.value)}
+                    placeholder="L2 %"
+                    aria-label="Level 2 (%)"
+                  />
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="100"
+                    value={discLevel3}
+                    onChange={(e) => setDiscLevel3(e.target.value)}
+                    placeholder="L3 %"
+                    aria-label="Level 3 (%)"
+                  />
+                </div>
               </div>
             </div>
-            <p className="text-[10px] text-slate-500">
-              Leave unused levels blank. Values are automatically ordered from lowest to highest.
-            </p>
           </div>
 
-          <DialogFooter className="pt-2">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
@@ -647,12 +620,9 @@ export function ProductCreateModal({
       {/* Quick Add Brand Modal */}
       <Dialog open={quickAddBrandOpen} onOpenChange={setQuickAddBrandOpen} size="sm">
         <DialogHeader>
-          <DialogTitle>Quick Add Brand</DialogTitle>
-          <DialogDescription>
-            Add a new brand without leaving the product creation form.
-          </DialogDescription>
+          <DialogTitle>New Brand</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleCreateQuickBrand} onKeyDown={submitFormOnCtrlEnter} className="space-y-3 pt-2">
+        <form onSubmit={handleCreateQuickBrand} onKeyDown={submitFormOnCtrlEnter} className="space-y-3">
           {brandModalError && (
             <div className="p-2 rounded bg-rose-50 text-rose-700 text-xs">
               {brandModalError}
@@ -694,12 +664,9 @@ export function ProductCreateModal({
       {/* Quick Add Category Modal */}
       <Dialog open={quickAddCatOpen} onOpenChange={setQuickAddCatOpen} size="sm">
         <DialogHeader>
-          <DialogTitle>Quick Add Category</DialogTitle>
-          <DialogDescription>
-            Add a new classification category for organizing products.
-          </DialogDescription>
+          <DialogTitle>New Category</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleCreateQuickCategory} onKeyDown={submitFormOnCtrlEnter} className="space-y-3 pt-2">
+        <form onSubmit={handleCreateQuickCategory} onKeyDown={submitFormOnCtrlEnter} className="space-y-3">
           {catModalError && (
             <div className="p-2 rounded bg-rose-50 text-rose-700 text-xs">
               {catModalError}

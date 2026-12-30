@@ -53,20 +53,18 @@ export function BatchPricingHistoryModal({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
+      <Dialog open={open} onOpenChange={onOpenChange} size="4xl">
+        <DialogContent>
           <DialogHeader className="pb-3 border-b border-slate-100">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 shrink-0">
                   <Layers className="h-5 w-5" />
                 </div>
-                <div>
-                  <DialogTitle className="text-lg font-bold text-slate-900 leading-snug">
-                    {productName}
-                  </DialogTitle>
-                  <DialogDescription className="text-xs text-slate-500 font-mono mt-0.5">
-                    SKU: {sku} • Batch Pricing &amp; Stock Lifecycle
+                <div className="min-w-0">
+                  <DialogTitle className="truncate">{productName}</DialogTitle>
+                  <DialogDescription className="font-mono">
+                    {sku} · Batch Pricing History
                   </DialogDescription>
                 </div>
               </div>
@@ -92,7 +90,7 @@ export function BatchPricingHistoryModal({
               <span className="text-xs font-medium">Loading batch pricing history...</span>
             </div>
           ) : (
-            <div className="space-y-4 py-2 flex-1 overflow-hidden flex flex-col">
+            <div className="space-y-4">
               {/* Summary KPIs */}
               {summary && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -155,7 +153,7 @@ export function BatchPricingHistoryModal({
                   </p>
                 </div>
               ) : (
-                <div className="border border-slate-200/90 rounded-xl overflow-hidden flex-1 overflow-y-auto [scrollbar-width:thin]">
+                <div className="border border-slate-200/90 rounded-xl overflow-x-auto">
                   <Table className="w-full text-xs">
                     <TableHeader className="bg-slate-50 sticky top-0 z-10">
                       <TableRow>

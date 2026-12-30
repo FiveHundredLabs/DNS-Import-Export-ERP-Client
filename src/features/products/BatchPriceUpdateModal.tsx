@@ -10,10 +10,11 @@ import {
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
+import { InfoHint } from '../../components/ui/info-hint';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/table';
 import { formatCurrency } from '../../utils/formatters';
 import { useBatchPricePreview, useUpdateBatchSellingPrice } from '../../api/products/products.hooks';
-import { TrendingUp, AlertCircle, CheckCircle2, ArrowRight, ShieldCheck, Loader2, Percent, ShieldAlert } from 'lucide-react';
+import { TrendingUp, AlertCircle, CheckCircle2, ArrowRight, Loader2, Percent, ShieldAlert } from 'lucide-react';
 
 interface BatchPriceUpdateModalProps {
   productId: string;
@@ -146,19 +147,24 @@ export function BatchPriceUpdateModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-2xl sm:max-w-3xl max-h-[90vh] flex flex-col">
+    <Dialog open={open} onOpenChange={handleOpenChange} size="3xl">
+      <DialogContent>
         <DialogHeader>
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 shrink-0">
               <TrendingUp className="h-5 w-5" />
             </div>
             <div>
-              <DialogTitle className="text-lg font-bold text-slate-900">
-                Bulk Update Batch Selling Price &amp; Floor Limit
-              </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500 font-mono mt-0.5">
-                {productName} • SKU: {sku}
+              <div className="flex items-center gap-1.5">
+                <DialogTitle>Update Batch Selling Price &amp; Floor Limit</DialogTitle>
+                <InfoHint
+                  title="Batch Pricing Policy"
+                  label="Batch pricing policy info"
+                  content="Applies across all ACTIVE and HOLD batches with available stock > 0. Historical transactions, invoiced items, and depleted batches are excluded."
+                />
+              </div>
+              <DialogDescription className="font-mono">
+                {productName} · {sku}
               </DialogDescription>
             </div>
           </div>
@@ -172,22 +178,12 @@ export function BatchPriceUpdateModal({
         )}
 
         {step === 'input' && (
-          <div className="space-y-4 py-2">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                <ShieldCheck className="h-4 w-4 text-indigo-600" />
-                Director &amp; Manager Batch Pricing Policy
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Updating the selling price applies across all eligible batches (<strong className="text-emerald-700">ACTIVE</strong> and <strong className="text-amber-700">HOLD</strong> batches with available quantity &gt; 0). Historical transactions, invoiced items, and zero-stock/depleted batches are strictly excluded.
-              </p>
-            </div>
-
+          <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Proposed Selling Price */}
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700 block">
-                  Proposed New Selling Price (LKR) <span className="text-rose-500">*</span>
+                  New Selling Price (LKR) <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2.5 text-xs font-medium text-slate-400 font-mono">
@@ -200,7 +196,7 @@ export function BatchPriceUpdateModal({
                     placeholder="0.00"
                     value={newSellingPrice}
                     onChange={(e) => setNewSellingPrice(e.target.value)}
-                    className="pl-12 font-mono text-base font-bold text-slate-900"
+                    className="pl-12 font-mono text-sm font-semibold text-slate-900"
                     autoFocus
                   />
                 </div>
@@ -208,13 +204,20 @@ export function BatchPriceUpdateModal({
 
               {/* Minimum Floor Percentage */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-700 block">
-                    Min Floor Margin % (0% = Cost)
-                  </label>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    <label className="text-xs font-semibold text-slate-700 block">
+                      Min Floor %
+                    </label>
+                    <InfoHint
+                      title="Minimum Floor Percentage"
+                      label="Floor percentage info"
+                      content={`0% sets the floor at batch unit cost. Maximum allowed is the batch profit markup (+${maxFloorPct.toFixed(2)}%).`}
+                    />
+                  </div>
                   {parsedPrice > 0 && eligibleBatches.length > 0 && (
-                    <span className="text-[10px] font-mono text-indigo-600 font-medium">
-                      Profit Markup: +{maxFloorPct.toFixed(2)}%
+                    <span className="text-[11px] font-mono text-indigo-600 font-medium">
+                      Max +{maxFloorPct.toFixed(2)}%
                     </span>
                   )}
                 </div>
@@ -227,15 +230,12 @@ export function BatchPriceUpdateModal({
                     placeholder="0.00"
                     value={minFloorPricePercentage}
                     onChange={(e) => setMinFloorPricePercentage(e.target.value)}
-                    className="pr-10 font-mono text-base font-bold text-slate-900"
+                    className="pr-9 font-mono text-sm font-semibold text-slate-900"
                   />
-                  <span className="absolute right-3.5 top-2.5 text-sm font-bold text-slate-400 font-mono">
+                  <span className="absolute right-3 top-2.5 text-xs font-bold text-slate-400 font-mono">
                     %
                   </span>
                 </div>
-                <span className="text-[10px] text-slate-500 block leading-tight">
-                  0% = sold at cost. Maximum allowable = batch profit markup ({maxFloorPct.toFixed(2)}%).
-                </span>
               </div>
             </div>
 
@@ -284,7 +284,7 @@ export function BatchPriceUpdateModal({
         )}
 
         {step === 'preview' && (
-          <div className="space-y-4 py-2 flex-1 overflow-hidden flex flex-col">
+          <div className="space-y-4">
             <div className="flex items-center justify-between p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-100">
               <div>
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-700 block">
@@ -328,7 +328,7 @@ export function BatchPriceUpdateModal({
                 </p>
               </div>
             ) : (
-              <div className="border border-slate-200 rounded-xl overflow-hidden flex-1 overflow-y-auto [scrollbar-width:thin]">
+              <div className="border border-slate-200 rounded-xl overflow-x-auto">
                 <Table className="w-full text-xs">
                   <TableHeader className="bg-slate-50 sticky top-0 z-10">
                     <TableRow>

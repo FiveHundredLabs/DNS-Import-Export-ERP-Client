@@ -703,54 +703,52 @@ export const GRNStockManagerVerificationPanel: React.FC<GRNStockManagerVerificat
 
       {/* Reject Verification Dialog Modal */}
       {rejectModalOpen && (
-        <Dialog open={rejectModalOpen} onOpenChange={setRejectModalOpen}>
-          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-5 space-y-4">
-              <DialogHeader>
-                <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <XCircle className="h-5 w-5 text-rose-600" />
-                  <span>Reject GRN Physical Verification</span>
-                </DialogTitle>
-                <DialogDescription className="text-xs text-slate-600">
-                  Document the discrepancy reason for rejecting {grn.grnNumber}. The shipment will NOT proceed to Finance and no inventory will be capitalized.
-                </DialogDescription>
-              </DialogHeader>
+        <Dialog open={rejectModalOpen} onOpenChange={setRejectModalOpen} size="md">
+          <div className="space-y-4">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <XCircle className="h-5 w-5 text-rose-600 shrink-0" />
+                <span>Reject GRN Verification</span>
+              </DialogTitle>
+              <DialogDescription>
+                {grn.grnNumber} will not proceed to Finance and no inventory will be capitalized.
+              </DialogDescription>
+            </DialogHeader>
 
-              <div className="space-y-2">
-                <label className="text-xs font-semibold text-slate-700 block">
-                  Rejection Reason / Discrepancy Note <span className="text-rose-500">*</span>
-                </label>
-                <Textarea
-                  placeholder="e.g. Broken packaging on 15 cartons, barcode labels unreadable, or severe shortage vs PO..."
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  rows={3}
-                  className="text-xs"
-                />
-              </div>
-
-              <DialogFooter className="flex justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setRejectModalOpen(false)}
-                  className="text-xs"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  onClick={handleRejectSubmit}
-                  disabled={!rejectReason.trim() || rejectReason.trim().length < 3 || isSubmitting}
-                  className="text-xs font-semibold bg-rose-600 hover:bg-rose-700"
-                >
-                  Confirm Rejection
-                </Button>
-              </DialogFooter>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700 block">
+                Rejection Reason <span className="text-rose-500">*</span>
+              </label>
+              <Textarea
+                placeholder="e.g. Broken packaging, unreadable barcode labels, or shortage vs PO..."
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                rows={3}
+                className="text-xs"
+              />
             </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setRejectModalOpen(false)}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={handleRejectSubmit}
+                disabled={!rejectReason.trim() || rejectReason.trim().length < 3 || isSubmitting}
+                className="text-xs font-semibold"
+              >
+                Confirm Rejection
+              </Button>
+            </DialogFooter>
           </div>
         </Dialog>
       )}

@@ -79,10 +79,11 @@ export function Drawer({
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="absolute right-4 top-4 z-20 h-9 w-9 rounded-full bg-slate-100/80 hover:bg-slate-200/80 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
+            className="absolute right-4 top-4 z-20 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/90 bg-white/95 text-slate-600 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
             aria-label="Close drawer"
+            title="Close (Esc)"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4 stroke-[2.25]" />
           </button>
         )}
         {children}
@@ -101,7 +102,7 @@ export function DrawerHeader({
   return (
     <div
       className={cn(
-        'p-5 sm:p-6 pb-4 border-b border-slate-100 bg-white sticky top-0 z-10 shrink-0 space-y-1',
+        'p-5 sm:p-6 pb-4 pr-14 border-b border-slate-100 bg-white sticky top-0 z-10 shrink-0 space-y-1',
         className
       )}
       {...props}

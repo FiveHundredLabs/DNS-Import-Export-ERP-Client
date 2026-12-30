@@ -326,29 +326,36 @@ export function SupplierReturnsPage() {
 
       {selectedReturn && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="supplier-return-detail-title"
           onClick={() => setSelectedReturn(null)}
         >
           <div
-            className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border bg-card p-6 shadow-xl"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-4 border-b pb-4">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin] p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
-                <h2 id="supplier-return-detail-title" className="text-lg font-semibold">
+                <h2 id="supplier-return-detail-title" className="text-lg font-semibold text-slate-900">
                   {selectedReturn.returnNumber}
                 </h2>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-slate-500 mt-0.5">
                   {selectedReturn.supplier.name} · {formatDate(selectedReturn.createdAt)} · Dispatched by{' '}
                   {selectedReturn.createdBy.fullName}
                 </p>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => setSelectedReturn(null)} aria-label="Close">
-                <X className="h-4 w-4" />
-              </Button>
+              <button
+                type="button"
+                onClick={() => setSelectedReturn(null)}
+                aria-label="Close"
+                title="Close (Esc)"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-slate-600 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+              >
+                <X className="h-4 w-4 stroke-[2.25]" />
+              </button>
             </div>
 
             <div className="mt-4 space-y-4 text-sm">
@@ -391,7 +398,7 @@ export function SupplierReturnsPage() {
                   <Barcode className="h-4 w-4 text-muted-foreground" />
                   Returned Unit Barcodes ({selectedReturn.units.length})
                 </div>
-                <div className="max-h-60 overflow-y-auto rounded-lg border">
+                <div className="overflow-x-auto rounded-lg border">
                   <table className="w-full text-left text-xs">
                     <thead className="border-b bg-muted/40 uppercase tracking-wide text-muted-foreground">
                       <tr>
@@ -444,6 +451,7 @@ export function SupplierReturnsPage() {
                   </Button>
                 </div>
               </div>
+            </div>
             </div>
           </div>
         </div>

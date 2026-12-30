@@ -138,13 +138,13 @@ export function CreateInvoiceModal({
     <Dialog
       open={isOpen}
       onOpenChange={(open) => !open && onClose()}
-      hideCloseButton
-      className="p-0 gap-0 overflow-hidden max-w-lg w-full rounded-2xl border border-slate-200/90 shadow-2xl"
+      size="lg"
+      className="p-0 overflow-hidden"
     >
-      <div className="flex flex-col max-h-[85vh]">
+      <div className="flex flex-1 min-h-0 flex-col">
 
         {/* ── HEADER ─────────────────────────────────────────────────── */}
-        <div className="flex items-start justify-between px-5 pt-5 pb-4 border-b border-slate-100">
+        <div className="flex items-start justify-between px-5 pt-5 pb-4 pr-14 border-b border-slate-100 shrink-0">
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
               <Receipt className="h-4.5 w-4.5 text-primary" />
@@ -158,12 +158,6 @@ export function CreateInvoiceModal({
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors shrink-0 mt-0.5"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
 
         {/* ── SEARCH ─────────────────────────────────────────────────── */}

@@ -195,7 +195,8 @@ export const ApprovalConfirmModal: React.FC<ApprovalConfirmModalProps> = ({
       aria-modal="true"
       aria-labelledby="approval-confirm-modal-title"
     >
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin] p-5 sm:p-6 space-y-4">
         {/* Header */}
         <div className="flex items-start justify-between border-b border-slate-100 pb-3 gap-3">
           <div className="flex items-center gap-2.5">
@@ -214,7 +215,7 @@ export const ApprovalConfirmModal: React.FC<ApprovalConfirmModalProps> = ({
             <div>
               <h3
                 id="approval-confirm-modal-title"
-                className="font-bold text-slate-900 text-base leading-snug"
+                className="font-semibold text-slate-900 text-base leading-snug"
               >
                 {isApprove ? 'Confirm Final Approval' : 'Confirm Final Rejection'}
               </h3>
@@ -228,9 +229,10 @@ export const ApprovalConfirmModal: React.FC<ApprovalConfirmModalProps> = ({
             onClick={onClose}
             disabled={submitting}
             aria-label="Close confirmation dialog"
-            className="text-slate-400 hover:text-slate-600 p-1 rounded-md disabled:opacity-50"
+            title="Close (Esc)"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-slate-600 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 cursor-pointer"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4 stroke-[2.25]" />
           </button>
         </div>
 
@@ -360,6 +362,7 @@ export const ApprovalConfirmModal: React.FC<ApprovalConfirmModalProps> = ({
                 ? 'Confirm Final Approval'
                 : 'Confirm Final Rejection'}
           </Button>
+        </div>
         </div>
       </div>
     </div>
