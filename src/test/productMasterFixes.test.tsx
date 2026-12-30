@@ -7,10 +7,13 @@ import {
   type ProductUnitOfMeasure,
 } from '../api/products/products.types';
 import { ApiProductRepository } from '../repositories/ApiProductRepository';
+import { ProductCreateModal } from '../features/products/ProductCreateModal';
 import { ProductEditModal } from '../features/products/ProductEditModal';
 import { ProductDeleteDialog } from '../features/products/ProductDeleteDialog';
 import { ProductTable } from '../features/products/ProductTable';
 import { productsApi } from '../api/products/products.api';
+import { brandsApi } from '../api/brands/brands.api';
+import { categoriesApi } from '../api/categories/categories.api';
 import { hasPermission } from '../rules/permissions';
 import type { Product } from '../types/product';
 import type { UserRole } from '../types/auth';
@@ -210,5 +213,57 @@ describe('Product Master fixes (UOM, Status, Warranty Editing, Soft Delete)', ()
     );
 
     expect(screen.queryByTitle('Soft Delete Product')).not.toBeInTheDocument();
+  });
+
+  it('ProductCreateModal does not show a Minimum Floor Price / Default Min Floor % input field and creates product without requiring it', async () => {
+    vi.spyOn(brandsApi, 'listBrands').mockResolvedValue([
+      { id: 'brand-1', name: 'General', status: 'ACTIVE' } as any,
+    ]);
+    vi.spyOn(categoriesApi, 'listCategories').mockResolvedValue([
+      { id: 'cat-1', name: 'Switchgear', code: 'SWG', status: 'ACTIVE' } as any,
+    ]);
+    vi.spyOn(productsApi, 'getSkuPreview').mockResolvedValue({
+      previewPrefix: 'DNS-GEN-TE',
+      previewSku: 'DNS-GEN-TE-XXXXXX',
+      note: '',
+    });
+
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    const onOpenChange = vi.fn();
+
+    renderWithQuery(
+      <ProductCreateModal
+        open={true}
+        onOpenChange={onOpenChange}
+        uoms={PRODUCT_UNIT_OF_MEASURES}
+        existingProducts={[]}
+        onCreate={onCreate}
+      />,
+    );
+
+    expect(screen.queryByText(/Default Min Floor %/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('0.00')).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/minimum floor percentage are configured at the batch level during GRN costing and pricing/i),
+    ).toBeInTheDocument();
+
+    const nameInput = screen.getByPlaceholderText(/Schneider Acti9 32A Double Pole MCB/i);
+    fireEvent.change(nameInput, { target: { value: 'ABB 20A Single Pole Breaker' } });
+
+    await waitFor(() => {
+      const selects = screen.getAllByRole('combobox');
+      expect(selects[1]).toHaveTextContent(/Switchgear/i);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Product Master Item/i }));
+
+    await waitFor(() => {
+      expect(onCreate).toHaveBeenCalledTimes(1);
+    });
+
+    const submittedPayload = onCreate.mock.calls[0][0];
+    expect(submittedPayload.name).toBe('ABB 20A Single Pole Breaker');
+    expect(submittedPayload.minFloorPricePercentage).toBeUndefined();
+    expect(submittedPayload.pricing?.minFloorPricePercentage).toBeUndefined();
   });
 });
