@@ -56,18 +56,19 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronUp,
-  Eye,
   ExternalLink,
   User,
   MessageSquare,
   History,
 } from 'lucide-react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { buildEntryNavigationState } from '../../utils/navigationContext';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 
 export function ApprovalEnginePage() {
   const { currentUser, role } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const isAuthorized = role === 'DIRECTOR' || role === 'MANAGER';
 
@@ -882,8 +883,8 @@ export function ApprovalEnginePage() {
                             title={getApprovalViewActionTooltip(item)}
                             className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-xs font-semibold text-blue-700 bg-blue-50/70 border border-blue-200 hover:bg-blue-100 hover:text-blue-800 transition-colors"
                           >
-                            <Eye className="h-3.5 w-3.5" />
                             View
+                            <ArrowRight className="h-3.5 w-3.5" />
                           </Link>
                         ) : (
                           <>
@@ -948,7 +949,14 @@ export function ApprovalEnginePage() {
 
                     return (
                       <React.Fragment key={`${item.entityType}-${item.id}`}>
-                        <tr className="hover:bg-slate-50/80 transition-colors align-top">
+                        <tr
+                          className={cn(CLICKABLE_ROW_CLASS, 'align-top')}
+                          {...getClickableRowProps(() =>
+                            navigate(getDocumentLink(item), {
+                              state: buildEntryNavigationState(location, 'Approval Engine'),
+                            }),
+                          )}
+                        >
                         {/* Reference & Entity Badge */}
                         <td className="py-3.5 px-4 font-medium text-slate-900">
                           <div className="flex items-start gap-2.5">
@@ -1041,7 +1049,11 @@ export function ApprovalEnginePage() {
                         </td>
 
                         {/* Administrative Action Column */}
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <td
+                          className="py-3.5 px-4 text-right whitespace-nowrap"
+                          data-row-click-ignore="true"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <div className="inline-flex items-center gap-1.5">
                             <Button
                               size="sm"
@@ -1065,8 +1077,8 @@ export function ApprovalEnginePage() {
                                 title={getApprovalViewActionTooltip(item)}
                                 className="inline-flex items-center justify-center gap-1 h-7 px-3 rounded-md text-xs font-semibold text-blue-700 bg-blue-50/70 border border-blue-200 hover:bg-blue-100 hover:text-blue-800 transition-colors"
                               >
-                                <Eye className="h-3.5 w-3.5" />
                                 View
+                                <ArrowRight className="h-3 w-3" />
                               </Link>
                             ) : (
                               <>

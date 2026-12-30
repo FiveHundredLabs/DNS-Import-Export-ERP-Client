@@ -27,6 +27,7 @@ import { Badge } from '../../../../components/ui/badge';
 import { Card } from '../../../../components/ui/card';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { formatCurrency, formatDate } from '../../../../utils/formatters';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../../../utils/clickableRow';
 import { useCustomers } from '../../../../hooks/useCustomers';
 import Decimal from 'decimal.js';
 import {
@@ -1712,7 +1713,11 @@ export function ManualJournalPage() {
                   </tr>
                 ) : (
                   journals.slice(0, 8).map((je) => (
-                    <tr key={je.id} className="hover:bg-slate-50/60 transition-colors">
+                    <tr
+                      key={je.id}
+                      className={CLICKABLE_ROW_CLASS}
+                      {...getClickableRowProps(() => openJournal(je.id))}
+                    >
                       <td className="px-4 py-3 font-mono font-bold text-primary">
                         <button
                           type="button"

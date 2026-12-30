@@ -1,7 +1,8 @@
 import { FinanceEmptyState } from '../../finance/components/FinanceEmptyState';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { buildEntryNavigationState } from '../../../utils/navigationContext';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../../utils/clickableRow';
 import { useUsers } from '../../../hooks/useUsers';
 import { invoicePaymentsApi } from '../../../api/invoice-payments/invoice-payments.api';
 import {
@@ -13,7 +14,6 @@ import {
   ChevronRight,
   Clock,
   CreditCard,
-  Eye,
   Landmark,
   RefreshCw,
   Search,
@@ -111,6 +111,7 @@ function getStatusBadge(status: InvoicePaymentStatus) {
 
 export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { receiptBasePath?: string }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const financeReport = receiptBasePath === '/finance/collections';
   const restored = new URLSearchParams(financeReport ? location.search : '');
   const { currentUser, role } = useAuth();
@@ -829,7 +830,6 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
                   <th className="py-3 px-3">Method & Ref</th>
                   <th className="py-3 px-3">Status</th>
                   <th className="py-3 px-4 text-right">Amount</th>
-                  <th className="py-3 px-4 text-right" />
                 </tr>
               </thead>
               <tbody
@@ -841,7 +841,7 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
                 {receipts.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={isSalesRep ? 7 : 8}
+                      colSpan={isSalesRep ? 6 : 7}
                       className="py-10 text-center text-slate-400"
                     >
                       {receiptBasePath.startsWith('/finance/') ? (
@@ -851,7 +851,13 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
                   </tr>
                 ) : (
                   receipts.map((p) => (
-                    <tr key={p.id} className="hover:bg-slate-50">
+                    <tr
+                      key={p.id}
+                      className={CLICKABLE_ROW_CLASS}
+                      {...getClickableRowProps(() =>
+                        navigate(`${receiptBasePath}/${p.id}`, { state: receiptNavigation }),
+                      )}
+                    >
                       <td className="py-3 px-4 font-mono font-bold text-slate-900">
                         {p.paymentNumber}
                       </td>
@@ -905,15 +911,6 @@ export function SalesCollectionReportPage({ receiptBasePath = '/payments' }: { r
                       </td>
                       <td className="py-3 px-4 text-right font-bold tabular-nums text-slate-900 whitespace-nowrap">
                         {formatCurrency(p.amount)}
-                      </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <Link
-                          to={`${receiptBasePath}/${p.id}`}
-                          state={receiptNavigation}
-                          className="inline-flex items-center gap-1 text-primary font-semibold hover:underline"
-                        >
-                          <Eye className="h-3.5 w-3.5" /> View
-                        </Link>
                       </td>
                     </tr>
                   ))

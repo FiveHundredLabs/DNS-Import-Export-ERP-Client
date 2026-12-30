@@ -23,6 +23,7 @@ import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { useAuth } from '../../hooks/useAuth';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 
 type StatusFilter = 'ALL' | PendingSupplierReturn['financeStatus'];
@@ -267,7 +268,11 @@ export function SupplierReturnsPage() {
                     const amount = Number(record.totalEstimatedValue);
                     const isPosted = record.financeStatus === 'POSTED';
                     return (
-                      <tr key={record.id} className="hover:bg-muted/30">
+                      <tr
+                        key={record.id}
+                        className={CLICKABLE_ROW_CLASS}
+                        {...getClickableRowProps(() => setSelectedReturn(record))}
+                      >
                         <td className="px-3 py-3 font-mono text-xs font-semibold">{record.returnNumber}</td>
                         <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">
                           {formatDate(record.createdAt)}
@@ -300,7 +305,7 @@ export function SupplierReturnsPage() {
                         <td className="px-3 py-3 text-right font-mono font-medium">
                           {formatCurrency(amount)}
                         </td>
-                        <td className="px-3 py-3 text-right">
+                        <td className="px-3 py-3 text-right" data-row-click-ignore="true" onClick={(e) => e.stopPropagation()}>
                           <Button variant="outline" size="sm" onClick={() => setSelectedReturn(record)}>
                             View Units
                           </Button>

@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { useGRN } from '../../hooks/useGRN';
 import { useAuth } from '../../hooks/useAuth';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import { InventoryStatusBadge } from './InventoryStatusBadge';
 import {
   ResponsiveContainer,
@@ -458,15 +459,10 @@ export function GRNListPage() {
                       return (
                         <TableRow
                           key={g.id}
-                          className="cursor-pointer hover:bg-slate-50/80 transition-colors focus:outline-hidden focus:bg-slate-50"
-                          tabIndex={0}
-                          onClick={() => navigate(`/inventory/grn/${g.id}`, { state: entryNavState })}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              navigate(`/inventory/grn/${g.id}`);
-                            }
-                          }}
+                          className={CLICKABLE_ROW_CLASS}
+                          {...getClickableRowProps(() =>
+                            navigate(`/inventory/grn/${g.id}`, { state: entryNavState }),
+                          )}
                         >
                           <TableCell className="font-mono font-semibold text-xs text-primary hover:underline">
                             {g.grnNumber || g.id}

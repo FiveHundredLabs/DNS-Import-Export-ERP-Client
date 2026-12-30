@@ -3,11 +3,11 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { buildEntryNavigationState } from '../../utils/navigationContext';
 import { useGRN } from '../../hooks/useGRN';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import {
   Boxes,
   Search,
   Filter,
-  Eye,
   ShieldCheck,
   CheckCircle2,
   Clock,
@@ -224,17 +224,11 @@ export function PurchasingGRNListPage() {
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
-                      <span className="text-[11px] text-slate-400">Inward Shipment</span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigate(`/purchasing/grn/${grn.id}`, { state: entryNavState })}
-                        className="h-8 px-3 text-xs gap-1 text-slate-700"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        <span>Inspect</span>
-                      </Button>
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Inward Shipment</span>
+                      <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                        Open details <ArrowRight className="h-3 w-3" />
+                      </span>
                     </div>
                   </div>
                 );
@@ -253,13 +247,12 @@ export function PurchasingGRNListPage() {
                   <th className="py-3 px-4 text-center font-semibold">Accepted Units</th>
                   <th className="py-3 px-4 text-right font-semibold">Total Value</th>
                   <th className="py-3 px-4 text-center font-semibold">Verification Status</th>
-                  <th className="py-3 px-4 text-right font-semibold">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {paginatedGRNs.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
                       No Goods Received Notes found matching your criteria.
                     </td>
                   </tr>
@@ -286,8 +279,10 @@ export function PurchasingGRNListPage() {
                     return (
                       <tr
                         key={grn.id}
-                        className="hover:bg-slate-50/60 transition-colors cursor-pointer"
-                        onClick={() => navigate(`/purchasing/grn/${grn.id}`, { state: entryNavState })}
+                        className={CLICKABLE_ROW_CLASS}
+                        {...getClickableRowProps(() =>
+                          navigate(`/purchasing/grn/${grn.id}`, { state: entryNavState }),
+                        )}
                       >
                         <td className="py-3 px-4 font-mono font-bold text-slate-900">
                           {grn.grnNumber || grn.id}
@@ -306,21 +301,6 @@ export function PurchasingGRNListPage() {
                         </td>
                         <td className="py-3 px-4 text-center">
                           {getStatusBadge(grn.status)}
-                        </td>
-                        <td
-                          className="py-3 px-4 text-right"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => navigate(`/purchasing/grn/${grn.id}`, { state: entryNavState })}
-                            className="h-7 text-xs px-2.5 gap-1 text-slate-600 hover:text-slate-900"
-                            title="Inspect Goods Received details"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            <span>Inspect</span>
-                          </Button>
                         </td>
                       </tr>
                     );

@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router-dom';
 import {
   ArrowUpDown,
   Building2,
-  Eye,
   LoaderCircle,
   Mail,
   MapPin,
@@ -14,6 +13,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import { toast } from 'sonner';
 import { useAuth } from '../../hooks/useAuth';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -377,12 +377,16 @@ export function SupplierManagementPage({
                   <th scope="col" className="px-4 py-3">Contact</th>
                   <th scope="col" className="px-4 py-3">Payment terms</th>
                   <th scope="col" className="px-4 py-3">Status</th>
-                  <th scope="col" className="px-4 py-3 text-right">Actions</th>
+                  {canManage && <th scope="col" className="px-4 py-3 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {suppliers.map((supplier) => (
-                  <tr key={supplier.id} className="align-top hover:bg-slate-50/70">
+                  <tr
+                    key={supplier.id}
+                    className={`align-top ${CLICKABLE_ROW_CLASS}`}
+                    {...getClickableRowProps(() => setSupplierToInspectId(supplier.id))}
+                  >
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-600">
                       {displayValue(supplier.supplierCode)}
                     </td>
@@ -419,60 +423,52 @@ export function SupplierManagementPage({
                     <td className="px-4 py-3">
                       <Badge variant={statusVariant(supplier.status)}>{supplier.status}</Badge>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={'View ' + supplier.name}
-                          title="View supplier details"
-                          onClick={() => setSupplierToInspectId(supplier.id)}
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        {canManage && (
-                          <>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              aria-label={'Edit ' + supplier.name}
-                              title="Edit supplier"
-                              disabled={supplierToEditId === supplier.id}
-                              onClick={() => openEdit(supplier)}
-                            >
-                              {supplierToEditId === supplier.id ? (
-                                <LoaderCircle className="h-4 w-4 animate-spin" />
-                              ) : (
-                                <Pencil className="h-4 w-4" />
-                              )}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              aria-label={(supplier.status === 'ACTIVE' ? 'Deactivate ' : 'Activate ') + supplier.name}
-                              title={supplier.status === 'ACTIVE' ? 'Deactivate supplier' : 'Activate supplier'}
-                              disabled={updateMutation.isPending}
-                              onClick={() => void changeStatus(supplier)}
-                            >
-                              <Power className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              aria-label={'Delete ' + supplier.name}
-                              title="Delete supplier"
-                              onClick={() => setSupplierToDelete(supplier)}
-                            >
-                              <Trash2 className="h-4 w-4 text-rose-600" />
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    </td>
+                    {canManage && (
+                      <td
+                        className="px-4 py-3"
+                        data-row-click-ignore="true"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={'Edit ' + supplier.name}
+                            title="Edit supplier"
+                            disabled={supplierToEditId === supplier.id}
+                            onClick={() => openEdit(supplier)}
+                          >
+                            {supplierToEditId === supplier.id ? (
+                              <LoaderCircle className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Pencil className="h-4 w-4" />
+                            )}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={(supplier.status === 'ACTIVE' ? 'Deactivate ' : 'Activate ') + supplier.name}
+                            title={supplier.status === 'ACTIVE' ? 'Deactivate supplier' : 'Activate supplier'}
+                            disabled={updateMutation.isPending}
+                            onClick={() => void changeStatus(supplier)}
+                          >
+                            <Power className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={'Delete ' + supplier.name}
+                            title="Delete supplier"
+                            onClick={() => setSupplierToDelete(supplier)}
+                          >
+                            <Trash2 className="h-4 w-4 text-rose-600" />
+                          </Button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

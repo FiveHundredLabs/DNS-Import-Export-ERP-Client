@@ -3,6 +3,7 @@ import { apService, SupplierPaymentRecord, VendorBill } from '../finance/service
 import { SupplierAdvance } from '../finance/api/types';
 import { useSuppliers } from '../../api/suppliers/suppliers.hooks';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -24,7 +25,6 @@ import {
   CheckCircle2,
   Clock,
   Search,
-  Eye,
   FileText,
   Lock,
   Building2,
@@ -391,12 +391,18 @@ export function PurchasingSupplierPaymentsPage() {
                     <th className="py-3 px-4">Bank / Cash Account</th>
                     <th className="py-3 px-4 text-right">Amount (LKR)</th>
                     <th className="py-3 px-4 text-center">Status</th>
-                    <th className="py-3 px-4 text-center w-20">Details</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {paginatedRows.map((row) => (
-                    <tr key={row.id} className="hover:bg-slate-50/60 transition-colors">
+                    <tr
+                      key={row.id}
+                      className={CLICKABLE_ROW_CLASS}
+                      {...getClickableRowProps(() => {
+                        setSelectedPayment(row);
+                        setDetailModalOpen(true);
+                      })}
+                    >
                       <td className="py-3 px-4 font-mono font-bold text-slate-900">
                         {row.referenceNumber}
                         <div className="font-mono text-[10px] text-slate-400">
@@ -443,20 +449,6 @@ export function PurchasingSupplierPaymentsPage() {
                         >
                           {row.status}
                         </Badge>
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setSelectedPayment(row);
-                            setDetailModalOpen(true);
-                          }}
-                          className="h-7 w-7 p-0 text-slate-500 hover:text-primary hover:bg-slate-100"
-                          title="Inspect Payment Details (View Only)"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
                       </td>
                     </tr>
                   ))}

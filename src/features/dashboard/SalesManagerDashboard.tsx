@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -679,7 +680,11 @@ export function SalesManagerDashboard() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {activeDecisionRows.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                  <tr
+                    key={item.id}
+                    className={CLICKABLE_ROW_CLASS}
+                    {...getClickableRowProps(() => navigate(item.route))}
+                  >
                     <td className="px-4 py-2.5">
                       <div className="font-mono font-bold text-slate-900">{item.documentNumber}</div>
                       <div className="text-[10.5px] text-slate-400 inline-flex items-center gap-0.5 mt-0.5">
@@ -709,7 +714,11 @@ export function SalesManagerDashboard() {
                     >
                       {item.amount != null ? formatCurrency(item.amount) : '—'}
                     </td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td
+                      className="px-4 py-2.5 text-right"
+                      data-row-click-ignore="true"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <Button
                         size="sm"
                         variant="outline"

@@ -3,6 +3,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '.
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Edit3, TrendingUp, AlertTriangle, Layers, Trash2 } from 'lucide-react';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import { useAuth } from '../../hooks/useAuth';
 
 interface ProductTableProps {
@@ -126,15 +127,8 @@ export function ProductTable({
               return (
                 <TableRow
                   key={p.id}
-                  className="cursor-pointer hover:bg-slate-50/80 transition-colors focus:outline-hidden focus:bg-slate-50"
-                  tabIndex={0}
-                  onClick={() => onView(p)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onView(p);
-                    }
-                  }}
+                  className={CLICKABLE_ROW_CLASS}
+                  {...getClickableRowProps(() => onView(p))}
                 >
                   <TableCell>
                     <div className="font-semibold text-slate-900 flex items-center gap-1.5">

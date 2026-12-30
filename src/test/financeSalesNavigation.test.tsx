@@ -57,7 +57,7 @@ describe('Sales navigation for Finance', () => {
 
     fireEvent.change(screen.getByPlaceholderText('Receipt #, Invoice #, Customer...'), { target: { value: 'PAY-001' } });
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'PENDING' } });
-    fireEvent.click(screen.getByRole('link', { name: 'View' }));
+    fireEvent.click(screen.getByRole('row', { name: /PAY-001/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     expect(screen.getByPlaceholderText('Receipt #, Invoice #, Customer...')).toHaveValue('PAY-001');

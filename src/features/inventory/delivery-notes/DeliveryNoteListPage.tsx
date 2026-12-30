@@ -11,6 +11,7 @@ import { useDebounce } from '../../../hooks/useDebounce';
 import { useDeliveryNotes } from '../../../api/delivery-notes/delivery-notes.hooks';
 import type { DeliveryNoteStatus } from '../../../api/delivery-notes/delivery-notes.types';
 import { formatDate } from '../../../utils/formatters';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../../utils/clickableRow';
 
 const statuses: DeliveryNoteStatus[] = [
   'DISPATCHED', 'DELIVERED', 'REJECTION_PENDING_APPROVAL', 'REJECTION_APPROVED',
@@ -88,14 +89,18 @@ export function DeliveryNoteListPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {result.data.map((note) => (
-                  <tr key={note.id} className="cursor-pointer hover:bg-slate-50" onClick={() => navigate(`/inventory/delivery-notes/${note.id}`)}>
+                  <tr
+                    key={note.id}
+                    className={CLICKABLE_ROW_CLASS}
+                    {...getClickableRowProps(() => navigate(`/inventory/delivery-notes/${note.id}`))}
+                  >
                     <td className="px-4 py-3 font-mono font-semibold text-slate-900">{note.deliveryNoteNumber}</td>
                     <td className="px-4 py-3"><div className="font-medium text-slate-800">{note.order?.orderNumber ?? '—'}</div><div className="text-xs text-slate-500">{note.order?.customer?.companyName ?? '—'}</div></td>
                     <td className="px-4 py-3 text-slate-700">{note.deliveryPerson}<div className="text-xs text-slate-500">{note.vehicleNumber || 'No vehicle recorded'}</div></td>
                     <td className="px-4 py-3 tabular-nums">{note._count?.deliveryNoteUnits ?? '—'}</td>
                     <td className="px-4 py-3 text-slate-600">{formatDate(note.createdAt)}</td>
                     <td className="px-4 py-3"><Badge variant={statusVariant(note.status)}>{note.status.replace(/_/g, ' ')}</Badge></td>
-                    <td className="px-4 py-3 text-right"><Link className="text-primary hover:underline" to={`/inventory/delivery-notes/${note.id}`} onClick={(event) => event.stopPropagation()}>View</Link></td>
+                    <td className="px-4 py-3 text-right" data-row-click-ignore="true" onClick={(event) => event.stopPropagation()}><Link className="text-primary hover:underline" to={`/inventory/delivery-notes/${note.id}`}>View</Link></td>
                   </tr>
                 ))}
               </tbody>

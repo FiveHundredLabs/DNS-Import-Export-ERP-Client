@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { listRegisterSessions, readRegisterSummary } from './financeRegisterReadModels';
 import { POSSession, SessionSummary } from '../../types/pos';
 import { formatCurrency } from '../../utils/formatters';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import {
   Calendar,
   Clock,
@@ -138,7 +139,13 @@ export function POSSessionsPage() {
                   const isBalanced = diff === 0;
 
                   return (
-                    <tr key={sess.id} className="hover:bg-slate-50/80 transition-colors">
+                    <tr
+                      key={sess.id}
+                      className={CLICKABLE_ROW_CLASS}
+                      {...getClickableRowProps(() => handleViewSummary(sess.id), {
+                        disabled: loadingSummary,
+                      })}
+                    >
                       <td className="py-3.5 px-4 font-mono font-bold text-primary-text">
                         {sess.sessionNumber}
                       </td>
@@ -192,7 +199,7 @@ export function POSSessionsPage() {
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right" data-row-click-ignore="true" onClick={(e) => e.stopPropagation()}>
                         <Button
                           variant="outline"
                           size="sm"
