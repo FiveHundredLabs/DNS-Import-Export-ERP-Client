@@ -6,6 +6,7 @@ import {
   Award,
   Bell,
   CheckCircle2,
+  ChevronDown,
   Loader2,
   Package,
   Receipt,
@@ -89,7 +90,9 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
   const { role } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [sessionUnreadCount, setSessionUnreadCount] = useState(0);
+  const [canScrollDown, setCanScrollDown] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const autoMarkedForSessionRef = useRef(false);
 
   const isNotificationsEnabled = Boolean(role && role !== 'SALES_REP');
@@ -171,6 +174,36 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
     return listQuery.data?.pages.flatMap((page) => page.items) ?? [];
   }, [listQuery.data]);
 
+  const hasMoreNotifications = notifications.length > 4 || Boolean(listQuery.hasNextPage);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const el = listRef.current;
+    if (el && el.scrollHeight > el.clientHeight) {
+      const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
+      setCanScrollDown(remaining > 6);
+    } else {
+      setCanScrollDown(notifications.length > 4);
+    }
+  }, [isOpen, notifications.length]);
+
+  const handleListScroll = () => {
+    const el = listRef.current;
+    if (!el || el.scrollHeight <= el.clientHeight) return;
+    const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setCanScrollDown(remaining > 6);
+  };
+
+  const handleScrollDown = () => {
+    const el = listRef.current;
+    if (!el) return;
+    if (typeof el.scrollBy === 'function') {
+      el.scrollBy({ top: 180, behavior: 'smooth' });
+    } else {
+      el.scrollTop += 180;
+    }
+  };
+
   if (!isNotificationsEnabled) {
     return null;
   }
@@ -236,7 +269,7 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
             onClick={closePopover}
             aria-hidden="true"
           />
-          <div className="fixed inset-x-3 sm:inset-x-6 top-16 max-w-sm mx-auto md:mx-0 md:absolute md:inset-x-auto md:top-auto md:right-0 md:mt-2.5 md:w-96 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-2xl shadow-slate-900/20 z-50 animate-in fade-in zoom-in-95 duration-150 text-slate-900">
+          <div className="fixed inset-x-3 sm:inset-x-6 top-16 max-w-sm mx-auto md:mx-0 md:absolute md:inset-x-auto md:top-auto md:right-0 md:mt-2.5 md:w-96 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-2xl shadow-slate-900/20 z-50 animate-in fade-in zoom-in-95 duration-150 text-slate-900 overscroll-contain">
             {/* Header */}
             <div className="flex items-center justify-between pb-2.5 px-1 border-b border-slate-100">
               <div className="flex items-center gap-2">
@@ -251,74 +284,114 @@ export function NotificationsPopover({ className }: NotificationsPopoverProps) {
               </div>
             </div>
 
-            {/* Single Notifications List */}
-            <div className="mt-2 space-y-1.5 max-h-84 overflow-y-auto">
-              {listQuery.isLoading ? (
-                <div className="flex items-center justify-center py-8 text-xs text-slate-500 gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Loading notifications…</span>
-                </div>
-              ) : listQuery.isError ? (
-                <div className="py-8 text-center text-xs text-rose-600">
-                  Failed to load notifications.
-                </div>
-              ) : notifications.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-500">
-                  No notifications yet.
-                </div>
-              ) : (
-                notifications.map((item) => {
-                  const isUnread = !item.readAt;
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => handleOpenNotification(item)}
-                      className={cn(
-                        'p-2.5 rounded-xl transition-colors flex items-start gap-2.5 cursor-pointer',
-                        isUnread
-                          ? 'bg-slate-100/80 hover:bg-slate-200/60'
-                          : 'bg-white hover:bg-slate-50',
-                      )}
-                    >
-                      <div className="mt-0.5 p-1.5 rounded-lg bg-white border border-slate-200/80 shrink-0 shadow-2xs">
-                        {getCategoryIcon(item.category)}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <p
-                            className={cn(
-                              'text-[12px] truncate',
-                              isUnread
-                                ? 'font-semibold text-slate-900'
-                                : 'font-medium text-slate-700',
-                            )}
-                          >
-                            {item.title}
-                          </p>
-                          <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                            {formatRelativeTime(item.createdAt)}
-                          </span>
+            {/* Single Notifications List (capped to max 4 visible items at a time) */}
+            <div className="relative mt-2">
+              <div
+                ref={listRef}
+                data-testid="notifications-scroll-list"
+                onScroll={handleListScroll}
+                className={cn(
+                  'space-y-1.5 max-h-[304px] overflow-y-auto overscroll-contain scroll-smooth',
+                  hasMoreNotifications && 'pr-1',
+                )}
+                style={{ maxHeight: 'min(304px, calc(100vh - 10rem))' }}
+              >
+                {listQuery.isLoading ? (
+                  <div className="flex items-center justify-center py-8 text-xs text-slate-500 gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Loading notifications…</span>
+                  </div>
+                ) : listQuery.isError ? (
+                  <div className="py-8 text-center text-xs text-rose-600">
+                    Failed to load notifications.
+                  </div>
+                ) : notifications.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-500">
+                    No notifications yet.
+                  </div>
+                ) : (
+                  notifications.map((item) => {
+                    const isUnread = !item.readAt;
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => handleOpenNotification(item)}
+                        className={cn(
+                          'min-h-[70px] p-2.5 rounded-xl transition-colors flex items-start gap-2.5 cursor-pointer',
+                          isUnread
+                            ? 'bg-slate-100/80 hover:bg-slate-200/60'
+                            : 'bg-white hover:bg-slate-50',
+                        )}
+                      >
+                        <div className="mt-0.5 p-1.5 rounded-lg bg-white border border-slate-200/80 shrink-0 shadow-2xs">
+                          {getCategoryIcon(item.category)}
                         </div>
-                        <p className="text-[11px] text-slate-600 line-clamp-2 mt-0.5 leading-relaxed">
-                          {item.message}
-                        </p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p
+                              className={cn(
+                                'text-[12px] leading-4 truncate',
+                                isUnread
+                                  ? 'font-semibold text-slate-900'
+                                  : 'font-medium text-slate-700',
+                              )}
+                            >
+                              {item.title}
+                            </p>
+                            <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                              {formatRelativeTime(item.createdAt)}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600 line-clamp-2 mt-0.5 leading-[16px]">
+                            {item.message}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })
+                    );
+                  })
+                )}
+              </div>
+
+              {hasMoreNotifications && canScrollDown && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-white via-white/80 to-transparent rounded-b-xl"
+                />
               )}
             </div>
 
-            {listQuery.hasNextPage && (
-              <div className="pt-2 mt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  disabled={listQuery.isFetchingNextPage}
-                  onClick={() => void listQuery.fetchNextPage()}
-                  className="w-full rounded-lg py-1.5 text-center text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {listQuery.isFetchingNextPage ? 'Loading older…' : 'Show older'}
-                </button>
+            {hasMoreNotifications && (
+              <div className="pt-2 mt-2 border-t border-slate-100 space-y-1">
+                {notifications.length > 4 && canScrollDown && (
+                  <button
+                    type="button"
+                    onClick={handleScrollDown}
+                    className="w-full flex items-center justify-center gap-1.5 rounded-lg py-1 text-[11px] font-medium text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                    <span>
+                      Scroll for more notifications ({notifications.length}
+                      {listQuery.hasNextPage ? '+' : ''} total)
+                    </span>
+                  </button>
+                )}
+
+                {notifications.length > 4 && !canScrollDown && !listQuery.hasNextPage && (
+                  <p className="py-0.5 text-center text-[11px] text-slate-400">
+                    All {notifications.length} notifications shown
+                  </p>
+                )}
+
+                {listQuery.hasNextPage && (
+                  <button
+                    type="button"
+                    disabled={listQuery.isFetchingNextPage}
+                    onClick={() => void listQuery.fetchNextPage()}
+                    className="w-full rounded-lg py-1.5 text-center text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {listQuery.isFetchingNextPage ? 'Loading older…' : 'Show older'}
+                  </button>
+                )}
               </div>
             )}
           </div>

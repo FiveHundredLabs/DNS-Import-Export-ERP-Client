@@ -161,21 +161,15 @@ export function CashHandoverModal({
       open={isOpen}
       onOpenChange={(open) => !open && !submitting && onClose()}
       size="3xl"
-      className="max-w-3xl w-full rounded-3xl border border-slate-200/90 shadow-2xl p-5 sm:p-7 max-h-[90vh] overflow-y-auto bg-white"
     >
       <DialogContent className="space-y-4">
-        <DialogHeader className="p-0">
+        <DialogHeader className="mb-1">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-xs">
               <Banknote className="h-5 w-5" />
             </div>
             <div>
-              <DialogTitle className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
-                Daily Cash Handover to Finance
-              </DialogTitle>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Hand over collected customer payments to the Finance Department for verification & ledger settlement.
-              </p>
+              <DialogTitle>Daily Cash Handover to Finance</DialogTitle>
             </div>
           </div>
         </DialogHeader>

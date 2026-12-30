@@ -7,7 +7,8 @@ import { useSuppliers } from '../../api/suppliers/suppliers.hooks';
 import type { ApiPurchaseOrderStatus } from '../../api/purchase-orders/purchase-orders.types';
 import { PurchaseOrderStatusBadge } from './components/PurchaseOrderStatusBadge';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import { AlertCircle, Edit, Eye, FileText, Plus, Printer, RefreshCw, Search, Trash2, XCircle } from 'lucide-react';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
+import { AlertCircle, Edit, FileText, Plus, Printer, RefreshCw, Search, Trash2, XCircle } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { ConfirmButton } from '../../components/ui/confirm-button';
 import { Dialog, DialogDescription, DialogFooter, DialogTitle } from '../../components/ui/dialog';
@@ -173,7 +174,15 @@ export function PurchaseOrderListPage() {
                       const canRejectThis = canVerifyThis || canApproveThis;
 
                       return (
-                        <tr key={po.id} className="hover:bg-slate-50">
+                        <tr
+                          key={po.id}
+                          className={CLICKABLE_ROW_CLASS}
+                          {...getClickableRowProps(() =>
+                            navigate(`/purchasing/orders/${po.id}`, {
+                              state: buildEntryNavigationState(location, 'Orders'),
+                            }),
+                          )}
+                        >
                           <td className="px-4 py-3 font-mono font-semibold text-slate-900">{po.poNumber}</td>
                           <td className="px-4 py-3"><div className="font-medium text-slate-800">{po.supplierName}</div><div className="text-xs text-slate-500">{po.supplierCode}</div></td>
                           <td className="px-4 py-3 text-slate-600">{formatDate(po.orderDate)}</td>
@@ -181,9 +190,8 @@ export function PurchaseOrderListPage() {
                           <td className="px-4 py-3 text-center">{po.itemCount ?? po.items.length}</td>
                           <td className="px-4 py-3 text-right font-mono font-semibold">{formatCurrency(po.grandTotal, 'LKR')}</td>
                           <td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><PurchaseOrderStatusBadge status={po.status} />{po.sentAt && <span className="text-xs text-slate-500">Issued to supplier</span>}</div></td>
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3" data-row-click-ignore="true" onClick={(e) => e.stopPropagation()}>
                             <div className="flex justify-end gap-1">
-                              <Button variant="ghost" size="icon-sm" title="View details" onClick={() => navigate(`/purchasing/orders/${po.id}`, { state: buildEntryNavigationState(location, 'Orders') })}><Eye className="h-4 w-4" /></Button>
                               <Button variant="ghost" size="icon-sm" title="Print purchase order" onClick={() => navigate(`/purchasing/orders/${po.id}/print`, { state: buildEntryNavigationState(location, 'Orders') })}><Printer className="h-4 w-4" /></Button>
                               {canManageOrders && (po.status === 'DRAFT' || po.status === 'REJECTED') && <Button variant="ghost" size="icon-sm" title="Edit purchase order" onClick={() => navigate(`/purchasing/orders/${po.id}/edit`, { state: buildEntryNavigationState(location, 'Orders') })}><Edit className="h-4 w-4" /></Button>}
                               {canManageOrders && po.status === 'DRAFT' && <>

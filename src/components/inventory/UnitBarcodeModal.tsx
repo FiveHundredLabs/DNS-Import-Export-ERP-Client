@@ -468,10 +468,10 @@ export function UnitBarcodeModal({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()} size="4xl">
-      <DialogContent className="max-w-4xl max-h-[92vh] flex flex-col p-0 overflow-hidden">
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()} size="4xl" className="p-0 overflow-hidden">
+      <DialogContent className="flex flex-1 min-h-0 flex-col space-y-0">
         {/* ── Dialog Header ── */}
-        <DialogHeader className="p-5 pb-3 border-b border-slate-100 bg-slate-50/60 shrink-0">
+        <DialogHeader className="p-5 pb-3 pr-14 mb-0 border-b border-slate-100 bg-slate-50/60 shrink-0">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 flex-wrap">

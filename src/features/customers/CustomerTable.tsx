@@ -3,6 +3,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '.
 import { Badge } from '../../components/ui/badge';
 import { ConfirmButton } from '../../components/ui/confirm-button';
 import { formatCurrency } from '../../utils/formatters';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import {
   Phone,
   MessageSquare,
@@ -11,7 +12,6 @@ import {
   AlertCircle,
   Trash2,
   Edit,
-  Eye,
   Power,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
@@ -73,6 +73,9 @@ export function CustomerTable({
   const canDelete = role === 'DIRECTOR' || role === 'MANAGER';
   const canEdit = hasPermission('customers:edit');
   const canManageStatus = role === 'DIRECTOR' || role === 'MANAGER' || role === 'SALES_MANAGER';
+  const hasActions = Boolean(
+    (onEdit && canEdit) || (onToggleStatus && canManageStatus) || (onDelete && canDelete),
+  );
 
   return (
     <div>
@@ -279,9 +282,11 @@ export function CustomerTable({
               <TableHead className="text-right text-xs font-bold text-slate-700 uppercase tracking-wider">
                 Overdue
               </TableHead>
-              <TableHead className="text-right w-[136px] text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Actions
-              </TableHead>
+              {hasActions && (
+                <TableHead className="text-right w-[136px] text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  Actions
+                </TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -294,8 +299,8 @@ export function CustomerTable({
               return (
                 <TableRow
                   key={c.id}
-                  onClick={() => onView(c)}
-                  className="hover:bg-slate-50/60 transition-colors cursor-pointer group"
+                  {...getClickableRowProps(() => onView(c))}
+                  className={`${CLICKABLE_ROW_CLASS} group`}
                 >
                   <TableCell>
                     <div className="flex items-center gap-2 flex-wrap">
@@ -358,75 +363,71 @@ export function CustomerTable({
                       <span className="text-slate-400 font-normal">LKR 0.00</span>
                     )}
                   </TableCell>
-                  <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center justify-end gap-1">
-                      {/* View Details Button */}
-                      <button
-                        type="button"
-                        onClick={() => onView(c)}
-                        className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-primary hover:bg-slate-100 transition-colors cursor-pointer"
-                        title="View Customer Details & Outstanding Invoices"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </button>
+                  {hasActions && (
+                    <TableCell
+                      className="text-right"
+                      data-row-click-ignore="true"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        {/* Edit Customer Button */}
+                        {onEdit && canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => onEdit(c)}
+                            className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-primary hover:bg-slate-100 transition-colors cursor-pointer"
+                            title="Edit Customer Profile"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </button>
+                        )}
 
-                      {/* Edit Customer Button */}
-                      {onEdit && canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => onEdit(c)}
-                          className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-primary hover:bg-slate-100 transition-colors cursor-pointer"
-                          title="Edit Customer Profile"
-                        >
-                          <Edit className="h-4 w-4" />
-                        </button>
-                      )}
+                        {/* Toggle Customer Status Button */}
+                        {onToggleStatus && canManageStatus && c.approvalStage === 'APPROVED' && (
+                          <ConfirmButton
+                            variant="ghost"
+                            size="icon"
+                            confirmTitle={isActive ? 'Deactivate Customer?' : 'Activate Customer?'}
+                            confirmMessage={
+                              isActive
+                                ? `Mark "${c.name}" as INACTIVE? Customers with active invoices or active sales orders cannot be deactivated.`
+                                : `Reactivate customer "${c.name}" and restore ACTIVE status?`
+                            }
+                            confirmLabel={isActive ? 'Deactivate' : 'Activate'}
+                            confirmVariant={isActive ? 'destructive' : 'default'}
+                            dialogVariant={isActive ? 'warning' : 'success'}
+                            onConfirm={() => onToggleStatus(c, nextStatus)}
+                            title={isActive ? 'Deactivate Customer' : 'Activate Customer'}
+                            aria-label={isActive ? `Deactivate ${c.name}` : `Activate ${c.name}`}
+                            className={
+                              isActive
+                                ? 'h-8 w-8 p-0 text-amber-600 hover:text-amber-700 hover:bg-amber-50'
+                                : 'h-8 w-8 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50'
+                            }
+                          >
+                            <Power className="h-4 w-4" />
+                          </ConfirmButton>
+                        )}
 
-                      {/* Toggle Customer Status Button */}
-                      {onToggleStatus && canManageStatus && c.approvalStage === 'APPROVED' && (
-                        <ConfirmButton
-                          variant="ghost"
-                          size="icon"
-                          confirmTitle={isActive ? 'Deactivate Customer?' : 'Activate Customer?'}
-                          confirmMessage={
-                            isActive
-                              ? `Mark "${c.name}" as INACTIVE? Customers with active invoices or active sales orders cannot be deactivated.`
-                              : `Reactivate customer "${c.name}" and restore ACTIVE status?`
-                          }
-                          confirmLabel={isActive ? 'Deactivate' : 'Activate'}
-                          confirmVariant={isActive ? 'destructive' : 'default'}
-                          dialogVariant={isActive ? 'warning' : 'success'}
-                          onConfirm={() => onToggleStatus(c, nextStatus)}
-                          title={isActive ? 'Deactivate Customer' : 'Activate Customer'}
-                          aria-label={isActive ? `Deactivate ${c.name}` : `Activate ${c.name}`}
-                          className={
-                            isActive
-                              ? 'h-8 w-8 p-0 text-amber-600 hover:text-amber-700 hover:bg-amber-50'
-                              : 'h-8 w-8 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50'
-                          }
-                        >
-                          <Power className="h-4 w-4" />
-                        </ConfirmButton>
-                      )}
-
-                      {/* Delete Customer Button */}
-                      {onDelete && canDelete && (
-                        <ConfirmButton
-                          variant="ghost"
-                          size="icon"
-                          confirmTitle="Delete Customer?"
-                          confirmMessage={`Are you sure you want to delete customer "${c.name}"? This action cannot be undone.`}
-                          confirmLabel="Delete Customer"
-                          confirmVariant="destructive"
-                          onConfirm={() => onDelete(c)}
-                          title="Delete Customer"
-                          className="hover:text-rose-600 h-8 w-8 p-0 text-slate-400"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </ConfirmButton>
-                      )}
-                    </div>
-                  </TableCell>
+                        {/* Delete Customer Button */}
+                        {onDelete && canDelete && (
+                          <ConfirmButton
+                            variant="ghost"
+                            size="icon"
+                            confirmTitle="Delete Customer?"
+                            confirmMessage={`Are you sure you want to delete customer "${c.name}"? This action cannot be undone.`}
+                            confirmLabel="Delete Customer"
+                            confirmVariant="destructive"
+                            onConfirm={() => onDelete(c)}
+                            title="Delete Customer"
+                            className="hover:text-rose-600 h-8 w-8 p-0 text-slate-400"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </ConfirmButton>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
                 </TableRow>
               );
             })}

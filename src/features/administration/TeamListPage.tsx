@@ -49,6 +49,7 @@ import {
   Dialog,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from "../../components/ui/dialog";
 import {
@@ -1219,22 +1220,15 @@ export function TeamListPage() {
       </div>
 
       {/* ── CREATE USER MODAL ── */}
-      <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
-        <div className="sm:max-w-[540px]">
-          <DialogHeader className="mb-4">
-            <DialogTitle
-              className="text-xl font-bold text-slate-800"
-              aria-label="Add Team Member"
-            >
+      <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen} size="xl">
+        <div>
+          <DialogHeader>
+            <DialogTitle aria-label="Add Team Member">
               Create User{" "}
               <span className="text-sm font-normal text-slate-400">
                 / Add Team Member
               </span>
             </DialogTitle>
-            <p className="text-xs text-slate-500 mt-1">
-              Provide account credentials and system role. Only permitted roles
-              for your account are displayed.
-            </p>
           </DialogHeader>
 
           <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="space-y-4">
@@ -1478,16 +1472,11 @@ export function TeamListPage() {
       </Dialog>
 
       {/* ── EDIT USER MODAL ── */}
-      <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
-        <div className="sm:max-w-[500px]">
-          <DialogHeader className="mb-4">
-            <DialogTitle className="text-xl font-bold text-slate-800">
-              Edit User Profile
-            </DialogTitle>
-            <p className="text-xs text-slate-500 mt-1">
-              Update personal details and area assignment for{" "}
-              {selectedUser?.name}.
-            </p>
+      <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen} size="lg">
+        <div>
+          <DialogHeader>
+            <DialogTitle>Edit User Profile</DialogTitle>
+            <DialogDescription>{selectedUser?.name}</DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleEditSubmit} className="space-y-4">
@@ -1630,17 +1619,13 @@ export function TeamListPage() {
       </Dialog>
 
       {/* ── QUICK ASSIGN AREA MODAL ── */}
-      <Dialog open={isAreaModalOpen} onOpenChange={setIsAreaModalOpen}>
-        <div className="sm:max-w-[420px]">
-          <DialogHeader className="mb-4">
-            <DialogTitle className="text-lg font-bold text-slate-800 flex items-center gap-2">
-              <MapPin className="h-5 w-5 text-sky-600" />
+      <Dialog open={isAreaModalOpen} onOpenChange={setIsAreaModalOpen} size="md">
+        <div>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-sky-600 shrink-0" />
               Assign Area: {selectedUser?.name}
             </DialogTitle>
-            <p className="text-xs text-slate-500 mt-1">
-              Select an operational sales area for this{" "}
-              {selectedUser?.role.replace(/_/g, " ")}.
-            </p>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
@@ -1700,16 +1685,17 @@ export function TeamListPage() {
         onOpenChange={(open) => {
           if (!open) handleClosePasswordModal();
         }}
+        size="md"
       >
-        <div className="sm:max-w-[440px]">
-          <DialogHeader className="mb-4">
-            <DialogTitle className="text-lg font-bold text-slate-800 flex items-center gap-2">
-              <KeyRound className="h-5 w-5 text-purple-600" />
+        <div>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-purple-600 shrink-0" />
               Change Password: {selectedUser?.name}
             </DialogTitle>
-            <p className="text-xs text-slate-500 mt-1">
-              Set a new password for {selectedUser?.email}. Active sessions will be signed out and an email notification will be sent.
-            </p>
+            <DialogDescription>
+              {selectedUser?.email} · Active sessions will be signed out.
+            </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handlePasswordSubmit} className="space-y-4">

@@ -24,6 +24,7 @@ import { SupplierAdvance } from '../../finance/api/types';
 import { ApprovalRequest, ApprovalActionType } from '../../../types/approval';
 import { PurchaseOrder, PurchaseOrderItem } from '../../../types/purchasing';
 import { formatDate, formatCurrency, formatDateTime } from '../../../utils/formatters';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../../utils/clickableRow';
 import { cn } from '../../../utils/cn';
 import {
   ShoppingCart,
@@ -35,7 +36,6 @@ import {
   AlertTriangle,
   Clock,
   Search,
-  Eye,
   FileText,
   Building2,
   Layers,
@@ -775,8 +775,12 @@ export const PurchasingApprovalHub: React.FC = () => {
                           return (
                             <TableRow
                               key={app.id}
-                              onClick={() => navigate('/purchasing/approvals/' + app.id, { state: { from: '/purchasing/approvals' } })}
-                              className="cursor-pointer hover:bg-slate-50/80 transition-colors"
+                              {...getClickableRowProps(() =>
+                                navigate('/purchasing/approvals/' + app.id, {
+                                  state: { from: '/purchasing/approvals' },
+                                }),
+                              )}
+                              className={CLICKABLE_ROW_CLASS}
                             >
                               <TableCell className="font-mono font-bold text-primary py-3 px-3">
                                 {app.documentReferenceNumber}
@@ -953,12 +957,18 @@ export const PurchasingApprovalHub: React.FC = () => {
                         <th className="p-3">Source Account</th>
                         <th className="p-3 text-right">Amount Paid</th>
                         <th className="p-3 text-center">Status</th>
-                        <th className="p-3 text-center">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {filteredPayments.map((row) => (
-                        <tr key={row.id} className="hover:bg-slate-50/60 transition-colors">
+                        <tr
+                          key={row.id}
+                          className={CLICKABLE_ROW_CLASS}
+                          {...getClickableRowProps(() => {
+                            setSelectedPayment(row);
+                            setPaymentDetailOpen(true);
+                          })}
+                        >
                           <td className="p-3 font-mono font-bold text-slate-900">{row.referenceNumber}</td>
                           <td className="p-3">
                             {row.paymentType === 'SETTLEMENT' ? (
@@ -983,20 +993,6 @@ export const PurchasingApprovalHub: React.FC = () => {
                             <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 text-2xs">
                               {row.status}
                             </Badge>
-                          </td>
-                          <td className="p-3 text-center">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedPayment(row);
-                                setPaymentDetailOpen(true);
-                              }}
-                              className="h-7 px-2.5 text-2xs gap-1 text-slate-700"
-                            >
-                              <Eye className="h-3 w-3" />
-                              <span>View Details</span>
-                            </Button>
                           </td>
                         </tr>
                       ))}

@@ -380,8 +380,13 @@ function BillWorkspace({
         {message && <p role="status" className="rounded-lg border px-3 py-2 text-sm font-medium text-emerald-700">{message}</p>}
       </section>
       <PaymentHistory supplierId={supplierId || undefined} advancesOnly={false} />
-      <Dialog open={reviewOpen} onOpenChange={(open) => { if (!open) closeReview(); }} size="2xl" hideCloseButton>
-        <form ref={reviewForm} tabIndex={-1} onSubmit={submit} aria-labelledby="payment-review-title" role="dialog" aria-modal="true" className="space-y-3"
+      <Dialog
+        open={reviewOpen}
+        onOpenChange={(open) => { if (!open) closeReview(); }}
+        size="2xl"
+        ariaLabelledBy="payment-review-title"
+      >
+        <form ref={reviewForm} tabIndex={-1} onSubmit={submit} aria-labelledby="payment-review-title" className="space-y-3"
           onKeyDown={(event) => {
             if (event.key !== "Tab" || event.defaultPrevented) return;
             const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(

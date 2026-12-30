@@ -2,8 +2,8 @@ import { Product } from '../../types/product';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/table';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { formatCurrency } from '../../utils/formatters';
-import { Edit3, TrendingUp, AlertTriangle, Layers, Percent, Trash2 } from 'lucide-react';
+import { Edit3, TrendingUp, AlertTriangle, Layers, Trash2 } from 'lucide-react';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import { useAuth } from '../../hooks/useAuth';
 
 interface ProductTableProps {
@@ -13,7 +13,6 @@ interface ProductTableProps {
   onDelete?: (product: Product) => void;
   onProposePrice?: (product: Product) => void;
   onViewBatchPricing?: (product: Product) => void;
-  onUpdateFloorPercentage?: (product: Product) => void;
 }
 
 export function ProductTable({
@@ -23,7 +22,6 @@ export function ProductTable({
   onDelete,
   onProposePrice,
   onViewBatchPricing,
-  onUpdateFloorPercentage,
 }: ProductTableProps) {
   const { role, hasPermission } = useAuth();
   const canEdit = (role === 'DIRECTOR' || role === 'MANAGER') && hasPermission('products:edit');
@@ -33,8 +31,7 @@ export function ProductTable({
     (canProposePrice && onProposePrice) ||
       (canEdit && onEdit) ||
       (canDelete && onDelete) ||
-      onViewBatchPricing ||
-      (canEdit && onUpdateFloorPercentage),
+      onViewBatchPricing,
   );
 
   return (
@@ -65,15 +62,9 @@ export function ProductTable({
                 </Badge>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 py-2 px-2.5 bg-slate-50 rounded-xl text-xs">
-                <div>
-                  <span className="text-[10px] text-slate-400 block font-medium">Stock On Hand</span>
-                  <span className="font-bold font-mono text-slate-800">{p.stockOnHand} {p.uomCode}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-400 block font-medium">Floor %</span>
-                  <span className="font-bold font-mono text-violet-700">{p.minFloorPricePercentage ?? p.pricing?.minFloorPricePercentage ?? 0}%</span>
-                </div>
+              <div className="flex items-center justify-between py-2 px-2.5 bg-slate-50 rounded-xl text-xs">
+                <span className="text-[10px] text-slate-400 font-medium">Stock On Hand</span>
+                <span className="font-bold font-mono text-slate-800">{p.stockOnHand} {p.uomCode}</span>
               </div>
 
               {isDamaged && (
@@ -125,9 +116,6 @@ export function ProductTable({
             <TableRow>
               <TableHead className="min-w-[240px]">Product / SKU</TableHead>
               <TableHead className="w-36">Category</TableHead>
-              <TableHead className="text-right w-24" title="Product default floor price markup percentage">
-                Floor %
-              </TableHead>
               <TableHead className="text-center w-28">Stock On Hand</TableHead>
               <TableHead className="text-center w-24">Status</TableHead>
               {hasActions && <TableHead className="text-right w-28">Actions</TableHead>}
@@ -139,15 +127,8 @@ export function ProductTable({
               return (
                 <TableRow
                   key={p.id}
-                  className="cursor-pointer hover:bg-slate-50/80 transition-colors focus:outline-hidden focus:bg-slate-50"
-                  tabIndex={0}
-                  onClick={() => onView(p)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onView(p);
-                    }
-                  }}
+                  className={CLICKABLE_ROW_CLASS}
+                  {...getClickableRowProps(() => onView(p))}
                 >
                   <TableCell>
                     <div className="font-semibold text-slate-900 flex items-center gap-1.5">
@@ -164,24 +145,6 @@ export function ProductTable({
                   </TableCell>
                   <TableCell>
                     <span className="text-[13px] text-slate-600 font-normal">{p.categoryName}</span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums text-[13px] text-slate-600 font-normal">
-                    {canEdit && onUpdateFloorPercentage ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onUpdateFloorPercentage(p);
-                        }}
-                        className="inline-flex items-center gap-1 font-mono text-violet-700 hover:text-violet-950 hover:bg-violet-50 px-1.5 py-0.5 rounded transition-colors font-medium cursor-pointer"
-                        title="Click to update Product default floor price percentage"
-                      >
-                        <span>{p.minFloorPricePercentage ?? p.pricing?.minFloorPricePercentage ?? 0}%</span>
-                        <Percent className="h-2.5 w-2.5 text-violet-500" />
-                      </button>
-                    ) : (
-                      <span className="font-mono">{p.minFloorPricePercentage ?? p.pricing?.minFloorPricePercentage ?? 0}%</span>
-                    )}
                   </TableCell>
                   <TableCell className="text-center">
                     <span className="font-medium text-[13px] text-slate-900">
@@ -238,19 +201,6 @@ export function ProductTable({
                             title="Edit Master Data"
                           >
                             <Edit3 className="h-4 w-4 text-slate-600" />
-                          </Button>
-                        )}
-                        {canEdit && onUpdateFloorPercentage && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onUpdateFloorPercentage(p);
-                            }}
-                            title="Update Floor Price Percentage"
-                          >
-                            <Percent className="h-4 w-4 text-violet-600" />
                           </Button>
                         )}
                         {canDelete && onDelete && (

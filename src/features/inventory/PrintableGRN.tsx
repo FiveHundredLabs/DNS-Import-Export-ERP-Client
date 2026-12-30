@@ -199,13 +199,13 @@ export function PrintableGRN({ grn, open, onOpenChange, pricingData }: Printable
     <>
       {open && createPortal(content, document.body)}
       <Dialog open={open} onOpenChange={onOpenChange} size="full" maxWidth="max-w-5xl" className="p-0 overflow-hidden bg-slate-100 max-h-[94vh] flex flex-col">
-        <DialogContent className="max-w-5xl w-full max-h-[94vh] flex flex-col p-0 overflow-hidden bg-slate-100 space-y-0">
-          <DialogHeader className="px-5 py-3 border-b border-slate-200 bg-white flex flex-row items-center justify-between shrink-0 print:hidden mb-0">
+        <DialogContent className="flex-1 min-h-0 flex flex-col p-0 overflow-hidden bg-slate-100 space-y-0">
+          <DialogHeader className="px-5 py-3 pr-14 border-b border-slate-200 bg-white flex flex-row items-center justify-between shrink-0 print:hidden mb-0">
             <div>
               <DialogTitle className="text-base font-bold text-slate-900">GRN document preview</DialogTitle>
               <p className="mt-1 text-xs text-slate-500">{grn.grnNumber || grn.id} · {grn.status.replaceAll('_', ' ')}</p>
             </div>
-            <div className="flex items-center gap-2 pr-8">
+            <div className="flex items-center gap-2">
               <Button type="button" onClick={() => void handlePrint()} className="gap-2">
                 <Printer className="h-4 w-4" /> Print / Save PDF
               </Button>

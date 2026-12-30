@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import { Badge } from '../../components/ui/badge';
+import { InfoHint } from '../../components/ui/info-hint';
 import {
   Select,
   SelectContent,
@@ -42,7 +43,6 @@ export function ProductEditModal({
   const [hasWarranty, setHasWarranty] = useState<boolean>(false);
   const [warrantyPeriodInput, setWarrantyPeriodInput] = useState<string>('');
   const [hasSerialNumber, setHasSerialNumber] = useState<boolean>(false);
-  const [minFloorPricePercentage, setMinFloorPricePercentage] = useState<number>(0);
   const [showroomDiscount, setShowroomDiscount] = useState<number>(0);
   const [discountLevel1, setDiscountLevel1] = useState<number>(0);
   const [discountLevel2, setDiscountLevel2] = useState<number>(0);
@@ -60,9 +60,6 @@ export function ProductEditModal({
       setHasWarranty(initialWarranty > 0);
       setWarrantyPeriodInput(initialWarranty > 0 ? String(initialWarranty) : '');
       setHasSerialNumber(Boolean(product.requiresSerialNumber));
-      setMinFloorPricePercentage(
-        product.minFloorPricePercentage ?? product.pricing?.minFloorPricePercentage ?? 0,
-      );
       setShowroomDiscount(product.pricing?.showroomDiscountPercentage ?? 0);
 
       const dLevels = product.discountLevels || product.pricing?.discountLevels || [];
@@ -83,10 +80,6 @@ export function ProductEditModal({
     setFormError(null);
 
     // Validation
-    if (minFloorPricePercentage < 0 || minFloorPricePercentage > 100) {
-      setFormError('Floor Price Percentage must be between 0% and 100%.');
-      return;
-    }
     if (showroomDiscount < 0 || showroomDiscount > 100) {
       setFormError('Showroom Discount must be between 0% and 100%.');
       return;
@@ -117,7 +110,6 @@ export function ProductEditModal({
           hasWarranty,
           warrantyPeriod: hasWarranty ? parsedWarrantyMonths : 0,
           hasSerialNumber,
-          minFloorPricePercentage: Number(minFloorPricePercentage),
           showroomDiscount: Number(showroomDiscount),
           discountLevels: uniqueSortedLevels,
           lowStockAlertLevel: Number(lowStockAlertLevel),
@@ -132,19 +124,17 @@ export function ProductEditModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl sm:max-w-3xl max-h-[92vh] flex flex-col">
+    <Dialog open={open} onOpenChange={onOpenChange} size="3xl">
+      <DialogContent>
         <DialogHeader>
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 shrink-0">
               <Edit3 className="h-5 w-5" />
             </div>
             <div>
-              <DialogTitle className="text-lg font-bold text-slate-900">
-                Edit Product Master Data
-              </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500 font-mono mt-0.5">
-                SKU: {product.sku} • Barcode: {product.barcode}
+              <DialogTitle>Edit Product</DialogTitle>
+              <DialogDescription className="font-mono">
+                {product.sku} · {product.barcode}
               </DialogDescription>
             </div>
           </div>
@@ -157,7 +147,7 @@ export function ProductEditModal({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 py-2 flex-1 overflow-y-auto [scrollbar-width:thin] pr-1">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {/* 1. IMMUTABLE SYSTEM FIELDS SECTION */}
           <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-3">
             <div className="flex items-center justify-between">
@@ -237,12 +227,19 @@ export function ProductEditModal({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-slate-700 block">
-                    Has Warranty
-                  </label>
+                  <div className="flex items-center gap-1">
+                    <label className="text-xs font-semibold text-slate-700 block">
+                      Warranty
+                    </label>
+                    <InfoHint
+                      title="Future Sales Only"
+                      label="Warranty update scope"
+                      content="Changes apply only to future issued invoices and POS sales; previously sold units retain their original warranty period."
+                    />
+                  </div>
                   <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
                     <button
                       type="button"
@@ -287,11 +284,10 @@ export function ProductEditModal({
                     <span className="text-[11px] text-slate-500 shrink-0">Months</span>
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-500 pt-1">Disabled (0 months)</p>
+                  <div className="h-9 flex items-center px-3 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-500">
+                    Disabled (0 months)
+                  </div>
                 )}
-                <p className="text-[10px] text-slate-400">
-                  Applies only to future sales (future issued invoices and POS sales); previously sold units retain their original warranty period.
-                </p>
               </div>
 
               <div className="space-y-1.5">
@@ -340,35 +336,14 @@ export function ProductEditModal({
             </div>
           </div>
 
-          {/* 3. EDITABLE COMMERCIAL DEFAULTS & DISCOUNT TIERS */}
+          {/* 3. EDITABLE COMMERCIAL DISCOUNT DEFAULTS & TIERS */}
           <div className="p-3.5 bg-indigo-50/50 border border-indigo-100 rounded-xl space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-indigo-900">
               <Info className="h-4 w-4 text-indigo-600" />
-              Commercial Floor Price &amp; Discount Defaults
+              Commercial Discount Defaults
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 block">
-                  Default Min Floor Price % (0–100%)
-                </label>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="100"
-                    value={minFloorPricePercentage}
-                    onChange={(e) => setMinFloorPricePercentage(parseFloat(e.target.value) || 0)}
-                    className="pr-8 font-mono text-xs font-semibold"
-                  />
-                  <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-mono font-bold">%</span>
-                </div>
-                <span className="text-[10px] text-slate-500 block">
-                  Inherited as default by future GRN receiving batches.
-                </span>
-              </div>
-
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-700 block">
                   Showroom Walk-In Discount %
@@ -389,51 +364,51 @@ export function ProductEditModal({
                   Standard walk-in discount applied at showroom POS.
                 </span>
               </div>
-            </div>
 
-            <div className="space-y-1 pt-1">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Representative Discount Levels (Tier 1 / Tier 2 / Tier 3 %)
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    placeholder="Tier 1 %"
-                    value={discountLevel1 || ''}
-                    onChange={(e) => setDiscountLevel1(parseFloat(e.target.value) || 0)}
-                    className="pr-6 font-mono text-xs text-center"
-                  />
-                  <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
-                </div>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    placeholder="Tier 2 %"
-                    value={discountLevel2 || ''}
-                    onChange={(e) => setDiscountLevel2(parseFloat(e.target.value) || 0)}
-                    className="pr-6 font-mono text-xs text-center"
-                  />
-                  <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
-                </div>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    placeholder="Tier 3 %"
-                    value={discountLevel3 || ''}
-                    onChange={(e) => setDiscountLevel3(parseFloat(e.target.value) || 0)}
-                    className="pr-6 font-mono text-xs text-center"
-                  />
-                  <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 block">
+                  Representative Discount Levels (Tier 1 / Tier 2 / Tier 3 %)
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="relative">
+                    <Input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      placeholder="Tier 1 %"
+                      value={discountLevel1 || ''}
+                      onChange={(e) => setDiscountLevel1(parseFloat(e.target.value) || 0)}
+                      className="pr-6 font-mono text-xs text-center"
+                    />
+                    <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
+                  </div>
+                  <div className="relative">
+                    <Input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      placeholder="Tier 2 %"
+                      value={discountLevel2 || ''}
+                      onChange={(e) => setDiscountLevel2(parseFloat(e.target.value) || 0)}
+                      className="pr-6 font-mono text-xs text-center"
+                    />
+                    <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
+                  </div>
+                  <div className="relative">
+                    <Input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      placeholder="Tier 3 %"
+                      value={discountLevel3 || ''}
+                      onChange={(e) => setDiscountLevel3(parseFloat(e.target.value) || 0)}
+                      className="pr-6 font-mono text-xs text-center"
+                    />
+                    <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
+                  </div>
                 </div>
               </div>
             </div>

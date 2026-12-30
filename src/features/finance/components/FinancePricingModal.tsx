@@ -211,7 +211,7 @@ export function FinancePricingModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()} maxWidth="max-w-4xl">
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent>
         <DialogHeader className="border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
             <div className="p-2 rounded-lg bg-primary-light text-primary">

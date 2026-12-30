@@ -55,9 +55,9 @@ export function PrintableSalesOrder({ order, open, onOpenChange }: PrintableSale
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} size="full" maxWidth="max-w-5xl" className="p-0 overflow-hidden bg-slate-100 max-h-[94vh] flex flex-col">
-      <DialogContent className="max-w-5xl w-full max-h-[94vh] flex flex-col p-0 overflow-hidden bg-slate-100 space-y-0">
+      <DialogContent className="flex-1 min-h-0 flex flex-col p-0 overflow-hidden bg-slate-100 space-y-0">
         {/* Modal Action Bar (Hidden in Print) */}
-        <DialogHeader className="px-6 py-3.5 border-b border-slate-200 bg-white flex flex-row items-center justify-between shrink-0 mb-0 print:hidden">
+        <DialogHeader className="px-6 py-3.5 pr-14 border-b border-slate-200 bg-white flex flex-row items-center justify-between shrink-0 mb-0 print:hidden">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-lg bg-primary/10 text-primary">
               <ShoppingCart className="h-5 w-5" />

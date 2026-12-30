@@ -843,21 +843,22 @@ export function AreaListPage() {
             setAreaCustomersList([]);
           }
         }}
+        size="2xl"
       >
-        <div className="sm:max-w-2xl max-h-[85vh] flex flex-col">
+        <div className="space-y-4">
           <DialogHeader className="border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <div className="h-8 w-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
                 <Building2 className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">
-                <DialogTitle className="text-lg font-bold text-slate-900 truncate">
+                <DialogTitle className="truncate">
                   Customers in {selectedAreaForCustomers?.name}
                 </DialogTitle>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {loadingAreaCustomers
                     ? 'Loading assigned customers...'
-                    : `Showing ${filteredAreaCustomers.length} of ${areaCustomersList.length} registered commercial customers`}
+                    : `${filteredAreaCustomers.length} of ${areaCustomersList.length} customers`}
                 </p>
               </div>
             </div>
@@ -868,13 +869,13 @@ export function AreaListPage() {
                   placeholder="Search by customer name, code, contact person..."
                   value={customerSearchTerm}
                   onChange={(e) => setCustomerSearchTerm(e.target.value)}
-                  className="pl-8 text-xs h-8 bg-slate-50 border-slate-200"
+                  className="pl-8 text-xs h-9 bg-slate-50 border-slate-200"
                 />
               </div>
             )}
           </DialogHeader>
 
-          <div className="overflow-y-auto flex-1 py-3 px-1 space-y-2">
+          <div className="space-y-2">
             {loadingAreaCustomers ? (
               <div className="text-center py-12 text-slate-400 text-xs space-y-2">
                 <Loader2 className="h-6 w-6 animate-spin mx-auto text-indigo-500" />
@@ -971,25 +972,26 @@ export function AreaListPage() {
         onOpenChange={(open) => {
           if (!open) setSelectedAreaForTeam(null);
         }}
+        size="lg"
       >
-        <div className="sm:max-w-lg max-h-[85vh] flex flex-col">
+        <div className="space-y-4">
           <DialogHeader className="border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <div className="h-8 w-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
                 <Users className="h-4 w-4" />
               </div>
               <div>
-                <DialogTitle className="text-lg font-bold text-slate-900">
+                <DialogTitle>
                   Assigned Team — {selectedAreaForTeam?.name}
                 </DialogTitle>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Field staff and management assigned to territory ({selectedAreaForTeam?.code})
+                <p className="text-xs text-slate-500 mt-0.5 font-mono">
+                  {selectedAreaForTeam?.code}
                 </p>
               </div>
             </div>
           </DialogHeader>
 
-          <div className="overflow-y-auto flex-1 py-3 px-1 space-y-4">
+          <div className="space-y-4">
             {/* Area Manager Section */}
             <div>
               <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
@@ -1108,31 +1110,29 @@ export function AreaListPage() {
         onOpenChange={(open) => {
           if (!open) setAreaToDelete(null);
         }}
+        size="md"
       >
-        <div className="sm:max-w-md">
+        <div>
           <DialogHeader className="mb-3">
-            <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-rose-500 shrink-0" />
               Delete Area
             </DialogTitle>
           </DialogHeader>
-          <div className="py-2 text-xs text-slate-600 space-y-3">
+          <div className="text-xs text-slate-600 space-y-3">
             <p>
-              Are you sure you want to delete the area <strong>'{areaToDelete?.name}'</strong>? This action will remove it from the active Area Management list. Historical records and existing relationships will be preserved.
+              Delete area <strong>&apos;{areaToDelete?.name}&apos;</strong>? Historical records and existing relationships will be preserved, and its name can be reused later.
             </p>
-            <div className="p-3 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs">
-              <strong>Notice:</strong> Once deleted, this area will no longer be visible or available for new assignments. However, its name can be reused for a new area if desired.
-            </div>
           </div>
-          <DialogFooter className="mt-4 gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setAreaToDelete(null)} disabled={isDeleting}>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setAreaToDelete(null)} disabled={isDeleting}>
               Cancel
             </Button>
             <Button
               variant="destructive"
+              size="sm"
               onClick={handleConfirmDelete}
               disabled={isDeleting}
-              className="bg-rose-600 hover:bg-rose-700 text-white"
             >
               {isDeleting ? 'Deleting...' : 'Delete Area'}
             </Button>

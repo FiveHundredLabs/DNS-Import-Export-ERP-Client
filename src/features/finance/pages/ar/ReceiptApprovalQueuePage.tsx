@@ -934,15 +934,12 @@ export function ReceiptApprovalQueuePage() {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
             <ShieldCheck className="h-5 w-5 text-emerald-600" />
-            <span>Verify & Approve Customer Collection Receipt</span>
+            <span>Verify &amp; Approve Collection Receipt</span>
           </DialogTitle>
-          <DialogDescription className="text-xs">
-            Confirm receipt verification, ledger account routing, and perform inline Auto-FIFO invoice settlement.
-          </DialogDescription>
         </DialogHeader>
 
         {approvingItem && (
-          <div className="space-y-4 py-2 text-xs max-h-[75vh] overflow-y-auto">
+          <div className="space-y-4 text-xs">
             {/* Receipt Summary Card */}
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <div className="flex justify-between items-start">

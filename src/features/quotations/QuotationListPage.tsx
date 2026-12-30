@@ -31,6 +31,7 @@ import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 import { quotationsApi } from '../../api/quotations/quotations.api';
 import type { QuotationDocumentData } from '../../api/quotations/quotations.types';
 import { QuotationPrintDocument, printQuotationDocument } from './QuotationPrintDocument';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import {
   FileSpreadsheet,
   Plus,
@@ -38,7 +39,6 @@ import {
   ArrowUpDown,
   Share2,
   Printer,
-  Eye,
   CheckCircle,
   Clock,
   ShoppingCart,
@@ -469,15 +469,12 @@ export function QuotationListPage() {
                     {quotations.map((q) => (
                       <TableRow
                         key={q.id}
-                        className="hover:bg-slate-50/70 cursor-pointer transition-colors focus:outline-hidden focus:bg-slate-50"
-                        tabIndex={0}
-                        onClick={() => navigate(`/quotations/${q.id}`, { state: { from: location.pathname + location.search } })}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            navigate(`/quotations/${q.id}`, { state: { from: location.pathname + location.search } });
-                          }
-                        }}
+                        className={CLICKABLE_ROW_CLASS}
+                        {...getClickableRowProps(() =>
+                          navigate(`/quotations/${q.id}`, {
+                            state: { from: location.pathname + location.search },
+                          }),
+                        )}
                       >
                         <TableCell className="font-mono text-xs font-bold text-primary">
                           <span className="hover:underline text-left">

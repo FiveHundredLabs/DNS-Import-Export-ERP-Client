@@ -47,12 +47,12 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Eye,
   Info,
   Search,
   Send,
   Sparkles,
 } from 'lucide-react';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 
 interface CommissionReportTabProps {
   periods: CommissionPeriodRecord[];
@@ -383,19 +383,18 @@ export function CommissionReportTab({
                 <TableHead className="font-bold text-slate-700">Scenario</TableHead>
                 <TableHead className="font-bold text-slate-700">Tier / Rate</TableHead>
                 <TableHead className="text-right font-bold text-slate-700">Commission Earned</TableHead>
-                <TableHead className="text-right font-bold text-slate-700">Breakdown</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading || searching ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-xs text-slate-400">
+                  <TableCell colSpan={7} className="text-center py-12 text-xs text-slate-400">
                     Calculating period commissions...
                   </TableCell>
                 </TableRow>
               ) : financeReview && error ? null : reportItems.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-xs text-slate-400">
+                  <TableCell colSpan={7} className="text-center py-12 text-xs text-slate-400">
                     {financeReview ? (
                       <FinanceEmptyState compact title={filtersActive ? 'No employees match these filters' : 'No eligible employees in this period'}>
                         {filtersActive ? 'Clear the filters to see everyone in the period.' : 'Employees with an active commission scheme will appear here.'}
@@ -405,7 +404,13 @@ export function CommissionReportTab({
                 </TableRow>
               ) : (
                 reportItems.map((item) => (
-                  <TableRow key={item.userId} className="hover:bg-slate-50/70">
+                  <TableRow
+                    key={item.userId}
+                    className={CLICKABLE_ROW_CLASS}
+                    {...getClickableRowProps(() => setBreakdownItem(item), {
+                      ariaLabel: financeReview ? `View breakdown for ${item.userName}` : undefined,
+                    })}
+                  >
                     <TableCell>
                       <div className="font-bold text-slate-900 text-xs">{item.userName}</div>
                       <span className="text-[10px] text-slate-400">
@@ -435,19 +440,6 @@ export function CommissionReportTab({
                     <TableCell className="text-xs text-slate-600">{item.applicableRateOrTier}</TableCell>
                     <TableCell className="text-right font-mono text-sm font-black text-emerald-700">
                       {formatCurrency(item.commissionEarned)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        aria-label={financeReview ? `View breakdown for ${item.userName}` : undefined}
-                        onClick={() => setBreakdownItem(item)}
-                        className="font-semibold text-primary gap-1"
-                      >
-                        <Eye className="h-3 w-3" />
-                        Details
-                      </Button>
                     </TableCell>
                   </TableRow>
                 ))

@@ -158,7 +158,7 @@ export function ConfirmDialog({
         <div className={cn("absolute top-0 inset-x-0 h-32 bg-gradient-to-b pointer-events-none", getTopGlowClass())} />
 
         <div className="relative p-6 sm:p-7 space-y-4">
-          <div className="flex items-start gap-4">
+          <div className="flex items-start gap-4 pr-8">
             {renderIcon()}
             <div className="flex-1 space-y-1.5 pt-0.5">
               <DialogTitle className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-snug">

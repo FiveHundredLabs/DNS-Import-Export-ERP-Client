@@ -98,10 +98,9 @@ export function HandoverDetailModal({
       open={isOpen}
       onOpenChange={(open) => !open && !processing && onClose()}
       size="4xl"
-      className="max-w-4xl w-full rounded-3xl border border-slate-200/90 shadow-2xl p-5 sm:p-7 max-h-[90vh] overflow-y-auto bg-white"
     >
       <DialogContent className="space-y-4">
-        <DialogHeader className="p-0">
+        <DialogHeader className="mb-1">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2.5">
               <div className="h-10 w-10 rounded-2xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">

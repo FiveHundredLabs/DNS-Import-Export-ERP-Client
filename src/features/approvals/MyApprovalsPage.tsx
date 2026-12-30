@@ -30,6 +30,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { formatDateTime } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
 import { buildEntryNavigationState } from '../../utils/navigationContext';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import {
   Check,
   CheckCircle,
@@ -48,7 +49,6 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  Eye,
   ShieldCheck,
   Lock,
   X,
@@ -548,7 +548,7 @@ export function MyApprovalsPage() {
                       >
                         {!allowApprove && !allowReject ? (
                           <>
-                            <Eye className="h-3.5 w-3.5" /> View
+                            View <ArrowRight className="h-3.5 w-3.5" />
                           </>
                         ) : (
                           <>
@@ -584,8 +584,8 @@ export function MyApprovalsPage() {
                     return (
                       <tr
                         key={`${item.entityType}-${item.id}`}
-                        onClick={() => handleOpenItem(item)}
-                        className="hover:bg-blue-50/40 transition-colors cursor-pointer align-top"
+                        {...getClickableRowProps(() => handleOpenItem(item))}
+                        className={cn(CLICKABLE_ROW_CLASS, 'hover:bg-blue-50/40 align-top')}
                       >
                         {/* Entity & Ref */}
                         <td className="py-3.5 px-4 font-medium text-slate-900">
@@ -644,7 +644,11 @@ export function MyApprovalsPage() {
                         </td>
 
                         {/* Inline Actions + Review & Decide */}
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <td
+                          className="py-3.5 px-4 text-right whitespace-nowrap"
+                          data-row-click-ignore="true"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <div className="inline-flex items-center gap-1.5">
                             {financeLocked && (
                               <span
@@ -687,8 +691,8 @@ export function MyApprovalsPage() {
                             >
                               {!allowApprove && !allowReject ? (
                                 <>
-                                  <Eye className="h-3.5 w-3.5" />
                                   View
+                                  <ArrowRight className="h-3 w-3" />
                                 </>
                               ) : (
                                 <>

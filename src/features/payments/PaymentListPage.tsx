@@ -610,14 +610,10 @@ export function PaymentListPage() {
       )}
 
       {/* Request to Handover Modal */}
-      <Dialog open={handoverModalOpen} onOpenChange={setHandoverModalOpen}>
-        <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto">
+      <Dialog open={handoverModalOpen} onOpenChange={setHandoverModalOpen} size="lg">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Request Daily Payment Handover</DialogTitle>
-            <DialogDescription>
-              Review your selected invoice-wise collections, confirm totals by payment method, and
-              select the Finance user receiving the funds.
-            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2 text-xs">

@@ -222,10 +222,10 @@ export function ResolveClaimModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} size="xl">
       <DialogHeader>
-        <DialogTitle className="text-slate-900 text-sm flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-primary" />
+        <DialogTitle className="flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
           {liveReferenceOnly
             ? 'Issue Approved Warranty Replacement'
             : `Resolve Warranty Claim: ${claim?.claimNumber}`}
