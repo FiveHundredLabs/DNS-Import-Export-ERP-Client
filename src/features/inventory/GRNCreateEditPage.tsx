@@ -15,6 +15,7 @@ import { printerService } from '../../services/PrinterService';
 import { UnitBarcodeModal } from '../../components/inventory/UnitBarcodeModal';
 import { ConfirmDialog } from '../../components/ui/confirm-button';
 import { PrintableGRN } from './PrintableGRN';
+import { GRNSerialNumbersStep } from './components/GRNSerialNumbersStep';
 import { PaginationControls } from '../../components/common/PaginationControls';
 import {
   useKeyboardShortcuts,
@@ -2408,315 +2409,37 @@ export function GRNCreateEditPage() {
       {/* ────────────────────────────────────────────────────────── */}
       {/* ── STEP 3: MANUFACTURER SERIAL NUMBERS INTAKE ───────────── */}
       {/* ────────────────────────────────────────────────────────── */}
-      <div className={cn('space-y-6', currentStep !== 3 && 'hidden')}>
-        <Card className="shadow-2xs border-primary/20">
-          <CardHeader className="pb-3 border-b border-slate-100 bg-slate-50/50">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Hash className="h-5 w-5 text-indigo-600" />
-                    Step 3: Manufacturer Serial Numbers Intake
-                  </CardTitle>
-                  <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px]">
-                    Serialization Control
-                  </Badge>
-                </div>
-                <CardDescription className="text-xs text-slate-500 mt-0.5">
-                  Record individual manufacturer serial numbers for serialized items (e.g. chainsaws, solar inverters, generators). Unit stickers in Step 4 will embed these serial numbers.
-                </CardDescription>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    'text-xs font-mono px-2.5 py-1',
-                    isSerialStepComplete
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300 font-semibold'
-                      : 'bg-amber-50 text-amber-800 border-amber-300'
-                  )}
-                >
-                  {totalSerialsRequired > 0
-                    ? `${totalSerialsEntered} / ${totalSerialsRequired} Serial Numbers Recorded`
-                    : 'No Serial Tracking Required'}
-                </Badge>
-              </div>
-            </div>
-          </CardHeader>
-
-          <CardContent className="pt-4 space-y-6">
-            {serializedItems.length === 0 ? (
-              <div className="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/50 space-y-3">
-                <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
-                  <Hash className="h-6 w-6" />
-                </div>
-                <div className="max-w-md mx-auto space-y-1">
-                  <h4 className="text-sm font-semibold text-slate-800">
-                    No Serialized Products in this Inbound
-                  </h4>
-                  <p className="text-xs text-slate-500">
-                    None of the {items.length} product line(s) in this GRN require individual manufacturer serial numbers. You can proceed directly to unit barcode stickers.
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  disabled={submitting}
-                  onClick={handleProceedFromStep3}
-                  className="gap-2 text-xs font-semibold h-9 mt-2"
-                >
-                  {submitting ? 'Generating Barcodes...' : 'Generate Barcodes & Proceed to Stickers'}
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-6">
-                {serializedItems.map((item) => {
-                  const goodQty = Math.max(0, toSafeCalculationQuantity(item.receivedQuantity) - item.damagedQuantity);
-                  const currentSerials = item.serialNumbers || [];
-                  const validCount = currentSerials.slice(0, goodQty).filter((s) => s && s.trim()).length;
-                  const isItemComplete = validCount >= goodQty;
-                  const isBulkOpen = Boolean(bulkPasteOpen[item._tempId]);
-
-                  return (
-                    <Card
-                      key={item._tempId}
-                      className={cn(
-                        'border transition-all overflow-hidden',
-                        isItemComplete ? 'border-emerald-200 bg-white' : 'border-slate-200 bg-white shadow-2xs'
-                      )}
-                    >
-                      {/* Product Header */}
-                      <div className="p-4 bg-slate-50/70 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-sm text-slate-900">
-                              {item.productNameSnapshot}
-                            </span>
-                            <Badge variant="outline" className="text-[10px] font-mono bg-white text-slate-600">
-                              SKU: {item.skuSnapshot}
-                            </Badge>
-                            <Badge
-                              className={cn(
-                                'text-[10px] font-semibold',
-                                isItemComplete
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-amber-100 text-amber-800'
-                              )}
-                            >
-                              {validCount} of {goodQty} Recorded
-                            </Badge>
-                          </div>
-                          <p className="text-[11px] text-slate-500">
-                            {goodQty} good units to intake · {item.damagedQuantity > 0 ? `${item.damagedQuantity} damaged (excluded)` : '0 damaged'}
-                          </p>
-                        </div>
-
-                        {/* Quick action toolbar for this product */}
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              setBulkPasteOpen((prev) => ({
-                                ...prev,
-                                [item._tempId]: !prev[item._tempId],
-                              }))
-                            }
-                            className="text-xs h-8 gap-1.5"
-                          >
-                            <FileText className="h-3.5 w-3.5 text-slate-500" />
-                            {isBulkOpen ? 'Close Paste Box' : 'Bulk Paste'}
-                          </Button>
-
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleAutoGenerateSerials(item._tempId)}
-                            className="text-xs h-8 gap-1.5"
-                          >
-                            <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
-                            Auto-Fill
-                          </Button>
-
-                          {validCount > 0 && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleClearSerials(item._tempId)}
-                              className="text-xs h-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-                            >
-                              Clear
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-
-                      <CardContent className="p-4 space-y-4">
-                        {/* Rapid Scanner Input */}
-                        <div className="p-3 bg-indigo-50/60 rounded-xl border border-indigo-100 flex flex-col sm:flex-row items-center gap-2.5">
-                          <div className="flex items-center gap-2 text-indigo-900 font-semibold text-xs shrink-0">
-                            <ScanLine className="h-4 w-4 text-indigo-600" />
-                            Rapid Scan Input:
-                          </div>
-                          <div className="flex-1 w-full flex items-center gap-2">
-                            <Input
-                              type="text"
-                              value={scanInputs[item._tempId] || ''}
-                              onChange={(e) =>
-                                setScanInputs((prev) => ({ ...prev, [item._tempId]: e.target.value }))
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  handleScanNextSerial(item._tempId);
-                                }
-                              }}
-                              placeholder={`Scan next serial barcode for ${item.productNameSnapshot}...`}
-                              className="h-8 text-xs font-mono bg-white"
-                            />
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => handleScanNextSerial(item._tempId)}
-                              className="h-8 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shrink-0"
-                            >
-                              Add
-                            </Button>
-                          </div>
-                        </div>
-
-                        {/* Bulk Paste Drawer */}
-                        {isBulkOpen && (
-                          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-bold text-slate-800">
-                                Bulk Paste Serial Numbers (one per line or comma-separated)
-                              </span>
-                              <span className="text-[11px] text-slate-500 font-mono">
-                                Expecting up to {goodQty} serials
-                              </span>
-                            </div>
-                            <Textarea
-                              rows={4}
-                              value={bulkPasteText[item._tempId] || ''}
-                              onChange={(e) =>
-                                setBulkPasteText((prev) => ({
-                                  ...prev,
-                                  [item._tempId]: e.target.value,
-                                }))
-                              }
-                              placeholder="SN-10001&#10;SN-10002&#10;SN-10003..."
-                              className="font-mono text-xs bg-white"
-                            />
-                            <div className="flex items-center justify-end gap-2">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() =>
-                                  setBulkPasteOpen((prev) => ({ ...prev, [item._tempId]: false }))
-                                }
-                                className="h-7 text-xs"
-                              >
-                                Cancel
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => handleApplyBulkSerials(item._tempId)}
-                                className="h-7 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
-                              >
-                                Apply to {goodQty} Units
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Grid of Individual Unit Inputs (e.g. 20 Units) */}
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between text-xs text-slate-600 font-medium">
-                            <span>Individual Unit Serial Number Assignment ({goodQty} Units):</span>
-                            <span className="font-mono text-[11px]">
-                              {validCount} of {goodQty} completed
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
-                            {Array.from({ length: goodQty }).map((_, unitIdx) => {
-                              const val = (item.serialNumbers || [])[unitIdx] || '';
-                              const cleanVal = val.trim();
-                              const hasVal = Boolean(cleanVal);
-                              const upperVal = cleanVal.toUpperCase();
-                              const isIntraDup = hasVal && (serialDuplicateStats.counts.get(upperVal) || 0) > 1;
-                              const isDbDup = hasVal && serialDuplicateStats.dbDuplicates.has(upperVal);
-                              const isDuplicate = isIntraDup || isDbDup;
-
-                              return (
-                                <div
-                                  key={unitIdx}
-                                  className={cn(
-                                    'p-2 rounded-lg border text-left transition-all',
-                                    isDuplicate
-                                      ? 'bg-rose-50/70 border-rose-400 ring-1 ring-rose-400/40 text-rose-950'
-                                      : hasVal
-                                      ? 'bg-emerald-50/40 border-emerald-200'
-                                      : 'bg-white border-slate-200 focus-within:border-indigo-400'
-                                  )}
-                                >
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                                      Unit #{unitIdx + 1}
-                                    </span>
-                                    {isDuplicate ? (
-                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-rose-700 bg-rose-100 px-1 py-0.5 rounded border border-rose-200">
-                                        <AlertTriangle className="h-2.5 w-2.5 text-rose-600" />
-                                        Duplicate
-                                      </span>
-                                    ) : hasVal ? (
-                                      <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                                    ) : (
-                                      <span className="text-[9px] text-amber-600 font-medium">Required</span>
-                                    )}
-                                  </div>
-                                  <Input
-                                    type="text"
-                                    value={val}
-                                    onChange={(e) =>
-                                      handleUpdateItemSerial(item._tempId, unitIdx, e.target.value)
-                                    }
-                                    placeholder={`SN #${unitIdx + 1}`}
-                                    className={cn(
-                                      'h-7 text-[11px] font-mono px-2',
-                                      isDuplicate
-                                        ? 'bg-white border-rose-400 text-rose-900 font-bold focus:border-rose-500 focus:ring-rose-300'
-                                        : hasVal
-                                        ? 'bg-white border-emerald-300 font-bold text-emerald-950'
-                                        : 'bg-slate-50 border-slate-200'
-                                    )}
-                                  />
-                                  {isDuplicate && (
-                                    <span className="text-[9px] text-rose-600 font-semibold block mt-1 leading-tight">
-                                      {isDbDup ? 'Already in warehouse stock!' : 'Duplicate serial! Must be unique.'}
-                                    </span>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      <GRNSerialNumbersStep
+        visible={currentStep === 3}
+        totalItemCount={items.length}
+        serializedItems={serializedItems}
+        totalSerialsRequired={totalSerialsRequired}
+        totalSerialsEntered={totalSerialsEntered}
+        isSerialStepComplete={isSerialStepComplete}
+        serialDuplicateStats={serialDuplicateStats}
+        submitting={submitting}
+        scanInputs={scanInputs}
+        bulkPasteOpen={bulkPasteOpen}
+        bulkPasteText={bulkPasteText}
+        onScanInputChange={(tempId, value) =>
+          setScanInputs((prev) => ({ ...prev, [tempId]: value }))
+        }
+        onScanNextSerial={handleScanNextSerial}
+        onToggleBulkPaste={(tempId, nextOpen) =>
+          setBulkPasteOpen((prev) => ({
+            ...prev,
+            [tempId]: nextOpen !== undefined ? nextOpen : !prev[tempId],
+          }))
+        }
+        onBulkPasteTextChange={(tempId, value) =>
+          setBulkPasteText((prev) => ({ ...prev, [tempId]: value }))
+        }
+        onApplyBulkSerials={handleApplyBulkSerials}
+        onAutoGenerateSerials={handleAutoGenerateSerials}
+        onClearSerials={handleClearSerials}
+        onUpdateItemSerial={handleUpdateItemSerial}
+        onProceedFromStep3={handleProceedFromStep3}
+      />
 
       {/* ────────────────────────────────────────────────────────── */}
       {/* ── STEP 4: UNIT BARCODE STICKERS STUDIO (EMBEDDED NATIVE) ── */}

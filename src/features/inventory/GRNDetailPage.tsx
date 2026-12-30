@@ -736,63 +736,66 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
       {/* ───────────────────────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Left: GRN Inbound Document & Location Details */}
-        <Card className="shadow-2xs border-slate-200">
-          <CardHeader className="py-3 px-4 border-b border-slate-100 flex flex-row items-center justify-between bg-slate-50/50">
-            <div className="flex items-center gap-2">
-              <ClipboardList className="h-4 w-4 text-primary" />
-              <CardTitle className="text-sm font-bold text-slate-800">
+        <Card className="shadow-2xs border-slate-200 overflow-hidden min-w-0">
+          <CardHeader className="py-3 px-4 border-b border-slate-100 flex flex-row items-center justify-between gap-2 bg-slate-50/50">
+            <div className="flex items-center gap-2 min-w-0">
+              <ClipboardList className="h-4 w-4 text-primary shrink-0" />
+              <CardTitle className="text-sm font-bold text-slate-800 truncate">
                 Inbound Receiving Manifest
               </CardTitle>
             </div>
-            <Badge variant="outline" className="text-[10px] bg-white font-mono">
+            <Badge variant="outline" className="text-[10px] bg-white font-mono shrink-0">
               Receiving Bay: Main
             </Badge>
           </CardHeader>
           <CardContent className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-3.5 text-xs">
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">GRN Intake Number</span>
-              <span className="font-bold font-mono text-slate-900 text-[13px]">{grn.grnNumber || grn.id}</span>
+              <span className="font-bold font-mono text-slate-900 text-[13px] break-all">{grn.grnNumber || grn.id}</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Received Date &amp; Time</span>
               <span className="font-semibold text-slate-800">{formatDate(grnDate)} 10:30 AM</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Lifecycle Status</span>
-              <StatusBadge status={grn.status} />
+              <StatusBadge
+                status={grn.status}
+                className="mt-1 max-w-full whitespace-normal text-left leading-snug py-1 px-2 text-[10.5px]"
+              />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Linked Purchase Order</span>
-              <Link to="/purchasing/orders" className="font-mono text-primary font-semibold hover:underline flex items-center gap-1">
+              <Link to="/purchasing/orders" className="font-mono text-primary font-semibold hover:underline inline-flex items-center gap-1 max-w-full break-all">
                 {grn.purchaseOrderNumber || grn.poNumber || 'PO-2025-001'}
-                <ExternalLink className="h-3 w-3" />
+                <ExternalLink className="h-3 w-3 shrink-0" />
               </Link>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Supplier Invoice #</span>
-              <span className="font-mono font-medium text-slate-800">{supplierInvoice}</span>
+              <span className="font-mono font-medium text-slate-800 break-all">{supplierInvoice}</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Delivery Note / Waybill #</span>
-              <span className="font-mono font-medium text-slate-800">{supplierDN}</span>
+              <span className="font-mono font-medium text-slate-800 break-all">{supplierDN}</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Receiving Warehouse</span>
               <span className="font-medium text-slate-800">{locationBay}</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Received &amp; Counted By</span>
-              <span className="font-medium text-slate-800">{receivedBy}</span>
+              <span className="font-medium text-slate-800 block truncate" title={receivedBy}>{receivedBy}</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Physical Barcode State</span>
               {grn.barcodesConfirmed ? (
                 <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Affixed to Units
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" /> Affixed to Units
                 </span>
               ) : (
                 <span className="text-amber-700 font-semibold flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5 text-amber-600" /> Pending Affixing
+                  <Clock className="h-3.5 w-3.5 text-amber-600 shrink-0" /> Pending Affixing
                 </span>
               )}
             </div>
@@ -800,44 +803,48 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
         </Card>
 
         {/* Right: Supplier & Purchase Order Profile */}
-        <Card className="shadow-2xs border-slate-200">
-          <CardHeader className="py-3 px-4 border-b border-slate-100 flex flex-row items-center justify-between bg-slate-50/50">
-            <div className="flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-primary" />
-              <CardTitle className="text-sm font-bold text-slate-800">
+        <Card className="shadow-2xs border-slate-200 overflow-hidden min-w-0">
+          <CardHeader className="py-3 px-4 border-b border-slate-100 flex flex-row items-center justify-between gap-2 bg-slate-50/50">
+            <div className="flex items-center gap-2 min-w-0">
+              <Building2 className="h-4 w-4 text-primary shrink-0" />
+              <CardTitle className="text-sm font-bold text-slate-800 truncate">
                 Supplier &amp; Procurement Details
               </CardTitle>
             </div>
-            <Badge variant="outline" className="text-[10px] bg-white font-mono">
+            <Badge
+              variant="outline"
+              className="text-[10px] bg-white font-mono shrink-0 max-w-[190px] sm:max-w-[220px] truncate block"
+              title={`Vendor ID: ${grn.supplierId || 'SUP-001'}`}
+            >
               Vendor ID: {grn.supplierId || 'SUP-001'}
             </Badge>
           </CardHeader>
           <CardContent className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-3.5 text-xs">
-            <div className="col-span-2">
+            <div className="col-span-2 min-w-0">
               <span className="text-slate-400 block text-[11px]">Supplier / Vendor Corporate Name</span>
-              <span className="font-bold text-slate-900 text-[13px]">{grn.supplierName || 'Schneider Electric Lanka (Pvt) Ltd'}</span>
+              <span className="font-bold text-slate-900 text-[13px] break-words">{grn.supplierName || 'Schneider Electric Lanka (Pvt) Ltd'}</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Country of Origin</span>
               <span className="font-semibold text-slate-800">Singapore / France</span>
             </div>
-            <div className="col-span-2">
+            <div className="col-span-2 min-w-0">
               <span className="text-slate-400 block text-[11px]">Supplier Facility Address</span>
-              <span className="text-slate-700">{supplierAddress}</span>
+              <span className="text-slate-700 break-words">{supplierAddress}</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Vendor Contact</span>
-              <span className="text-slate-700">{supplierContact}</span>
+              <span className="text-slate-700 break-words">{supplierContact}</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">PO Contract Date</span>
               <span className="text-slate-800 font-medium">{poDate}</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Expected Delivery Date</span>
               <span className="text-slate-800 font-medium">{expectedDate}</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-slate-400 block text-[11px]">Payment Terms</span>
               <span className="text-slate-800 font-medium">LC at Sight (60 Days)</span>
             </div>
