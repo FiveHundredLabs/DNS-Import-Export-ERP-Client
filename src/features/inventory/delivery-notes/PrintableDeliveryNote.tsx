@@ -233,18 +233,15 @@ export function PrintableDeliveryNote({ note, open, onOpenChange }: PrintableDel
     <>
       {open && !unitQuery.isPending && !unitQuery.isError && createPortal(printOutput, document.body)}
       <Dialog open={open} onOpenChange={onOpenChange} size="full" maxWidth="max-w-5xl" className="p-0 overflow-hidden bg-slate-100 max-h-[94vh] flex flex-col">
-        <DialogContent className="max-w-5xl w-full max-h-[94vh] flex flex-col p-0 overflow-hidden bg-slate-100 space-y-0">
-          <DialogHeader className="px-5 py-3 border-b border-slate-200 bg-white flex flex-row items-center justify-between shrink-0 print:hidden mb-0">
+        <DialogContent className="flex-1 min-h-0 flex flex-col p-0 overflow-hidden bg-slate-100 space-y-0">
+          <DialogHeader className="px-5 py-3 pr-14 border-b border-slate-200 bg-white flex flex-row items-center justify-between shrink-0 print:hidden mb-0">
             <div>
               <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900"><Truck className="h-4 w-4 text-primary" />Delivery Note preview</DialogTitle>
               <p className="mt-1 text-xs text-slate-500">{note.deliveryNoteNumber} · {statusText}</p>
             </div>
-            <div className="flex items-center gap-2 pr-8">
+            <div className="flex items-center gap-2">
               <Button type="button" onClick={() => void printDocument()} disabled={unitQuery.isPending || unitQuery.isError || units.length === 0} className="gap-2">
                 <Printer className="h-4 w-4" /> Print / Save PDF
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} aria-label="Close Delivery Note preview">
-                <X className="h-4 w-4" />
               </Button>
             </div>
           </DialogHeader>

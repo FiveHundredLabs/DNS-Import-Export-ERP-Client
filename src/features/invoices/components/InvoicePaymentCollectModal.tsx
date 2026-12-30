@@ -5,6 +5,7 @@ import { invoicePaymentsApi, mapInvoicePaymentToUiPayment } from '../../../api/i
 import { invoiceService } from '../../../services/InvoiceService';
 import { useAuth } from '../../../hooks/useAuth';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../../../components/ui/dialog';
+import { InfoHint } from '../../../components/ui/info-hint';
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
 import { AmountDisplay } from '../../../components/common/AmountDisplay';
@@ -152,35 +153,32 @@ export function InvoicePaymentCollectModal({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && !submitting && onClose()} size="lg" className="p-4 sm:p-5 max-w-lg w-full max-h-[90vh] overflow-y-auto">
+    <Dialog open={isOpen} onOpenChange={(open) => !open && !submitting && onClose()} size="lg">
       <DialogContent className="space-y-3">
-        <DialogHeader className="p-0 mb-1">
+        <DialogHeader className="mb-1">
           <div className="flex items-center gap-2.5">
             <div className="h-8 w-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
               <CreditCard className="h-4 w-4" />
             </div>
             <div>
-              <DialogTitle className="text-sm sm:text-base font-bold text-slate-900 leading-tight">
-                Invoice Payment Collection
-              </DialogTitle>
+              <div className="flex items-center gap-1.5">
+                <DialogTitle className="text-sm sm:text-base font-bold text-slate-900 leading-tight">
+                  Invoice Payment Collection
+                </DialogTitle>
+                <InfoHint
+                  title="Targeted Invoice-Wise Collection"
+                  label="Payment scope info"
+                  content="This payment is applied strictly to this invoice only. Other customer invoices or accounts are not modified."
+                />
+              </div>
               <p className="text-[11px] text-slate-500 font-mono">
-                Targeted collection against <strong className="text-slate-700">{invoice.invoiceNumber}</strong>
+                {invoice.invoiceNumber}
               </p>
             </div>
           </div>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-3">
-          {/* Targeted Scope Guarantee Banner */}
-          <div className="rounded-xl border border-blue-200/90 bg-gradient-to-r from-blue-50/80 to-indigo-50/40 p-2.5 text-xs text-blue-900 flex items-start gap-2 shadow-2xs">
-            <Lock className="h-3.5 w-3.5 text-blue-700 shrink-0 mt-0.5" />
-            <div className="text-[11px] leading-snug">
-              <span className="font-bold block text-blue-950">Targeted Invoice-Wise Collection:</span>
-              <span>
-                This payment will be applied <strong>strictly to this invoice only</strong>. Other customer invoices or accounts will NOT be touched or settled.
-              </span>
-            </div>
-          </div>
 
           {/* Invoice Summary Card */}
           <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-2.5 sm:p-3 space-y-2 text-xs">

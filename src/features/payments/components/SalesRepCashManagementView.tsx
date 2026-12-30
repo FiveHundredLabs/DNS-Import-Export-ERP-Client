@@ -11,6 +11,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '.
 import { formatCurrency, formatDate, formatDateTime } from '../../../utils/formatters';
 import { evaluate24hHandoverStatus } from '../../../rules/paymentRules';
 import { cn } from '../../../utils/cn';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../../utils/clickableRow';
 import {
   Banknote,
   Send,
@@ -551,7 +552,11 @@ export function SalesRepCashManagementView({
                 filteredReps.map((item) => {
                   const rep = item.rep;
                   return (
-                    <TableRow key={rep.id} className="hover:bg-slate-50/70">
+                    <TableRow
+                      key={rep.id}
+                      className={CLICKABLE_ROW_CLASS}
+                      {...getClickableRowProps(() => onSelectRep(rep, 'CASH_IN_HAND'))}
+                    >
                       <TableCell>
                         <div className="font-bold text-slate-900">{rep.name}</div>
                         <div className="text-[10px] text-slate-400">{rep.email || rep.phone}</div>
@@ -611,15 +616,12 @@ export function SalesRepCashManagementView({
                           <span className="italic text-slate-400 text-[10px]">None</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell
+                        className="text-right"
+                        data-row-click-ignore="true"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            size="sm"
-                            onClick={() => onSelectRep(rep, 'CASH_IN_HAND')}
-                            className="h-7 px-2.5 text-xs font-bold rounded-lg shadow-2xs gap-1"
-                          >
-                            <Eye className="h-3 w-3" /> Inspect
-                          </Button>
                           <Button
                             size="sm"
                             variant="outline"

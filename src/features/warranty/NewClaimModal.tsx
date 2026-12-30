@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Dialog, DialogHeader, DialogTitle, DialogFooter } from '../../components/ui/dialog';
+import { InfoHint } from '../../components/ui/info-hint';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import {
@@ -156,16 +157,19 @@ export function NewClaimModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} size="xl">
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2 text-slate-900">
-          <ShieldAlert className="h-5 w-5 text-primary" />
-          <span>Lodge Warranty Claim</span>
-          <span className="text-xs font-normal text-slate-500">(Sales Manager Approval & POS Voucher)</span>
-        </DialogTitle>
-        <p className="text-xs text-slate-500 mt-1">
-          Sales Manager Single-Step Action: Approves the claim immediately and generates a unique 14-day Reference Code for Showroom POS replacement issuance.
-        </p>
+        <div className="flex items-center gap-1.5">
+          <DialogTitle className="flex items-center gap-2 text-slate-900">
+            <ShieldAlert className="h-5 w-5 text-primary shrink-0" />
+            <span>Lodge Warranty Claim</span>
+          </DialogTitle>
+          <InfoHint
+            title="Sales Manager Single-Step Approval"
+            label="Warranty claim approval info"
+            content="Submitting approves the claim immediately and generates a unique 14-day Reference Code for Showroom POS replacement issuance."
+          />
+        </div>
       </DialogHeader>
 
       <form onSubmit={handleSubmit} className="space-y-4 text-xs">
@@ -179,8 +183,8 @@ export function NewClaimModal({
         {/* Customer Selector & Search */}
         {!preselectedRecord && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
+            <div className="space-y-1.5">
+              <label className="block font-semibold text-slate-700">
                 Select Customer
               </label>
               <Select
@@ -200,8 +204,8 @@ export function NewClaimModal({
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
+            <div className="space-y-1.5">
+              <label className="block font-semibold text-slate-700">
                 Search Invoice / Product
               </label>
               <div className="relative">
@@ -211,7 +215,7 @@ export function NewClaimModal({
                   placeholder="Filter invoice, SKU, serial..."
                   value={warrantySearch}
                   onChange={(e) => setWarrantySearch(e.target.value)}
-                  className="pl-8 text-xs h-8"
+                  className="pl-8 text-xs h-9"
                 />
               </div>
             </div>

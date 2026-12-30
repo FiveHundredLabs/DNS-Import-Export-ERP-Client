@@ -156,15 +156,12 @@ export function SupplierModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} size="2xl">
       <DialogHeader>
-        <DialogTitle>{supplierToEdit ? 'Edit Supplier Record' : 'Register New Vendor / Supplier'}</DialogTitle>
-        <DialogDescription>
-          Maintain trade supplier credentials, category, VAT registration, payment terms, and bank settlement details.
-        </DialogDescription>
+        <DialogTitle>{supplierToEdit ? 'Edit Supplier' : 'Register New Supplier'}</DialogTitle>
       </DialogHeader>
 
-      <form onSubmit={handleSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto pr-1">
+      <form onSubmit={handleSubmit} className="space-y-4">
         {error && <div className="p-2.5 rounded bg-rose-50 text-rose-700 text-xs font-medium">{error}</div>}
 
         {duplicateWarning && (

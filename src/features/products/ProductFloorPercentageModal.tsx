@@ -10,6 +10,7 @@ import {
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
+import { InfoHint } from '../../components/ui/info-hint';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/table';
 import { formatCurrency } from '../../utils/formatters';
 import {
@@ -21,7 +22,6 @@ import {
   AlertCircle,
   CheckCircle2,
   ArrowRight,
-  ShieldAlert,
   Loader2,
   Sparkles,
 } from 'lucide-react';
@@ -139,21 +139,28 @@ export function ProductFloorPercentageModal({
   const parsedProposedPct = parseFloat(proposedFloorPct) || 0;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-2xl sm:max-w-3xl max-h-[90vh] flex flex-col">
+    <Dialog open={open} onOpenChange={handleOpenChange} size="3xl">
+      <DialogContent>
         <DialogHeader>
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-violet-50 text-violet-600">
+            <div className="p-2 rounded-xl bg-violet-50 text-violet-600 shrink-0">
               <Percent className="h-5 w-5" />
             </div>
             <div>
-              <DialogTitle className="text-lg font-bold text-slate-900">
-                {step === 'step1_default'
-                  ? 'Update Product Floor Price Percentage'
-                  : 'Confirm Propagation to Existing Batches'}
-              </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500 font-mono mt-0.5">
-                {productName} • SKU: {sku}
+              <div className="flex items-center gap-1.5">
+                <DialogTitle>
+                  {step === 'step1_default'
+                    ? 'Update Floor Price Percentage'
+                    : 'Confirm Batch Floor Propagation'}
+                </DialogTitle>
+                <InfoHint
+                  title="Floor Price Policy"
+                  label="Floor policy info"
+                  content="Applies to future GRN batches by default. Existing ACTIVE and HOLD batches with stock > 0 are updated only if you confirm propagation in the next step."
+                />
+              </div>
+              <DialogDescription className="font-mono">
+                {productName} · {sku}
               </DialogDescription>
             </div>
           </div>
@@ -168,75 +175,67 @@ export function ProductFloorPercentageModal({
 
         {/* STEP 1: CHANGE PRODUCT DEFAULT */}
         {step === 'step1_default' && (
-          <div className="space-y-4 py-2">
-            <div className="p-4 rounded-xl bg-violet-50/70 border border-violet-100 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-violet-900">
-                <ShieldAlert className="h-4 w-4 text-violet-600" />
-                Floor Price Governance Policy (Decision 4)
-              </div>
-              <p className="text-xs text-violet-800/90 leading-relaxed">
-                This change will apply as the default for <strong>future GRN batches</strong>. Existing inventory batches will remain unchanged unless you explicitly choose to preview and update them in the next step.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
               <div>
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
-                  Current Product Default
+                  Current Default
                 </span>
-                <span className="text-xl font-bold font-mono text-slate-900 mt-1 block">
+                <span className="text-lg font-bold font-mono text-slate-900 mt-0.5 block">
                   {currentFloorPercentage}%
                 </span>
               </div>
               <div>
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
-                  Formula Standard
+                  Formula
                 </span>
-                <span className="text-xs text-slate-600 mt-1 block">
-                  Markup over Cost: <code className="font-mono bg-white px-1 py-0.5 rounded border text-[11px]">Cost × (1 + Floor% / 100)</code>
+                <span className="text-xs text-slate-600 mt-1 block font-mono">
+                  Cost × (1 + Floor% / 100)
                 </span>
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Proposed Floor Price Percentage (0.00% – 100.00%) <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 block">
+                  New Floor % (0 – 100) <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    placeholder="e.g. 15.00"
+                    value={proposedFloorPct}
+                    onChange={(e) => setProposedFloorPct(e.target.value)}
+                    className="pr-9 font-mono text-sm font-semibold text-slate-900"
+                    autoFocus
+                  />
+                  <span className="absolute right-3 top-2.5 text-xs font-bold text-slate-400 font-mono">
+                    %
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 block">
+                  Reason (Optional)
+                </label>
                 <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="100"
-                  placeholder="e.g. 15.00"
-                  value={proposedFloorPct}
-                  onChange={(e) => setProposedFloorPct(e.target.value)}
-                  className="pr-10 font-mono text-base font-bold text-slate-900"
-                  autoFocus
+                  placeholder="e.g. Margin policy update"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  className="text-xs"
                 />
-                <span className="absolute right-3.5 top-2.5 text-sm font-bold text-slate-400 font-mono">
-                  %
-                </span>
               </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Update Reason / Remarks (Optional)
-              </label>
-              <Input
-                placeholder="e.g. Corporate floor margin revision"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                className="text-xs"
-              />
             </div>
           </div>
         )}
 
         {/* STEP 2: EXPLICIT EXISTING BATCH UPDATE CONFIRMATION */}
         {step === 'step2_batch_confirm' && (
-          <div className="space-y-4 py-2 flex-1 overflow-hidden flex flex-col">
+          <div className="space-y-4">
             <div className="flex items-center justify-between p-3.5 rounded-xl bg-violet-50/70 border border-violet-100">
               <div>
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-violet-700 block">
@@ -276,7 +275,7 @@ export function ProductFloorPercentageModal({
                 </p>
               </div>
             ) : (
-              <div className="border border-slate-200 rounded-xl overflow-hidden flex-1 overflow-y-auto [scrollbar-width:thin]">
+              <div className="border border-slate-200 rounded-xl overflow-x-auto">
                 <Table className="w-full text-xs">
                   <TableHeader className="bg-slate-50 sticky top-0 z-10">
                     <TableRow>

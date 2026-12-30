@@ -15,6 +15,7 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { PaginationControls } from '../../components/common/PaginationControls';
 import { useProducts } from '../../hooks/useProducts';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import { UnitBarcodeModal } from '../../components/inventory/UnitBarcodeModal';
 import { UnitBarcodeRecord } from '../../types/inventory';
 import { InventoryStatusBadge } from './InventoryStatusBadge';
@@ -555,7 +556,14 @@ export function InventoryDashboardPage() {
                   </TableHeader>
                   <TableBody>
                     {inventoryLedgerRows.map((item) => (
-                      <TableRow key={item.productId} className="h-14">
+                      <TableRow
+                        key={item.productId}
+                        className={cn(CLICKABLE_ROW_CLASS, 'h-14 group')}
+                        {...getClickableRowProps(() => {
+                          setSelectedProduct(item);
+                          setIsProductDetailsOpen(true);
+                        })}
+                      >
                         <TableCell>
                           <button
                             type="button"
@@ -751,20 +759,53 @@ export function InventoryDashboardPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-y divide-slate-100">
-                  {damagedRows.map((item) => (
-                    <TableRow key={item.productId} className="hover:bg-rose-50/30">
-                      <TableCell className="font-bold text-slate-900">{item.name}</TableCell>
-                      <TableCell className="font-mono text-slate-600">{item.sku}</TableCell>
-                      <TableCell className="text-right font-mono font-bold text-rose-600">
-                        {item.damagedQuantity.toLocaleString()}
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-slate-700">{item.scrapOffQuantity.toLocaleString()}</TableCell>
-                      <TableCell className="text-right text-slate-500">{item.updatedAt ? formatDate(item.updatedAt) : '—'}</TableCell>
-                      <TableCell className="text-right">
-                        <Button variant="outline" size="sm" className="h-7 text-xs border-rose-300 text-rose-800 hover:bg-rose-100" onClick={() => { setSelectedProduct({ id: item.productId, productId: item.productId, sku: item.sku, name: item.name, costPrice: item.costPrice ?? 0, sellingPrice: 0, brand: item.brand, category: item.category, uom: item.uom, reorderLevel: 0, stages: { available: 0, reserved: 0, dispatch: 0, delivered: 0, sold: 0, damaged: item.damagedQuantity, scrapOff: item.scrapOffQuantity }, totalActiveStock: 0, updatedAt: item.updatedAt ?? '' }); setIsProductDetailsOpen(true); }}>View stock</Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {damagedRows.map((item) => {
+                    const openDamagedProduct = () => {
+                      setSelectedProduct({
+                        id: item.productId,
+                        productId: item.productId,
+                        sku: item.sku,
+                        name: item.name,
+                        costPrice: item.costPrice ?? 0,
+                        sellingPrice: 0,
+                        brand: item.brand,
+                        category: item.category,
+                        uom: item.uom,
+                        reorderLevel: 0,
+                        stages: {
+                          available: 0,
+                          reserved: 0,
+                          dispatch: 0,
+                          delivered: 0,
+                          sold: 0,
+                          damaged: item.damagedQuantity,
+                          scrapOff: item.scrapOffQuantity,
+                        },
+                        totalActiveStock: 0,
+                        updatedAt: item.updatedAt ?? '',
+                      });
+                      setIsProductDetailsOpen(true);
+                    };
+
+                    return (
+                      <TableRow
+                        key={item.productId}
+                        className={cn(CLICKABLE_ROW_CLASS, 'hover:bg-rose-50/30')}
+                        {...getClickableRowProps(openDamagedProduct)}
+                      >
+                        <TableCell className="font-bold text-slate-900">{item.name}</TableCell>
+                        <TableCell className="font-mono text-slate-600">{item.sku}</TableCell>
+                        <TableCell className="text-right font-mono font-bold text-rose-600">
+                          {item.damagedQuantity.toLocaleString()}
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-slate-700">{item.scrapOffQuantity.toLocaleString()}</TableCell>
+                        <TableCell className="text-right text-slate-500">{item.updatedAt ? formatDate(item.updatedAt) : '—'}</TableCell>
+                        <TableCell className="text-right" data-row-click-ignore="true" onClick={(e) => e.stopPropagation()}>
+                          <Button variant="outline" size="sm" className="h-7 text-xs border-rose-300 text-rose-800 hover:bg-rose-100" onClick={openDamagedProduct}>View stock</Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -496,7 +497,11 @@ export function ManagerDashboard() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {priorityApprovalQueue.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                  <tr
+                    key={item.id}
+                    className={CLICKABLE_ROW_CLASS}
+                    {...getClickableRowProps(() => navigate(item.route))}
+                  >
                     <td className="px-4 py-2.5">
                       <div className="font-mono font-bold text-slate-900">{item.documentNumber}</div>
                       <div className="mt-0.5 flex items-center gap-1.5">
@@ -523,7 +528,11 @@ export function ManagerDashboard() {
                     <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
                       {item.amount != null ? formatCurrency(item.amount) : '—'}
                     </td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td
+                      className="px-4 py-2.5 text-right"
+                      data-row-click-ignore="true"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <Button
                         size="sm"
                         variant="ghost"

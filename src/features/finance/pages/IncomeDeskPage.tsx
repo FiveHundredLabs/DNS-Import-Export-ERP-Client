@@ -10,7 +10,9 @@ import { VoucherForm, VoucherRegistry } from './CashBookPage';
 import { useAuth } from '../../../hooks/useAuth';
 import { ShowroomPostingRegister } from './journal/ShowroomPostingRegister';
 import { FinanceLink } from '../components/FinanceLink';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { buildEntryNavigationState, getOriginalReturnTo, getReturnLabel } from '../../../utils/navigationContext';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../../utils/clickableRow';
 import { useInvoicePayments } from '../../../api/invoice-payments';
 import { extractErrorMessage } from '../../../api/client';
 import { PageHeader } from '../../../components/common/PageHeader';
@@ -100,6 +102,14 @@ export function IncomeDeskPage({ defaultTab }: { defaultTab?: 'handovers' | 'rec
 function InvoiceReceipts() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
+  const previousReturnTo = getOriginalReturnTo(location.state, location.pathname + location.search);
+  const receiptNavState = {
+    ...buildEntryNavigationState(location, 'Customer invoice payments'),
+    financeParentState: previousReturnTo
+      ? { returnTo: previousReturnTo, returnLabel: getReturnLabel(location.state, 'previous screen') }
+      : undefined,
+  };
   const requestedPage = Number(params.get('receiptPage'));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const search = params.get('receiptSearch') ?? '';
@@ -150,7 +160,13 @@ function InvoiceReceipts() {
             </thead>
             <tbody>
               {items.map((receipt) => (
-                <tr key={receipt.id} className="border-t">
+                <tr
+                  key={receipt.id}
+                  className={`border-t ${CLICKABLE_ROW_CLASS}`}
+                  {...getClickableRowProps(() =>
+                    navigate(`/finance/collections/${receipt.id}`, { state: receiptNavState }),
+                  )}
+                >
                   <td data-label="Receipt" className="whitespace-nowrap p-3"><FinanceLink variant="ghost" fromLabel="Customer invoice payments" className="min-h-0 p-0 font-medium text-primary" to={`/finance/collections/${receipt.id}`}>{receipt.batchReceiptNumber || receipt.paymentNumber || receipt.receiptNumber}</FinanceLink></td>
                   <td data-label="Invoice" className="p-3">{receipt.invoice?.invoiceNumber ?? '—'}</td>
                   <td data-label="Customer" className="p-3">{receipt.invoice?.customer?.displayName || receipt.invoice?.customer?.name || receipt.invoice?.customerName || '—'}</td>

@@ -6,6 +6,7 @@ import { Input } from '../../../components/ui/input';
 import { Select } from '../../../components/ui/select';
 import { Textarea } from '../../../components/ui/textarea';
 import { Badge } from '../../../components/ui/badge';
+import { InfoHint } from '../../../components/ui/info-hint';
 import { FolderPlus, Layers, Lock } from 'lucide-react';
 import { AccountClass, AccountSubClass } from '../api/types';
 import { FinanceCategory, categoryService } from '../services/categoryService';
@@ -190,10 +191,10 @@ export function CategoryModal({
       ]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} size="lg">
       <DialogHeader>
         <div className="flex items-center gap-2">
-          <FolderPlus className="h-5 w-5 text-emerald-600" />
+          <FolderPlus className="h-5 w-5 text-emerald-600 shrink-0" />
           <DialogTitle>
             {isEditing
               ? isLockedSystem
@@ -201,8 +202,17 @@ export function CategoryModal({
                 : 'Edit Category'
               : parentId
               ? 'Add Sub-Category'
-              : 'Add Category / Master Group'}
+              : 'Add Category'}
           </DialogTitle>
+          <InfoHint
+            title="Chart of Accounts Hierarchy"
+            label="Category hierarchy info"
+            content={
+              parentId
+                ? 'Creates a sub-category under the chosen parent account (for example, Current Assets under Assets).'
+                : 'Leave Parent Category empty to create a top-level master group, or select a parent to nest a sub-category.'
+            }
+          />
           {isLockedSystem && (
             <Badge variant="outline" className="gap-1 bg-amber-50 text-amber-700 border-amber-200 text-xs">
               <Lock className="h-2.5 w-2.5" />
@@ -210,11 +220,6 @@ export function CategoryModal({
             </Badge>
           )}
         </div>
-        <DialogDescription>
-          {parentId
-            ? 'Create a sub-category under the chosen master account (e.g., Current Assets under Assets).'
-            : 'Create a top-level classification category or sub-category in the Chart of Accounts hierarchy.'}
-        </DialogDescription>
       </DialogHeader>
 
       <form onSubmit={handleSubmit} className="space-y-4 pt-1">

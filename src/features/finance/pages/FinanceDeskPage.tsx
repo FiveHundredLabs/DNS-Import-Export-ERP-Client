@@ -6,6 +6,7 @@ import { DebitCreditRow, JournalLineItemState } from '../components/DebitCreditR
 import { BalancingBar } from '../components/BalancingBar';
 import { AccountModal } from '../components/AccountModal';
 import { formatCurrency, formatDate } from '../../../utils/formatters';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../../utils/clickableRow';
 import {
   Plus,
   Zap,
@@ -16,7 +17,6 @@ import {
   Receipt,
   ArrowRight,
   Info,
-  Eye,
   Lock,
 } from 'lucide-react';
 import { Button } from '../../../components/ui/button';
@@ -532,17 +532,22 @@ export function FinanceDeskPage() {
                   <th className="px-4 py-3 text-right">Debit Total</th>
                   <th className="px-4 py-3 text-right">Credit Total</th>
                   <th className="px-4 py-3 text-center">Status</th>
-                  <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {journals.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="p-6 text-center text-slate-400"><FinanceEmptyState title="No journals posted yet" compact /></td>
+                    <td colSpan={8} className="p-6 text-center text-slate-400"><FinanceEmptyState title="No journals posted yet" compact /></td>
                   </tr>
                 ) : (
                   journals.slice(0, 8).map((je) => (
-                    <tr key={je.id} className="hover:bg-slate-50/60 transition-colors">
+                    <tr
+                      key={je.id}
+                      className={CLICKABLE_ROW_CLASS}
+                      {...getClickableRowProps(() => {
+                        window.location.assign(`/finance/journal/new?id=${je.id}`);
+                      })}
+                    >
                       <td className="px-4 py-3 font-mono font-bold text-primary">
                         <a
                           href={`/finance/journal/new?id=${je.id}`}
@@ -590,15 +595,6 @@ export function FinanceDeskPage() {
                             <span>Posted</span>
                           </Badge>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <a
-                          href={`/finance/journal/new?id=${je.id}`}
-                          className="inline-flex items-center gap-1 text-xs text-primary font-semibold hover:underline"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          <span>View</span>
-                        </a>
                       </td>
                     </tr>
                   ))

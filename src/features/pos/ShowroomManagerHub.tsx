@@ -891,8 +891,9 @@ export function ShowroomManagerHub() {
       <Dialog
         open={Boolean(dayStartModalSession)}
         onOpenChange={(open) => !open && setDayStartModalSession(null)}
+        size="3xl"
       >
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Approve Day Start & Count Opening Float</DialogTitle>
             <DialogDescription>
@@ -986,8 +987,9 @@ export function ShowroomManagerHub() {
       <Dialog
         open={Boolean(movementModalItem)}
         onOpenChange={(open) => !open && setMovementModalItem(null)}
+        size="3xl"
       >
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>
               Approve {movementModalItem?.type} ({movementModalItem?.movementNumber})
@@ -1047,8 +1049,9 @@ export function ShowroomManagerHub() {
       <Dialog
         open={Boolean(reconcileSessionId)}
         onOpenChange={(open) => !open && setReconcileSessionId(null)}
+        size="4xl"
       >
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>
               Day Close Reconciliation — {reconciliationDetail?.sessionNumber ?? '...'}

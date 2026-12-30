@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from '../../components/ui/select';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/table';
 import { cn } from '../../utils/cn';
 
@@ -471,15 +472,12 @@ export function OrderListPage() {
                     {orders.map((order) => (
                       <TableRow
                         key={order.id}
-                        className="hover:bg-slate-50/80 cursor-pointer transition-colors focus:outline-hidden focus:bg-slate-50 group"
-                        tabIndex={0}
-                        onClick={() => navigate(`/orders/${order.id}`, { state: { from: location.pathname + location.search } })}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            navigate(`/orders/${order.id}`, { state: { from: location.pathname + location.search } });
-                          }
-                        }}
+                        className={cn(CLICKABLE_ROW_CLASS, 'group')}
+                        {...getClickableRowProps(() =>
+                          navigate(`/orders/${order.id}`, {
+                            state: { from: location.pathname + location.search },
+                          }),
+                        )}
                       >
                         <TableCell className="font-mono text-[13px] font-semibold text-slate-900">
                           <span className="text-primary hover:underline">

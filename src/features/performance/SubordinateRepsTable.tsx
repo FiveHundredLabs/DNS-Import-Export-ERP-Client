@@ -12,7 +12,8 @@ import {
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { Eye, Search } from 'lucide-react';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
+import { Search } from 'lucide-react';
 
 interface SubordinateRepsTableProps {
   reps: TerritoryPerformanceResponse['subordinateReps'];
@@ -85,7 +86,8 @@ export function SubordinateRepsTable({ reps, onViewRep }: SubordinateRepsTablePr
               filteredReps.map((rep) => (
                 <TableRow
                   key={rep.repId}
-                  className="hover:bg-slate-50/60 transition-colors border-b border-slate-100"
+                  className={`${CLICKABLE_ROW_CLASS} border-b border-slate-100`}
+                  {...getClickableRowProps(() => onViewRep(rep.repId))}
                 >
                   <TableCell className="text-center">
                     <span
@@ -124,14 +126,18 @@ export function SubordinateRepsTable({ reps, onViewRep }: SubordinateRepsTablePr
                   <TableCell className="text-xs font-bold text-emerald-600 text-right font-mono">
                     {rep.eligible ? formatCurrency(rep.earnedCommission) : '—'}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell
+                    className="text-right"
+                    data-row-click-ignore="true"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <Button
                       size="sm"
                       variant="outline"
                       onClick={() => onViewRep(rep.repId)}
                       className="h-7 text-xs px-2.5 text-slate-700 border-slate-200"
                     >
-                      <Eye className="h-3.5 w-3.5 mr-1 text-slate-400" /> View Ledger
+                      View Ledger
                     </Button>
                   </TableCell>
                 </TableRow>

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Dialog, DialogHeader, DialogTitle, DialogFooter } from '../../components/ui/dialog';
+import { InfoHint } from '../../components/ui/info-hint';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import {
@@ -314,28 +315,22 @@ export function RecordWarrantyNoteModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} size="xl">
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2 text-slate-900 text-sm font-semibold">
-          <FileCheck2 className="h-5 w-5 text-primary" />
-          Record Distributor Warranty Note
-        </DialogTitle>
+        <div className="flex items-center gap-1.5">
+          <DialogTitle className="flex items-center gap-2 text-slate-900">
+            <FileCheck2 className="h-5 w-5 text-primary shrink-0" />
+            Record Distributor Warranty Note
+          </DialogTitle>
+          <InfoHint
+            title="Distributor Warranty Note"
+            label="Distributor warranty note info"
+            content="Entering and verifying the distributor warranty note activates the customer warranty window and is required before processing warranty claims."
+          />
+        </div>
       </DialogHeader>
 
       <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-        {/* Context Alert */}
-        <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200/80 text-[11px] text-amber-900 flex items-start gap-2">
-          <ShieldCheck className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
-          <div>
-            <span className="font-semibold block text-amber-950">
-              Distributor Warranty Note Requirement
-            </span>
-            Our company sells products to wholesale distributors rather than directly to end customers.
-            Entering and verifying the warranty note received from the distributor activates the customer warranty
-            window and is required before any warranty claim can be approved or processed.
-          </div>
-        </div>
-
         {error && (
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />
@@ -344,20 +339,20 @@ export function RecordWarrantyNoteModal({
         )}
 
         {/* Unit Unique Barcode Auto-Tracker Card */}
-        <div className="p-3.5 bg-indigo-50/60 rounded-xl border border-indigo-200 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <label className="font-semibold text-indigo-950 flex items-center gap-1.5 text-xs">
-              <Barcode className="h-4 w-4 text-indigo-600" />
-              Enter / Scan Unique Unit Barcode Number
-            </label>
-            <span className="text-[10px] text-indigo-600 font-medium">
-              Unique per individual unit
-            </span>
+        <div className="p-3.5 bg-indigo-50/50 rounded-xl border border-indigo-200/80 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <label className="font-semibold text-indigo-950 flex items-center gap-1.5 text-xs">
+                <Barcode className="h-4 w-4 text-indigo-600" />
+                Unit Barcode / Serial Lookup
+              </label>
+              <InfoHint
+                title="Unique Unit Barcode Lookup"
+                label="Barcode lookup info"
+                content="Scan or enter the unit's individual barcode sticker to automatically load its product, serial number, distributor, and invoice details."
+              />
+            </div>
           </div>
-
-          <p className="text-[11px] text-indigo-900/80 leading-relaxed">
-            Each individual unit of the product has its own unique barcode sticker. Entering or scanning the unit barcode uniquely tracks all its details (product, model, serial, distributor & invoice).
-          </p>
 
           <div className="flex gap-2">
             <div className="relative flex-1">

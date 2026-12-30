@@ -228,10 +228,10 @@ export function AccountModal({
       <form onSubmit={handleSubmit} className="space-y-4 pt-1">
         {error && <div className="p-2.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-medium">{error}</div>}
 
-        {/* Account Code & HEADER ACCOUNT (Image 2) */}
+        {/* Account Code & HEADER ACCOUNT */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label htmlFor={`${fieldId}-code`} className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
+          <div className="space-y-1.5">
+            <label htmlFor={`${fieldId}-code`} className="block text-xs font-semibold text-slate-700">
               Account Code <span className="text-rose-500">*</span>
             </label>
             <Input
@@ -245,12 +245,10 @@ export function AccountModal({
             />
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label htmlFor={`${fieldId}-header`} className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Header Account <span className="text-rose-500">*</span>
-              </label>
-            </div>
+          <div className="space-y-1.5">
+            <label htmlFor={`${fieldId}-header`} className="block text-xs font-semibold text-slate-700">
+              Header Account <span className="text-rose-500">*</span>
+            </label>
             <Select
               id={`${fieldId}-header`}
               placeholder="Select a header account"

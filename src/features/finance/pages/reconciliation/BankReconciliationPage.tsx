@@ -1515,16 +1515,16 @@ export function BankReconciliationPage() {
       <Dialog
         open={isHistoryModalOpen}
         onOpenChange={(open) => !open && setIsHistoryModalOpen(false)}
+        size="3xl"
       >
         <DialogHeader>
           <DialogTitle>Reconciliation Audit History</DialogTitle>
           <DialogDescription>
-            Historical record of reconciled periods for{' '}
-            {selectedBankAccount?.name} ({selectedBankAccount?.code}).
+            {selectedBankAccount?.name} ({selectedBankAccount?.code})
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-2 space-y-3 text-xs max-h-[450px] overflow-y-auto">
+        <div className="space-y-3 text-xs">
           {reconciliationHistory.length === 0 && !history.isError && !history.isFetching ? (
             <FinanceEmptyState title="No completed reconciliations" compact>Reconciled periods for this bank account will appear here.</FinanceEmptyState>
           ) : reconciliationHistory.length === 0 ? (

@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
+import { InfoHint } from '../../components/ui/info-hint';
 import { Button } from '../../components/ui/button';
 import { submitFormOnCtrlEnter } from '../../hooks/useKeyboardShortcuts';
 import type { CreateSupplierPayload, Supplier } from '../../api/suppliers/suppliers.types';
@@ -102,16 +103,18 @@ interface FieldProps {
 function Field({ id, label, required = false, hint, error, children }: FieldProps) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-xs font-medium text-slate-700">
-        {label}
-        {required && (
-          <span className="ml-0.5 font-semibold text-rose-600" aria-hidden="true">
-            *
-          </span>
-        )}
-      </label>
+      <div className="flex items-center gap-1">
+        <label htmlFor={id} className="block text-xs font-semibold text-slate-700">
+          {label}
+          {required && (
+            <span className="ml-0.5 font-semibold text-rose-600" aria-hidden="true">
+              *
+            </span>
+          )}
+        </label>
+        {hint && <InfoHint content={hint} label={`Info about ${label}`} />}
+      </div>
       {children}
-      {hint && !error && <p className="text-[11px] text-slate-500">{hint}</p>}
       {error && (
         <p id={id + '-error'} className="text-xs font-medium text-rose-600" role="alert">
           {error}
@@ -250,10 +253,7 @@ export function SupplierFormDialog({
         <DialogHeader>
           <DialogTitle>{supplier ? 'Edit supplier' : 'Create supplier'}</DialogTitle>
           <DialogDescription>
-            Maintain supplier contacts, address details, tax registrations, payment terms, and bank details.{' '}
-            <span className="text-slate-600">
-              Fields marked with <span className="font-semibold text-rose-600">*</span> are required.
-            </span>
+            Fields marked with <span className="font-semibold text-rose-600">*</span> are required.
           </DialogDescription>
         </DialogHeader>
 

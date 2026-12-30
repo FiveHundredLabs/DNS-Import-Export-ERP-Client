@@ -21,7 +21,6 @@ import {
   CheckCircle2,
   Clock,
   DollarSign,
-  Eye,
   MapPin,
   MessageSquare,
   Phone,
@@ -31,6 +30,7 @@ import {
   Users,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { CLICKABLE_ROW_CLASS, getClickableRowProps } from '../../utils/clickableRow';
 import { extractErrorMessage } from '../../api/client';
 import { SendWhatsAppButton } from '../../components/common/SendWhatsAppButton';
 
@@ -619,25 +619,19 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                         className="h-9 px-2.5"
                         title="Send WhatsApp Account Statement"
                       />
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="h-9 px-3 text-xs font-semibold gap-1"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openCustomerDetail(c);
-                        }}
-                      >
-                        {canCollect ? (
-                          <>
-                            Collect <ArrowRight className="h-3.5 w-3.5" />
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="h-3.5 w-3.5" /> View
-                          </>
-                        )}
-                      </Button>
+                      {canCollect && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-9 px-3 text-xs font-semibold gap-1"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openCustomerDetail(c);
+                          }}
+                        >
+                          Collect <ArrowRight className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </Card>
@@ -660,7 +654,7 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                       <th className="py-3 px-3 text-right">Overdue</th>
                       <th className="py-3 px-3 text-right">Near Due</th>
                       <th className="py-3 px-3 text-right">Outstanding</th>
-                      <th className="py-3 px-4 text-right">Action</th>
+                      {canCollect && <th className="py-3 px-4 text-right">Action</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white">
@@ -670,9 +664,9 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                       return (
                       <tr
                         key={c.id}
-                        onClick={() => openCustomerDetail(c)}
+                        {...getClickableRowProps(() => openCustomerDetail(c))}
                         className={cn(
-                          'cursor-pointer transition-colors',
+                          CLICKABLE_ROW_CLASS,
                           primaryStatus
                             ? COLLECTION_STATUS_META[primaryStatus].rowAccentClass
                             : 'hover:bg-slate-50/80',
@@ -716,25 +710,23 @@ export function CustomerPaymentsTab({ onSelectCustomer, className }: CustomerPay
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={canCollect ? 'default' : 'outline'}
-                            onClick={() => openCustomerDetail(c)}
-                            className="h-8 text-xs gap-1"
+                        {canCollect && (
+                          <td
+                            className="py-3 px-4 text-right"
+                            data-row-click-ignore="true"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            {canCollect ? (
-                              <>
-                                Collect <ArrowRight className="h-3.5 w-3.5" />
-                              </>
-                            ) : (
-                              <>
-                                <Eye className="h-3.5 w-3.5" /> View Details
-                              </>
-                            )}
-                          </Button>
-                        </td>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="default"
+                              onClick={() => openCustomerDetail(c)}
+                              className="h-8 text-xs gap-1"
+                            >
+                              Collect <ArrowRight className="h-3.5 w-3.5" />
+                            </Button>
+                          </td>
+                        )}
                       </tr>
                       );
                     })}

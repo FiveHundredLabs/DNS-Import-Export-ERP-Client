@@ -55,9 +55,9 @@ export function CustomerInvoicesQuickModal({
     .reduce((sum, i) => sum + i.balanceAmount, 0);
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col p-0 overflow-hidden rounded-2xl bg-white border border-slate-200 shadow-2xl">
-        <DialogHeader className="p-5 pb-3 bg-slate-50/80 border-b border-slate-100">
+    <Dialog open={isOpen} onOpenChange={onClose} size="2xl" className="p-0 overflow-hidden">
+      <DialogContent className="flex flex-1 min-h-0 flex-col space-y-0">
+        <DialogHeader className="p-5 pb-3 pr-14 mb-0 bg-slate-50/80 border-b border-slate-100 shrink-0">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-primary/10 text-primary">
