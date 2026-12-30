@@ -249,7 +249,7 @@ describe('live vendor costing workflow', () => {
 
     await waitFor(() => expect(fixtures.capitalize).toHaveBeenCalledTimes(1));
     expect(fixtures.pricing).toHaveBeenCalledWith({
-      items: [expect.objectContaining({ grnProductId: fixtures.lineId, sellingPrice: 200, minFloorPricePercentage: 5 })],
+      items: [expect.objectContaining({ grnProductId: fixtures.lineId, sellingPrice: 200, minFloorPricePercentage: 0 })],
     });
     expect(fixtures.update).toHaveBeenCalledWith(expect.objectContaining({
       items: [{ grnProductId: fixtures.lineId, unitCost: 110, lineDiscount: 0 }],

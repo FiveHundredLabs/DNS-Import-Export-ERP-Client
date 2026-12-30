@@ -57,8 +57,7 @@ export function ProductCreateModal({
   const [warrantyMonthsInput, setWarrantyMonthsInput] = useState<string>('12');
   const [requiresSerialNumber, setRequiresSerialNumber] = useState(false);
 
-  // Commercial Pricing Defaults & Floor Controls (cost & selling price come from GRN batches)
-  const [minFloorPricePercentage, setMinFloorPricePercentage] = useState<string>('0');
+  // Commercial Pricing Controls (cost, selling price & minimum floor % are configured per batch in GRN costing)
   const [showroomDiscountPercentage, setShowroomDiscountPercentage] = useState<string>('5');
 
   // Customer Loyalty Discount Levels
@@ -193,7 +192,6 @@ export function ProductCreateModal({
     const selectedCategory = categories.find((c) => c.id === categoryId);
     const selectedUOM = uoms.find((u) => u.id === uomId) || uoms[0];
 
-    const parsedFloorPct = Number(minFloorPricePercentage) || 0;
     const parsedShowroom = Number(showroomDiscountPercentage) || 5;
 
     // Up to 3 discount levels
@@ -227,13 +225,11 @@ export function ProductCreateModal({
         costPrice: 0,
         currentSellingPrice: 0,
         minimumSellingPrice: 0,
-        minFloorPricePercentage: parsedFloorPct,
         maxDiscountPercentage: discountLevels.length > 0 ? Math.max(...discountLevels) : 0,
         showroomDiscountPercentage: parsedShowroom,
         taxRatePercentage: 18,
         discountLevels,
       },
-      minFloorPricePercentage: parsedFloorPct,
       discountLevels,
       warrantyPeriodMonths: hasWarranty ? parsedWarrantyMonths : 0,
       status: 'ACTIVE' as const,
@@ -259,7 +255,6 @@ export function ProductCreateModal({
       setDescription('');
       setHasWarranty(true);
       setWarrantyMonthsInput('12');
-      setMinFloorPricePercentage('0');
       setShowroomDiscountPercentage('5');
       setDiscLevel1('');
       setDiscLevel2('');
@@ -498,10 +493,10 @@ export function ProductCreateModal({
             </label>
           </div>
 
-          {/* Commercial Pricing & Floor Controls */}
+          {/* Commercial Pricing Controls */}
           <div className="rounded-xl border border-slate-200 p-3.5 space-y-3 bg-white">
             <div className="font-semibold text-xs text-slate-900 flex items-center justify-between">
-              <span>Commercial Pricing & Floor Controls</span>
+              <span>Commercial Pricing</span>
               <span className="text-[11px] font-normal text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
                 Batch-Level Pricing
               </span>
@@ -510,54 +505,30 @@ export function ProductCreateModal({
             <div className="p-3 bg-slate-50/80 rounded-lg border border-slate-200 text-xs text-slate-600 flex items-start gap-2.5">
               <Info className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
               <div>
-                <p className="font-medium text-slate-800">Batch-Level Cost & Selling Prices</p>
+                <p className="font-medium text-slate-800">Batch-Level Cost, Selling Price &amp; Minimum Floor %</p>
                 <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                  Cost and selling prices are determined when inventory batches are received through GRN costing and pricing.
-                  Once stock is received, batch-level prices will reflect automatically in the Product Master.
+                  Cost price, selling price, and minimum floor percentage are configured at the batch level during GRN costing and pricing.
+                  Once stock is received, batch-level pricing will reflect automatically in the Product Master.
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Default Min Floor %
-                  </label>
-                  <span className="text-[10px] text-indigo-600 font-medium">0 - 100%</span>
-                </div>
-                <Input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="100"
-                  value={minFloorPricePercentage}
-                  onChange={(e) => setMinFloorPricePercentage(e.target.value)}
-                  placeholder="0.00"
-                  error={errors.minFloorPricePercentage}
-                />
-                <p className="text-[10px] text-slate-400 mt-0.5">
-                  Default floor markup percentage inherited by future GRN batches.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Showroom Discount (%)
-                </label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="100"
-                  value={showroomDiscountPercentage}
-                  onChange={(e) => setShowroomDiscountPercentage(e.target.value)}
-                  placeholder="5"
-                />
-                <p className="text-[10px] text-slate-400 mt-0.5">
-                  Standard showroom walk-in customer discount limit.
-                </p>
-              </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Showroom Discount (%)
+              </label>
+              <Input
+                type="number"
+                step="0.1"
+                min="0"
+                max="100"
+                value={showroomDiscountPercentage}
+                onChange={(e) => setShowroomDiscountPercentage(e.target.value)}
+                placeholder="5"
+              />
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                Standard showroom walk-in customer discount limit.
+              </p>
             </div>
           </div>
 

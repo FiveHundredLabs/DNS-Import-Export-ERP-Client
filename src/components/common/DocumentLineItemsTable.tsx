@@ -351,7 +351,7 @@ export function DocumentLineItemsTable(props: DocumentLineItemsTableProps) {
                       key={row.id}
                       className={cn(
                         'hover:bg-slate-50/60 transition-colors',
-                        row.isExcessDiscount && 'bg-amber-50/25',
+                        row.isBelowFloor ? 'bg-rose-50/40' : row.isExcessDiscount && 'bg-amber-50/25',
                       )}
                     >
                       <td className="py-3 px-3 text-center font-mono text-slate-400 align-top pt-3.5">
@@ -505,8 +505,10 @@ export function DocumentLineItemsTable(props: DocumentLineItemsTableProps) {
                             aria-label={`Discount percentage for ${row.productName}`}
                             className={cn(
                               'w-16 h-8 text-xs text-center tabular-nums font-mono',
-                              row.isExcessDiscount &&
-                                'border-amber-400 bg-amber-50 text-amber-900 font-semibold',
+                              row.isBelowFloor
+                                ? 'border-rose-500 bg-rose-50 text-rose-800 font-bold focus-visible:ring-rose-500'
+                                : row.isExcessDiscount &&
+                                  'border-amber-400 bg-amber-50 text-amber-900 font-semibold',
                             )}
                           />
                           <span className="text-slate-400">%</span>
@@ -563,11 +565,15 @@ export function DocumentLineItemsTable(props: DocumentLineItemsTableProps) {
                           </div>
                         )}
 
-                        {row.isExcessDiscount && (
+                        {row.isBelowFloor ? (
+                          <span className="text-[10px] text-rose-700 font-bold block mt-1">
+                            Blocked — Below Floor
+                          </span>
+                        ) : row.isExcessDiscount ? (
                           <span className="text-[10px] text-amber-700 font-semibold block mt-1">
                             Approval Req.
                           </span>
-                        )}
+                        ) : null}
                       </td>
 
                       {/* Line Total (Net, no VAT) */}
