@@ -48,6 +48,7 @@ export function ProductDetailPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState('overview');
   const [editL1, setEditL1] = useState('');
   const [editL2, setEditL2] = useState('');
   const [editL3, setEditL3] = useState('');
@@ -163,7 +164,7 @@ export function ProductDetailPage() {
         )}
       </div>
 
-      <Tabs defaultValue="overview">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="pricing">Commercial & Pricing</TabsTrigger>
@@ -255,29 +256,17 @@ export function ProductDetailPage() {
               </CardContent>
             </Card>
 
-            {/* 2. Commercial Pricing Governance & Floor Limits */}
+            {/* 2. Commercial Pricing Governance & Stock Snapshot */}
             <div className="space-y-6">
               <Card>
                 <CardHeader className="pb-3 border-b border-slate-100">
                   <CardTitle className="text-sm flex items-center gap-2">
                     <TrendingUp className="h-4 w-4 text-emerald-600" />
-                    Commercial & Floor Price Governance
+                    Commercial Governance &amp; Stock
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 pt-3 text-xs">
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3 rounded-xl border border-violet-100 bg-violet-50/50">
-                      <span className="text-violet-700 block text-[11px] font-semibold uppercase">
-                        Default Floor Markup %
-                      </span>
-                      <span className="text-2xl font-bold font-mono text-violet-900 tabular-nums">
-                        {product.minFloorPricePercentage ?? product.pricing?.minFloorPricePercentage ?? 0}%
-                      </span>
-                      <span className="text-[10px] text-violet-600 block mt-0.5">
-                        Minimum price barrier applied to batches
-                      </span>
-                    </div>
-
                     <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
                       <span className="text-slate-500 block text-[11px] font-semibold uppercase">
                         Showroom Discount
@@ -289,20 +278,29 @@ export function ProductDetailPage() {
                         Standard showroom customer allowance
                       </span>
                     </div>
+
+                    <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+                      <span className="text-slate-500 block text-[11px] font-semibold uppercase">
+                        Max Allowed Rep Discount
+                      </span>
+                      <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+                        {product.pricing?.maxDiscountPercentage ?? 0}%
+                      </span>
+                      <span className="text-[10px] text-slate-500 block mt-0.5">
+                        Highest configured sales tier discount
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex justify-between py-1.5 border-b border-slate-100">
-                    <span className="text-slate-500">Default Minimum Floor Price (Absolute):</span>
-                    <span className="font-semibold font-mono text-slate-900">
-                      {formatCurrency(product.pricing?.minimumSellingPrice || 0)}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between py-1.5 border-b border-slate-100">
-                    <span className="text-slate-500">Maximum Allowed Rep Discount:</span>
-                    <span className="font-semibold font-mono text-slate-900">
-                      {product.pricing?.maxDiscountPercentage ?? 0}%
-                    </span>
+                  <div className="flex items-center justify-between py-2 px-3 rounded-lg bg-slate-50 border border-slate-100 text-[11px] text-slate-600">
+                    <span>Minimum floor pricing is configured individually per batch.</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('batches')}
+                      className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline shrink-0 ml-2 cursor-pointer"
+                    >
+                      View Stock Batches
+                    </button>
                   </div>
 
                   {/* Stock Snapshot (Product-level available & damaged counts) */}
@@ -422,7 +420,7 @@ export function ProductDetailPage() {
                 <CardTitle className="text-sm">Commercial Pricing Matrix</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                   <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
                     <span className="text-slate-500 block text-xs uppercase">Cost Price</span>
                     <span className="text-base font-semibold tabular-nums text-slate-900">{formatCurrency(product.pricing.costPrice)}</span>
@@ -451,10 +449,6 @@ export function ProductDetailPage() {
                         Multiple active batch prices in stock
                       </span>
                     )}
-                  </div>
-                  <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
-                    <span className="text-slate-500 block text-xs uppercase">Minimum Floor Price</span>
-                    <span className="text-base font-semibold tabular-nums text-slate-800">{formatCurrency(product.pricing.minimumSellingPrice)}</span>
                   </div>
                   <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
                     <span className="text-slate-500 block text-xs uppercase">Max Rep Discount</span>
@@ -623,9 +617,19 @@ export function ProductDetailPage() {
                           <td className="py-3 px-3 text-right font-mono text-slate-600">
                             {formatCurrency(b.unitCost)}
                           </td>
-                          <td className="py-3 px-3 text-right">
-                            <div className="font-semibold text-indigo-700">{Number(b.minFloorPricePercentage || 0).toLocaleString()}%</div>
-                            <div className="font-mono text-emerald-700">{formatCurrency(b.minimumFloorPrice ?? b.unitCost * (1 + (b.minFloorPricePercentage || 0) / 100))}</div>
+                          <td className="py-3 px-3 text-right font-mono tabular-nums">
+                            <div className="font-semibold text-slate-900">
+                              {formatCurrency(
+                                b.minimumFloorPrice ??
+                                  b.unitCost * (1 + (b.minFloorPricePercentage || 0) / 100),
+                              )}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              {Number(b.minFloorPricePercentage ?? 0).toLocaleString(undefined, {
+                                maximumFractionDigits: 2,
+                              })}
+                              % floor
+                            </div>
                           </td>
                           <td className="py-3 px-4 text-right font-mono font-bold text-emerald-800">
                             {formatCurrency(b.sellingPrice)}

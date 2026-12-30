@@ -163,7 +163,7 @@ export function BatchPricingHistoryModal({
                         <TableHead className="text-center w-28">Available / Init</TableHead>
                         <TableHead className="text-right w-28">Unit Cost</TableHead>
                         <TableHead className="text-right w-32 font-bold">Selling Price</TableHead>
-                        <TableHead className="text-right w-24">Floor %</TableHead>
+                        <TableHead className="text-right w-36">Minimum Floor Price</TableHead>
                         <TableHead className="text-center w-28">Received Date</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -225,10 +225,18 @@ export function BatchPricingHistoryModal({
                                 </div>
                               )}
                             </TableCell>
-                            <TableCell className="text-right font-mono text-slate-600">
-                              <div className="font-semibold">{b.minFloorPricePercentage}%</div>
-                              <div className="text-[10px] text-slate-400 font-mono">
-                                Min: {formatCurrency(b.unitCost * (1 + (b.minFloorPricePercentage || 0) / 100))}
+                            <TableCell className="text-right font-mono tabular-nums">
+                              <div className="font-semibold text-slate-900">
+                                {formatCurrency(
+                                  b.minimumFloorPrice ??
+                                    b.unitCost * (1 + (b.minFloorPricePercentage || 0) / 100),
+                                )}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                {Number(b.minFloorPricePercentage ?? 0).toLocaleString(undefined, {
+                                  maximumFractionDigits: 2,
+                                })}
+                                % floor
                               </div>
                             </TableCell>
                             <TableCell className="text-center text-[11px] text-slate-500 font-mono">

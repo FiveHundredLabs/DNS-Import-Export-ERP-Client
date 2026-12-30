@@ -19,7 +19,6 @@ import { ProductCreateModal } from './ProductCreateModal';
 import { BatchPricingHistoryModal } from './BatchPricingHistoryModal';
 import { ProductEditModal } from './ProductEditModal';
 import { ProductDeleteDialog } from './ProductDeleteDialog';
-import { ProductFloorPercentageModal } from './ProductFloorPercentageModal';
 import { BrandListTab } from './BrandListTab';
 import { CategoryListTab } from './CategoryListTab';
 import { Button } from '../../components/ui/button';
@@ -73,7 +72,6 @@ export function ProductListPage() {
   const [selectedProductForBatchPricing, setSelectedProductForBatchPricing] = useState<Product | null>(null);
   const [selectedProductForEdit, setSelectedProductForEdit] = useState<Product | null>(null);
   const [selectedProductForDelete, setSelectedProductForDelete] = useState<Product | null>(null);
-  const [selectedProductForFloorPct, setSelectedProductForFloorPct] = useState<Product | null>(null);
 
   // Reset to page 1 when debounced search changes
   useEffect(() => {
@@ -303,7 +301,6 @@ export function ProductListPage() {
                 onViewBatchPricing={(p) => setSelectedProductForBatchPricing(p)}
                 onEdit={canEdit ? (p) => setSelectedProductForEdit(p) : undefined}
                 onDelete={canDelete ? (p) => setSelectedProductForDelete(p) : undefined}
-                onUpdateFloorPercentage={canEdit ? (p) => setSelectedProductForFloorPct(p) : undefined}
               />
 
               {/* Server-Side Pagination Controls */}
@@ -433,29 +430,6 @@ export function ProductListPage() {
             if (!open) {
               setSelectedProductForDelete(null);
             }
-          }}
-        />
-      )}
-
-      {/* Product Floor Percentage Modal (Decision 4: Two-step confirmation) */}
-      {selectedProductForFloorPct && (
-        <ProductFloorPercentageModal
-          productId={selectedProductForFloorPct.id}
-          productName={selectedProductForFloorPct.name}
-          sku={selectedProductForFloorPct.sku}
-          currentFloorPercentage={
-            selectedProductForFloorPct.minFloorPricePercentage ??
-            selectedProductForFloorPct.pricing?.minFloorPricePercentage ??
-            0
-          }
-          open={Boolean(selectedProductForFloorPct)}
-          onOpenChange={(open) => {
-            if (!open) {
-              setSelectedProductForFloorPct(null);
-            }
-          }}
-          onSuccess={() => {
-            queryClient.invalidateQueries({ queryKey: productQueryKeys.lists() });
           }}
         />
       )}

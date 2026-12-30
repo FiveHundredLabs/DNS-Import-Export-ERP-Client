@@ -43,7 +43,6 @@ export function ProductEditModal({
   const [hasWarranty, setHasWarranty] = useState<boolean>(false);
   const [warrantyPeriodInput, setWarrantyPeriodInput] = useState<string>('');
   const [hasSerialNumber, setHasSerialNumber] = useState<boolean>(false);
-  const [minFloorPricePercentage, setMinFloorPricePercentage] = useState<number>(0);
   const [showroomDiscount, setShowroomDiscount] = useState<number>(0);
   const [discountLevel1, setDiscountLevel1] = useState<number>(0);
   const [discountLevel2, setDiscountLevel2] = useState<number>(0);
@@ -61,9 +60,6 @@ export function ProductEditModal({
       setHasWarranty(initialWarranty > 0);
       setWarrantyPeriodInput(initialWarranty > 0 ? String(initialWarranty) : '');
       setHasSerialNumber(Boolean(product.requiresSerialNumber));
-      setMinFloorPricePercentage(
-        product.minFloorPricePercentage ?? product.pricing?.minFloorPricePercentage ?? 0,
-      );
       setShowroomDiscount(product.pricing?.showroomDiscountPercentage ?? 0);
 
       const dLevels = product.discountLevels || product.pricing?.discountLevels || [];
@@ -84,10 +80,6 @@ export function ProductEditModal({
     setFormError(null);
 
     // Validation
-    if (minFloorPricePercentage < 0 || minFloorPricePercentage > 100) {
-      setFormError('Floor Price Percentage must be between 0% and 100%.');
-      return;
-    }
     if (showroomDiscount < 0 || showroomDiscount > 100) {
       setFormError('Showroom Discount must be between 0% and 100%.');
       return;
@@ -118,7 +110,6 @@ export function ProductEditModal({
           hasWarranty,
           warrantyPeriod: hasWarranty ? parsedWarrantyMonths : 0,
           hasSerialNumber,
-          minFloorPricePercentage: Number(minFloorPricePercentage),
           showroomDiscount: Number(showroomDiscount),
           discountLevels: uniqueSortedLevels,
           lowStockAlertLevel: Number(lowStockAlertLevel),
@@ -345,35 +336,14 @@ export function ProductEditModal({
             </div>
           </div>
 
-          {/* 3. EDITABLE COMMERCIAL DEFAULTS & DISCOUNT TIERS */}
+          {/* 3. EDITABLE COMMERCIAL DISCOUNT DEFAULTS & TIERS */}
           <div className="p-3.5 bg-indigo-50/50 border border-indigo-100 rounded-xl space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-indigo-900">
               <Info className="h-4 w-4 text-indigo-600" />
-              Commercial Floor Price &amp; Discount Defaults
+              Commercial Discount Defaults
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 block">
-                  Default Min Floor Price % (0–100%)
-                </label>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="100"
-                    value={minFloorPricePercentage}
-                    onChange={(e) => setMinFloorPricePercentage(parseFloat(e.target.value) || 0)}
-                    className="pr-8 font-mono text-xs font-semibold"
-                  />
-                  <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-mono font-bold">%</span>
-                </div>
-                <span className="text-[10px] text-slate-500 block">
-                  Inherited as default by future GRN receiving batches.
-                </span>
-              </div>
-
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-700 block">
                   Showroom Walk-In Discount %
@@ -394,51 +364,51 @@ export function ProductEditModal({
                   Standard walk-in discount applied at showroom POS.
                 </span>
               </div>
-            </div>
 
-            <div className="space-y-1 pt-1">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Representative Discount Levels (Tier 1 / Tier 2 / Tier 3 %)
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    placeholder="Tier 1 %"
-                    value={discountLevel1 || ''}
-                    onChange={(e) => setDiscountLevel1(parseFloat(e.target.value) || 0)}
-                    className="pr-6 font-mono text-xs text-center"
-                  />
-                  <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
-                </div>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    placeholder="Tier 2 %"
-                    value={discountLevel2 || ''}
-                    onChange={(e) => setDiscountLevel2(parseFloat(e.target.value) || 0)}
-                    className="pr-6 font-mono text-xs text-center"
-                  />
-                  <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
-                </div>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    placeholder="Tier 3 %"
-                    value={discountLevel3 || ''}
-                    onChange={(e) => setDiscountLevel3(parseFloat(e.target.value) || 0)}
-                    className="pr-6 font-mono text-xs text-center"
-                  />
-                  <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 block">
+                  Representative Discount Levels (Tier 1 / Tier 2 / Tier 3 %)
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="relative">
+                    <Input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      placeholder="Tier 1 %"
+                      value={discountLevel1 || ''}
+                      onChange={(e) => setDiscountLevel1(parseFloat(e.target.value) || 0)}
+                      className="pr-6 font-mono text-xs text-center"
+                    />
+                    <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
+                  </div>
+                  <div className="relative">
+                    <Input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      placeholder="Tier 2 %"
+                      value={discountLevel2 || ''}
+                      onChange={(e) => setDiscountLevel2(parseFloat(e.target.value) || 0)}
+                      className="pr-6 font-mono text-xs text-center"
+                    />
+                    <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
+                  </div>
+                  <div className="relative">
+                    <Input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      placeholder="Tier 3 %"
+                      value={discountLevel3 || ''}
+                      onChange={(e) => setDiscountLevel3(parseFloat(e.target.value) || 0)}
+                      className="pr-6 font-mono text-xs text-center"
+                    />
+                    <span className="absolute right-2 top-2.5 text-[10px] text-slate-400 font-mono">%</span>
+                  </div>
                 </div>
               </div>
             </div>

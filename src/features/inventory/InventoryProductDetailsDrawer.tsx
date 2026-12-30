@@ -321,7 +321,7 @@ export function InventoryProductDetailsDrawer({
                         <th className="px-4 py-3 text-right font-medium">Available</th>
                         <th className="px-4 py-3 text-right font-medium">Reserved</th>
                         <th className="px-4 py-3 text-right font-medium">Landed unit cost</th>
-                        <th className="px-4 py-3 text-right font-medium">Min floor %</th>
+                        <th className="px-4 py-3 text-right font-medium">Minimum floor price</th>
                         <th className="px-4 py-3 text-right font-medium">Selling price</th>
                       </tr>
                     </thead>
@@ -353,16 +353,18 @@ export function InventoryProductDetailsDrawer({
                             {formatCurrency(batch.landedUnitCost)}
                           </td>
                           <td className="px-4 py-3 text-right font-mono tabular-nums">
-                            <span className="font-semibold text-sky-700">
+                            <span className="font-semibold text-slate-900">
+                              {formatCurrency(
+                                batch.minimumFloorPrice ??
+                                  batch.landedUnitCost * (1 + Number(batch.minFloorPricePercentage ?? 0) / 100),
+                              )}
+                            </span>
+                            <p className="mt-0.5 text-[11px] text-slate-500">
                               {Number(batch.minFloorPricePercentage ?? 0).toLocaleString(undefined, {
                                 maximumFractionDigits: 2,
-                              })}%
-                            </span>
-                            {batch.minimumFloorPrice !== undefined && batch.minimumFloorPrice > 0 && (
-                              <p className="mt-0.5 text-[11px] text-slate-500">
-                                {formatCurrency(batch.minimumFloorPrice)}
-                              </p>
-                            )}
+                              })}
+                              % floor
+                            </p>
                           </td>
                           <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-slate-900">
                             {formatCurrency(batch.sellingPrice)}

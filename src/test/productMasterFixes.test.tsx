@@ -11,6 +11,7 @@ import { ProductCreateModal } from '../features/products/ProductCreateModal';
 import { ProductEditModal } from '../features/products/ProductEditModal';
 import { ProductDeleteDialog } from '../features/products/ProductDeleteDialog';
 import { ProductTable } from '../features/products/ProductTable';
+import { BatchPricingHistoryModal } from '../features/products/BatchPricingHistoryModal';
 import { productsApi } from '../api/products/products.api';
 import { brandsApi } from '../api/brands/brands.api';
 import { categoriesApi } from '../api/categories/categories.api';
@@ -268,5 +269,120 @@ describe('Product Master fixes (UOM, Status, Warranty Editing, Soft Delete)', ()
     expect(submittedPayload.name).toBe('ABB 20A Single Pole Breaker');
     expect(submittedPayload.minFloorPricePercentage).toBeUndefined();
     expect(submittedPayload.pricing?.minFloorPricePercentage).toBeUndefined();
+  });
+
+  it('ProductTable removes the Floor % column and does not render product-level floor percentages', () => {
+    renderWithQuery(
+      <ProductTable
+        products={[sampleProduct]}
+        onView={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onViewBatchPricing={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText('Floor %')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Update Floor Price Percentage')).not.toBeInTheDocument();
+    expect(screen.queryByText('15%')).not.toBeInTheDocument();
+    expect(screen.getByTitle('View Batch Pricing & Stock Breakdown')).toBeInTheDocument();
+  });
+
+  it('ProductEditModal does not expose a product-level Default Min Floor Price % field or send minFloorPricePercentage', async () => {
+    const updateSpy = vi
+      .spyOn(productsApi, 'updateProduct')
+      .mockResolvedValue({ ...sampleProduct } as any);
+
+    renderWithQuery(
+      <ProductEditModal product={sampleProduct} open={true} onOpenChange={vi.fn()} />,
+    );
+
+    expect(screen.queryByText(/Default Min Floor Price %/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledTimes(1);
+    });
+    const sentPayload = updateSpy.mock.calls[0][1] as Record<string, unknown>;
+    expect(sentPayload.minFloorPricePercentage).toBeUndefined();
+  });
+
+  it('BatchPricingHistoryModal displays each batch Minimum Floor Price in a dedicated Minimum Floor Price column', async () => {
+    vi.spyOn(productsApi, 'getBatchPricing').mockResolvedValue({
+      productId: sampleProduct.id,
+      productName: sampleProduct.name,
+      sku: sampleProduct.sku,
+      barcode: sampleProduct.barcode,
+      summary: {
+        totalBatches: 2,
+        activeBatches: 2,
+        holdBatches: 0,
+        depletedBatches: 0,
+        totalAvailableQty: 25,
+        latestCostPrice: 1000,
+        latestSellingPrice: 1450,
+        eligibleForPriceUpdate: 2,
+      },
+      batches: [
+        {
+          id: 'batch-1',
+          batchNumber: 'BATCH-001',
+          grnId: 'grn-1',
+          grnNumber: 'GRN-0001',
+          grnDate: '2026-12-01T00:00:00Z',
+          grnStatus: 'COMPLETED',
+          supplierName: 'Acme Electricals',
+          unitCost: 900,
+          sellingPrice: 1400,
+          minFloorPricePercentage: 0,
+          minimumFloorPrice: 900,
+          initialQuantity: 10,
+          availableQuantity: 10,
+          status: 'ACTIVE',
+          receivedDate: '2026-12-01T00:00:00Z',
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+        {
+          id: 'batch-2',
+          batchNumber: 'BATCH-002',
+          grnId: 'grn-2',
+          grnNumber: 'GRN-0002',
+          grnDate: '2026-12-10T00:00:00Z',
+          grnStatus: 'COMPLETED',
+          supplierName: 'Acme Electricals',
+          unitCost: 1000,
+          sellingPrice: 1450,
+          minFloorPricePercentage: 15,
+          minimumFloorPrice: 1150,
+          initialQuantity: 15,
+          availableQuantity: 15,
+          status: 'ACTIVE',
+          receivedDate: '2026-12-10T00:00:00Z',
+          createdAt: '2026-12-10T00:00:00Z',
+          updatedAt: '2026-12-10T00:00:00Z',
+        },
+      ],
+      priceHistory: [],
+    });
+
+    renderWithQuery(
+      <BatchPricingHistoryModal
+        productId={sampleProduct.id}
+        productName={sampleProduct.name}
+        sku={sampleProduct.sku}
+        open={true}
+        onOpenChange={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Minimum Floor Price')).toBeInTheDocument();
+    expect(screen.queryByText('Floor %')).not.toBeInTheDocument();
+    expect(screen.getByText('BATCH-001')).toBeInTheDocument();
+    expect(screen.getByText('BATCH-002')).toBeInTheDocument();
+    expect(screen.getAllByText('LKR 900.00').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('LKR 1,150.00')).toBeInTheDocument();
+    expect(screen.getByText('0% floor')).toBeInTheDocument();
+    expect(screen.getByText('15% floor')).toBeInTheDocument();
   });
 });
