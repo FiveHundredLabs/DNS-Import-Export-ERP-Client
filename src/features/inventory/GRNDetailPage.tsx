@@ -347,9 +347,13 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
   const handleSubmitDraft = async () => {
     if (!id || !user) return;
     try {
-      await grnsApi.submit(id);
+      const submitted = await grnsApi.submit(id);
       await refreshAfterGRNAction();
-      toast.success('GRN submitted for Stock Manager physical verification.');
+      toast.success(
+        submitted?.status === 'SUBMITTED'
+          ? 'GRN submitted directly to Finance for costing.'
+          : 'GRN submitted for Stock Manager physical verification.',
+      );
       fetchGRN();
     } catch (err: any) {
       toast.error(err.message || 'Failed to submit GRN for approval');
@@ -369,6 +373,12 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
   const isStockManagerApproved =
     grn?.stockManagerApproval?.status === 'APPROVED' ||
     ['SUBMITTED', 'APPROVED', 'COSTED', 'PRICED'].includes(grn?.status ?? '');
+  const isDirectSubmittedToFinance = Boolean(
+    isStockManagerApproved &&
+      grn?.receivedById &&
+      grn?.verifiedById &&
+      grn.receivedById === grn.verifiedById,
+  );
   const isFinanceRole = isFinanceManager || isFinanceOfficer || isManagerOrDirector;
   const canEditDraft = ['STOCK_KEEPER', 'STOCK_MANAGER', 'MANAGER', 'DIRECTOR'].includes(user?.role || '');
 
@@ -581,7 +591,11 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
             {isStockManager && (grn.status === 'SUBMITTED' || grn.status === 'COSTED') && (
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-300 text-blue-800 text-xs font-semibold select-none">
                 <Clock className="h-3.5 w-3.5 text-blue-600" />
-                <span>Physical Intake Verified • Forwarded to Finance</span>
+                <span>
+                  {isDirectSubmittedToFinance
+                    ? 'Submitted Directly to Finance'
+                    : 'Physical Intake Verified • Forwarded to Finance'}
+                </span>
               </div>
             )}
 
@@ -650,20 +664,24 @@ export function GRNDetailPage({ backUrl, backTitle }: GRNDetailPageProps = {}) {
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
               2. Warehouse Intake &amp; Barcodes
             </span>
+            {!isDirectSubmittedToFinance && (
+              <>
+                <span className="text-slate-300">→</span>
+                <span className={cn('flex items-center gap-1.5', isStockManagerApproved ? 'text-emerald-700 font-semibold' : grn.status === 'PENDING_STOCK_MANAGER_APPROVAL' ? 'text-amber-700 font-semibold' : 'text-slate-400')}>
+                  {isStockManagerApproved ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <Clock className="h-3.5 w-3.5" />}
+                  3. Stock Manager Physical Verification
+                </span>
+              </>
+            )}
             <span className="text-slate-300">→</span>
-            <span className={cn('flex items-center gap-1.5', isStockManagerApproved ? 'text-emerald-700 font-semibold' : grn.status === 'PENDING_STOCK_MANAGER_APPROVAL' ? 'text-amber-700 font-semibold' : 'text-slate-400')}>
-              {isStockManagerApproved ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <Clock className="h-3.5 w-3.5" />}
-              3. Stock Manager Physical Verification
-            </span>
-            <span className="text-slate-300">→</span>
-            <span className={cn('flex items-center gap-1.5', ['COSTED', 'PRICED'].includes(grn.status) ? 'text-emerald-700 font-semibold' : 'text-slate-400')}>
+            <span className={cn('flex items-center gap-1.5', ['COSTED', 'PRICED'].includes(grn.status) ? 'text-emerald-700 font-semibold' : isDirectSubmittedToFinance && grn.status === 'SUBMITTED' ? 'text-amber-700 font-semibold' : 'text-slate-400')}>
               {['COSTED', 'PRICED'].includes(grn.status) ? <CheckCircle2 className="h-3.5 w-3.5" /> : <DollarSign className="h-3.5 w-3.5" />}
-              4. Landed Cost in AP
+              {isDirectSubmittedToFinance ? '3. Landed Cost in AP' : '4. Landed Cost in AP'}
             </span>
             <span className="text-slate-300">→</span>
             <span className={cn('flex items-center gap-1.5', grn.status === 'PRICED' ? 'text-emerald-700 font-semibold' : 'text-slate-400')}>
               {grn.status === 'PRICED' ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
-              5. Final Pricing &amp; Posting
+              {isDirectSubmittedToFinance ? '4. Final Pricing & Posting' : '5. Final Pricing & Posting'}
             </span>
           </div>
         </div>

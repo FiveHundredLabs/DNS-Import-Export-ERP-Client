@@ -163,6 +163,9 @@ export const GRNStockManagerVerificationPanel: React.FC<GRNStockManagerVerificat
     grn.status === 'COSTED' ||
     grn.status === 'APPROVED' ||
     grn.status === 'PRICED';
+  const isDirectSubmitted = Boolean(
+    isApproved && grn.receivedById && grn.verifiedById && grn.receivedById === grn.verifiedById,
+  );
   const isRejected =
     grn.status === 'STOCK_MANAGER_REJECTED' || grn.status === 'REJECTED';
 
@@ -259,7 +262,11 @@ export const GRNStockManagerVerificationPanel: React.FC<GRNStockManagerVerificat
             </div>
             <div>
               <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <span>Goods Receipt Verification (Stock Manager)</span>
+                <span>
+                  {isDirectSubmitted
+                    ? 'Physical Intake & Unit Records'
+                    : 'Goods Receipt Verification (Stock Manager)'}
+                </span>
                 {isPendingApproval && (
                   <Badge className="bg-amber-100 text-amber-800 text-[10px] font-semibold border-amber-300">
                     AWAITING VERIFICATION
@@ -267,7 +274,7 @@ export const GRNStockManagerVerificationPanel: React.FC<GRNStockManagerVerificat
                 )}
                 {isApproved && (
                   <Badge className="bg-emerald-100 text-emerald-800 text-[10px] font-semibold border-emerald-300">
-                    VERIFIED &amp; FORWARDED
+                    {isDirectSubmitted ? 'SUBMITTED TO FINANCE' : 'VERIFIED & FORWARDED'}
                   </Badge>
                 )}
                 {isRejected && (
@@ -277,7 +284,9 @@ export const GRNStockManagerVerificationPanel: React.FC<GRNStockManagerVerificat
                 )}
               </CardTitle>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Physical warehouse intake inspection, discrepancy audit &amp; serial/barcode compliance verification.
+                {isDirectSubmitted
+                  ? 'Submitted directly to Finance for landed costing and approval. Inspect persisted unit barcodes and serial numbers below.'
+                  : 'Physical warehouse intake inspection, discrepancy audit & serial/barcode compliance verification.'}
               </p>
             </div>
           </div>
