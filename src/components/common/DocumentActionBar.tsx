@@ -32,28 +32,30 @@ export function DocumentActionBar({
   return (
     <div
       className={cn(
-        'w-full bg-white/95 backdrop-blur-xs border-t border-slate-200 py-3 px-4 sm:px-6 shadow-md transition-all',
-        sticky && 'sticky bottom-0 z-20 -mx-3.5 sm:-mx-5 lg:-mx-6 -mb-6 mt-6',
+        'bg-white/95 backdrop-blur-xs border-t border-slate-200 py-3 px-3.5 sm:px-6 shadow-md transition-all',
+        sticky ? 'sticky bottom-0 z-20 -mx-3.5 sm:-mx-5 lg:-mx-6 -mb-6 mt-6' : 'w-full',
         className
       )}
     >
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 w-full">
         {/* Left: Status & Left Actions */}
-        <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-start">
-          {status && <div className="shrink-0">{status}</div>}
-          {leftActions && <div className="flex items-center gap-2">{leftActions}</div>}
-        </div>
+        {(status || leftActions) && (
+          <div className="flex items-center gap-2 min-w-0">
+            {status && <div className="shrink-0">{status}</div>}
+            {leftActions && <div className="flex items-center gap-2">{leftActions}</div>}
+          </div>
+        )}
 
         {/* Center / Summary (if any) */}
         {summary && (
-          <div className="text-xs text-slate-600 font-medium text-center order-first sm:order-none">
+          <div className="text-xs text-slate-600 font-medium text-right sm:text-center ml-auto sm:ml-0">
             {summary}
           </div>
         )}
 
         {/* Right: Primary & Secondary Transaction Actions */}
         {rightActions && (
-          <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
             {rightActions}
           </div>
         )}

@@ -1,28 +1,17 @@
 import { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   SalesOrder,
   OrderActivityEvent,
   OrderActivityType,
 } from '../../types/order';
-import { useAuth } from '../../hooks/useAuth';
 import { ordersApi } from '../../api/orders/orders.api';
 import { orderQueryKeys } from '../../api/orders/orders.hooks';
 import type { OrderRecordApi } from '../../api/orders/orders.types';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/formatters';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
-import { Button } from '../../components/ui/button';
+import { Card, CardContent } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { OrderStatusBadge } from './OrderStatusBadge';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '../../components/ui/dialog';
 import { toast } from 'sonner';
 import {
   Package,
@@ -42,21 +31,12 @@ import {
   XCircle,
   Clock,
   Search,
-  Filter,
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
   Phone,
-  ShieldAlert,
-  Sparkles,
   Copy,
   Check,
   User,
-  AlertTriangle,
-  FileCheck,
   PlusCircle,
   MinusCircle,
-  HelpCircle,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
@@ -68,39 +48,11 @@ interface OrderActivityTimelineProps {
 
 export function OrderActivityTimeline({
   order,
-  onOrderUpdated,
   compactHeader = false,
 }: OrderActivityTimelineProps) {
-  const { currentUser } = useAuth();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const isSalesRep = currentUser.role === 'SALES_REP';
-
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'APPROVALS' | 'DISPATCH' | 'RETURNS' | 'INVOICES'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedEvents, setExpandedEvents] = useState<Record<string, boolean>>({});
   const [copiedOrderNo, setCopiedOrderNo] = useState(false);
-
-  // Workflow Simulation / Action Modals
-  const [actionModal, setActionModal] = useState<
-    'MODIFY_PRODUCTS' | 'APPROVE' | 'DISPATCH' | 'RETURN' | 'REPLACEMENT' | 'DELIVERY' | 'INVOICE' | null
-  >(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Form states for simulation modals
-  const [modCustomerNote, setModCustomerNote] = useState(
-    'Contacted customer procurement manager over phone. Customer requested +2 units and agreed on delivery timeline.'
-  );
-  const [modQtyChange, setModQtyChange] = useState<number>(2);
-  const [approvalNote, setApprovalNote] = useState('Reviewed and approved. Quantities and commercial terms verified.');
-  const [dispatchDeliveryNote, setDispatchDeliveryNote] = useState(`DN-2025-${Math.floor(1000 + Math.random() * 9000)}`);
-  const [dispatchVehicle, setDispatchVehicle] = useState('WP-GA-4581 (Isuzu ELF)');
-  const [dispatchDriver, setDispatchDriver] = useState('Sunil Shantha');
-  const [dispatchDriverPhone, setDispatchDriverPhone] = useState('+94 71 884 9201');
-  const [returnReason, setReturnReason] = useState('Outer carton dented during offloading; customer requested replacement.');
-  const [returnQty, setReturnQty] = useState<number>(1);
-  const [replacementDN, setReplacementDN] = useState(`DN-2025-${Math.floor(1000 + Math.random() * 9000)}-R`);
-  const [deliveryRecipient, setDeliveryRecipient] = useState(order.customerNameSnapshot.split(' ')[0] + ' Store Manager');
 
   const { data: backendRecords = [] } = useQuery({
     queryKey: orderQueryKeys.activity(order.id),
@@ -163,14 +115,6 @@ export function OrderActivityTimeline({
       (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
     );
   }, [backendRecords, order.activityLog]);
-
-  // Toggle card expansion
-  const toggleExpand = (eventId: string) => {
-    setExpandedEvents((prev) => ({
-      ...prev,
-      [eventId]: !prev[eventId],
-    }));
-  };
 
   const handleCopyOrderNumber = () => {
     navigator.clipboard.writeText(order.orderNumber);
@@ -242,69 +186,6 @@ export function OrderActivityTimeline({
       : order.currentApproverRole === 'DIRECTOR'
       ? 'Saman Jayasuriya (Director)'
       : 'Area Manager');
-
-  // Handlers for workflow actions
-  const handleProductModifySubmit = async () => {
-    setActionModal(null);
-    navigate(`/orders/${order.id}/edit`);
-  };
-
-  const handleApproveSubmit = async () => {
-    try {
-      setIsSubmitting(true);
-      const updated = await ordersApi.approve(order.id, { remark: approvalNote });
-      await queryClient.invalidateQueries({ queryKey: orderQueryKeys.all });
-      toast.success('Order approved! Stock automatically reserved in inventory.');
-      setActionModal(null);
-      if (onOrderUpdated) onOrderUpdated(updated);
-    } catch {
-      // Error toast is already shown by the shared API interceptor (backend message).
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // Sales Rep / Operations: Send for approval
-  const handleSendForApproval = async () => {
-    try {
-      setIsSubmitting(true);
-      const updated = await ordersApi.submit(order.id, {
-        remark: 'Submitted for manager approval from activity tracker.',
-      });
-      await queryClient.invalidateQueries({ queryKey: orderQueryKeys.all });
-      toast.success(`Order ${order.orderNumber} sent for approval!`);
-      if (onOrderUpdated) onOrderUpdated(updated);
-    } catch {
-      // Error toast is already shown by the shared API interceptor (backend message).
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleDispatchSubmit = async () => {
-    setActionModal(null);
-    navigate('/inventory/delivery-notes/new');
-  };
-
-  const handleReturnSubmit = async () => {
-    setActionModal(null);
-    navigate('/inventory/delivery-notes');
-  };
-
-  const handleReplacementSubmit = async () => {
-    setActionModal(null);
-    navigate('/inventory/delivery-notes/new');
-  };
-
-  const handleDeliverySubmit = async () => {
-    setActionModal(null);
-    navigate('/inventory/delivery-notes');
-  };
-
-  const handleInvoiceSubmit = async () => {
-    setActionModal(null);
-    navigate('/invoices/new');
-  };
 
   // Helper icon and color mapper
   const getEventVisuals = (type: OrderActivityType) => {
@@ -488,7 +369,7 @@ export function OrderActivityTimeline({
               </div>
             </div>
 
-            {/* Current Approval Owner Highlight Bar */}
+            {/* Current Approval / Lifecycle Status Bar (Strictly Read-Only) */}
             {isPendingApproval ? (
               <div className="mt-3.5 flex items-center justify-between p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 flex-wrap gap-2">
                 <div className="flex items-center gap-2.5">
@@ -511,6 +392,24 @@ export function OrderActivityTimeline({
                   Pending Supervisor Decision
                 </div>
               </div>
+            ) : order.status === 'DRAFT' ? (
+              <div className="mt-3.5 flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-slate-500 shrink-0" />
+                  <span className="text-xs font-semibold text-slate-700">
+                    Draft Order — Not Yet Submitted for Approval
+                  </span>
+                </div>
+              </div>
+            ) : order.status === 'REJECTED' || order.status === 'CANCELLED' ? (
+              <div className="mt-3.5 flex items-center justify-between p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 text-rose-900 flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                  <span className="text-xs font-semibold text-rose-900">
+                    {order.status === 'REJECTED' ? 'Order Rejected' : 'Order Cancelled'}
+                  </span>
+                </div>
+              </div>
             ) : (
               <div className="mt-3.5 flex items-center justify-between p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-emerald-900 flex-wrap gap-2">
                 <div className="flex items-center gap-2">
@@ -525,7 +424,7 @@ export function OrderActivityTimeline({
               </div>
             )}
 
-            {/* Document References Bar (Delivery Note & Invoice Quick Pills) */}
+            {/* Document References Bar (Strictly Read-Only — No Workflow Actions) */}
             <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 flex-wrap">
                 {order.deliveryNoteNumber && (
@@ -535,115 +434,15 @@ export function OrderActivityTimeline({
                   </span>
                 )}
                 {order.invoiceNumber && (
-                  <button
-                    onClick={() => {
-                      if (order.invoiceId) {
-                        navigate(`/invoices/${order.invoiceId}`);
-                      } else {
-                        navigate('/invoices');
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 font-semibold text-[11px] transition-colors"
-                  >
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-50 border border-purple-200 text-purple-700 font-semibold text-[11px]">
                     <Receipt className="h-3.5 w-3.5" />
                     Invoice: <strong className="font-mono">{order.invoiceNumber}</strong>
-                    <ExternalLink className="h-3 w-3 ml-0.5 opacity-70" />
-                  </button>
+                  </span>
                 )}
                 {!order.deliveryNoteNumber && !order.invoiceNumber && (
                   <span className="text-[11px] text-slate-400 italic">
                     Fulfillment documents will appear here once generated.
                   </span>
-                )}
-              </div>
-
-              {/* Workflow Actions */}
-              <div className="flex items-center gap-1.5 ml-auto">
-                {isSalesRep ? (
-                  /* Sales Rep: Can ONLY send for approval when order is in DRAFT */
-                  order.status === 'DRAFT' ? (
-                    <Button
-                      size="sm"
-                      onClick={handleSendForApproval}
-                      disabled={isSubmitting}
-                      className="h-8 text-[11px] gap-1.5 bg-primary hover:bg-primary-hover text-white font-medium shadow-xs"
-                      title="Submit this draft order for manager approval"
-                    >
-                      <Send className="h-3 w-3" />
-                      {isSubmitting ? 'Sending...' : 'Send for Approval'}
-                    </Button>
-                  ) : null
-                ) : (
-                  /* Operations / Management / Warehouse: Full Workflow Simulator */
-                  <>
-                    {order.status === 'DRAFT' && (
-                      <Button
-                        size="sm"
-                        onClick={handleSendForApproval}
-                        disabled={isSubmitting}
-                        className="h-8 text-[11px] gap-1.5 bg-primary hover:bg-primary-hover text-white font-medium shadow-xs"
-                      >
-                        <Send className="h-3 w-3" />
-                        {isSubmitting ? 'Sending...' : 'Send for Approval'}
-                      </Button>
-                    )}
-                    {['SALES_MANAGER', 'MANAGER', 'DIRECTOR'].includes(currentUser?.role || '') && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setActionModal('MODIFY_PRODUCTS')}
-                        className="h-8 text-[11px] gap-1 border-amber-300 text-amber-800 hover:bg-amber-50"
-                        title="Modify order products/quantities"
-                      >
-                        <Sliders className="h-3 w-3 text-amber-600" />
-                        Modify Qty
-                      </Button>
-                    )}
-                    {isPendingApproval && (
-                      <Button
-                        size="sm"
-                        onClick={() => setActionModal('APPROVE')}
-                        className="h-8 text-[11px] gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
-                      >
-                        <CheckCircle2 className="h-3 w-3" />
-                        Approve Order
-                      </Button>
-                    )}
-                    {!isPendingApproval &&
-                      order.status !== 'DRAFT' &&
-                      !order.deliveryNoteNumber && (
-                        <Button
-                          size="sm"
-                          onClick={() => setActionModal('DISPATCH')}
-                          className="h-8 text-[11px] gap-1 bg-cyan-600 hover:bg-cyan-700 text-white"
-                        >
-                          <Truck className="h-3 w-3" />
-                          Dispatch Order
-                        </Button>
-                      )}
-                    {order.deliveryNoteNumber && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setActionModal('RETURN')}
-                          className="h-8 text-[11px] gap-1 border-rose-300 text-rose-700 hover:bg-rose-50"
-                        >
-                          <RotateCcw className="h-3 w-3 text-rose-600" />
-                          Record Return
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setActionModal('REPLACEMENT')}
-                          className="h-8 text-[11px] gap-1 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
-                        >
-                          <RefreshCw className="h-3 w-3 text-emerald-600" />
-                          Dispatch Replacement
-                        </Button>
-                      </>
-                    )}
-                  </>
                 )}
               </div>
             </div>
@@ -704,18 +503,9 @@ export function OrderActivityTimeline({
             No activities matching selected criteria.
           </div>
         ) : (
-          filteredEvents.map((evt, idx) => {
+          filteredEvents.map((evt) => {
             const visuals = getEventVisuals(evt.type);
             const Icon = visuals.icon;
-            const isExpanded = !!expandedEvents[evt.id];
-            const hasDetails =
-              evt.productChanges ||
-              evt.stockReservations ||
-              evt.deliveryNote ||
-              evt.dispatchDetails ||
-              evt.returnDetails ||
-              evt.replacementDetails ||
-              evt.invoiceDetails;
 
             return (
               <div key={evt.id} className="relative mb-5 last:mb-0 group">
@@ -1064,21 +854,6 @@ export function OrderActivityTimeline({
                           <Receipt className="h-3.5 w-3.5 text-violet-600" />
                           Commercial Tax Invoice #{evt.invoiceDetails.invoiceNumber}
                         </span>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            if (evt.invoiceDetails?.invoiceId) {
-                              navigate(`/invoices/${evt.invoiceDetails.invoiceId}`);
-                            } else {
-                              navigate('/invoices');
-                            }
-                          }}
-                          className="h-7 text-[11px] border-violet-300 text-violet-800 hover:bg-violet-100 gap-1"
-                        >
-                          View Invoice
-                          <ExternalLink className="h-3 w-3" />
-                        </Button>
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-2 rounded-md bg-white border border-violet-200/60 text-xs">
@@ -1137,326 +912,6 @@ export function OrderActivityTimeline({
           })
         )}
       </div>
-
-      {/* 4. Action Modals for Workflow Simulation */}
-      {/* A. Product & Quantity Modification Modal */}
-      {actionModal === 'MODIFY_PRODUCTS' && (
-        <Dialog open={true} onOpenChange={() => setActionModal(null)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-slate-900">
-                <Sliders className="h-5 w-5 text-amber-600" />
-                Modify Products Before Approval
-              </DialogTitle>
-              <DialogDescription>
-                Area Manager / Sales Manager customer contact &amp; order adjustment workflow.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-3 py-2 text-xs">
-              <div className="p-3 bg-amber-50 rounded-lg border border-amber-200 text-amber-900 text-[11.5px]">
-                <strong>Workflow Rule:</strong> Before approving, Area Managers may contact the customer and
-                adjust quantities or add products. All before/after differences will be preserved in the activity log.
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Adjust Quantity on Line 1 ({order.items[0]?.productNameSnapshot})
-                </label>
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-slate-500">
-                    Current: {order.items[0]?.orderedQuantity} units
-                  </span>
-                  <span className="text-slate-300">→</span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setModQtyChange((q) => q - 1)}
-                      className="h-8 w-8 p-0"
-                    >
-                      -
-                    </Button>
-                    <span className="font-mono font-bold text-sm w-8 text-center">
-                      {order.items[0]?.orderedQuantity + modQtyChange}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setModQtyChange((q) => q + 1)}
-                      className="h-8 w-8 p-0"
-                    >
-                      +
-                    </Button>
-                  </div>
-                  <span className="font-semibold text-emerald-700 font-mono">
-                    ({modQtyChange > 0 ? `+${modQtyChange}` : modQtyChange} units)
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Customer Contact &amp; Modification Reason <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  value={modCustomerNote}
-                  onChange={(e) => setModCustomerNote(e.target.value)}
-                  rows={3}
-                  className="w-full rounded-md border border-slate-200 p-2 text-xs focus:ring-1 focus:ring-primary"
-                  placeholder="Record customer discussion details..."
-                />
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button variant="outline" size="sm" onClick={() => setActionModal(null)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleProductModifySubmit}
-                disabled={isSubmitting || !modCustomerNote.trim()}
-                className="bg-amber-600 hover:bg-amber-700 text-white"
-              >
-                {isSubmitting ? 'Saving...' : 'Record Changes & Log'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {/* B. Order Approval Modal */}
-      {actionModal === 'APPROVE' && (
-        <Dialog open={true} onOpenChange={() => setActionModal(null)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-slate-900">
-                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                Approve Order &amp; Auto-Reserve Stock
-              </DialogTitle>
-              <DialogDescription>
-                Authorizing order {order.orderNumber}. Stock will be committed immediately.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-3 py-2 text-xs">
-              <div className="p-3 bg-emerald-50 rounded-lg border border-emerald-200 text-emerald-900 text-[11.5px]">
-                Upon approval, system will automatically append a <strong>Stock Reserved</strong> event with
-                all line item quantities locked from Central Logistics Warehouse.
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Approval Notes
-                </label>
-                <textarea
-                  value={approvalNote}
-                  onChange={(e) => setApprovalNote(e.target.value)}
-                  rows={2}
-                  className="w-full rounded-md border border-slate-200 p-2 text-xs focus:ring-1 focus:ring-primary"
-                />
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button variant="outline" size="sm" onClick={() => setActionModal(null)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleApproveSubmit}
-                disabled={isSubmitting}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
-              >
-                {isSubmitting ? 'Approving...' : 'Confirm Approval & Reserve Stock'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {/* C. Dispatch Modal */}
-      {actionModal === 'DISPATCH' && !isSalesRep && (
-        <Dialog open={true} onOpenChange={() => setActionModal(null)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-slate-900">
-                <Truck className="h-5 w-5 text-cyan-600" />
-                Generate Delivery Note &amp; Dispatch
-              </DialogTitle>
-              <DialogDescription>
-                Stock Keeper fulfillment and Delivery Note creation.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-3 py-2 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Delivery Note #</label>
-                <Input
-                  value={dispatchDeliveryNote}
-                  onChange={(e) => setDispatchDeliveryNote(e.target.value)}
-                  className="font-mono text-xs"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Vehicle #</label>
-                  <Input
-                    value={dispatchVehicle}
-                    onChange={(e) => setDispatchVehicle(e.target.value)}
-                    className="text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Driver Name</label>
-                  <Input
-                    value={dispatchDriver}
-                    onChange={(e) => setDispatchDriver(e.target.value)}
-                    className="text-xs"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Driver Contact #</label>
-                <Input
-                  value={dispatchDriverPhone}
-                  onChange={(e) => setDispatchDriverPhone(e.target.value)}
-                  className="text-xs font-mono"
-                />
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button variant="outline" size="sm" onClick={() => setActionModal(null)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleDispatchSubmit}
-                disabled={isSubmitting || !dispatchDeliveryNote.trim()}
-                className="bg-cyan-600 hover:bg-cyan-700 text-white"
-              >
-                {isSubmitting ? 'Generating...' : 'Dispatch Order'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {/* D. Product Return / Refusal Modal */}
-      {actionModal === 'RETURN' && (
-        <Dialog open={true} onOpenChange={() => setActionModal(null)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-slate-900">
-                <RotateCcw className="h-5 w-5 text-rose-600" />
-                Record Customer Return / Refusal
-              </DialogTitle>
-              <DialogDescription>
-                Record customer delivery rejection without overwriting original order history.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-3 py-2 text-xs">
-              <div className="p-3 bg-rose-50 rounded-lg border border-rose-200 text-rose-900 text-[11.5px]">
-                Product: <strong>{order.items[0]?.productNameSnapshot}</strong>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Refused Quantity</label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={order.items[0]?.orderedQuantity || 1}
-                  value={returnQty}
-                  onChange={(e) => setReturnQty(parseInt(e.target.value) || 1)}
-                  className="text-xs font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Reason for Return / Refusal <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  value={returnReason}
-                  onChange={(e) => setReturnReason(e.target.value)}
-                  rows={3}
-                  className="w-full rounded-md border border-slate-200 p-2 text-xs focus:ring-1 focus:ring-primary"
-                  placeholder="e.g. Outer packaging dented in transit..."
-                />
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button variant="outline" size="sm" onClick={() => setActionModal(null)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleReturnSubmit}
-                disabled={isSubmitting || !returnReason.trim()}
-                className="bg-rose-600 hover:bg-rose-700 text-white"
-              >
-                {isSubmitting ? 'Recording...' : 'Log Return Event'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {/* E. Replacement Dispatch Modal */}
-      {actionModal === 'REPLACEMENT' && (
-        <Dialog open={true} onOpenChange={() => setActionModal(null)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-slate-900">
-                <RefreshCw className="h-5 w-5 text-emerald-600" />
-                Dispatch Replacement Quantity
-              </DialogTitle>
-              <DialogDescription>
-                Stock Keeper generates a replacement Delivery Note.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-3 py-2 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Replacement Delivery Note #
-                </label>
-                <Input
-                  value={replacementDN}
-                  onChange={(e) => setReplacementDN(e.target.value)}
-                  className="font-mono text-xs"
-                />
-              </div>
-
-              <div className="p-3 bg-emerald-50 rounded-lg border border-emerald-200 text-emerald-900 text-[11.5px]">
-                Product: <strong>{order.items[0]?.productNameSnapshot}</strong> (Quantity: {returnQty || 1} PCS)
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button variant="outline" size="sm" onClick={() => setActionModal(null)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleReplacementSubmit}
-                disabled={isSubmitting || !replacementDN.trim()}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
-              >
-                {isSubmitting ? 'Dispatching...' : 'Confirm Replacement Dispatch'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
     </div>
   );
 }

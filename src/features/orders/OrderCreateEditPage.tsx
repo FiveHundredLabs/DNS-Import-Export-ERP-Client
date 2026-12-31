@@ -920,8 +920,8 @@ export function OrderCreateEditPage() {
           className="rounded-lg bg-rose-50 border-2 border-rose-400 p-4 text-xs text-rose-900 shadow-xs flex items-start gap-3"
         >
           <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
-          <div className="space-y-1.5 flex-1">
-            <div className="flex items-center justify-between">
+          <div className="space-y-1.5 flex-1 min-w-0">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <h4 className="font-bold text-rose-950 text-sm">
                 Minimum Floor Price Violation (Submission Blocked)
               </h4>
@@ -1074,35 +1074,37 @@ export function OrderCreateEditPage() {
         onRemoveLine={handleRemoveItem}
         footer={
           evaluation ? (
-            <div className="border-t border-slate-200 p-4 bg-slate-50/50 flex flex-col items-end text-xs space-y-1.5">
-              <div className="flex justify-between w-64 text-slate-600">
-                <span>Subtotal (List):</span>
-                <span className="font-mono font-medium tabular-nums">{formatCurrency(evaluation.subtotal)}</span>
-              </div>
-              <div className="flex items-center justify-between w-64 text-slate-700">
-                <span>Additional Order Disc (%):</span>
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={0.5}
-                  value={additionalDiscountPercentage}
-                  onChange={(e) =>
-                    setAdditionalDiscountPercentage(
-                      Math.max(0, Math.min(100, parseFloat(e.target.value) || 0)),
-                    )
-                  }
-                  disabled={isEdit}
-                  className="w-20 h-7 text-right font-mono text-xs bg-white"
-                />
-              </div>
-              <div className="flex justify-between w-64 text-emerald-600">
-                <span>Total Discount:</span>
-                <span className="font-mono font-medium tabular-nums">- {formatCurrency(evaluation.discountAmount)}</span>
-              </div>
-              <div className="flex justify-between w-64 border-t border-slate-300 pt-2 font-semibold text-sm text-slate-900">
-                <span>Grand Total:</span>
-                <span className="font-mono font-semibold text-primary tabular-nums">{formatCurrency(evaluation.totalAmount)}</span>
+            <div className="border-t border-slate-200 p-3.5 sm:p-4 bg-slate-50/70">
+              <div className="w-full sm:w-72 sm:ml-auto text-xs space-y-2">
+                <div className="flex items-center justify-between gap-3 text-slate-600">
+                  <span>Subtotal (List):</span>
+                  <span className="font-mono font-medium tabular-nums">{formatCurrency(evaluation.subtotal)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 text-slate-700">
+                  <span>Additional Order Disc (%):</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    value={additionalDiscountPercentage}
+                    onChange={(e) =>
+                      setAdditionalDiscountPercentage(
+                        Math.max(0, Math.min(100, parseFloat(e.target.value) || 0)),
+                      )
+                    }
+                    disabled={isEdit}
+                    className="w-20 h-8 sm:h-7 text-right font-mono text-xs bg-white shrink-0"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-3 text-emerald-600">
+                  <span>Total Discount:</span>
+                  <span className="font-mono font-medium tabular-nums">- {formatCurrency(evaluation.discountAmount)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 border-t border-slate-300 pt-2.5 font-semibold text-sm text-slate-900">
+                  <span>Grand Total:</span>
+                  <span className="font-mono font-semibold text-primary tabular-nums">{formatCurrency(evaluation.totalAmount)}</span>
+                </div>
               </div>
             </div>
           ) : null

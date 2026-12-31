@@ -132,7 +132,9 @@ export function Header({ onToggleSidebar }: HeaderProps) {
     if (p.startsWith('/quotations/')) return 'Quotation Details';
     if (p === '/orders/new') return 'New Sales Order';
     if (p.startsWith('/orders/') && p.endsWith('/edit')) return 'Edit Sales Order';
-    if (p.startsWith('/orders/activity')) return 'User Activity Log';
+    if (p.startsWith('/orders/activity') || (p.startsWith('/orders/') && p.endsWith('/activity-log'))) {
+      return 'Order Activity Log';
+    }
     if (p.startsWith('/orders/')) return 'Sales Order Details';
     if (p === '/purchasing/orders/new') return 'New Purchase Order';
     if (p.startsWith('/purchasing/orders/')) return 'Purchase Order Details';
