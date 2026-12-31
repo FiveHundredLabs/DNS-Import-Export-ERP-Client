@@ -82,9 +82,9 @@ export function SalesRepDashboard() {
     ].join('\n');
 
   return (
-    <div className="w-full max-w-full overflow-x-hidden space-y-4 sm:space-y-6 pb-24 md:pb-6">
-      {/* Mobile Greeting Card (flush with header, curved bottom) */}
-      <div className="block md:hidden -mx-3.5 -mt-3.5 sm:-mx-5 sm:-mt-5 mb-2">
+    <div className="w-full max-w-full space-y-4 sm:space-y-6 pb-24 md:pb-6">
+      {/* Mobile Greeting Card (flush to top and both sides, rounded bottom corners only) */}
+      <div className="block md:hidden -mx-3.5 -mt-3.5 sm:-mx-5 sm:-mt-5">
         <SalesRepGreetingCard
           areaName={repProfile.areaName}
           assignedDealersCount={repProfile.assignedDealersCount}

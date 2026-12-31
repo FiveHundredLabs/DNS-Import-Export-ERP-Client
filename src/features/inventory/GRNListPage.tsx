@@ -56,8 +56,12 @@ export function GRNListPage() {
 
   const handleSubmitDraft = async (grnId: string) => {
     try {
-      await grnsApi.submit(grnId);
-      toast.success('GRN submitted for Stock Manager verification.');
+      const submitted = await grnsApi.submit(grnId);
+      toast.success(
+        submitted?.status === 'SUBMITTED'
+          ? 'GRN submitted directly to Finance for costing.'
+          : 'GRN submitted for Stock Manager verification.',
+      );
       refetch();
     } catch (err: any) {
       toast.error(err.message || 'Failed to submit GRN for approval');
