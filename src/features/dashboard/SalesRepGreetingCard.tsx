@@ -34,7 +34,7 @@ export function SalesRepGreetingCard({
   const dealersCount = assignedDealersCount ?? currentUser?.assignedCustomersCount ?? 0;
 
   return (
-    <div className="sales-rep-mobile-greeting relative p-5 pb-7 text-white rounded-b-[2rem] overflow-hidden transition-all shadow-md shadow-slate-900/10 border-none">
+    <div className="sales-rep-mobile-greeting relative p-5 pb-7 text-white rounded-t-none rounded-b-[2rem] overflow-hidden transition-all shadow-md shadow-slate-900/10 border-none">
       {/* Subtle Decorative Ambient Waves */}
       <div className="absolute -top-12 -right-12 w-44 h-44 rounded-full bg-white/10 blur-2xl pointer-events-none" />
       <div className="absolute -bottom-10 -left-10 w-36 h-36 rounded-full bg-white/5 blur-xl pointer-events-none" />

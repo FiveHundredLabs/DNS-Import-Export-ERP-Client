@@ -180,6 +180,10 @@ export function GRNCreateEditPage() {
 
   const activeUser = user || currentUser;
   const isStockKeeper = activeUser?.role === 'STOCK_KEEPER';
+  const isDirectToFinanceRole =
+    activeUser?.role === 'DIRECTOR' ||
+    activeUser?.role === 'MANAGER' ||
+    activeUser?.role === 'STOCK_MANAGER';
   const isFinanceRole =
     activeUser?.role === 'FINANCE_OFFICER' ||
     activeUser?.role === 'FINANCE_MANAGER' ||
@@ -1403,7 +1407,7 @@ export function GRNCreateEditPage() {
       await refetchGrns();
       toast.success(
         saved.status === 'SUBMITTED'
-          ? `GRN ${saved.grnNumber} automatically approved and forwarded to Finance.`
+          ? `GRN ${saved.grnNumber} submitted directly to Finance for costing.`
           : `GRN ${saved.grnNumber} saved as ${saved.status}`,
       );
       navigate(`/inventory/grn/${saved.id}`, { state: getParentReturnState() });
@@ -1528,7 +1532,11 @@ export function GRNCreateEditPage() {
 
     if (status === 'SUBMITTED') {
       if (!isConfirmedForSubmit) {
-        toast.error('Please check the verification checklist box in Step 5 before submitting for manager approval.');
+        toast.error(
+          isDirectToFinanceRole
+            ? 'Please check the confirmation box in Step 5 before submitting to Finance.'
+            : 'Please check the verification checklist box in Step 5 before submitting for manager approval.',
+        );
         return;
       }
       setSubmitConfirmOpen(true);
@@ -1618,8 +1626,8 @@ export function GRNCreateEditPage() {
     },
     {
       step: 5 as const,
-      title: 'Review & Approval',
-      subtitle: 'Manager sign-off ready',
+      title: isDirectToFinanceRole ? 'Review & Submit' : 'Review & Approval',
+      subtitle: isDirectToFinanceRole ? 'Direct to Finance' : 'Manager sign-off ready',
       icon: FileCheck,
       isComplete: false,
     },
@@ -2792,10 +2800,14 @@ export function GRNCreateEditPage() {
               <div>
                 <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
                   <FileCheck className="h-5 w-5 text-primary" />
-                  Step 5: Final Reconciliation &amp; Manager Sign-Off
+                  {isDirectToFinanceRole
+                    ? 'Step 5: Final Reconciliation & Direct Submission to Finance'
+                    : 'Step 5: Final Reconciliation & Manager Sign-Off'}
                 </CardTitle>
                 <CardDescription className="text-xs text-slate-500 mt-0.5">
-                  Verify physical quantities, serial numbers, barcode tagging compliance, and submit to the Inventory Manager for commercial approval.
+                  {isDirectToFinanceRole
+                    ? 'Verify physical quantities, serial numbers, and unit barcodes, then submit directly to Finance for landed costing and approval.'
+                    : 'Verify physical quantities, serial numbers, barcode tagging compliance, and submit to the Inventory Manager for commercial approval.'}
                 </CardDescription>
               </div>
               <Badge variant="outline" className="text-xs bg-slate-50 font-mono">
@@ -2961,7 +2973,9 @@ export function GRNCreateEditPage() {
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-emerald-600" />
                   <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    Stock Keeper Sign-Off &amp; Verification Checklist
+                    {isDirectToFinanceRole
+                      ? 'Physical Intake Confirmation Checklist'
+                      : 'Stock Keeper Sign-Off & Verification Checklist'}
                   </span>
                 </div>
                 <Badge
@@ -2972,7 +2986,9 @@ export function GRNCreateEditPage() {
                 </Badge>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Before submitting this Goods Receipt Note for Manager Approval, verify that physical quantities, serial numbers, and unit barcodes match the shipment. Once submitted, the intake cannot be edited by Stock Keepers.
+                {isDirectToFinanceRole
+                  ? 'Before submitting this Goods Receipt Note directly to Finance, verify that physical quantities, serial numbers, and unit barcodes match the shipment. No separate Stock Manager verification step is required.'
+                  : 'Before submitting this Goods Receipt Note for Manager Approval, verify that physical quantities, serial numbers, and unit barcodes match the shipment. Once submitted, the intake cannot be edited by Stock Keepers.'}
               </p>
               <label
                 className={cn(
@@ -2993,7 +3009,9 @@ export function GRNCreateEditPage() {
                     I confirm that all received items have been physically inspected, counted, serial numbers registered, and barcodes verified.
                   </span>
                   <span className="text-slate-500 text-[11px] block">
-                    Checking this confirmation enables the &ldquo;Submit for Manager Approval&rdquo; button.
+                    {isDirectToFinanceRole
+                      ? 'Checking this confirmation enables the "Submit to Finance" button.'
+                      : 'Checking this confirmation enables the "Submit for Manager Approval" button.'}
                   </span>
                 </div>
               </label>
@@ -3014,7 +3032,10 @@ export function GRNCreateEditPage() {
             {currentStep === 2 && `Step 2: ${items.length} Product(s) · ${totalReceivedUnits} Units Counted`}
             {currentStep === 3 && `Step 3: Serial Numbers · ${totalSerialsEntered}/${totalSerialsRequired} Recorded`}
             {currentStep === 4 && `Step 4: Barcode Studio · ${barcodeSummary.confirmedUnits}/${barcodeSummary.totalUnits} Stickers Affixed`}
-            {currentStep === 5 && 'Step 5: Review & Manager Approval Submission'}
+            {currentStep === 5 &&
+              (isDirectToFinanceRole
+                ? 'Step 5: Review & Direct Submission to Finance'
+                : 'Step 5: Review & Manager Approval Submission')}
           </span>
         </div>
 
@@ -3235,13 +3256,13 @@ export function GRNCreateEditPage() {
         open={submitConfirmOpen}
         onOpenChange={setSubmitConfirmOpen}
         dialogVariant="success"
-        confirmTitle={isStockKeeper ? "Submit GRN for Stock Manager Approval" : "Submit GRN for Finance Approval"}
+        confirmTitle={isDirectToFinanceRole ? 'Submit GRN Directly to Finance' : 'Submit GRN for Stock Manager Approval'}
         confirmMessage={
-          isStockKeeper
-            ? "You are about to submit this Goods Received Note for Stock Manager verification. The Stock Manager will inspect physical quantities, barcodes, and serial numbers before passing to Finance."
-            : "You are about to submit this Goods Received Note directly to Finance for landed costing and ledger posting."
+          isDirectToFinanceRole
+            ? 'You are about to submit this Goods Received Note directly to Finance for landed costing and ledger posting. No separate Stock Manager approval step is required.'
+            : 'You are about to submit this Goods Received Note for Stock Manager verification. The Stock Manager will inspect physical quantities, barcodes, and serial numbers before passing to Finance.'
         }
-        confirmText="Yes, Submit for Approval"
+        confirmText={isDirectToFinanceRole ? 'Yes, Submit to Finance' : 'Yes, Submit for Approval'}
         cancelText="Cancel"
         onConfirm={() => executeSave('SUBMITTED')}
       />
